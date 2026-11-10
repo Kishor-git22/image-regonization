@@ -472,7 +472,7 @@ image-regonization/
 ├── mobile/                      Expo app, Phase 3
 ├── Makefile                  ✓  make check runs everything CI runs
 ├── .pre-commit-config.yaml   ✓  format and lint before each commit
-└── .github/workflows/        ✓  ci.yml (every push) · deploy.yml (self-hosted runner)
+└── .github/workflows/        ✓  ci.yml (every push) · deploy.yml (manual, self-hosted runner)
 ```
 
 ## Development workflow
@@ -497,7 +497,7 @@ make check       # everything CI runs. Run this before you commit
 
 Every action is pinned to a commit SHA, the token is read-only, and CI generates its own throwaway secrets.
 
-**Deploy** (`.github/workflows/deploy.yml`) runs on push to `main`, on a self-hosted runner on the server Mac. It installs dependencies, applies migrations, runs the tests against the live services, restarts the API, checks `/health`, and rolls back to the previous commit if the check fails. Register the runner under the repository's Settings → Actions → Runners with the label `artlens-mac`; until one exists the job simply never starts.
+**Deploy** (`.github/workflows/deploy.yml`) runs on a self-hosted runner on the server Mac. It installs dependencies, applies migrations, runs the tests against the live services, restarts the API, checks `/health`, and rolls back to the previous commit if the check fails. For now it is **manual**: start it from the Actions tab with "Run workflow". It needs a runner registered under Settings → Actions → Runners with the label `artlens-mac`. Deploying automatically on every merge is switched back on in Phase 6, once the runner and the launchd service both exist; the workflow file says how.
 
 Data, images, keypoints, model weights, `.env` and screenshots are git-ignored.
 

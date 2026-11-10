@@ -1,11 +1,17 @@
 name: Deploy
 
 # Deploys to the Mac that hosts ArtLens, through a self-hosted runner registered on it.
-# Register one under Settings -> Actions -> Runners with the label `artlens-mac`, then
-# this runs on every push to main. Until a runner exists, the job simply never starts.
+#
+# Manual for now: run it from the Actions tab ("Run workflow"). With no runner registered,
+# an automatic trigger would leave a job queued on every merge until GitHub cancels it
+# after 24 hours and marks the run failed.
+#
+# To deploy on every merge to main, once a runner labelled `artlens-mac` exists
+# (Settings -> Actions -> Runners) and the launchd service from Phase 6 is installed,
+# add back:
+#   push:
+#     branches: [main]
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

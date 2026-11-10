@@ -192,7 +192,7 @@ partial ones. Tiles are therefore the next change, before any model training.
 | Runtime | Docker Compose for Qdrant, Postgres, Valkey and Caddy. launchd keeps the API and the ingest worker running | Free |
 | Network | Data services listen on 127.0.0.1 only. Caddy is the single entry point | Free |
 | Remote access + HTTPS | Tailscale free plan: a `*.ts.net` name with a real certificate, so no domain is needed | Free |
-| CI/CD | GitHub Actions on a self-hosted runner: tests, audit, deploy on push to `main`, health check, automatic rollback to the last tag | Free |
+| CI/CD | GitHub Actions: lint, tests and audit on every push and pull request (built). Deploy on a self-hosted runner with a health check and automatic rollback to the previous commit; manual until Phase 6, then on every merge to `main` | Free |
 | Mobile builds | Local Xcode and Gradle builds through `expo run` | Free |
 | Monitoring | Prometheus, Grafana and Loki: scan time, answer mix, recall trend, GPU and memory, index size | Free |
 | Targets | 99% availability, p95 < 1.5 s, error rate < 1% | — |
