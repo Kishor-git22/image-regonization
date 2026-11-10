@@ -46,6 +46,20 @@ wheels = [
 name = "artlens-ai"
 version = "0.1.0"
 source = { editable = "ai" }
+dependencies = [
+    { name = "httpx" },
+    { name = "pillow" },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "pydantic-settings" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "pillow", specifier = ">=11" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
+    { name = "pydantic-settings", specifier = ">=2.6" },
+]
 
 [[package]]
 name = "artlens-api"

@@ -37,6 +37,7 @@ Three constraints shape every choice:
 | 3 | iPhone with Developer Mode on, signed with a free Apple ID in Xcode | Builds expire after 7 days; re-run from Xcode | Phase 3 |
 | 4 | Android phone with USB debugging on | No account needed; the APK can be shared | Phase 3 |
 | 5 | A free Kaggle account (optional) | Its free GPU hours shorten training runs. The Mac alone also works | Phase 2 |
+| 5b | Disk space for images: about 230 MB per 1000 works, so roughly 140 GB for 600k | Everything stays in the repo's git-ignored `data/` folder | Before Phase 6 |
 | 6 | **The test set: 500 phone photos**, labelled by view type | Nothing can be measured or tuned without it | During Phase 1 |
 | 7 | Free Rijksmuseum API key | The other three sources need no key | Phase 6 |
 | 8 | Linear and Playwright/Maestro connected to Claude Code, or a decision to skip evidence | Your working rules ask for before/after evidence | Phase 3 |
@@ -74,7 +75,8 @@ Ingest and training are commands from the same code, not services.
 | Folder | Holds | Status |
 |---|---|---|
 | `backend/` | The API: routes, API key, upload validation, health | Built (Phase 0) |
-| `ai/` | ArtLens-Net and its training, fingerprint, search, verification, signature, ingest, evaluation | Empty package |
+| `ai/` | ArtLens-Net and its training, fingerprint, search, verification, signature, ingest, evaluation | Ingest built |
+| `data/` | Museum data files, images, later model weights. Inside the repo folder, git-ignored | 997 works, 233 MB |
 | `infra/` | Docker Compose, later Caddy, launchd, backups, dashboards | Compose built |
 | `mobile/` | The Expo app | Phase 3 |
 | `docs/` | This plan and decision records | Built |
@@ -127,7 +129,8 @@ Ingest and training are commands from the same code, not services.
 | Phase | Weeks | Build | Tests | Exit gate |
 |---|---|---|---|---|
 | **0. Setup** ✓ code done | 1 | Compose file, uv workspace, settings, `/health`, `/v1/scan` stub with API key and upload validation | 23 unit and API tests | All three services "up" on `/health` |
-| **1. Data + no-AI baseline** | 2–6 | Met and AIC loaders, resumable IIIF downloader, Postgres schema and migrations, a matcher from pHash + skeleton + SIFT/RANSAC, the real `/v1/scan`, `eval.py`. Shoot the test set | Loaders against recorded fixtures, each matcher stage, API contract tests, re-running ingest changes nothing | 50k works indexed; a measured baseline recall with no trained model |
+| **1a. Catalog + images** ✓ built | 2–3 | Met and AIC loaders, image downloader, Postgres schema and migrations, the ingest command | 37 unit and integration tests; a real 400-work run | 997 CC0 works stored with images |
+| **1b. No-AI baseline** | 4–6 | pHash + skeleton + SIFT/RANSAC matcher, the real `/v1/scan`, `eval.py`. Shoot the test set. Ingest 50k works | Each matcher stage, API contract tests | 50k works indexed; a measured baseline recall with no trained model |
 | **2. ArtLens-Net v1** | 7–12 | Multi-view generator, the model and its contrastive training loop, train on 50k works, view vectors in Qdrant, fuse with the baseline channels | View-generator and loss tests, a tiny overfit test, a 50-photo eval in CI | recall@1 ≥ 90% on full views, and clearly above the baseline |
 | **3. MVP app** | 13–16 | Expo app with the three screens, auto-capture, API client, error states, scan cache, rate limiting. Runs on both phones | Jest component tests, Maestro scan-to-result flow | p95 < 1.5 s on the phone |
 | **4. Partial + signature** | 17–21 | Retrain on all works, tile and zoom tuning, a signature model trained on signature crops, a phone-sized ArtLens-Net | Signature tests, eval per view type | Partial ≥ 80%, signature ≥ 60% |
@@ -219,6 +222,6 @@ Standards applied: OWASP ASVS (V2 authentication, V5 validation, V7 errors and l
 
 ## 10. Next actions
 
-1. Start the data services and confirm `/health` shows every service "up". That closes Phase 0.
-2. Start shooting the test set.
-3. Phase 1: the Postgres schema, the Met and AIC loaders, and the no-AI baseline matcher.
+1. Start shooting the test set. Nothing can be tuned without it.
+2. Phase 1b: the no-AI baseline matcher (pHash + skeleton + SIFT/RANSAC) and the real `/v1/scan`, measured on the test set.
+3. Then ingest 50k works and train ArtLens-Net v1 against that baseline.

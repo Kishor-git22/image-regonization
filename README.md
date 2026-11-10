@@ -10,7 +10,7 @@ Point your phone camera at any artwork (full view, angled, zoomed in, partial, o
 - **Shape:** one repo and one backend process (a modular monolith).
 - **Our own AI:** every model weight is trained by us, from scratch, only on the open museum images. No pretrained model and no outside AI service. See [section 4](#4-tech-stack).
 
-> **Status:** Phase 0 is built: the data services, `/health`, and a validated `/v1/scan` stub that always answers `no_match`. The matcher, ingest and mobile app are planned. The full plan is in [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md).
+> **Status:** Phase 0 and the first half of Phase 1 are built: the data services, `/health`, a validated `/v1/scan` stub that answers `no_match`, and museum ingest (997 CC0 works from The Met and AIC stored locally). The matcher, the model and the mobile app are next. The full plan is in [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md).
 
 ---
 
@@ -151,8 +151,18 @@ The API and the AI code are two Python packages in one uv workspace. The API imp
 | `signature.py` | Corner detection, signature-crop embeddings, signature vector search |
 | `describer.py` | Curator text lookup, with a template fallback |
 | `model/` | ArtLens-Net: architecture, contrastive training loop, exports for the server and the phone |
-| `ingest.py`, `loaders/` | Museum loaders, IIIF downloader, batch fingerprinting. Run as a command, not a service |
 | `eval.py` | recall@1 / recall@5 and latency per view type on the phone test set |
+
+**`ai/artlens_ai/` (built)**
+
+| Module | Responsibility |
+|---|---|
+| `ingest.py` | The ingest command. Safe to stop and re-run |
+| `loaders/met.py`, `loaders/aic.py` | Read each museum's published data, keeping only flat CC0 works that have an image |
+| `catalog.py` | The `Artwork` and `Artist` shapes, and inserts that are safe to repeat |
+| `images.py` | Image downloader: host allowlist, size cap, and a decode check before keeping a file |
+| `db.py`, `migrations/` | Connection helper and numbered SQL migrations, applied once each |
+| `settings.py` | Settings from the environment |
 
 ### API: `POST /v1/scan`
 
@@ -204,9 +214,9 @@ Every point carries `artwork_id` in its payload. Use scalar quantization (int8) 
 
 **PostgreSQL**
 
-- `artworks` (id, source, source_id, title, date, medium, dimensions, artist_id, image_url, local_path, licence, credit_line, description)
-- `artists` (id, name, aliases[], birth, death, nationality, bio)
-- `scans` (id, created_at, status, top_artwork_id, confidence, latency_ms). No images or user data are stored.
+- `artworks` (id, source, source_id, title, artist_id, date_display, medium, dimensions, classification, description, description_licence, credit_line, source_url, image_url, image_path, licence, ingested_at). `licence` only accepts `CC0`, so a copyrighted work cannot be stored even by mistake.
+- `artists` (id, name, birth_year, death_year, nationality, bio, wikidata_url), unique per name and life dates.
+- `scans` (id, created_at, status, top_artwork_id, confidence, latency_ms). No images or user data are stored. Planned for Phase 3.
 
 **Valkey**
 
@@ -259,17 +269,21 @@ Every point carries `artwork_id` in its payload. Use scalar quantization (int8) 
 
 ## 5. Image sources
 
+Only works a museum has itself released as public domain are stored. The Met marks these `isPublicDomain` and AIC marks them `is_public_domain`; both also publish works still in copyright, which the loaders drop. Records and images are CC0, so they are free for any use, commercial included.
+
 | Source | Size | Access | Licence |
 |---|---|---|---|
-| The Metropolitan Museum of Art | 492k+ open-access images | REST API + CSV | CC0 |
+| The Metropolitan Museum of Art | 492k+ open-access images | CSV (ids) + REST API (image links) | CC0 |
 | National Gallery of Art | 60k+ images | CSV on GitHub (`NationalGalleryOfArt/opendata`) + IIIF | CC0 |
 | Art Institute of Chicago | 50k+ images | Public API + IIIF | CC0 |
 | Rijksmuseum | Large public-domain set | API + IIIF | Public domain / CC0 |
 
 - **Alternative fifth source:** Smithsonian Open Access (CC0).
 - **Excluded:** Open Art Images. It's a search engine with no bulk API or licence terms, so it isn't scraped. ArtLens pulls from the original museums instead.
-- Every row stores `source`, `licence`, `credit_line` and `image_url`, so the app always credits the museum.
-- Downloads go through IIIF at 768 px (about 50–70 GB for ~600k works), with polite rate limits that respect each API's terms.
+- Every row stores `source`, `licence`, `credit_line` and `source_url`, so the app always credits the museum.
+- AIC's description text is CC BY 4.0 rather than CC0, so it is stored with its own licence field and shown as "Text: Art Institute of Chicago".
+- Images are fetched at up to 843 px wide (about 230 MB per 1000 works), one request every 0.2 s, and AIC requests carry the identifying header its docs ask for. No personal details are sent.
+- **Flat works only for now:** paintings, drawings, prints and photographs. Matching relies on the geometry of a flat surface, so sculpture and objects are left out.
 
 ---
 
@@ -316,11 +330,18 @@ curl http://localhost:8000/health
 # 4. Tests
 uv run pytest
 ARTLENS_INTEGRATION=1 uv run pytest  # also checks the real data services
+
+# 5. Ingest museum works (downloads each museum's data file on the first run)
+uv run python -m artlens_ai.ingest --source met --limit 200
+uv run python -m artlens_ai.ingest --source aic --limit 200
 ```
 
 - Postgres and Valkey use ports 5433 and 6380 so they don't clash with copies already running on the Mac.
 - Use `--host 0.0.0.0` only while testing from a phone on your own Wi-Fi. Every scan still needs the API key.
-- Ingest arrives in Phase 1. Test on 10k works first, then ingest overnight at full scale.
+- `--limit` is how many **new** works to add. Running it again adds the next 200; a stored work is never duplicated.
+- The first run of each source downloads that museum's data file into `data/sources/`: 341 MB for The Met, 130 MB for AIC. Later runs reuse it.
+- Images land in `data/images/<source>/<id>.jpg`, about 230 MB per 1000 works. Everything stays inside this folder and is git-ignored.
+- Ingest is safe to stop and re-run. A work whose image fails keeps no image path and is retried next time.
 
 ---
 
@@ -415,8 +436,11 @@ image-regonization/
 ├── backend/                  ✓  the API
 │   ├── artlens_api/          ✓  main.py, config.py, health.py
 │   └── tests/                ✓  unit + API tests (pytest)
-├── ai/                          fingerprint, search, ingest, eval, model training
-│   └── artlens_ai/           ✓  empty package; modules arrive in Phase 1
+├── ai/                       ✓  the AI package
+│   ├── artlens_ai/           ✓  ingest.py, loaders/, catalog.py, images.py, db.py, migrations/
+│   │                            fingerprint, search and model training arrive next
+│   └── tests/                ✓  unit + integration tests
+├── data/                     ✓  git-ignored: museum data files, images, later model weights
 ├── infra/
 │   ├── docker-compose.yml    ✓  qdrant, postgres, valkey
 │   ├── Caddyfile                Phase 6
