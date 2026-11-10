@@ -11,10 +11,13 @@ from artlens_ai.settings import Settings
 
 integration = pytest.mark.skipif(os.getenv("ARTLENS_INTEGRATION") != "1", reason="needs the services and an index")
 
-# Measured on 2 102 artworks with MATCH_INLIERS = 40. Set below the observed figures so
-# normal variation does not fail the build, but a real regression does.
-FLOORS = {"full": 0.9, "angled": 0.55, "screen": 0.5}
-MAX_FALSE_MATCH_RATE = 0.01
+# Measured with visual words on 10 088 artworks, using this gate's own sample (100 queries,
+# seed 4242): full 100%, angled 85%, screen 95%, partial 65%, zoomed 10%. Each floor sits a
+# step or two below, so ordinary change passes and a real regression fails the build.
+FLOORS = {"full": 0.9, "angled": 0.75, "screen": 0.8, "partial": 0.5, "zoomed": 0.05}
+# The product target is at most 1% false matches. A 100-query sample cannot tell 1% from 2%,
+# so the gate allows 2%; the full 400-query evaluation checks the real target.
+MAX_FALSE_MATCH_RATE = 0.02
 MAX_P95_MS = 1500
 
 
@@ -147,7 +150,7 @@ def test_the_matcher_still_meets_its_floor():
     client = index.qdrant(settings)
     if not client.collection_exists(index.COLLECTION):
         pytest.skip("no index: run ingest and build_index first")
-    queries = evaluation.synthetic_queries(settings, 60, seed=4242)
+    queries = evaluation.synthetic_queries(settings, 100, seed=4242)
     if len(queries) < 30:
         pytest.skip("index too small to measure")
     outcome = evaluation.evaluate(queries, settings)

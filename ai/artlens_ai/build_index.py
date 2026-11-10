@@ -2,14 +2,21 @@
 
     uv run python -m artlens_ai.build_index
 
+Two steps. First every artwork is fingerprinted. Then its SIFT keypoints become visual
+words: a vocabulary is trained from our own artworks' keypoints the first time (or with
+--rebuild-vocabulary), and each artwork's word weights are stored for the shortlist.
+
 Safe to stop and re-run: artworks already in the index are skipped unless --rebuild.
 """
 
 import argparse
 import logging
+import math
 import time
 
-from artlens_ai import index
+import numpy as np
+
+from artlens_ai import index, vocabulary
 from artlens_ai.db import connect
 from artlens_ai.search import fingerprint_file
 from artlens_ai.settings import Settings
@@ -17,7 +24,13 @@ from artlens_ai.settings import Settings
 logger = logging.getLogger(__name__)
 
 
-def run(settings: Settings, limit: int | None = None, rebuild: bool = False) -> dict[str, int]:
+def run(
+    settings: Settings,
+    limit: int | None = None,
+    rebuild: bool = False,
+    rebuild_vocabulary: bool = False,
+    words: int = vocabulary.WORDS,
+) -> dict[str, int]:
     counts = {"indexed": 0, "skipped": 0, "failed": 0}
     client = index.qdrant(settings)
     cache = index.valkey(settings)
@@ -44,19 +57,98 @@ def run(settings: Settings, limit: int | None = None, rebuild: bool = False) -> 
         if counts["indexed"] and counts["indexed"] % 200 == 0:
             rate = counts["indexed"] / (time.monotonic() - started)
             logger.info("%s, %.1f artworks/s", counts, rate)
-    return counts
+    return counts | index_words(settings, client, rebuild_vocabulary or rebuild, words)
+
+
+def _descriptors(settings: Settings, artwork_id: str) -> np.ndarray:
+    stored = index.load_keypoints(settings, artwork_id)
+    return stored[1] if stored is not None else np.zeros((0, 128), np.float32)
+
+
+def train_vocabulary(settings: Settings, artwork_ids: list[str], words: int):
+    """Learn visual words from the indexed artworks, then count each artwork's words.
+
+    Returns the vocabulary and every artwork's (distinct words, counts), so the counts are
+    computed once and reused for both the idf and the stored weights.
+    """
+    rng = np.random.default_rng(vocabulary.SEED)
+    # An even share from every artwork, so no single busy painting dominates the words.
+    share = math.ceil(vocabulary.TRAINING_SAMPLE / len(artwork_ids))
+    samples = []
+    for artwork_id in artwork_ids:
+        descriptors = _descriptors(settings, artwork_id)
+        if len(descriptors):
+            picked = rng.choice(len(descriptors), min(share, len(descriptors)), replace=False)
+            samples.append(vocabulary.rootsift(descriptors[picked]))
+    if not samples:
+        raise ValueError("no stored keypoints to train a vocabulary on")
+    logger.info("training %d visual words on %d descriptors", words, sum(len(s) for s in samples))
+    centres = vocabulary.train(np.concatenate(samples), words)
+    norms = (centres**2).sum(axis=1)
+    counts = {
+        artwork_id: vocabulary.word_counts(_descriptors(settings, artwork_id), centres, norms)
+        for artwork_id in artwork_ids
+    }
+    idf = vocabulary.inverse_document_frequency([distinct for distinct, _ in counts.values()], len(centres))
+    return vocabulary.Vocabulary(centres=centres, idf=idf), counts
+
+
+def index_words(settings: Settings, client, rebuild_vocabulary: bool, words: int) -> dict[str, int]:
+    """Store every fingerprinted artwork's visual-word weights."""
+    result = {"words_indexed": 0, "words_empty": 0}
+    artwork_ids = sorted(index.indexed_ids(client))
+    if not artwork_ids:
+        return result
+    source = vocabulary.path(settings.data_dir)
+    model = None if rebuild_vocabulary else vocabulary.load(source)
+    if model is None:
+        model, counts = train_vocabulary(settings, artwork_ids, words)
+        vocabulary.save(model, source)
+        # Word ids from any earlier vocabulary mean nothing now, so start the collection afresh.
+        index.ensure_words_collection(client, recreate=True)
+        pending = list(counts.items())
+    else:
+        index.ensure_words_collection(client)
+        done = index.indexed_ids(client, index.WORDS_COLLECTION)
+        pending = [
+            (artwork_id, vocabulary.word_counts(_descriptors(settings, artwork_id), model.centres, model.norms))
+            for artwork_id in artwork_ids
+            if artwork_id not in done
+        ]
+    batch = []
+    for artwork_id, (distinct, occurrences) in pending:
+        indices, values = vocabulary.weigh(distinct, occurrences, model.idf)
+        if len(indices) == 0:
+            # No keypoints at all: words cannot find it, though pHash still can.
+            result["words_empty"] += 1
+            continue
+        batch.append((artwork_id, indices, values))
+        if len(batch) >= index.WORDS_BATCH:
+            index.store_words(client, batch)
+            result["words_indexed"] += len(batch)
+            batch = []
+    if batch:
+        index.store_words(client, batch)
+        result["words_indexed"] += len(batch)
+    logger.info("visual words: %s", result)
+    return result
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--limit", type=int, help="stop after this many newly indexed artworks")
     parser.add_argument("--rebuild", action="store_true", help="re-index everything, replacing existing points")
+    parser.add_argument(
+        "--rebuild-vocabulary",
+        action="store_true",
+        help="train a fresh vocabulary and re-index every artwork's words",
+    )
     arguments = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     settings = Settings()
     started = time.monotonic()
-    counts = run(settings, arguments.limit, arguments.rebuild)
+    counts = run(settings, arguments.limit, arguments.rebuild, arguments.rebuild_vocabulary)
     logger.info("finished %s in %.0f s", counts, time.monotonic() - started)
 
 

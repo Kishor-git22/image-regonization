@@ -10,11 +10,13 @@ from helpers_ai import artwork, jpeg
 
 
 class FakeQdrant:
-    """Returns a fixed shortlist, and records whether it was consulted at all."""
+    """Returns fixed shortlists, and records which search was consulted."""
 
-    def __init__(self, hits: list[tuple[str, float, float]]):
+    def __init__(self, hits: list[tuple[str, float, float]], word_hits: list[tuple[str, float]] | None = None):
         self.hits = hits
+        self.word_hits = word_hits or []
         self.queried = False
+        self.words_queried = False
 
 
 class FakeValkey:
@@ -31,10 +33,25 @@ def wiring(monkeypatch, tmp_path):
         client.queried = True
         return client.hits[:limit]
 
+    def fake_search_words(client, indices, values, limit):
+        client.words_queried = True
+        return client.word_hits[:limit]
+
     monkeypatch.setattr(search.index, "search_vectors", fake_search_vectors)
+    monkeypatch.setattr(search.index, "search_words", fake_search_words)
     monkeypatch.setattr(search.index, "phash_lookup", lambda cache, phash, **kw: cache.exact)
     monkeypatch.setattr(search.index, "load_keypoints", lambda settings, artwork_id: stored.get(artwork_id))
+    # No vocabulary by default, so the skeleton fallback is exercised. See `with_words`.
+    monkeypatch.setattr(search, "_vocabulary", lambda settings: None)
     return stored
+
+
+@pytest.fixture
+def with_words(monkeypatch, wiring):
+    """A vocabulary exists, so the shortlist comes from visual words."""
+    monkeypatch.setattr(search, "_vocabulary", lambda settings: object())
+    monkeypatch.setattr(search.vocabulary, "weights", lambda descriptors, words: (np.array([1]), np.array([1.0])))
+    return wiring
 
 
 def register(stored, artwork_id: str, image: np.ndarray) -> None:
@@ -140,3 +157,34 @@ def test_confidence_rises_with_inliers_and_is_capped():
     low = _decide([candidate("a", search.MATCH_INLIERS)], "vector").confidence
     high = _decide([candidate("a", search.MATCH_INLIERS * 10)], "vector").confidence
     assert 0 < low < high == 1.0
+
+
+# The visual-words shortlist, used once a vocabulary has been built.
+
+
+def test_with_a_vocabulary_the_shortlist_comes_from_words_not_skeletons(with_words):
+    image = artwork(1, (600, 500))
+    register(with_words, "met:1", image)
+    client = FakeQdrant(hits=[("met:other", 0.99, 0.9)], word_hits=[("met:1", 0.8)])
+    result = run_search(jpeg(image), None, client, FakeValkey())
+    assert result.status == "match"
+    assert result.artwork_id == "met:1"
+    assert result.route == "words"
+    assert client.words_queried is True
+    assert client.queried is False
+
+
+def test_no_shared_words_is_refused(with_words):
+    result = run_search(jpeg(artwork(2, (600, 500))), None, FakeQdrant(hits=[], word_hits=[]), FakeValkey())
+    assert result.status == "no_match"
+    assert result.route == "words"
+
+
+def test_without_a_vocabulary_the_skeleton_fallback_is_used(wiring):
+    image = artwork(3, (600, 500))
+    register(wiring, "met:3", image)
+    client = FakeQdrant(hits=[("met:3", 0.99, 0.9)], word_hits=[("met:other", 0.9)])
+    result = run_search(jpeg(image), None, client, FakeValkey())
+    assert result.route == "vector"
+    assert result.artwork_id == "met:3"
+    assert client.words_queried is False

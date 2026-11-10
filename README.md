@@ -10,7 +10,7 @@ Point your phone camera at any artwork (full view, angled, zoomed in, partial, o
 - **Shape:** one repo and one backend process (a modular monolith).
 - **Our own AI:** every model weight is trained by us, from scratch, only on the open museum images. No pretrained model and no outside AI service. See [section 4](#4-tech-stack).
 
-> **Status:** scanning works end to end with no trained model yet. 2 102 CC0 works from The Met and AIC are indexed, and a real photo of one comes back identified with its artist and museum credit in about 50 ms. Measured on synthetic views: **full views 100%**, angled 73%, screen 65%, partial 15%, zoomed 0%, with **zero false matches**. The weak views need tile vectors, and ArtLens-Net comes after that. The full plan is in [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md).
+> **Status:** scanning works end to end, with no trained model. **10 088** CC0 works from The Met and AIC are indexed. Measured on 400 synthetic views at that size: **full 99%**, angled 94%, screen photo 88%, partial 64%, zoomed 16%; overall 72%, up from 44% before visual words. 3 wrong answers in 400, two of them duplicate records in the museum's own catalog. p95 77 ms. Zoomed and partial views are the weak spot, and real photos have not been measured yet. The full plan is in [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md).
 
 ---
 
@@ -37,12 +37,13 @@ Point your phone camera at any artwork (full view, angled, zoomed in, partial, o
 
 | Signal | What it captures | Used for | Built? |
 |---|---|---|---|
-| Skeleton descriptor (576 floats) | Edge strength and direction over an 8x8 grid, from lightness only, so colour casts and gallery lighting matter less | The shortlist | ✓ |
+| Skeleton descriptor (576 floats) | Edge strength and direction over an 8x8 grid, from lightness only | Fallback shortlist, used only until a vocabulary exists | ✓ |
 | Colour palette (32 floats) | 8 dominant colours in Lab space | Soft tie-breaker only | ✓ |
 | pHash (64-bit) | Exact or near-exact digital copies | Millisecond fast path | ✓ |
 | SIFT keypoints | Local features | The proof, and the match region | ✓ |
-| ArtLens-Net view vectors | Our own model, replacing the skeleton for the shortlist | Main retrieval | planned |
-| Tile vectors (~20 per artwork) | The skeleton of each 2x2 and 4x4 tile | Zoomed and partial views | planned |
+| **Visual words** (4 096-word vocabulary) | Each SIFT keypoint mapped to its nearest learned "word"; an artwork becomes a sparse tf-idf vector of its words | **The shortlist.** A zoomed or cropped photo shares local patches with the artwork, so it shares words | ✓ |
+| ArtLens-Net view vectors | Our own model | A possible further shortlist signal | planned |
+| ~~Tile vectors~~ | Skeleton of each 2x2 / 4x4 tile | Tried and **rejected**: made partial and angled views worse (see the master plan) | ✗ |
 | Signature crop vector | The look of the artist's signature | Signature-only scans | planned |
 
 **At scan time** the phone sends a frame, the server builds the same fingerprint for it, searches, then *proves* the match with keypoint geometry. No single vector is guaranteed to be unique. The SIFT + RANSAC inlier check is what makes the answer exact.
@@ -107,11 +108,9 @@ Point your phone camera at any artwork (full view, angled, zoomed in, partial, o
         │
         ├─► pHash LSH in Valkey ── hit + verified ──► MATCH  (~5 ms)
         ▼
- ArtLens-Net → views (grouped)  ║  skeleton → works    ~50 ms
+ SIFT keypoints ─► visual words ─► sparse search in Qdrant (top 50)
         ▼
- RRF fuse ─► rerank (0.60 net + 0.28 skeleton + 0.12 palette)
-        ▼
- SIFT + RANSAC on top 10 ─► inliers + region           ~150 ms
+ SIFT + RANSAC on top 10 ─► inliers + region
         ▼
  ┌─────────┬──────────────┬──────────────────────────────┐
  │ MATCH   │ CANDIDATES   │ NO_MATCH ─► signature path   │
@@ -162,8 +161,9 @@ The API and the AI code are two Python packages in one uv workspace. The API imp
 | `views.py` | Synthetic phone-like views: zoom, tilt, crop, glare, colour cast, screen photo |
 | `index.py` | Qdrant collection, pHash buckets in Valkey, keypoints on disk |
 | `verify.py` | SIFT matching, RANSAC homography, inlier count and match region |
+| `vocabulary.py` | Visual words: RootSIFT, k-means vocabulary, tf-idf weights. Trained on our own artworks |
 | `search.py` | The match / candidates / no_match decision |
-| `build_index.py` | Fingerprint every stored artwork into the index. Resumable |
+| `build_index.py` | Fingerprint every stored artwork, train the vocabulary, store every artwork's words. Resumable |
 | `eval.py` | Measure recall, false matches and latency per view type |
 | `setup_api_user.py` | Create the read-only database role the API uses |
 | `ingest.py` | The ingest command. Safe to stop and re-run |
@@ -218,7 +218,7 @@ Errors: `401` missing or wrong API key · `413` over 8 MB · `415` not a JPEG or
 | Collection | Points | Vectors | Built? |
 |---|---|---|---|
 | `artworks` | 1 per artwork | `skeleton` (576), `palette` (32) | ✓ |
-| `artwork_tiles` | ~20 per artwork | `skeleton` per tile, for zoomed and partial views | planned |
+| `artwork_words` | 1 per artwork | `words`: a **sparse** tf-idf vector over the 4 096-word vocabulary. The shortlist | ✓ |
 | `signatures` | 0–2 per artwork | `sig` (crop embedding) | planned |
 
 Every point carries `artwork_id` in its payload. Use scalar quantization (int8) at scale.
@@ -241,7 +241,8 @@ Keypoints live outside Qdrant, as one compressed file per artwork under `data/ke
 |---|---|---|
 | `MATCH_INLIERS` | 40 | Tuned on 120 synthetic queries at 2 102 artworks: false matches sat at 19 inliers or fewer, true matches at 40 or more. Re-tune as the index grows |
 | `CANDIDATE_INLIERS` | 12 | Deliberately low: candidates are a question to the user, not an answer |
-| Rerank weights | 0.85 skeleton / 0.15 palette | Palette only breaks ties, because lighting shifts colour |
+| Vocabulary size | 4 096 words | Fewer words cannot tell artworks apart: 64 words found 2 of 6 test artworks, 1 024 found all 6 |
+| Skeleton fallback weights | 0.85 skeleton / 0.15 palette | Only used before a vocabulary exists |
 | pHash max Hamming distance | 6 / 64 | Catches a re-saved or screenshotted copy, not an ordinary photo |
 
 ---
@@ -353,7 +354,7 @@ uv run python -m artlens_ai.ingest --source met --limit 200
 uv run python -m artlens_ai.ingest --source aic --limit 200
 
 # 7. Build the search index, then measure it
-uv run python -m artlens_ai.build_index
+uv run python -m artlens_ai.build_index   # add --rebuild-vocabulary to retrain the words
 uv run python -m artlens_ai.eval --synthetic 200
 ```
 
