@@ -1,0 +1,89 @@
+import pytest
+from artlens_api import main
+from artlens_api.main import MAX_UPLOAD_BYTES
+
+from .conftest import make_image
+
+
+def post(client, headers, data=None, content=None, **form):
+    files = {"image": ("photo.jpg", make_image() if content is None else content)}
+    return client.post("/v1/scan", headers=headers, files=files, data=data or form)
+
+
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG"])
+def test_valid_image_returns_no_match(client, auth, fmt):
+    response = post(client, auth, content=make_image(fmt))
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "no_match",
+        "confidence": 0.0,
+        "artwork": None,
+        "artist": None,
+        "match_region": None,
+        "candidates": [],
+        "about": None,
+    }
+
+
+def test_valid_hint_is_accepted(client, auth):
+    assert post(client, auth, hint="signature").status_code == 200
+
+
+def test_unknown_hint_is_rejected(client, auth):
+    assert post(client, auth, hint="sideways").status_code == 422
+
+
+@pytest.mark.parametrize("headers", [{}, {"X-API-Key": "wrong"}, {"X-API-Key": ""}])
+def test_missing_or_wrong_api_key_is_rejected(client, headers):
+    response = post(client, headers)
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Invalid or missing API key"}
+
+
+def test_missing_image_field_is_rejected(client, auth):
+    assert client.post("/v1/scan", headers=auth, data={"hint": "full"}).status_code == 422
+
+
+def test_file_just_over_the_limit_is_rejected_by_the_handler(client, auth):
+    content = make_image() + b"\0" * MAX_UPLOAD_BYTES
+    assert post(client, auth, content=content[: MAX_UPLOAD_BYTES + 1]).status_code == 413
+
+
+def test_declared_oversized_body_is_rejected_before_parsing(client, auth, monkeypatch):
+    def fail(_):
+        raise AssertionError("the body must not reach the handler")
+
+    monkeypatch.setattr(main, "read_image", fail)
+    assert post(client, auth, content=b"\0" * (MAX_UPLOAD_BYTES + 200_000)).status_code == 413
+
+
+@pytest.mark.parametrize("content", [b"GIF89a" + b"\0" * 100, b"<html>not an image</html>", b""])
+def test_non_jpeg_png_is_rejected(client, auth, content):
+    assert post(client, auth, content=content).status_code == 415
+
+
+def test_jpeg_magic_with_garbage_is_rejected(client, auth):
+    response = post(client, auth, content=b"\xff\xd8\xff" + b"garbage" * 50)
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Image could not be decoded"}
+
+
+def test_truncated_image_is_rejected(client, auth):
+    image = make_image(size=(512, 512))
+    assert post(client, auth, content=image[: len(image) // 2]).status_code == 422
+
+
+@pytest.mark.parametrize("size", [(32, 256), (256, 8001)])
+def test_out_of_range_dimensions_are_rejected(client, auth, size):
+    assert post(client, auth, content=make_image("PNG", size)).status_code == 422
+
+
+def test_unexpected_error_does_not_leak_details(client, auth, monkeypatch):
+    def explode(_):
+        raise RuntimeError("secret internal detail")
+
+    monkeypatch.setattr(main, "read_image", explode)
+    response = post(client, auth)
+    assert response.status_code == 500
+    assert "secret internal detail" not in response.text
+    assert "Traceback" not in response.text

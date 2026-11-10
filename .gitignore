@@ -1,2 +1,7 @@
 .claude/settings.json
 .claude/*.graphify-bak
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+data/

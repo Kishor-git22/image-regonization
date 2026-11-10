@@ -1,0 +1,10 @@
+[tool.uv.workspace]
+members = ["backend", "ai"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+# Short tracebacks: the long form prints function arguments, which can include secrets.
+addopts = "--tb=short"
+testpaths = ["backend/tests"]
