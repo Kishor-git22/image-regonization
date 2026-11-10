@@ -18,11 +18,17 @@ from artlens_ai.settings import Settings
 COLLECTION = "artworks"
 SKELETON = "skeleton"
 PALETTE = "palette"
+# Visual words live in their own collection: one sparse vector per artwork.
+WORDS_COLLECTION = "artwork_words"
+WORDS = "words"
+WORDS_BATCH = 256
 # pHash is split into 4 bands of 16 bits. Two near-identical images share at least one band,
 # so a lookup is a few set reads instead of a scan over every artwork.
 PHASH_BANDS = 4
 BAND_BITS = PHASH_SIZE * PHASH_SIZE // PHASH_BANDS
 MAX_PHASH_DISTANCE = 6
+# Prefix for every pHash key in Valkey. Tests use their own, so they never touch real data.
+PHASH_PREFIX = "phash"
 
 
 def qdrant(settings: Settings) -> QdrantClient:
@@ -64,7 +70,11 @@ def ensure_collection(client: QdrantClient) -> bool:
 
 def bands(phash: int) -> list[str]:
     mask = (1 << BAND_BITS) - 1
-    return [f"phash:{band}:{(phash >> (band * BAND_BITS)) & mask}" for band in range(PHASH_BANDS)]
+    return [f"{PHASH_PREFIX}:{band}:{(phash >> (band * BAND_BITS)) & mask}" for band in range(PHASH_BANDS)]
+
+
+def phash_values_key() -> str:
+    return f"{PHASH_PREFIX}:value"
 
 
 def keypoint_path(settings: Settings, artwork_id: str) -> "object":
@@ -94,7 +104,7 @@ def store(
     pipeline = cache.pipeline()
     for key in bands(print_.phash):
         pipeline.sadd(key, artwork_id)
-    pipeline.hset("phash:value", artwork_id, str(print_.phash))
+    pipeline.hset(phash_values_key(), artwork_id, str(print_.phash))
     pipeline.execute()
     path = keypoint_path(settings, artwork_id)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -117,7 +127,7 @@ def phash_lookup(cache: redis.Redis, phash: int, max_distance: int = MAX_PHASH_D
     if not candidates:
         return []
     ids = [candidate.decode() for candidate in candidates]
-    stored = cache.hmget("phash:value", ids)
+    stored = cache.hmget(phash_values_key(), ids)
     near = [
         (hamming(phash, int(value)), artwork_id)
         for artwork_id, value in zip(ids, stored, strict=True)
@@ -147,12 +157,63 @@ def search_vectors(client: QdrantClient, print_: Fingerprint, limit: int) -> lis
     return [(hit.payload["artwork_id"], hit.score, palette_scores.get(hit.payload["artwork_id"], 0.0)) for hit in hits]
 
 
-def indexed_ids(client: QdrantClient) -> set[str]:
-    """Artwork ids already in the collection, so a rebuild can resume."""
+def indexed_ids(client: QdrantClient, collection: str | None = None) -> set[str]:
+    """Artwork ids already in a collection, so a rebuild can resume."""
+    collection = collection or COLLECTION
+    if not client.collection_exists(collection):
+        return set()
     found: set[str] = set()
     offset = None
     while True:
-        points, offset = client.scroll(COLLECTION, limit=1000, offset=offset, with_payload=True, with_vectors=False)
+        points, offset = client.scroll(collection, limit=1000, offset=offset, with_payload=True, with_vectors=False)
         found |= {point.payload["artwork_id"] for point in points}
         if offset is None:
             return found
+
+
+def ensure_words_collection(client: QdrantClient, recreate: bool = False) -> bool:
+    """Create the visual-words collection. Returns True if it was created now.
+
+    `recreate` empties it first, which a new vocabulary needs: word ids from an old
+    vocabulary mean nothing under a new one.
+    """
+    if recreate and client.collection_exists(WORDS_COLLECTION):
+        client.delete_collection(WORDS_COLLECTION)
+    if client.collection_exists(WORDS_COLLECTION):
+        return False
+    client.create_collection(
+        WORDS_COLLECTION,
+        vectors_config={},
+        sparse_vectors_config={WORDS: models.SparseVectorParams()},
+    )
+    return True
+
+
+def store_words(client: QdrantClient, items: list[tuple[str, np.ndarray, np.ndarray]]) -> None:
+    """Save (artwork_id, word indices, weights) for several artworks at once."""
+    for start in range(0, len(items), WORDS_BATCH):
+        client.upsert(
+            WORDS_COLLECTION,
+            points=[
+                models.PointStruct(
+                    id=point_id(artwork_id),
+                    vector={WORDS: models.SparseVector(indices=indices.tolist(), values=values.tolist())},
+                    payload={"artwork_id": artwork_id},
+                )
+                for artwork_id, indices, values in items[start : start + WORDS_BATCH]
+            ],
+            wait=True,
+        )
+
+
+def search_words(client: QdrantClient, indices: np.ndarray, values: np.ndarray, limit: int) -> list[tuple[str, float]]:
+    """Artworks sharing the most weighted words with the query, best first."""
+    if len(indices) == 0:
+        return []
+    hits = client.query_points(
+        WORDS_COLLECTION,
+        query=models.SparseVector(indices=indices.tolist(), values=values.tolist()),
+        using=WORDS,
+        limit=limit,
+    ).points
+    return [(hit.payload["artwork_id"], hit.score) for hit in hits]

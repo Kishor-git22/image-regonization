@@ -30,22 +30,30 @@ def test_a_one_bit_difference_still_shares_most_bands():
 
 
 @pytest.fixture
-def services(tmp_path):
-    """Point the index at a throwaway collection and key prefix."""
+def services(tmp_path, monkeypatch):
+    """Point every part of the index at throwaway names.
+
+    Collections and Valkey keys are all renamed, so these tests can never read, overwrite
+    or delete the real index, the real visual words, or the real pHash store.
+    """
     settings = Settings(data_dir=tmp_path)
     client = index.qdrant(settings)
     cache = index.valkey(settings)
-    collection = "artworks_test"
-    original = index.COLLECTION
-    index.COLLECTION = collection
-    if client.collection_exists(collection):
-        client.delete_collection(collection)
+    monkeypatch.setattr(index, "COLLECTION", "artworks_test")
+    monkeypatch.setattr(index, "WORDS_COLLECTION", "artwork_words_test")
+    monkeypatch.setattr(index, "PHASH_PREFIX", "phash-test")
+
+    def clean() -> None:
+        for collection in (index.COLLECTION, index.WORDS_COLLECTION):
+            if client.collection_exists(collection):
+                client.delete_collection(collection)
+        for key in cache.scan_iter("phash-test:*", count=1000):
+            cache.delete(key)
+
+    clean()
     index.ensure_collection(client)
-    for key in [*bands(0), "phash:value"]:
-        cache.delete(key)
     yield settings, client, cache
-    client.delete_collection(collection)
-    index.COLLECTION = original
+    clean()
 
 
 @integration
@@ -91,58 +99,114 @@ def test_missing_keypoints_return_none(services):
     assert index.load_keypoints(settings, "met:nothing") is None
 
 
-@integration
-def test_build_index_is_resumable(services, monkeypatch, tmp_path):
-    settings, client, cache = services
-    image_path = tmp_path / "images" / "met" / "1.jpg"
-    image_path.parent.mkdir(parents=True)
+class FakeConnection:
+    """Stands in for the catalog query build_index makes."""
+
+    def __init__(self, rows: list[tuple[str, str]]):
+        self.rows = rows
+
+    def execute(self, *_):
+        return self
+
+    def fetchall(self):
+        return self.rows
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+
+@pytest.fixture
+def catalog(services, monkeypatch, tmp_path):
+    """Write synthetic artworks to disk and point build_index at them."""
     import cv2
 
-    cv2.imwrite(str(image_path), artwork(5, (600, 500)))
+    _, client, cache = services
 
-    class FakeConnection:
-        def execute(self, *_):
-            return self
+    def arrange(seeds: list[int], broken: bool = False) -> list[str]:
+        rows = []
+        for seed in seeds:
+            path = tmp_path / "images" / "met" / f"{seed}.jpg"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if broken:
+                path.write_bytes(b"not an image")
+            else:
+                cv2.imwrite(str(path), artwork(seed, (600, 500)))
+            rows.append((f"met:{seed}", f"images/met/{seed}.jpg"))
+        monkeypatch.setattr(build_index, "connect", lambda settings: FakeConnection(rows))
+        monkeypatch.setattr(build_index.index, "qdrant", lambda settings: client)
+        monkeypatch.setattr(build_index.index, "valkey", lambda settings: cache)
+        return [artwork_id for artwork_id, _ in rows]
 
-        def fetchall(self):
-            return [("met:1", "images/met/1.jpg")]
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_):
-            return False
-
-    monkeypatch.setattr(build_index, "connect", lambda settings: FakeConnection())
-    monkeypatch.setattr(build_index.index, "qdrant", lambda settings: client)
-    monkeypatch.setattr(build_index.index, "valkey", lambda settings: cache)
-
-    assert build_index.run(settings) == {"indexed": 1, "skipped": 0, "failed": 0}
-    # Second pass: already indexed, so it is skipped rather than written again.
-    assert build_index.run(settings) == {"indexed": 0, "skipped": 1, "failed": 0}
-    assert client.count(index.COLLECTION).count == 1
+    return arrange
 
 
 @integration
-def test_build_index_counts_an_unreadable_file_as_failed_and_carries_on(services, monkeypatch, tmp_path):
-    settings, client, cache = services
-    (tmp_path / "images" / "met").mkdir(parents=True)
-    (tmp_path / "images" / "met" / "broken.jpg").write_bytes(b"not an image")
+def test_build_index_is_resumable(services, catalog):
+    settings, client, _ = services
+    # Three artworks, not one: with a single artwork every word is in "every" artwork, so
+    # tf-idf rightly gives all of them zero weight.
+    catalog([5, 6, 7])
+    first = build_index.run(settings, words=64)
+    assert first == {"indexed": 3, "skipped": 0, "failed": 0, "words_indexed": 3, "words_empty": 0}
+    # Second pass: fingerprints and words are both already there, so nothing is rewritten.
+    second = build_index.run(settings, words=64)
+    assert second == {"indexed": 0, "skipped": 3, "failed": 0, "words_indexed": 0, "words_empty": 0}
+    assert client.count(index.COLLECTION).count == 3
+    assert client.count(index.WORDS_COLLECTION).count == 3
 
-    class FakeConnection:
-        def execute(self, *_):
-            return self
 
-        def fetchall(self):
-            return [("met:broken", "images/met/broken.jpg")]
+@integration
+def test_build_index_counts_an_unreadable_file_as_failed_and_carries_on(services, catalog):
+    settings, _, _ = services
+    catalog([9], broken=True)
+    assert build_index.run(settings, words=64) == {
+        "indexed": 0,
+        "skipped": 0,
+        "failed": 1,
+        "words_indexed": 0,
+        "words_empty": 0,
+    }
 
-        def __enter__(self):
-            return self
 
-        def __exit__(self, *_):
-            return False
+@integration
+def test_visual_words_find_each_artwork_from_a_phone_like_view(services, catalog):
+    from artlens_ai import views, vocabulary
+    from artlens_ai.fingerprint import fingerprint
 
-    monkeypatch.setattr(build_index, "connect", lambda settings: FakeConnection())
-    monkeypatch.setattr(build_index.index, "qdrant", lambda settings: client)
-    monkeypatch.setattr(build_index.index, "valkey", lambda settings: cache)
-    assert build_index.run(settings) == {"indexed": 0, "skipped": 0, "failed": 1}
+    settings, client, _ = services
+    ids = catalog([11, 12, 13, 14, 15, 16])
+    build_index.run(settings, words=1024)
+    model = vocabulary.load(vocabulary.path(settings.data_dir))
+    assert model is not None
+    for number, artwork_id in enumerate(ids):
+        image = artwork(11 + number, (600, 500))
+        query = fingerprint(views.make(image, "angled", number))
+        hits = index.search_words(client, *vocabulary.weights(query.descriptors, model), 5)
+        assert hits[0][0] == artwork_id
+
+
+@integration
+def test_a_new_vocabulary_replaces_every_stored_word(services, catalog):
+    from artlens_ai import vocabulary
+
+    settings, client, _ = services
+    catalog([21, 22, 23])
+    build_index.run(settings, words=64)
+    first = vocabulary.load(vocabulary.path(settings.data_dir))
+    rebuilt = build_index.run(settings, rebuild_vocabulary=True, words=32)
+    # Words from the old vocabulary are meaningless now, so all three were re-stored.
+    assert rebuilt["words_indexed"] == 3
+    assert client.count(index.WORDS_COLLECTION).count == 3
+    assert vocabulary.load(vocabulary.path(settings.data_dir)).size != first.size
+
+
+@integration
+def test_tests_leave_the_real_pHash_store_alone(services):
+    _, _, cache = services
+    print_ = fingerprint(artwork(31, (600, 500)))
+    index.store(services[1], cache, services[0], "met:31", print_)
+    assert cache.hexists("phash-test:value", "met:31")
+    assert not cache.hexists("phash:value", "met:31")

@@ -131,7 +131,7 @@ Ingest and training are commands from the same code, not services.
 | **0. Setup** ✓ code done | 1 | Compose file, uv workspace, settings, `/health`, `/v1/scan` stub with API key and upload validation | 23 unit and API tests | All three services "up" on `/health` |
 | **1a. Catalog + images** ✓ built | 2–3 | Met and AIC loaders, image downloader, Postgres schema and migrations, the ingest command | 37 unit and integration tests; a real 400-work run | 997 CC0 works stored with images |
 | **1b. No-AI baseline** ✓ built | 4–6 | pHash + skeleton + SIFT/RANSAC matcher, the real `/v1/scan`, image endpoint, rate limit, read-only DB role, `eval.py` | 170 tests, plus a regression gate on the measured floors | **Done:** 2 102 works indexed. Full views 100%, zero false matches, p95 68 ms. Zoomed and partial are weak and need tiles |
-| **1c. Tile vectors** | 7 | Index each artwork's 2x2 and 4x4 tiles, so a zoomed detail or a cropped half can be shortlisted | Tile recall per view type | Zoomed and partial recall clearly above the 0% and 15% measured without tiles |
+| **1c. Zoomed + partial views** ✓ built | 7 | **Visual words** replace the skeleton for the shortlist: SIFT keypoints mapped to a 4 096-word vocabulary trained on our own artworks, stored as sparse vectors. Tile vectors were tried first and rejected | Vocabulary, index and search tests; a words test against real Qdrant | Zoomed and partial far above the 1% and 22% baseline, with no new false matches |
 | **2. ArtLens-Net v1** | 8–13 | Multi-view generator, the model and its contrastive training loop, train on 50k works, view vectors in Qdrant, fuse with the baseline channels | View-generator and loss tests, a tiny overfit test, a 50-photo eval in CI | recall@1 ≥ 90% on full views, and clearly above the baseline |
 | **3. MVP app** | 14–17 | Expo app with the three screens, auto-capture, API client, error states, scan cache, rate limiting. Runs on both phones | Jest component tests, Maestro scan-to-result flow | p95 < 1.5 s on the phone |
 | **4. Partial + signature** | 18–22 | Retrain on all works, tile and zoom tuning, a signature model trained on signature crops, a phone-sized ArtLens-Net | Signature tests, eval per view type | Partial ≥ 80%, signature ≥ 60% |
@@ -160,26 +160,56 @@ ArtLens uses no existing AI. It has one trained model of its own, and everything
 
 ### Measuring
 
-### Measured so far (no trained model, 2 102 artworks, synthetic views)
+### Measured so far (no trained model, synthetic views)
 
-| View | recall@1 | Note |
+The same 280 synthetic queries against 2 102 artworks, so every column compares directly:
+
+| View | Skeleton (Phase 1b) | Tiles, best layout | **Visual words (Phase 1c)** |
+|---|---|---|---|
+| Full | 100% | 100% | **100%** |
+| Angled | 72% | 57% | **98%** |
+| Screen photo | 72% | 57% | **98%** |
+| Partial | 22% | 14% | **60%** |
+| Zoomed | 1% | 4% | **32%** |
+| False matches | 4 | 4–7 | **0** |
+
+**At full size (10 088 artworks, 400 queries, identical for both):**
+
+| View | Skeleton | **Visual words** |
 |---|---|---|
-| Full | 100% | Already clears the 90% gate |
-| Angled | 73% | |
-| Screen photo | 65% | |
-| Partial | 15% | One vector per artwork cannot represent half a painting |
-| Zoomed | 0% | Same cause |
-| False matches | 0 | After raising the inlier threshold to 40 |
-| Latency | p50 52 ms, p95 68 ms | Against a 1 500 ms budget |
+| Full | 98% | **99%** |
+| Angled | 50% | **94%** |
+| Screen photo | 52% | **88%** |
+| Partial | 21% | **64%** |
+| Zoomed | 1% | **16%** |
+| **Overall** | 44% | **72%** |
+| Wrong answers | 6 | **3** |
+| p95 latency | | 77 ms |
 
-The bottleneck is the shortlist, not the proof: when the right artwork does reach the
-shortlist, geometry confirms it with a median of 36 inliers on zoomed views and 91 on
-partial ones. Tiles are therefore the next change, before any model training.
+Two of the three wrong answers are pairs of near-identical records in AIC's own catalog
+(the same title, artist and date; pHash 2 bits apart). No matcher can separate them from a
+photo, and the answer shown is still right for the person scanning. Zoomed views fell from
+32% to 16% as the index grew five times larger: they are the clearest remaining gap.
+
+**Why tiles failed.** The skeleton descriptor is too coarse to tell small regions apart:
+one tile of a landscape looks like a tile of a hundred other landscapes. Every extra tile
+added more look-alikes than correct hits, so angled and partial views got worse and false
+matches rose. Five layouts from 5 to 54 points per artwork were tried; none helped.
+
+**Why visual words work.** They describe an image by its small local patches, and a zoomed
+or cropped photo keeps many of the same patches as the full artwork. This is classic
+instance retrieval, built only from our own data.
+
+**What still limits zoomed views.** Index keypoints are taken at 512 px. A tight zoom shows
+detail that is not present at that size. Indexing denser keypoints at 1 024 px lifted
+zoomed to 54% and partial to 70%, but cost a little on angled and screen views, took three
+times longer to verify, and let one false match through. It is the first candidate for
+further work, once real photos show how much it matters.
 
 | Item | Plan |
 |---|---|
 | Metrics | recall@1 and recall@5 per view type, false-match rate on unknown works, p50 and p95 time per stage |
-| Order of experiments | No-AI baseline → + ArtLens-Net → + tiles → rerank weights. A channel stays only if it adds ≥ 1 point of recall or cuts false matches |
+| Order of experiments | No-AI baseline → visual words (done) → denser keypoints → ArtLens-Net. A channel stays only if it adds ≥ 1 point of recall or cuts false matches |
 | Thresholds | `MATCH_INLIERS` and `CANDIDATE_INLIERS` set where false matches stay ≤ 1% |
 | Tracking | One results file per training run and eval run, charted over time |
 
@@ -243,5 +273,5 @@ Standards applied: OWASP ASVS (V2 authentication, V5 validation, V7 errors and l
 ## 10. Next actions
 
 1. Start shooting the test set. The synthetic numbers above are optimistic, and only real photos settle them.
-2. Phase 1c: tile vectors, the cheapest fix for the zoomed and partial views.
+2. Measure visual words on real photos, then decide on denser keypoints for zoomed views.
 3. Then ingest 50k works and train ArtLens-Net v1 against this baseline.
