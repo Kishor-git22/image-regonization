@@ -130,12 +130,13 @@ Ingest and training are commands from the same code, not services.
 |---|---|---|---|---|
 | **0. Setup** ✓ code done | 1 | Compose file, uv workspace, settings, `/health`, `/v1/scan` stub with API key and upload validation | 23 unit and API tests | All three services "up" on `/health` |
 | **1a. Catalog + images** ✓ built | 2–3 | Met and AIC loaders, image downloader, Postgres schema and migrations, the ingest command | 37 unit and integration tests; a real 400-work run | 997 CC0 works stored with images |
-| **1b. No-AI baseline** | 4–6 | pHash + skeleton + SIFT/RANSAC matcher, the real `/v1/scan`, `eval.py`. Shoot the test set. Ingest 50k works | Each matcher stage, API contract tests | 50k works indexed; a measured baseline recall with no trained model |
-| **2. ArtLens-Net v1** | 7–12 | Multi-view generator, the model and its contrastive training loop, train on 50k works, view vectors in Qdrant, fuse with the baseline channels | View-generator and loss tests, a tiny overfit test, a 50-photo eval in CI | recall@1 ≥ 90% on full views, and clearly above the baseline |
-| **3. MVP app** | 13–16 | Expo app with the three screens, auto-capture, API client, error states, scan cache, rate limiting. Runs on both phones | Jest component tests, Maestro scan-to-result flow | p95 < 1.5 s on the phone |
-| **4. Partial + signature** | 17–21 | Retrain on all works, tile and zoom tuning, a signature model trained on signature crops, a phone-sized ArtLens-Net | Signature tests, eval per view type | Partial ≥ 80%, signature ≥ 60% |
-| **5. Text** | 22–23 | Curator text and a template for "About this work", shown as plain text. Our own small text model is a stretch goal | Template tests for missing fields | Every result shows correct text and a museum credit |
-| **6. Scale + harden** | 24–29 | Add NGA and Rijksmuseum (~600k works), vector quantization, launchd services, Caddy + Tailscale, backups with a tested restore, dashboards | Load test at 10 scans/s, a restore drill | Every gate holds at full scale |
+| **1b. No-AI baseline** ✓ built | 4–6 | pHash + skeleton + SIFT/RANSAC matcher, the real `/v1/scan`, image endpoint, rate limit, read-only DB role, `eval.py` | 170 tests, plus a regression gate on the measured floors | **Done:** 2 102 works indexed. Full views 100%, zero false matches, p95 68 ms. Zoomed and partial are weak and need tiles |
+| **1c. Tile vectors** | 7 | Index each artwork's 2x2 and 4x4 tiles, so a zoomed detail or a cropped half can be shortlisted | Tile recall per view type | Zoomed and partial recall clearly above the 0% and 15% measured without tiles |
+| **2. ArtLens-Net v1** | 8–13 | Multi-view generator, the model and its contrastive training loop, train on 50k works, view vectors in Qdrant, fuse with the baseline channels | View-generator and loss tests, a tiny overfit test, a 50-photo eval in CI | recall@1 ≥ 90% on full views, and clearly above the baseline |
+| **3. MVP app** | 14–17 | Expo app with the three screens, auto-capture, API client, error states, scan cache, rate limiting. Runs on both phones | Jest component tests, Maestro scan-to-result flow | p95 < 1.5 s on the phone |
+| **4. Partial + signature** | 18–22 | Retrain on all works, tile and zoom tuning, a signature model trained on signature crops, a phone-sized ArtLens-Net | Signature tests, eval per view type | Partial ≥ 80%, signature ≥ 60% |
+| **5. Text** | 23–24 | Curator text and a template for "About this work", shown as plain text. Our own small text model is a stretch goal | Template tests for missing fields | Every result shows correct text and a museum credit |
+| **6. Scale + harden** | 25–30 | Add NGA and Rijksmuseum (~600k works), vector quantization, launchd services, Caddy + Tailscale, backups with a tested restore, dashboards | Load test at 10 scans/s, a restore drill | Every gate holds at full scale |
 
 ## 6. AI plan
 
@@ -158,6 +159,22 @@ ArtLens uses no existing AI. It has one trained model of its own, and everything
 - **Sizes:** one model for the server, and a smaller one distilled from it for the phone.
 
 ### Measuring
+
+### Measured so far (no trained model, 2 102 artworks, synthetic views)
+
+| View | recall@1 | Note |
+|---|---|---|
+| Full | 100% | Already clears the 90% gate |
+| Angled | 73% | |
+| Screen photo | 65% | |
+| Partial | 15% | One vector per artwork cannot represent half a painting |
+| Zoomed | 0% | Same cause |
+| False matches | 0 | After raising the inlier threshold to 40 |
+| Latency | p50 52 ms, p95 68 ms | Against a 1 500 ms budget |
+
+The bottleneck is the shortlist, not the proof: when the right artwork does reach the
+shortlist, geometry confirms it with a median of 36 inliers on zoomed views and 91 on
+partial ones. Tiles are therefore the next change, before any model training.
 
 | Item | Plan |
 |---|---|
@@ -197,7 +214,10 @@ ArtLens uses no existing AI. It has one trained model of its own, and everything
 | Anyone on the network calling the API | `X-API-Key`, at least 32 characters, compared in constant time | Built |
 | Hostile or huge uploads | 8 MB cap, JPEG/PNG magic bytes, 64–8000 px per side, full decode before use | Built |
 | Chunked uploads that hide their size | Body limit in Caddy | Phase 6 |
-| Flooding `/v1/scan` | Rate limit per key; queue the heavy verification step | Phase 3 |
+| Flooding `/v1/scan` | 60 scans a minute per key, counted in Valkey | Built |
+| A costly image exhausting the box | Resized to 512 px first, SIFT capped at 1 000 keypoints, only the top 10 verified | Built |
+| The API writing to the catalog | It connects as a role that can only read `artworks` and `artists` | Built |
+| A tampered row handing out any file | The image endpoint refuses a path outside the image folder | Built |
 | Leaked internals in errors or logs | Generic error bodies; logs hold error types, IDs and timings only | Built |
 | Exposed databases | Bound to 127.0.0.1, each with a password | Built |
 | Secrets in git | `.env` is git-ignored; only `.env.example` is committed; a weak key stops startup | Built |
@@ -222,6 +242,6 @@ Standards applied: OWASP ASVS (V2 authentication, V5 validation, V7 errors and l
 
 ## 10. Next actions
 
-1. Start shooting the test set. Nothing can be tuned without it.
-2. Phase 1b: the no-AI baseline matcher (pHash + skeleton + SIFT/RANSAC) and the real `/v1/scan`, measured on the test set.
-3. Then ingest 50k works and train ArtLens-Net v1 against that baseline.
+1. Start shooting the test set. The synthetic numbers above are optimistic, and only real photos settle them.
+2. Phase 1c: tile vectors, the cheapest fix for the zoomed and partial views.
+3. Then ingest 50k works and train ArtLens-Net v1 against this baseline.

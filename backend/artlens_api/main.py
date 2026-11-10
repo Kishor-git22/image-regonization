@@ -4,6 +4,9 @@ import logging
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
+from artlens_ai import index, search
+from artlens_ai.fingerprint import ImageError
+from artlens_ai.settings import Settings as AiSettings
 from fastapi import (
     Depends,
     FastAPI,
@@ -15,12 +18,14 @@ from fastapi import (
     Response,
     UploadFile,
 )
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image
 from pydantic import BaseModel
 
+from artlens_api import catalog
 from artlens_api.config import Settings, get_settings
 from artlens_api.health import CHECK_ERRORS, CHECKS
+from artlens_api.ratelimit import allow
 
 logger = logging.getLogger(__name__)
 
@@ -32,11 +37,30 @@ IMAGE_MAGIC = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
+# One set of clients for the process: each opens a connection pool.
+_clients: dict[str, object] = {}
+
+
+def get_clients() -> dict[str, object]:
+    if not _clients:
+        ai_settings = AiSettings()
+        _clients.update(
+            ai=ai_settings,
+            qdrant=index.qdrant(ai_settings),
+            valkey=index.valkey(ai_settings),
+        )
+    return _clients
+
+
+ClientsDep = Annotated[dict, Depends(get_clients)]
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     get_settings()  # refuse to start with missing or weak configuration
+    get_clients()
     yield
+    _clients.clear()
 
 
 app = FastAPI(title="ArtLens API", version="0.1.0", lifespan=lifespan)
@@ -53,10 +77,21 @@ async def reject_oversized_body(request: Request, call_next):
     return await call_next(request)
 
 
-def require_api_key(settings: SettingsDep, x_api_key: Annotated[str | None, Header()] = None) -> None:
+def require_api_key(settings: SettingsDep, x_api_key: Annotated[str | None, Header()] = None) -> str:
     expected = settings.api_key.get_secret_value().encode()
     if x_api_key is None or not hmac.compare_digest(x_api_key.encode(), expected):
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
+    return x_api_key
+
+
+ApiKeyDep = Annotated[str, Depends(require_api_key)]
+
+
+def catalog_connection(ai_settings: AiSettings):
+    """Open a catalog connection as the read-only role."""
+    from artlens_ai.db import connect
+
+    return connect(ai_settings, user=ai_settings.api_postgres_user, password=ai_settings.api_postgres_password)
 
 
 def read_image(upload: UploadFile) -> bytes:
@@ -93,6 +128,32 @@ class ScanResponse(BaseModel):
     about: str | None = None
 
 
+def build_response(result: search.Result, records: dict[str, dict]) -> ScanResponse:
+    """Turn a search result plus catalog rows into the app's response."""
+    if result.status == "match":
+        row = records.get(result.artwork_id)
+        if row is None:
+            # Indexed but no longer in the catalog: answering would be a lie.
+            logger.warning("matched %s but it is not in the catalog", result.artwork_id)
+            return ScanResponse(status="no_match", confidence=0.0)
+        return ScanResponse(
+            status="match",
+            confidence=result.confidence,
+            artwork=catalog.artwork_payload(row),
+            artist=catalog.artist_payload(row),
+            match_region=result.region,
+            about=catalog.about(row),
+        )
+    candidates = [
+        catalog.artwork_payload(records[candidate.artwork_id]) | {"artist": catalog.artist_payload(records[candidate.artwork_id])}
+        for candidate in result.candidates
+        if candidate.artwork_id in records
+    ]
+    if not candidates:
+        return ScanResponse(status="no_match", confidence=0.0)
+    return ScanResponse(status="candidates", confidence=result.confidence, candidates=candidates)
+
+
 @app.get("/health")
 def health(settings: SettingsDep, response: Response) -> dict:
     services = {}
@@ -110,11 +171,45 @@ def health(settings: SettingsDep, response: Response) -> dict:
     return {"status": "ok" if healthy else "degraded", "services": services}
 
 
-@app.post("/v1/scan", dependencies=[Depends(require_api_key)])
+@app.post("/v1/scan")
 def scan(
+    api_key: ApiKeyDep,
+    clients: ClientsDep,
     image: Annotated[UploadFile, File()],
     hint: Annotated[Literal["full", "partial", "signature", "screen"] | None, Form()] = None,
 ) -> ScanResponse:
-    read_image(image)
-    # Phase 0 stub: the matcher arrives in Phase 2, so nothing can match yet.
-    return ScanResponse(status="no_match", confidence=0.0)
+    if not allow(clients["valkey"], api_key):
+        raise HTTPException(status_code=429, detail="Too many scans. Try again shortly.")
+    data = read_image(image)
+    try:
+        result = search.search(data, clients["ai"], clients["qdrant"], clients["valkey"])
+    except ImageError as exc:
+        raise HTTPException(status_code=422, detail="Image could not be processed") from exc
+    wanted = [result.artwork_id] if result.artwork_id else [c.artwork_id for c in result.candidates]
+    records: dict[str, dict] = {}
+    if wanted:
+        with catalog_connection(clients["ai"]) as connection:
+            records = catalog.fetch(connection, wanted)
+    return build_response(result, records)
+
+
+@app.get("/v1/artworks/{artwork_id}/image")
+def artwork_image(artwork_id: str, api_key: ApiKeyDep, clients: ClientsDep) -> FileResponse:
+    """Serve a stored artwork image.
+
+    The path comes from the database, never from the request, so a crafted id
+    cannot reach a file outside the image folder.
+    """
+    with catalog_connection(clients["ai"]) as connection:
+        row = connection.execute(
+            "SELECT image_path FROM artworks WHERE id = %s AND image_path IS NOT NULL", (artwork_id,)
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Artwork not found")
+    ai_settings = clients["ai"]
+    path = (ai_settings.data_dir / row[0]).resolve()
+    images_root = (ai_settings.data_dir / "images").resolve()
+    if not path.is_relative_to(images_root) or not path.is_file():
+        logger.warning("image for %s is missing or outside the image folder", artwork_id)
+        raise HTTPException(status_code=404, detail="Artwork not found")
+    return FileResponse(path, media_type="image/jpeg")

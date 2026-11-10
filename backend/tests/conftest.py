@@ -1,12 +1,9 @@
-import io
-
 import pytest
+from artlens_ai.search import Result
 from artlens_api.config import Settings, get_settings
-from artlens_api.main import app
+from artlens_api.main import app, get_clients
 from fastapi.testclient import TestClient
-from PIL import Image
-
-TEST_API_KEY = "t" * 32
+from helpers_api import TEST_API_KEY
 
 
 def test_settings() -> Settings:
@@ -16,13 +13,57 @@ def test_settings() -> Settings:
         postgres_user="user",
         postgres_password="password",
         postgres_db="db",
+        api_postgres_password="api-password",
         valkey_password="password",
     )
 
 
+class FakeValkey:
+    """Counts rate-limit hits without a real cache."""
+
+    def __init__(self):
+        self.counts: dict[str, int] = {}
+
+    def pipeline(self):
+        return self
+
+    def incr(self, key):
+        self.counts[key] = self.counts.get(key, 0) + 1
+        self._last = key
+        return self
+
+    def expire(self, *_, **__):
+        return self
+
+    def execute(self):
+        return [self.counts[self._last], True]
+
+
 @pytest.fixture
-def client():
+def clients(tmp_path):
+    """Stand-ins for the AI settings, Qdrant and Valkey."""
+    from artlens_ai.settings import Settings as AiSettings
+
+    return {
+        "ai": AiSettings(
+            _env_file=None,
+            postgres_user="u",
+            postgres_password="p",
+            postgres_db="d",
+            api_postgres_password="a",
+            valkey_password="v",
+            qdrant_api_key="q",
+            data_dir=tmp_path,
+        ),
+        "qdrant": object(),
+        "valkey": FakeValkey(),
+    }
+
+
+@pytest.fixture
+def client(clients):
     app.dependency_overrides[get_settings] = test_settings
+    app.dependency_overrides[get_clients] = lambda: clients
     yield TestClient(app, raise_server_exceptions=False)
     app.dependency_overrides.clear()
 
@@ -32,7 +73,9 @@ def auth():
     return {"X-API-Key": TEST_API_KEY}
 
 
-def make_image(fmt: str = "JPEG", size: tuple[int, int] = (256, 256)) -> bytes:
-    buffer = io.BytesIO()
-    Image.new("RGB", size, "teal").save(buffer, fmt)
-    return buffer.getvalue()
+@pytest.fixture
+def no_match(monkeypatch):
+    """Default search behaviour for tests that only care about validation."""
+    from artlens_api import main
+
+    monkeypatch.setattr(main.search, "search", lambda *_: Result(status="no_match", confidence=0.0))

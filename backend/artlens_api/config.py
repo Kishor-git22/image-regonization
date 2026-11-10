@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     postgres_host: str = "127.0.0.1"
     postgres_port: int = 5433
 
+    # The API only reads the catalog, so it connects as a role that cannot write.
+    api_postgres_user: str = "artlens_api"
+    api_postgres_password: SecretStr
+
     valkey_password: SecretStr
     valkey_host: str = "127.0.0.1"
     valkey_port: int = 6380

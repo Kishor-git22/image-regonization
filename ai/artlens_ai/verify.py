@@ -1,0 +1,71 @@
+"""Prove a candidate is the same artwork, using keypoint geometry.
+
+Vector search only shortlists. This step is what makes an answer exact: a homography
+with many inliers can only be found between two views of the same flat surface.
+It also returns where on the artwork the photo was taken from.
+"""
+
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+
+# Lowe's ratio test: a match counts only if it is clearly better than the runner-up.
+RATIO = 0.75
+MIN_MATCHES = 8
+RANSAC_THRESHOLD_PX = 4.0
+
+
+@dataclass(frozen=True)
+class Verification:
+    inliers: int
+    region: list[list[float]] | None
+
+
+EMPTY = Verification(inliers=0, region=None)
+
+
+def _pair(query: np.ndarray, target: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Indices of descriptors that match one-to-one and pass the ratio test."""
+    matcher = cv2.BFMatcher(cv2.NORM_L2)
+    pairs = matcher.knnMatch(query, target, k=2)
+    query_index, target_index = [], []
+    for pair in pairs:
+        if len(pair) == 2 and pair[0].distance < RATIO * pair[1].distance:
+            query_index.append(pair[0].queryIdx)
+            target_index.append(pair[0].trainIdx)
+    return np.array(query_index, int), np.array(target_index, int)
+
+
+def verify(
+    query_points: np.ndarray,
+    query_descriptors: np.ndarray,
+    target_points: np.ndarray,
+    target_descriptors: np.ndarray,
+    query_size: tuple[int, int],
+) -> Verification:
+    """Count inliers between two keypoint sets, and map the query's frame onto the target.
+
+    `region` is the four corners of the query image expressed in the target artwork's
+    coordinates, which is the area of the original the photo shows.
+    """
+    if len(query_descriptors) < MIN_MATCHES or len(target_descriptors) < MIN_MATCHES:
+        return EMPTY
+    query_index, target_index = _pair(query_descriptors, target_descriptors)
+    if len(query_index) < MIN_MATCHES:
+        return EMPTY
+    source = query_points[query_index].reshape(-1, 1, 2)
+    destination = target_points[target_index].reshape(-1, 1, 2)
+    # MAGSAC++ is steadier than plain RANSAC when many matches are wrong.
+    matrix, mask = cv2.findHomography(source, destination, cv2.USAC_MAGSAC, RANSAC_THRESHOLD_PX)
+    if matrix is None or mask is None:
+        return EMPTY
+    inliers = int(mask.sum())
+    if inliers < MIN_MATCHES:
+        return Verification(inliers=inliers, region=None)
+    width, height = query_size
+    corners = np.array([[0, 0], [width, 0], [width, height], [0, height]], np.float32).reshape(-1, 1, 2)
+    projected = cv2.perspectiveTransform(corners, matrix).reshape(4, 2)
+    if not np.isfinite(projected).all():
+        return Verification(inliers=inliers, region=None)
+    return Verification(inliers=inliers, region=projected.round(1).tolist())

@@ -12,7 +12,11 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "redis>=5.2",
     "httpx>=0.28",
+    "artlens-ai",
 ]
+
+[tool.uv.sources]
+artlens-ai = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

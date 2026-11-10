@@ -1,0 +1,158 @@
+"""Where each fingerprint is kept: vectors in Qdrant, pHash buckets in Valkey, keypoints on disk."""
+
+import warnings
+
+import numpy as np
+import redis
+from qdrant_client import QdrantClient, models
+
+from artlens_ai.fingerprint import (
+    PALETTE_DIM,
+    PHASH_SIZE,
+    SKELETON_DIM,
+    Fingerprint,
+    hamming,
+)
+from artlens_ai.settings import Settings
+
+COLLECTION = "artworks"
+SKELETON = "skeleton"
+PALETTE = "palette"
+# pHash is split into 4 bands of 16 bits. Two near-identical images share at least one band,
+# so a lookup is a few set reads instead of a scan over every artwork.
+PHASH_BANDS = 4
+BAND_BITS = PHASH_SIZE * PHASH_SIZE // PHASH_BANDS
+MAX_PHASH_DISTANCE = 6
+
+
+def qdrant(settings: Settings) -> QdrantClient:
+    # The warning is about sending an API key over plain HTTP; this only ever talks to localhost.
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message="Api key is used with an insecure connection")
+        return QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key.get_secret_value(), timeout=30)
+
+
+def valkey(settings: Settings) -> redis.Redis:
+    return redis.Redis(
+        host=settings.valkey_host,
+        port=settings.valkey_port,
+        password=settings.valkey_password.get_secret_value(),
+        socket_timeout=5,
+    )
+
+
+def point_id(artwork_id: str) -> str:
+    """A stable UUID per artwork, so re-indexing replaces the point instead of adding one."""
+    import uuid
+
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"artlens:{artwork_id}"))
+
+
+def ensure_collection(client: QdrantClient) -> bool:
+    """Create the collection if it is missing. Returns True if it was created now."""
+    if client.collection_exists(COLLECTION):
+        return False
+    client.create_collection(
+        COLLECTION,
+        vectors_config={
+            SKELETON: models.VectorParams(size=SKELETON_DIM, distance=models.Distance.COSINE),
+            PALETTE: models.VectorParams(size=PALETTE_DIM, distance=models.Distance.COSINE),
+        },
+    )
+    return True
+
+
+def bands(phash: int) -> list[str]:
+    mask = (1 << BAND_BITS) - 1
+    return [f"phash:{band}:{(phash >> (band * BAND_BITS)) & mask}" for band in range(PHASH_BANDS)]
+
+
+def keypoint_path(settings: Settings, artwork_id: str) -> "object":
+    source, _, source_id = artwork_id.partition(":")
+    return settings.data_dir / "keypoints" / source / f"{source_id}.npz"
+
+
+def store(
+    client: QdrantClient,
+    cache: redis.Redis,
+    settings: Settings,
+    artwork_id: str,
+    print_: Fingerprint,
+) -> None:
+    """Save every signal for one artwork."""
+    client.upsert(
+        COLLECTION,
+        points=[
+            models.PointStruct(
+                id=point_id(artwork_id),
+                vector={SKELETON: print_.skeleton.tolist(), PALETTE: print_.palette.tolist()},
+                payload={"artwork_id": artwork_id, "phash": str(print_.phash), "size": list(print_.size)},
+            )
+        ],
+        wait=True,
+    )
+    pipeline = cache.pipeline()
+    for key in bands(print_.phash):
+        pipeline.sadd(key, artwork_id)
+    pipeline.hset("phash:value", artwork_id, str(print_.phash))
+    pipeline.execute()
+    path = keypoint_path(settings, artwork_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(path, points=print_.keypoints, descriptors=print_.descriptors, size=np.array(print_.size))
+
+
+def load_keypoints(settings: Settings, artwork_id: str) -> tuple[np.ndarray, np.ndarray] | None:
+    path = keypoint_path(settings, artwork_id)
+    if not path.exists():
+        return None
+    with np.load(path) as data:
+        return data["points"], data["descriptors"]
+
+
+def phash_lookup(cache: redis.Redis, phash: int, max_distance: int = MAX_PHASH_DISTANCE) -> list[str]:
+    """Artwork ids whose pHash is within `max_distance` bits. Empty for an ordinary photo."""
+    candidates: set[bytes] = set()
+    for key in bands(phash):
+        candidates |= cache.smembers(key)
+    if not candidates:
+        return []
+    ids = [candidate.decode() for candidate in candidates]
+    stored = cache.hmget("phash:value", ids)
+    near = [
+        (hamming(phash, int(value)), artwork_id)
+        for artwork_id, value in zip(ids, stored, strict=True)
+        if value is not None and hamming(phash, int(value)) <= max_distance
+    ]
+    return [artwork_id for _, artwork_id in sorted(near)]
+
+
+def search_vectors(client: QdrantClient, print_: Fingerprint, limit: int) -> list[tuple[str, float, float]]:
+    """Shortlist by skeleton, then score each hit on palette too.
+
+    Returns (artwork_id, skeleton score, palette score). Both scores are cosine
+    similarities, so higher is closer.
+    """
+    hits = client.query_points(COLLECTION, query=print_.skeleton.tolist(), using=SKELETON, limit=limit).points
+    if not hits:
+        return []
+    ids = [hit.payload["artwork_id"] for hit in hits]
+    palettes = client.query_points(
+        COLLECTION,
+        query=print_.palette.tolist(),
+        using=PALETTE,
+        limit=limit,
+        query_filter=models.Filter(must=[models.FieldCondition(key="artwork_id", match=models.MatchAny(any=ids))]),
+    ).points
+    palette_scores = {hit.payload["artwork_id"]: hit.score for hit in palettes}
+    return [(hit.payload["artwork_id"], hit.score, palette_scores.get(hit.payload["artwork_id"], 0.0)) for hit in hits]
+
+
+def indexed_ids(client: QdrantClient) -> set[str]:
+    """Artwork ids already in the collection, so a rebuild can resume."""
+    found: set[str] = set()
+    offset = None
+    while True:
+        points, offset = client.scroll(COLLECTION, limit=1000, offset=offset, with_payload=True, with_vectors=False)
+        found |= {point.payload["artwork_id"] for point in points}
+        if offset is None:
+            return found

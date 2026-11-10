@@ -1,0 +1,145 @@
+"""Decide which artwork a photo shows, or admit that we do not know.
+
+Order matters. pHash answers an exact digital copy in milliseconds. Otherwise the
+skeleton vector shortlists, the palette breaks ties, and keypoint geometry decides.
+A wrong "match" costs more trust than an honest "not sure", so the thresholds are strict.
+"""
+
+import logging
+from dataclasses import dataclass, field
+from typing import Literal
+
+import numpy as np
+import redis
+from qdrant_client import QdrantClient
+
+from artlens_ai import index
+from artlens_ai.fingerprint import Fingerprint, decode, fingerprint
+from artlens_ai.settings import Settings
+from artlens_ai.verify import verify
+
+logger = logging.getLogger(__name__)
+
+SHORTLIST = 50
+VERIFY_TOP = 10
+# Tuned on a 120-query sample at an index of ~2100 artworks (seed 11, separate from the
+# evaluation sample). False matches clustered at 19 inliers or fewer, true matches at 40 or
+# more, so 40 removed every false match but one without costing any true match. Re-tune as
+# the index grows: the two distributions move closer together with more artworks.
+MATCH_INLIERS = 40
+# Candidates are offered as a question, not an answer, so this stays low: surfacing the
+# right artwork for the user to pick matters more here than the odd wrong suggestion.
+CANDIDATE_INLIERS = 12
+MAX_CANDIDATES = 3
+SKELETON_WEIGHT = 0.85
+PALETTE_WEIGHT = 0.15
+
+Status = Literal["match", "candidates", "no_match"]
+
+
+@dataclass(frozen=True)
+class Candidate:
+    artwork_id: str
+    inliers: int
+    score: float
+    region: list[list[float]] | None = None
+
+
+@dataclass(frozen=True)
+class Result:
+    status: Status
+    confidence: float
+    artwork_id: str | None = None
+    region: list[list[float]] | None = None
+    candidates: list[Candidate] = field(default_factory=list)
+    route: str = "vector"
+
+
+def _confidence(inliers: int) -> float:
+    """Map inlier count onto 0–1. Full confidence at roughly twice the match threshold."""
+    return round(min(1.0, inliers / (MATCH_INLIERS * 2)), 3)
+
+
+def _verified(
+    settings: Settings, print_: Fingerprint, artwork_ids: list[str], scores: dict[str, float]
+) -> list[Candidate]:
+    """Run geometry against each candidate, best first."""
+    checked = []
+    for artwork_id in artwork_ids:
+        stored = index.load_keypoints(settings, artwork_id)
+        if stored is None:
+            logger.warning("no keypoints stored for %s", artwork_id)
+            continue
+        points, descriptors = stored
+        outcome = verify(print_.keypoints, print_.descriptors, points, descriptors, print_.size)
+        checked.append(
+            Candidate(
+                artwork_id=artwork_id,
+                inliers=outcome.inliers,
+                score=scores.get(artwork_id, 0.0),
+                region=outcome.region,
+            )
+        )
+    return sorted(checked, key=lambda candidate: (-candidate.inliers, -candidate.score))
+
+
+def _decide(checked: list[Candidate], route: str) -> Result:
+    if not checked:
+        return Result(status="no_match", confidence=0.0, route=route)
+    best = checked[0]
+    if best.inliers >= MATCH_INLIERS:
+        return Result(
+            status="match",
+            confidence=_confidence(best.inliers),
+            artwork_id=best.artwork_id,
+            region=best.region,
+            route=route,
+        )
+    plausible = [candidate for candidate in checked if candidate.inliers >= CANDIDATE_INLIERS]
+    if plausible:
+        return Result(
+            status="candidates",
+            confidence=_confidence(best.inliers),
+            candidates=plausible[:MAX_CANDIDATES],
+            route=route,
+        )
+    return Result(status="no_match", confidence=0.0, route=route)
+
+
+def search(
+    image_bytes: bytes,
+    settings: Settings,
+    client: QdrantClient,
+    cache: redis.Redis,
+) -> Result:
+    """Identify the artwork in `image_bytes`."""
+    print_ = fingerprint(decode(image_bytes))
+
+    # Fast path: a screenshot or a saved copy hashes to the same value as the stored image.
+    exact = index.phash_lookup(cache, print_.phash)
+    if exact:
+        checked = _verified(settings, print_, exact[:VERIFY_TOP], {})
+        result = _decide(checked, route="phash")
+        if result.status == "match":
+            return result
+
+    hits = index.search_vectors(client, print_, SHORTLIST)
+    if not hits:
+        return Result(status="no_match", confidence=0.0)
+    ranked = sorted(
+        ((artwork_id, SKELETON_WEIGHT * skeleton + PALETTE_WEIGHT * palette) for artwork_id, skeleton, palette in hits),
+        key=lambda pair: -pair[1],
+    )
+    scores = dict(ranked)
+    checked = _verified(settings, print_, [artwork_id for artwork_id, _ in ranked[:VERIFY_TOP]], scores)
+    return _decide(checked, route="vector")
+
+
+def fingerprint_file(path: "object") -> Fingerprint:
+    """Fingerprint an image already on disk."""
+    import cv2
+
+    image = cv2.imread(str(path), cv2.IMREAD_COLOR)
+    if image is None:
+        raise ValueError(f"could not read {path}")
+    return fingerprint(np.ascontiguousarray(image))

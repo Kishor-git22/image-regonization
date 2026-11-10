@@ -10,7 +10,7 @@ Point your phone camera at any artwork (full view, angled, zoomed in, partial, o
 - **Shape:** one repo and one backend process (a modular monolith).
 - **Our own AI:** every model weight is trained by us, from scratch, only on the open museum images. No pretrained model and no outside AI service. See [section 4](#4-tech-stack).
 
-> **Status:** Phase 0 and the first half of Phase 1 are built: the data services, `/health`, a validated `/v1/scan` stub that answers `no_match`, and museum ingest (997 CC0 works from The Met and AIC stored locally). The matcher, the model and the mobile app are next. The full plan is in [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md).
+> **Status:** scanning works end to end with no trained model yet. 2 102 CC0 works from The Met and AIC are indexed, and a real photo of one comes back identified with its artist and museum credit in about 50 ms. Measured on synthetic views: **full views 100%**, angled 73%, screen 65%, partial 15%, zoomed 0%, with **zero false matches**. The weak views need tile vectors, and ArtLens-Net comes after that. The full plan is in [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md).
 
 ---
 
@@ -35,14 +35,15 @@ Point your phone camera at any artwork (full view, angled, zoomed in, partial, o
 
 **At ingest (once per artwork)** the backend builds a *fingerprint* of the artwork from many simulated "phone views":
 
-| Signal | What it captures | Used for |
-|---|---|---|
-| ArtLens-Net view vectors (~27) | Structure from full, tiled, zoomed, tilted, rotated and "photo of a screen" views | Main retrieval |
-| Skeleton descriptor | Edge + orientation map from lightness only (ignores colour casts and lighting) | Retrieval + rerank |
-| Colour palette | 8 dominant colours in Lab space | Soft tie-breaker only |
-| pHash (256-bit) | Exact/near-exact digital copies | Millisecond fast path |
-| SIFT keypoints | Local features | RANSAC proof of match |
-| Signature crop vector | The look of the artist's signature | Signature-only scans |
+| Signal | What it captures | Used for | Built? |
+|---|---|---|---|
+| Skeleton descriptor (576 floats) | Edge strength and direction over an 8x8 grid, from lightness only, so colour casts and gallery lighting matter less | The shortlist | ✓ |
+| Colour palette (32 floats) | 8 dominant colours in Lab space | Soft tie-breaker only | ✓ |
+| pHash (64-bit) | Exact or near-exact digital copies | Millisecond fast path | ✓ |
+| SIFT keypoints | Local features | The proof, and the match region | ✓ |
+| ArtLens-Net view vectors | Our own model, replacing the skeleton for the shortlist | Main retrieval | planned |
+| Tile vectors (~20 per artwork) | The skeleton of each 2x2 and 4x4 tile | Zoomed and partial views | planned |
+| Signature crop vector | The look of the artist's signature | Signature-only scans | planned |
 
 **At scan time** the phone sends a frame, the server builds the same fingerprint for it, searches, then *proves* the match with keypoint geometry. No single vector is guaranteed to be unique. The SIFT + RANSAC inlier check is what makes the answer exact.
 
@@ -157,6 +158,14 @@ The API and the AI code are two Python packages in one uv workspace. The API imp
 
 | Module | Responsibility |
 |---|---|
+| `fingerprint.py` | pHash, skeleton descriptor, Lab palette, SIFT keypoints |
+| `views.py` | Synthetic phone-like views: zoom, tilt, crop, glare, colour cast, screen photo |
+| `index.py` | Qdrant collection, pHash buckets in Valkey, keypoints on disk |
+| `verify.py` | SIFT matching, RANSAC homography, inlier count and match region |
+| `search.py` | The match / candidates / no_match decision |
+| `build_index.py` | Fingerprint every stored artwork into the index. Resumable |
+| `eval.py` | Measure recall, false matches and latency per view type |
+| `setup_api_user.py` | Create the read-only database role the API uses |
 | `ingest.py` | The ingest command. Safe to stop and re-run |
 | `loaders/met.py`, `loaders/aic.py` | Read each museum's published data, keeping only flat CC0 works that have an image |
 | `catalog.py` | The `Artwork` and `Artist` shapes, and inserts that are safe to repeat |
@@ -198,19 +207,22 @@ Response:
 
 `status` is one of `match`, `candidates` or `no_match`. `candidates` holds up to 3 entries when the status is not `match`.
 
-Errors: `401` missing or wrong API key · `413` over 8 MB · `415` not a JPEG or PNG · `422` undecodable image, bad dimensions or unknown `hint`.
+Errors: `401` missing or wrong API key · `413` over 8 MB · `415` not a JPEG or PNG · `422` undecodable image, bad dimensions or unknown `hint` · `429` more than 60 scans a minute.
+
+`GET /v1/artworks/{id}/image` serves the stored original, and also needs the API key.
 
 ### Storage
 
 **Qdrant**
 
-| Collection | Points | Vectors |
-|---|---|---|
-| `artwork_views` | ~27 per artwork | `net` (ArtLens-Net) |
-| `artworks` | 1 per artwork | `skeleton` (528), `palette` (32) |
-| `signatures` | 0–2 per artwork | `sig` (crop embedding) |
+| Collection | Points | Vectors | Built? |
+|---|---|---|---|
+| `artworks` | 1 per artwork | `skeleton` (576), `palette` (32) | ✓ |
+| `artwork_tiles` | ~20 per artwork | `skeleton` per tile, for zoomed and partial views | planned |
+| `signatures` | 0–2 per artwork | `sig` (crop embedding) | planned |
 
 Every point carries `artwork_id` in its payload. Use scalar quantization (int8) at scale.
+Keypoints live outside Qdrant, as one compressed file per artwork under `data/keypoints/`.
 
 **PostgreSQL**
 
@@ -225,12 +237,12 @@ Every point carries `artwork_id` in its payload. Use scalar quantization (int8) 
 
 ### Thresholds to tune
 
-| Name | Start value | Tune on |
+| Name | Value | Evidence |
 |---|---|---|
-| `MATCH_INLIERS` | 40 | 500 phone test photos |
-| `CANDIDATE_INLIERS` | 15 | same |
-| Rerank weights | 0.60 / 0.28 / 0.12 | same, per view type |
-| pHash max Hamming distance | 24 / 256 | screen and print photos |
+| `MATCH_INLIERS` | 40 | Tuned on 120 synthetic queries at 2 102 artworks: false matches sat at 19 inliers or fewer, true matches at 40 or more. Re-tune as the index grows |
+| `CANDIDATE_INLIERS` | 12 | Deliberately low: candidates are a question to the user, not an answer |
+| Rerank weights | 0.85 skeleton / 0.15 palette | Palette only breaks ties, because lighting shifts colour |
+| pHash max Hamming distance | 6 / 64 | Catches a re-saved or screenshotted copy, not an ordinary photo |
 
 ---
 
@@ -331,9 +343,16 @@ curl http://localhost:8000/health
 uv run pytest
 ARTLENS_INTEGRATION=1 uv run pytest  # also checks the real data services
 
-# 5. Ingest museum works (downloads each museum's data file on the first run)
+# 5. Create the read-only role the API reads the catalog with
+uv run python -m artlens_ai.setup_api_user
+
+# 6. Ingest museum works (downloads each museum's data file on the first run)
 uv run python -m artlens_ai.ingest --source met --limit 200
 uv run python -m artlens_ai.ingest --source aic --limit 200
+
+# 7. Build the search index, then measure it
+uv run python -m artlens_ai.build_index
+uv run python -m artlens_ai.eval --synthetic 200
 ```
 
 - Postgres and Valkey use ports 5433 and 6380 so they don't clash with copies already running on the Mac.
@@ -342,6 +361,8 @@ uv run python -m artlens_ai.ingest --source aic --limit 200
 - The first run of each source downloads that museum's data file into `data/sources/`: 341 MB for The Met, 130 MB for AIC. Later runs reuse it.
 - Images land in `data/images/<source>/<id>.jpg`, about 230 MB per 1000 works. Everything stays inside this folder and is git-ignored.
 - Ingest is safe to stop and re-run. A work whose image fails keeps no image path and is retried next time.
+- Indexing runs at about 16 artworks a second, and is also resumable.
+- `eval --synthetic N` generates views from the indexed images, so it works before you have real photos. Once you have them, `eval --testset` reads `data/testset/` instead. Synthetic numbers are always optimistic.
 
 ---
 
@@ -437,10 +458,11 @@ image-regonization/
 │   ├── artlens_api/          ✓  main.py, config.py, health.py
 │   └── tests/                ✓  unit + API tests (pytest)
 ├── ai/                       ✓  the AI package
-│   ├── artlens_ai/           ✓  ingest.py, loaders/, catalog.py, images.py, db.py, migrations/
-│   │                            fingerprint, search and model training arrive next
+│   ├── artlens_ai/           ✓  fingerprint, views, index, verify, search, eval,
+│   │                            build_index, ingest, loaders/, db, migrations/
+│   │                            ArtLens-Net training arrives next
 │   └── tests/                ✓  unit + integration tests
-├── data/                     ✓  git-ignored: museum data files, images, later model weights
+├── data/                     ✓  git-ignored: museum files, images, keypoints, eval results
 ├── infra/
 │   ├── docker-compose.yml    ✓  qdrant, postgres, valkey
 │   ├── Caddyfile                Phase 6
@@ -468,8 +490,12 @@ Data, images, keypoints, model weights, `.env` and screenshots are git-ignored.
 - No secrets in git. Use `.env` locally (git-ignored) and commit only `.env.example` with placeholders.
 - `/v1/scan` validates upload size, type (magic bytes) and dimensions, re-encodes images, and strips EXIF/GPS.
 - Scan images are not stored. Logs hold IDs, status and latency only, never images or personal data.
-- `/v1/scan` requires an API key in `X-API-Key` (at least 32 characters, compared in constant time).
-- Rate-limit `/v1/scan` (planned for Phase 3). Return generic error messages with no stack traces.
+- Every endpoint except `/health` requires an API key in `X-API-Key`, at least 32 characters, compared in constant time.
+- `/v1/scan` is rate-limited to 60 scans a minute per key. The limit fails open if the cache is down, because refusing every scan would be worse.
+- Scan cost is bounded before any heavy work: images are resized to 512 px, SIFT is capped at 1000 keypoints, and only the top 10 candidates are verified.
+- The API connects to Postgres as a read-only role that can only `SELECT` from `artworks` and `artists`. Ingest keeps the owner account.
+- `/v1/artworks/{id}/image` takes its file path from the database, never from the request, and refuses any path outside the image folder.
+- Error messages are generic, with no stack traces and no internal details.
 - Cleartext HTTP is allowed only in dev builds. Use HTTPS via Caddy or Tailscale everywhere else.
 - Data services bind to `127.0.0.1` with strong passwords. Only Caddy is reachable from the LAN or tailnet.
 - The self-hosted runner deploys only from `main` on your own private repo, never from fork PRs.

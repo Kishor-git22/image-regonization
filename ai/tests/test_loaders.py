@@ -45,7 +45,10 @@ MET_COPYRIGHTED = MET_RECORD | {"objectID": 5, "isPublicDomain": False, "primary
 
 
 def make_settings(tmp_path) -> Settings:
-    return Settings(_env_file=None, postgres_user="u", postgres_password="p", postgres_db="d", data_dir=tmp_path)
+    return Settings(
+        _env_file=None, postgres_user="u", postgres_password="p", postgres_db="d",
+        api_postgres_password="a", valkey_password="v", qdrant_api_key="q", data_dir=tmp_path,
+    )
 
 
 def no_network(request: httpx.Request) -> httpx.Response:

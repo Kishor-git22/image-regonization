@@ -104,3 +104,31 @@ def test_ingest_run_stores_image_and_skips_it_next_time(settings, monkeypatch):
     with connect(settings) as connection:
         rows = connection.execute("SELECT id, image_path FROM artworks ORDER BY id").fetchall()
     assert rows == [("met:1", "images/met/1.jpg"), ("met:2", None)]
+
+
+def test_the_api_role_can_read_but_not_write(settings, connection):
+    """The API's role must not be able to change the catalog."""
+    from artlens_ai import setup_api_user
+
+    upsert(connection, artwork())
+    connection.commit()
+    setup_api_user.run(settings)
+
+    read_only = connect(
+        settings, user=settings.api_postgres_user, password=settings.api_postgres_password
+    )
+    with read_only:
+        assert read_only.execute("SELECT count(*) FROM artworks").fetchone()[0] == 1
+        assert read_only.execute("SELECT count(*) FROM artists").fetchone()[0] == 1
+        for statement in (
+            (
+                "INSERT INTO artworks (id, source, source_id, title, source_url, image_url, licence)"
+                " VALUES ('x','met','x','t','u','u','CC0')"
+            ),
+            "UPDATE artworks SET title = 'changed'",
+            "DELETE FROM artworks",
+            "DROP TABLE artworks",
+        ):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                read_only.execute(statement)
+            read_only.rollback()

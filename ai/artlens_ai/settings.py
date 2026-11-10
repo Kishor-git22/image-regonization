@@ -15,5 +15,16 @@ class Settings(BaseSettings):
     postgres_host: str = "127.0.0.1"
     postgres_port: int = 5433
 
+    # The read-only role the API uses. Created by setup_api_user.
+    api_postgres_user: str = "artlens_api"
+    api_postgres_password: SecretStr
+
+    valkey_password: SecretStr
+    valkey_host: str = "127.0.0.1"
+    valkey_port: int = 6380
+
+    qdrant_url: str = "http://127.0.0.1:6333"
+    qdrant_api_key: SecretStr
+
     data_dir: Path = Path("data")
     ingest_user_agent: str = "artlens-ingest"

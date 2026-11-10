@@ -1,18 +1,25 @@
 from pathlib import Path
 
 import psycopg
+from pydantic import SecretStr
 
 from artlens_ai.settings import Settings
 
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 
 
-def connect(settings: Settings, dbname: str | None = None) -> psycopg.Connection:
+def connect(
+    settings: Settings,
+    dbname: str | None = None,
+    user: str | None = None,
+    password: SecretStr | None = None,
+) -> psycopg.Connection:
+    """Connect as the owner by default, or as another role when one is given."""
     return psycopg.connect(
         host=settings.postgres_host,
         port=settings.postgres_port,
-        user=settings.postgres_user,
-        password=settings.postgres_password.get_secret_value(),
+        user=user or settings.postgres_user,
+        password=(password or settings.postgres_password).get_secret_value(),
         dbname=dbname or settings.postgres_db,
         connect_timeout=5,
     )

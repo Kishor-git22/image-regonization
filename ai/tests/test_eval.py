@@ -1,0 +1,146 @@
+"""The evaluation harness, plus a floor that fails the build if the matcher regresses."""
+
+import os
+
+import pytest
+from artlens_ai import eval as evaluation
+from artlens_ai.eval import _percentile, report
+from artlens_ai.eval import testset_queries as read_testset
+from artlens_ai.search import Candidate, Result
+from artlens_ai.settings import Settings
+
+integration = pytest.mark.skipif(
+    os.getenv("ARTLENS_INTEGRATION") != "1", reason="needs the services and an index"
+)
+
+# Measured on 2 102 artworks with MATCH_INLIERS = 40. Set below the observed figures so
+# normal variation does not fail the build, but a real regression does.
+FLOORS = {"full": 0.9, "angled": 0.55, "screen": 0.5}
+MAX_FALSE_MATCH_RATE = 0.01
+MAX_P95_MS = 1500
+
+
+def test_percentiles():
+    assert _percentile([], 0.5) == 0.0
+    assert _percentile([5.0], 0.95) == 5.0
+    # Nearest rank: the median of 1..9 is its 5th value, and p95 of 1..20 its 19th.
+    assert _percentile([float(n) for n in range(1, 10)], 0.5) == 5.0
+    assert _percentile([float(n) for n in range(1, 21)], 0.95) == 19.0
+    assert _percentile([float(n) for n in range(1, 21)], 0.0) == 1.0
+
+
+def test_a_correct_match_counts_as_a_hit(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        evaluation.search, "search", lambda *_: Result(status="match", confidence=1.0, artwork_id="met:1")
+    )
+    monkeypatch.setattr(evaluation.index, "qdrant", lambda settings: None)
+    monkeypatch.setattr(evaluation.index, "valkey", lambda settings: None)
+    outcome = evaluation.evaluate([("met:1", "full", b"x")], _settings(tmp_path))
+    assert outcome["by_view"]["full"]["recall_1"] == 1.0
+    assert outcome["totals"]["false_matches"] == 0
+
+
+def test_a_wrong_match_is_counted_and_listed(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        evaluation.search, "search", lambda *_: Result(status="match", confidence=1.0, artwork_id="met:999")
+    )
+    monkeypatch.setattr(evaluation.index, "qdrant", lambda settings: None)
+    monkeypatch.setattr(evaluation.index, "valkey", lambda settings: None)
+    outcome = evaluation.evaluate([("met:1", "full", b"x")], _settings(tmp_path))
+    assert outcome["totals"]["false_matches"] == 1
+    assert outcome["by_view"]["full"]["recall_1"] == 0.0
+    assert outcome["wrong_matches"] == [{"expected": "met:1", "got": "met:999", "view": "full"}]
+
+
+def test_the_right_artwork_offered_as_a_candidate_counts_for_recall_5(monkeypatch, tmp_path):
+    result = Result(
+        status="candidates",
+        confidence=0.4,
+        candidates=[
+            Candidate(artwork_id="met:2", inliers=20, score=0.9),
+            Candidate(artwork_id="met:1", inliers=15, score=0.8),
+        ],
+    )
+    monkeypatch.setattr(evaluation.search, "search", lambda *_: result)
+    monkeypatch.setattr(evaluation.index, "qdrant", lambda settings: None)
+    monkeypatch.setattr(evaluation.index, "valkey", lambda settings: None)
+    outcome = evaluation.evaluate([("met:1", "partial", b"x")], _settings(tmp_path))
+    assert outcome["by_view"]["partial"]["recall_1"] == 0.0
+    assert outcome["by_view"]["partial"]["recall_5"] == 1.0
+
+
+def test_refusing_an_artwork_that_is_not_indexed_is_correct(monkeypatch, tmp_path):
+    monkeypatch.setattr(evaluation.search, "search", lambda *_: Result(status="no_match", confidence=0.0))
+    monkeypatch.setattr(evaluation.index, "qdrant", lambda settings: None)
+    monkeypatch.setattr(evaluation.index, "valkey", lambda settings: None)
+    outcome = evaluation.evaluate([("none", "unknown", b"x")], _settings(tmp_path))
+    row = outcome["by_view"]["unknown"]
+    assert row["correct_refusals"] == 1
+    assert row["false_matches"] == 0
+    assert "recall_1" not in row  # nothing to recall for an artwork we do not hold
+
+
+def test_matching_an_artwork_that_is_not_indexed_is_a_false_match(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        evaluation.search, "search", lambda *_: Result(status="match", confidence=1.0, artwork_id="met:7")
+    )
+    monkeypatch.setattr(evaluation.index, "qdrant", lambda settings: None)
+    monkeypatch.setattr(evaluation.index, "valkey", lambda settings: None)
+    outcome = evaluation.evaluate([("none", "unknown", b"x")], _settings(tmp_path))
+    assert outcome["by_view"]["unknown"]["false_matches"] == 1
+
+
+def test_testset_labels_come_from_the_file_name(tmp_path):
+    folder = tmp_path / "testset"
+    folder.mkdir()
+    (folder / "met:436535__angled__1.jpg").write_bytes(b"a")
+    (folder / "none__unknown__1.jpg").write_bytes(b"b")
+    (folder / "badname.jpg").write_bytes(b"c")
+    queries = read_testset(_settings(tmp_path))
+    assert [(expected, view) for expected, view, _ in queries] == [
+        ("met:436535", "angled"),
+        ("none", "unknown"),
+    ]
+
+
+def test_report_is_printable():
+    text = report(
+        {
+            "totals": {"queries": 1, "recall_1": 1.0, "false_matches": 0, "p50_ms": 10.0, "p95_ms": 20.0},
+            "by_view": {"full": {"queries": 1, "recall_1": 1.0, "recall_5": 1.0, "false_matches": 0, "p50_ms": 10.0, "p95_ms": 20.0}},
+        }
+    )
+    assert "recall@1" in text
+    assert "full" in text
+
+
+def _settings(tmp_path) -> Settings:
+    return Settings(
+        _env_file=None,
+        postgres_user="u",
+        postgres_password="p",
+        postgres_db="d",
+        api_postgres_password="a",
+        valkey_password="v",
+        qdrant_api_key="q",
+        data_dir=tmp_path,
+    )
+
+
+@integration
+def test_the_matcher_still_meets_its_floor():
+    """Fails the build if a change makes the matcher worse than it was measured to be."""
+    settings = Settings()
+    queries = evaluation.synthetic_queries(settings, 60, seed=4242)
+    if len(queries) < 30:
+        pytest.skip("index too small to measure")
+    outcome = evaluation.evaluate(queries, settings)
+
+    false_rate = outcome["totals"]["false_matches"] / outcome["totals"]["queries"]
+    assert false_rate <= MAX_FALSE_MATCH_RATE, outcome["wrong_matches"]
+    assert outcome["totals"]["p95_ms"] <= MAX_P95_MS
+
+    for view_type, floor in FLOORS.items():
+        row = outcome["by_view"].get(view_type)
+        if row and row["queries"] >= 5:
+            assert row["recall_1"] >= floor, f"{view_type} fell to {row['recall_1']}, floor is {floor}"
