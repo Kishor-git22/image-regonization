@@ -145,7 +145,8 @@ def build_response(result: search.Result, records: dict[str, dict]) -> ScanRespo
             about=catalog.about(row),
         )
     candidates = [
-        catalog.artwork_payload(records[candidate.artwork_id]) | {"artist": catalog.artist_payload(records[candidate.artwork_id])}
+        catalog.artwork_payload(records[candidate.artwork_id])
+        | {"artist": catalog.artist_payload(records[candidate.artwork_id])}
         for candidate in result.candidates
         if candidate.artwork_id in records
     ]

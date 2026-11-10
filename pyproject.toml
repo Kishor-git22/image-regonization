@@ -2,7 +2,45 @@
 members = ["backend", "ai"]
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = [
+    "pytest>=8",
+    "ruff==0.17.4",
+    "bandit==1.9.4",
+    "pip-audit==2.10.1",
+    "pre-commit==4.7.0",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["data"]
+
+[tool.ruff.lint]
+select = [
+    "F",      # pyflakes: real errors, unused names
+    "E", "W", # pycodestyle
+    "I",      # import order
+    "UP",     # modern Python syntax
+    "B",      # bugbear: likely bugs
+    "C4",     # better comprehensions
+    "SIM",    # simplifications
+    "RET",    # return statements
+    "PTH",    # use pathlib
+    "S",      # bandit security rules
+    "BLE",    # no bare excepts
+    "ISC",    # implicit string concatenation
+    "RUF",    # ruff's own rules
+]
+ignore = [
+    "S101",   # asserts are how pytest works
+    "RET504", # a named result before return is often clearer
+    "RUF001", # en dashes are deliberate in prose and life dates
+    "RUF002", # the same, in docstrings
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests may hard-code sample credentials and poke at private helpers.
+"**/tests/**" = ["S105", "S106", "S311", "S608", "SLF001"]
 
 [tool.pytest.ini_options]
 # Short tracebacks: the long form prints function arguments, which can include secrets.

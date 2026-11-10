@@ -45,11 +45,9 @@ def synthetic_queries(settings: Settings, count: int, seed: int) -> list[tuple[s
     if not known:
         raise SystemExit("nothing indexed yet; run build_index first")
     with connect(settings) as connection:
-        paths = dict(
-            connection.execute("SELECT id, image_path FROM artworks WHERE image_path IS NOT NULL").fetchall()
-        )
+        paths = dict(connection.execute("SELECT id, image_path FROM artworks WHERE image_path IS NOT NULL").fetchall())
     # Reproducible sampling for evaluation; nothing here is a security decision.
-    rng = random.Random(seed)  # nosec B311
+    rng = random.Random(seed)  # noqa: S311  # nosec B311
     chosen = rng.sample(known, min(count, len(known)))
     queries = []
     for number, artwork_id in enumerate(chosen):

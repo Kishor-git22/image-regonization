@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Read-only by default. No job here needs to write to the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint and format
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: Formatting
+        run: uv run ruff format --check backend ai
+      - name: Lint
+        run: uv run ruff check --output-format=github backend ai
+
+  test:
+    name: Tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+
+      - name: Write a throwaway .env
+        # Secrets are generated per run, never printed, and die with the job.
+        run: |
+          cp .env.example .env
+          for name in API_KEY POSTGRES_PASSWORD API_POSTGRES_PASSWORD VALKEY_PASSWORD QDRANT_API_KEY; do
+            sed -i "s|^${name}=.*|${name}=$(openssl rand -hex 32)|" .env
+          done
+          # Fail loudly rather than start services with blank passwords.
+          ! grep -qE '^(API_KEY|POSTGRES_PASSWORD|API_POSTGRES_PASSWORD|VALKEY_PASSWORD|QDRANT_API_KEY)=$' .env
+
+      - name: Start the data services
+        # The same compose file the Mac uses, so a mistake in it fails here too.
+        run: docker compose --env-file .env -f infra/docker-compose.yml up -d --wait
+
+      - run: uv sync --all-packages --locked
+
+      - name: Create the read-only database role
+        run: uv run python -m artlens_ai.setup_api_user
+
+      - name: Unit and integration tests
+        env:
+          ARTLENS_INTEGRATION: "1"
+        run: uv run pytest -q
+
+      - name: Service logs on failure
+        if: failure()
+        run: docker compose --env-file .env -f infra/docker-compose.yml logs --tail 50
+
+  security:
+    name: Security
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+      - run: uv sync --all-packages --locked
+      - name: Static analysis
+        run: uv run bandit -q -r backend/artlens_api ai/artlens_ai
+      - name: Known vulnerabilities in dependencies
+        run: |
+          uv export --all-packages --no-emit-workspace --format requirements-txt -q > requirements.txt
+          uv run pip-audit -r requirements.txt --disable-pip

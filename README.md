@@ -269,6 +269,8 @@ Keypoints live outside Qdrant, as one compressed file per artwork under `data/ke
 | | Caddy, mkcert, Tailscale | HTTPS + private remote access |
 | | GitHub Actions (self-hosted runner) | CI + deploy-on-push |
 | | Prometheus, Grafana | Monitoring |
+| **Quality** | ruff (lint + format), bandit, pip-audit, pre-commit | One gate, run locally and in CI |
+| | GitHub Actions + a self-hosted Mac runner | CI on every push; deploy on `main` |
 | **Testing** | pytest, httpx | Backend unit + API tests |
 | | Jest, React Native Testing Library | App unit tests |
 | | Maestro / Detox | Mobile E2E |
@@ -468,8 +470,34 @@ image-regonization/
 │   ├── Caddyfile                Phase 6
 │   └── launchd/                 Phase 6
 ├── mobile/                      Expo app, Phase 3
-└── .github/workflows/           CI + deploy on a self-hosted runner
+├── Makefile                  ✓  make check runs everything CI runs
+├── .pre-commit-config.yaml   ✓  format and lint before each commit
+└── .github/workflows/        ✓  ci.yml (every push) · deploy.yml (self-hosted runner)
 ```
+
+## Development workflow
+
+```bash
+make install     # dependencies plus the pre-commit hooks
+make format      # reformat and auto-fix
+make lint        # check formatting and lint, changing nothing
+make test        # unit tests, no services needed
+make test-all    # unit and integration tests, against the running services
+make security    # bandit and pip-audit
+make check       # everything CI runs. Run this before you commit
+```
+
+**CI** (`.github/workflows/ci.yml`) runs on every push and pull request, in three jobs:
+
+| Job | What it does |
+|---|---|
+| Lint and format | `ruff format --check` and `ruff check` |
+| Tests | Starts Qdrant, Postgres and Valkey from the same compose file, then runs all 170 tests including the integration ones |
+| Security | `bandit` and `pip-audit` |
+
+Every action is pinned to a commit SHA, the token is read-only, and CI generates its own throwaway secrets.
+
+**Deploy** (`.github/workflows/deploy.yml`) runs on push to `main`, on a self-hosted runner on the server Mac. It installs dependencies, applies migrations, runs the tests against the live services, restarts the API, checks `/health`, and rolls back to the previous commit if the check fails. Register the runner under the repository's Settings → Actions → Runners with the label `artlens-mac`; until one exists the job simply never starts.
 
 Data, images, keypoints, model weights, `.env` and screenshots are git-ignored.
 
