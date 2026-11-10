@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -37,7 +36,7 @@ def fetch(client: httpx.Client, url: str, destination: Path, allowed_hosts: froz
                         raise DownloadError(f"larger than {max_bytes} bytes: {url}")
                     file.write(chunk)
         # Renamed only when complete, so an interrupted run never leaves a half file behind.
-        os.replace(partial, destination)
+        partial.replace(destination)
     finally:
         partial.unlink(missing_ok=True)
     return True

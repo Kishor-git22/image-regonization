@@ -114,9 +114,7 @@ def test_the_api_role_can_read_but_not_write(settings, connection):
     connection.commit()
     setup_api_user.run(settings)
 
-    read_only = connect(
-        settings, user=settings.api_postgres_user, password=settings.api_postgres_password
-    )
+    read_only = connect(settings, user=settings.api_postgres_user, password=settings.api_postgres_password)
     with read_only:
         assert read_only.execute("SELECT count(*) FROM artworks").fetchone()[0] == 1
         assert read_only.execute("SELECT count(*) FROM artists").fetchone()[0] == 1

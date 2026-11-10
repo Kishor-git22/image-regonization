@@ -46,8 +46,14 @@ MET_COPYRIGHTED = MET_RECORD | {"objectID": 5, "isPublicDomain": False, "primary
 
 def make_settings(tmp_path) -> Settings:
     return Settings(
-        _env_file=None, postgres_user="u", postgres_password="p", postgres_db="d",
-        api_postgres_password="a", valkey_password="v", qdrant_api_key="q", data_dir=tmp_path,
+        _env_file=None,
+        postgres_user="u",
+        postgres_password="p",
+        postgres_db="d",
+        api_postgres_password="a",
+        valkey_password="v",
+        qdrant_api_key="q",
+        data_dir=tmp_path,
     )
 
 
@@ -148,7 +154,10 @@ def test_met_public_domain_painting_is_mapped():
     assert artwork.artist.nationality == "Dutch"
 
 
-@pytest.mark.parametrize("record", [MET_COPYRIGHTED, MET_RECORD | {"primaryImageSmall": ""}, MET_RECORD | {"isPublicDomain": None}])
+@pytest.mark.parametrize(
+    "record",
+    [MET_COPYRIGHTED, MET_RECORD | {"primaryImageSmall": ""}, MET_RECORD | {"isPublicDomain": None}],
+)
 def test_met_copyrighted_or_imageless_work_is_dropped(record):
     assert met.parse(record) is None
 

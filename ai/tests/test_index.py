@@ -9,9 +9,7 @@ from artlens_ai.index import PHASH_BANDS, bands, point_id
 from artlens_ai.settings import Settings
 from helpers_ai import artwork
 
-integration = pytest.mark.skipif(
-    os.getenv("ARTLENS_INTEGRATION") != "1", reason="needs the docker compose services"
-)
+integration = pytest.mark.skipif(os.getenv("ARTLENS_INTEGRATION") != "1", reason="needs the docker compose services")
 
 
 def test_point_id_is_stable_and_unique_per_artwork():

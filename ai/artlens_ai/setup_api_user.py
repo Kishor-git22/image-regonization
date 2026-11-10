@@ -31,15 +31,11 @@ def run(settings: Settings) -> None:
         else:
             connection.execute(sql.SQL("CREATE ROLE {} WITH LOGIN PASSWORD {}").format(role_name, password))
         connection.execute(
-            sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
-                sql.Identifier(settings.postgres_db), role_name
-            )
+            sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(sql.Identifier(settings.postgres_db), role_name)
         )
         connection.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(role_name))
         for table in READABLE_TABLES:
-            connection.execute(
-                sql.SQL("GRANT SELECT ON {} TO {}").format(sql.Identifier(table), role_name)
-            )
+            connection.execute(sql.SQL("GRANT SELECT ON {} TO {}").format(sql.Identifier(table), role_name))
         # Nothing else, now or later: no INSERT, UPDATE, DELETE or TRUNCATE anywhere.
         connection.execute(
             sql.SQL("ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM {}").format(role_name)

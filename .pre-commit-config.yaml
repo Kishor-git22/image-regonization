@@ -1,0 +1,30 @@
+# Install once with: uv run pre-commit install
+# Then formatting and lint run before each commit, so CI never fails on either.
+
+# .claude/skills holds third-party skills installed as-is. Reformatting them would
+# create noise in every diff and make it harder to see what upstream actually changed.
+exclude: '^(\.claude/|data/)'
+
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.4
+    hooks:
+      - id: ruff-format
+        files: ^(backend|ai)/
+      - id: ruff
+        args: [--fix]
+        files: ^(backend|ai)/
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: [--maxkb=512]
+      - id: check-merge-conflict
+      - id: check-toml
+      - id: check-yaml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      # Catches a private key committed by accident. It does not catch our own
+      # .env values, which .gitignore keeps out of the repository instead.
+      - id: detect-private-key

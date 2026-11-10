@@ -9,9 +9,7 @@ from artlens_ai.eval import testset_queries as read_testset
 from artlens_ai.search import Candidate, Result
 from artlens_ai.settings import Settings
 
-integration = pytest.mark.skipif(
-    os.getenv("ARTLENS_INTEGRATION") != "1", reason="needs the services and an index"
-)
+integration = pytest.mark.skipif(os.getenv("ARTLENS_INTEGRATION") != "1", reason="needs the services and an index")
 
 # Measured on 2 102 artworks with MATCH_INLIERS = 40. Set below the observed figures so
 # normal variation does not fail the build, but a real regression does.
@@ -107,7 +105,16 @@ def test_report_is_printable():
     text = report(
         {
             "totals": {"queries": 1, "recall_1": 1.0, "false_matches": 0, "p50_ms": 10.0, "p95_ms": 20.0},
-            "by_view": {"full": {"queries": 1, "recall_1": 1.0, "recall_5": 1.0, "false_matches": 0, "p50_ms": 10.0, "p95_ms": 20.0}},
+            "by_view": {
+                "full": {
+                    "queries": 1,
+                    "recall_1": 1.0,
+                    "recall_5": 1.0,
+                    "false_matches": 0,
+                    "p50_ms": 10.0,
+                    "p95_ms": 20.0,
+                }
+            },
         }
     )
     assert "recall@1" in text
@@ -129,8 +136,17 @@ def _settings(tmp_path) -> Settings:
 
 @integration
 def test_the_matcher_still_meets_its_floor():
-    """Fails the build if a change makes the matcher worse than it was measured to be."""
+    """Fails the build if a change makes the matcher worse than it was measured to be.
+
+    Skips where there is no index to measure, such as a fresh CI run with no ingested
+    artworks. It only guards against regression where there is something to regress.
+    """
+    from artlens_ai import index
+
     settings = Settings()
+    client = index.qdrant(settings)
+    if not client.collection_exists(index.COLLECTION):
+        pytest.skip("no index: run ingest and build_index first")
     queries = evaluation.synthetic_queries(settings, 60, seed=4242)
     if len(queries) < 30:
         pytest.skip("index too small to measure")

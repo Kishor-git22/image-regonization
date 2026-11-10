@@ -1,0 +1,72 @@
+name: Deploy
+
+# Deploys to the Mac that hosts ArtLens, through a self-hosted runner registered on it.
+# Register one under Settings -> Actions -> Runners with the label `artlens-mac`, then
+# this runs on every push to main. Until a runner exists, the job simply never starts.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time, and never cancelled halfway through.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to the local server
+    runs-on: [self-hosted, macOS, artlens-mac]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Remember the version now running, so a failure can go back to it
+        id: previous
+        run: echo "sha=$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Dependencies
+        run: uv sync --all-packages --locked
+
+      - name: Database migrations
+        run: uv run python -m artlens_ai.migrate
+
+      # The tests run against the live local services, so a change that breaks them
+      # is caught before the API is restarted.
+      - name: Tests
+        env:
+          ARTLENS_INTEGRATION: "1"
+        run: uv run pytest -q
+
+      - name: Restart the API
+        run: |
+          if launchctl list com.artlens.api >/dev/null 2>&1; then
+            launchctl kickstart -k "gui/$(id -u)/com.artlens.api"
+          else
+            echo "::warning::com.artlens.api is not installed yet, so nothing was restarted."
+            echo "The launchd service arrives in Phase 6; until then start the API by hand."
+            exit 0
+          fi
+
+      - name: Health check
+        run: |
+          for attempt in $(seq 1 20); do
+            if curl -fsS --max-time 5 http://127.0.0.1:8000/health | grep -q '"status":"ok"'; then
+              echo "healthy after ${attempt} attempt(s)"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::the API did not become healthy"
+          exit 1
+
+      - name: Roll back on failure
+        if: failure() && steps.previous.outputs.sha != ''
+        run: |
+          echo "::warning::rolling back to ${{ steps.previous.outputs.sha }}"
+          git checkout --force "${{ steps.previous.outputs.sha }}"
+          uv sync --all-packages --locked
+          launchctl list com.artlens.api >/dev/null 2>&1 && launchctl kickstart -k "gui/$(id -u)/com.artlens.api"

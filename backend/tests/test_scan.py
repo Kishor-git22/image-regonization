@@ -1,9 +1,9 @@
 import pytest
 from artlens_api import main
-
-pytestmark = pytest.mark.usefixtures("no_match")
 from artlens_api.main import MAX_UPLOAD_BYTES
 from helpers_api import make_image
+
+pytestmark = pytest.mark.usefixtures("no_match")
 
 
 def post(client, headers, data=None, content=None, **form):

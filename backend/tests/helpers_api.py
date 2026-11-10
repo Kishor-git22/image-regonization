@@ -28,7 +28,6 @@ ARTWORK_ROW = {
 }
 
 
-
 def make_image(fmt: str = "JPEG", size: tuple[int, int] = (256, 256)) -> bytes:
     buffer = io.BytesIO()
     Image.new("RGB", size, "teal").save(buffer, fmt)
