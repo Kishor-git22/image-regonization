@@ -10,7 +10,7 @@ import logging
 
 from psycopg import sql
 
-from artlens_ai.db import connect
+from artlens_ai.db import connect, migrate
 from artlens_ai.settings import Settings
 
 logger = logging.getLogger(__name__)
@@ -23,6 +23,10 @@ def run(settings: Settings) -> None:
     password = settings.api_postgres_password.get_secret_value()
     # Identifiers cannot be bound as parameters, so they are quoted by the driver instead.
     role_name = sql.Identifier(role)
+    # The grants name tables that only exist once migrated, so a fresh database is
+    # migrated first. Already-applied migrations are skipped, so this is safe to repeat.
+    with connect(settings) as connection:
+        migrate(connection)
     with connect(settings) as connection:
         connection.autocommit = True
         exists = connection.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone()

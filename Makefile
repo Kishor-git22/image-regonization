@@ -35,7 +35,7 @@ up: ## Start Qdrant, Postgres and Valkey
 	docker compose --env-file .env -f infra/docker-compose.yml up -d --wait
 
 down: ## Stop them, keeping the data
-	docker compose -f infra/docker-compose.yml down
+	docker compose --env-file .env -f infra/docker-compose.yml down
 
 index: ## Fingerprint every stored artwork into the search index
 	uv run python -m artlens_ai.build_index

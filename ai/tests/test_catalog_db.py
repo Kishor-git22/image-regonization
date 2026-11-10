@@ -130,3 +130,17 @@ def test_the_api_role_can_read_but_not_write(settings, connection):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 read_only.execute(statement)
             read_only.rollback()
+
+
+def test_the_api_role_can_be_set_up_on_a_brand_new_database(settings):
+    """A fresh install creates the role before any ingest has created the tables."""
+    from artlens_ai import setup_api_user
+
+    setup_api_user.run(settings)
+    setup_api_user.run(settings)  # and again, as a re-run would
+
+    read_only = connect(settings, user=settings.api_postgres_user, password=settings.api_postgres_password)
+    with read_only:
+        assert read_only.execute("SELECT count(*) FROM artworks").fetchone()[0] == 0
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            read_only.execute("DELETE FROM artworks")

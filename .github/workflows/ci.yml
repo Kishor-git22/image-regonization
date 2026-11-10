@@ -63,7 +63,7 @@ jobs:
 
       - name: Service logs on failure
         if: failure()
-        run: docker compose -f infra/docker-compose.yml logs --tail 50
+        run: docker compose --env-file .env -f infra/docker-compose.yml logs --tail 50
 
   security:
     name: Security
