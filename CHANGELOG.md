@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.1](https://github.com/Kishor-git22/image-regonization/compare/v1.0.0...v1.0.1) (2026-11-11)
+
+
+### Documentation
+
+* short README with a README per area ([b2c886f](https://github.com/Kishor-git22/image-regonization/commit/b2c886fd618e3ccfe578b7f9f2072a993f70b095))
+* short README with a README per area ([f0e54af](https://github.com/Kishor-git22/image-regonization/commit/f0e54af89f32192b6dddde59f53d328169c5e202))
+
 ## 1.0.0 (2026-11-11)
 
 
