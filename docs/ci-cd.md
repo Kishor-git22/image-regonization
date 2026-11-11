@@ -1,0 +1,53 @@
+# CI/CD
+
+## Before every commit
+
+```bash
+make ci      # reproduces the CI workflow locally, under CI's conditions; needs `make up` and Docker
+```
+
+Other targets: `make format`, `make lint`, `make test`, `make test-all`, `make coverage`, `make security`, `make sast`, `make secrets`, `make help` for the full list.
+
+## CI: `.github/workflows/ci.yml`
+
+Runs on every pull request and every push to `main`, as a chain. Each stage starts only when the previous one passed.
+
+```
+1 · Detect changes ─► 2 · Lint & format ─► 3 · Security ─► 4 · Tests ─► 5 · Coverage ─► CI status
+```
+
+| Stage | What it does |
+|---|---|
+| 1 · Detect changes | Picks what to test from the files a PR changed. `backend/` → api; `ai/` → ai and api (the API imports it); security-sensitive, shared or unknown files → everything; docs and release files → no tests. Pushes to `main` test everything. Rules: [`.github/scripts`](../.github/scripts/README.md) |
+| 2 · Lint & format | `uv sync --locked` (a stale lockfile fails), `ruff format --check`, `ruff check` |
+| 3 · Security | `pip-audit` against `.audit-allowlist.json` (fails closed); `bandit`; Gitleaks on the PR's commits; Semgrep with Python, secrets and OWASP Top 10 rules |
+| 4 · Tests | Starts the data services, then "Test api", "Test ai", "Test ci". Every step runs even if one failed |
+| 5 · Coverage | Full runs only: merges per-module coverage and fails below 90% (`fail_under` in `pyproject.toml`) |
+| CI status | One summary check for the whole chain |
+
+Actions are pinned to commit SHAs, Gitleaks is checksum-verified, Semgrep is pinned by image digest, the token is read-only, and CI generates its own throwaway secrets. Nothing fails silently.
+
+Branch protection (requiring CI status before merge) isn't available for private repositories on GitHub's free plan.
+
+## Dependabot: `.github/dependabot.yml`
+
+Weekly on Monday: grouped patch and minor updates for Python dependencies and GitHub Actions. Security updates arrive at once. It only opens PRs; it never merges.
+
+## Releases: `.github/workflows/release.yml`
+
+1. Every merge to `main` updates one open pull request, **"chore: release x.y.z"**, with the next version and a `CHANGELOG.md` built from commit messages.
+2. Merging that pull request creates the `vX.Y.Z` tag and the GitHub Release, then attaches the `artlens_api` and `artlens_ai` packages (wheels and source archives).
+
+Commit messages decide the version: `feat:` → new minor version, `fix:` → patch, `feat!:` or a `BREAKING CHANGE:` footer → major. Changelog sections: Features, Bug Fixes, Performance, Documentation, Maintenance (`chore:`, `ci:`).
+
+The version is stamped into the packages at build time, so `pyproject.toml` and `uv.lock` never change on a release. Optional: a fine-grained token in the `RELEASE_PLEASE_TOKEN` secret (this repository only; Contents and Pull requests: read and write) lets CI run on the release pull request as well.
+
+## Deploy: `.github/workflows/deploy.yml`
+
+Runs on a self-hosted runner on the server Mac, labelled `artlens-mac`. Installs dependencies, applies migrations, runs the tests against the live services, restarts the API, checks `/health`, and rolls back to the previous commit if the check fails.
+
+It is **manual** for now: start it from the Actions tab with "Run workflow". Automatic deploys on merge return once the runner and the launchd service exist.
+
+## Pull requests
+
+One branch per change: `feat/…`, `fix/…`, `chore/…`, `docs/…`. Labels for type, area, priority and status are set up on the repository.
