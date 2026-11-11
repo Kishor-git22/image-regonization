@@ -6,16 +6,45 @@
   "bump-minor-pre-major": true,
   "pull-request-title-pattern": "chore: release ${version}",
   "changelog-sections": [
-    { "type": "feat", "section": "Features" },
-    { "type": "fix", "section": "Bug Fixes" },
-    { "type": "perf", "section": "Performance" },
-    { "type": "docs", "section": "Documentation" },
-    { "type": "chore", "section": "Maintenance" },
-    { "type": "ci", "section": "Maintenance" },
-    { "type": "test", "section": "Tests", "hidden": true },
-    { "type": "refactor", "section": "Maintenance", "hidden": true }
+    {
+      "type": "feat",
+      "section": "Features"
+    },
+    {
+      "type": "fix",
+      "section": "Bug Fixes"
+    },
+    {
+      "type": "perf",
+      "section": "Performance"
+    },
+    {
+      "type": "docs",
+      "section": "Documentation"
+    },
+    {
+      "type": "chore",
+      "section": "Maintenance"
+    },
+    {
+      "type": "ci",
+      "section": "Maintenance"
+    },
+    {
+      "type": "test",
+      "section": "Tests",
+      "hidden": true
+    },
+    {
+      "type": "refactor",
+      "section": "Maintenance",
+      "hidden": true
+    }
   ],
+  "initial-version": "0.1.0",
   "packages": {
-    ".": { "package-name": "artlens" }
+    ".": {
+      "package-name": "artlens"
+    }
   }
 }
