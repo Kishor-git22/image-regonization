@@ -1,0 +1,36 @@
+# Changelog
+
+## 1.0.0 (2026-11-11)
+
+
+### Features
+
+* **ai:** museum ingest for Met and AIC ([dcf6271](https://github.com/Kishor-git22/image-regonization/commit/dcf62713313e96a94eefdc1292963fdc8ad067ee))
+* Phase 0 setup, own-AI plan and master plan ([37ec906](https://github.com/Kishor-git22/image-regonization/commit/37ec9060229d77dc2b4b2001d88de39c7d5b50ae))
+* visual-words shortlist for zoomed, partial, angled and screen views ([de4144c](https://github.com/Kishor-git22/image-regonization/commit/de4144ca863aa461f5a8f17d583dc3fa56ed80f2))
+* working artwork matcher with no trained model ([59954ff](https://github.com/Kishor-git22/image-regonization/commit/59954ff4307f48b92bf0bbe88b0f2996d72d1fb1))
+
+
+### Bug Fixes
+
+* check coverage once on the merged total; add make ci ([bd5d7d2](https://github.com/Kishor-git22/image-regonization/commit/bd5d7d22fc61480c512a5fc0815469d89c7c3d5f))
+* set up the read-only DB role on a fresh database ([5f3b372](https://github.com/Kishor-git22/image-regonization/commit/5f3b3727f993033004f0e7884dd5bc3f9ca1c6d0))
+
+
+### Documentation
+
+* add ArtLens README (architecture, HLD/LLD, setup, roadmap) ([3d8b3c5](https://github.com/Kishor-git22/image-regonization/commit/3d8b3c5670a98947463b6465dcd85f0b9f8489eb))
+
+
+### Maintenance
+
+* add project-scoped Claude Code tooling ([c21d395](https://github.com/Kishor-git22/image-regonization/commit/c21d395502b332a3a596a782e6728caf88e97412))
+* automatic tags, releases and packages ([02b4148](https://github.com/Kishor-git22/image-regonization/commit/02b4148d59c6f7840599e18e24bf11911ed748b0))
+* CI/CD pipeline, pinned lint and format, pre-commit hooks ([f062b56](https://github.com/Kishor-git22/image-regonization/commit/f062b56ab07fe9961ed64f3de063999cd4bd3cac))
+* **deps:** update psycopg[binary] requirement from &gt;=3.2 to &gt;=3.3.8 ([40bf867](https://github.com/Kishor-git22/image-regonization/commit/40bf8670ef0f62da18c9fd46d4e748ab46b9c1f7))
+* **deps:** update psycopg[binary] requirement from &gt;=3.2 to &gt;=3.3.8 ([f9ace54](https://github.com/Kishor-git22/image-regonization/commit/f9ace543905817022e9ace2d6e3468d4428555cc))
+* **deps:** update uvicorn[standard] requirement ([f8c7a4f](https://github.com/Kishor-git22/image-regonization/commit/f8c7a4f686d4025ae3fdbfde9d913c0d8e06ee60))
+* **deps:** update uvicorn[standard] requirement from &gt;=0.32 to &gt;=0.54.0 ([9144cbf](https://github.com/Kishor-git22/image-regonization/commit/9144cbf132caf178293fe951206d0071c24a4e67))
+* ignore local Claude settings ([6c43fca](https://github.com/Kishor-git22/image-regonization/commit/6c43fcafcedc44cc43e9941197262f1055225dad))
+* make deploy manual until a runner exists ([eaf3a53](https://github.com/Kishor-git22/image-regonization/commit/eaf3a535aa2693154f3e44f90c58198bf0bdae1b))
+* staged CI pipeline with change detection and security gates ([af5b873](https://github.com/Kishor-git22/image-regonization/commit/af5b87373fe77c36cd8ded65b975f96ecb31d809))
