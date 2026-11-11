@@ -197,13 +197,17 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && contains(fromJson(env.TARGETS), 'api') }}
         env:
           COVERAGE_FILE: .coverage.api
-        run: uv run pytest backend/tests -q --cov --cov-report=
+        # One module covers only part of the code, so the threshold is checked once, on the
+        # merged total in stage 5, not here.
+        run: uv run pytest backend/tests -q --cov --cov-report= --cov-fail-under=0
 
       - name: Test ai
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && contains(fromJson(env.TARGETS), 'ai') }}
         env:
           COVERAGE_FILE: .coverage.ai
-        run: uv run pytest ai/tests -q --cov --cov-report=
+        # One module covers only part of the code, so the threshold is checked once, on the
+        # merged total in stage 5, not here.
+        run: uv run pytest ai/tests -q --cov --cov-report= --cov-fail-under=0
 
       - name: Test ci
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && contains(fromJson(env.TARGETS), 'ci') }}

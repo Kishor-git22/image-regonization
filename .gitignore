@@ -11,3 +11,4 @@ data/
 .coverage.*
 htmlcov/
 coverage.xml
+.ci-no-data/
