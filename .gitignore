@@ -5,3 +5,10 @@
 __pycache__/
 .pytest_cache/
 data/
+
+# Test coverage output
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.ci-no-data/

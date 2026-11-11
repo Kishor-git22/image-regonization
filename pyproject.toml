@@ -4,6 +4,7 @@ members = ["backend", "ai"]
 [dependency-groups]
 dev = [
     "pytest>=8",
+    "pytest-cov==7.1.0",
     "ruff==0.17.4",
     "bandit==1.9.4",
     "pip-audit==2.10.1",
@@ -41,8 +42,20 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # Tests may hard-code sample credentials and poke at private helpers.
 "**/tests/**" = ["S105", "S106", "S311", "S608", "SLF001"]
+# The CI script tests run the scripts themselves with the current interpreter.
+".github/scripts/test_*.py" = ["S603"]
 
 [tool.pytest.ini_options]
 # Short tracebacks: the long form prints function arguments, which can include secrets.
 addopts = "--tb=short"
-testpaths = ["backend/tests", "ai/tests"]
+testpaths = ["backend/tests", "ai/tests", ".github/scripts"]
+
+[tool.coverage.run]
+source = ["backend/artlens_api", "ai/artlens_ai"]
+# Relative paths, so coverage recorded in separate CI steps can be merged.
+relative_files = true
+
+[tool.coverage.report]
+# 91% when this gate was set. Raise it as coverage grows; never lower it to pass.
+fail_under = 90
+show_missing = true

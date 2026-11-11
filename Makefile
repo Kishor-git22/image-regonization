@@ -1,7 +1,11 @@
-# Everything CI runs, runnable locally. `make check` is the gate before a commit.
-.PHONY: help install format lint test test-all security check up down index eval
+# Everything CI runs, runnable locally. `make ci` is the gate before a commit.
+.PHONY: help install format lint test test-all coverage security sast secrets check ci up down index eval
 
-PACKAGES := backend ai
+PACKAGES := backend ai .github/scripts
+SEMGREP_IMAGE := semgrep/semgrep:1.185.0@sha256:67518c174185a2043fdbed16c70631b79209499b3671178e7194379b48295a0d
+GITLEAKS_IMAGE := zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+# CI has no indexed images, so `make ci` points the data folder at a path that never exists.
+NO_DATA := $(CURDIR)/.ci-no-data
 
 help:
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | expand -t 14
@@ -24,12 +28,43 @@ test: ## Unit tests only, no services needed
 test-all: ## Unit and integration tests, against the running services
 	ARTLENS_INTEGRATION=1 uv run pytest -q
 
-security: ## Static analysis and known dependency vulnerabilities
-	uv run bandit -q -r backend/artlens_api ai/artlens_ai
-	uv export --all-packages --no-emit-workspace --format requirements-txt -q > /tmp/artlens-requirements.txt
-	uv run pip-audit -r /tmp/artlens-requirements.txt --disable-pip
+coverage: ## Integration tests with coverage, failing below the threshold in pyproject.toml
+	ARTLENS_INTEGRATION=1 uv run pytest -q --cov --cov-report=term-missing
 
-check: lint test-all security ## Everything CI runs
+security: ## Static analysis and known dependency vulnerabilities, checked against the allow-list
+	uv run bandit -q -r backend/artlens_api ai/artlens_ai .github/scripts -x '.github/scripts/test_*.py'
+	uv export --all-packages --no-emit-workspace --format requirements-txt -q > /tmp/artlens-requirements.txt
+	uv run pip-audit -r /tmp/artlens-requirements.txt --disable-pip -f json -o /tmp/artlens-audit.json || true
+	uv run python .github/scripts/check_audit.py /tmp/artlens-audit.json .audit-allowlist.json
+
+sast: ## Semgrep, the same pinned image and rules as CI (needs Docker)
+	docker run --rm -v "$(CURDIR):/src" -w /src $(SEMGREP_IMAGE) semgrep scan \
+		--config p/python --config p/secrets --config p/owasp-top-ten \
+		--exclude '**/tests/**' --exclude '.github/scripts/test_*.py' --metrics=off --error \
+		backend ai .github/scripts
+
+secrets: ## Gitleaks over everything this branch changes vs main, committed or not (needs Docker)
+	{ git diff origin/main; git ls-files --others --exclude-standard -z | xargs -0 cat; } \
+		| docker run --rm -i $(GITLEAKS_IMAGE) stdin --redact --no-banner --exit-code 1
+
+check: lint coverage security sast ## Lint, all tests with coverage, and the security scans
+
+# Reproduces .github/workflows/ci.yml as closely as a laptop can: the same stages, per-module
+# coverage, the merged gate, and no local data. Make stops at the first failing step.
+ci: ## Reproduce CI exactly. Run before every commit (needs `make up` and Docker)
+	uv sync --all-packages --locked
+	uv run ruff format --check $(PACKAGES)
+	uv run ruff check $(PACKAGES)
+	$(MAKE) security sast secrets
+	uv run coverage erase
+	ARTLENS_INTEGRATION=1 DATA_DIR=$(NO_DATA) ARTLENS_DATA_DIR=$(NO_DATA) COVERAGE_FILE=.coverage.api \
+		uv run pytest backend/tests -q --cov --cov-report= --cov-fail-under=0
+	ARTLENS_INTEGRATION=1 DATA_DIR=$(NO_DATA) ARTLENS_DATA_DIR=$(NO_DATA) COVERAGE_FILE=.coverage.ai \
+		uv run pytest ai/tests -q --cov --cov-report= --cov-fail-under=0
+	uv run pytest .github/scripts -q
+	uv run coverage combine -q
+	uv run coverage report
+	@echo "All CI checks passed."
 
 up: ## Start Qdrant, Postgres and Valkey
 	docker compose --env-file .env -f infra/docker-compose.yml up -d --wait
