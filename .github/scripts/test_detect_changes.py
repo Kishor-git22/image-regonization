@@ -16,6 +16,9 @@ FULL = (True, list(ALL_TARGETS))
         [".claude/skills/hallmark/SKILL.md"],
         [".github/dependabot.yml", ".pre-commit-config.yaml"],
         [".github/workflows/deploy.yml"],
+        # What a release pull request changes, so releasing never runs the test suite.
+        ["CHANGELOG.md", "version.txt", ".release-please-manifest.json"],
+        ["release-please-config.json", ".github/workflows/release.yml"],
         [],
         ["", "  "],
     ],
