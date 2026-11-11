@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.0.2](https://github.com/Kishor-git22/image-regonization/compare/v1.0.1...v1.0.2) (2026-11-11)
+
+
+### Bug Fixes
+
+* reject matches that cover almost none of the artwork ([06bf510](https://github.com/Kishor-git22/image-regonization/commit/06bf51004d1b05ee4b590aad8a415a94c4ac9040))
+* reject matches that cover almost none of the artwork ([3f0f38c](https://github.com/Kishor-git22/image-regonization/commit/3f0f38cd6de7009259c7960d90a4d2c1067c0dcc))
+
+
+### Documentation
+
+* rewrite the master plan for the corrected 12-week plan ([ea38f8e](https://github.com/Kishor-git22/image-regonization/commit/ea38f8e410a3bc12e4d695f984045ee80de11e41))
+
 ## [1.0.1](https://github.com/Kishor-git22/image-regonization/compare/v1.0.0...v1.0.1) (2026-11-11)
 
 
