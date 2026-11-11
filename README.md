@@ -1,5 +1,10 @@
 # ArtLens
 
+[![CI](https://github.com/Kishor-git22/image-regonization/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Kishor-git22/image-regonization/actions/workflows/ci.yml)
+[![Release](https://github.com/Kishor-git22/image-regonization/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/Kishor-git22/image-regonization/releases)
+![Images: CC0 open access](https://img.shields.io/badge/images-CC0%20open%20access-blue)
+![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
+
 Point your phone camera at any artwork (full view, angled, zoomed in, partial, on a screen, or just the signature) and ArtLens shows the full original image, where your photo sits on it, and the artist's details.
 
 - **Platforms:** iOS + Android (React Native / Expo dev build)
@@ -503,9 +508,16 @@ make check       # everything CI runs. Run this before you commit
 | 3 · Security | `pip-audit` checked by `.github/scripts/check_audit.py`: any vulnerability not on `.audit-allowlist.json` fails, allow-list entries expire within 30 days, and a missing report fails closed. Also `bandit`, **Gitleaks** on the PR's commits (pinned, checksum-verified), and **Semgrep** (pinned by digest; Python, secrets and OWASP Top 10 rules) |
 | 4 · Tests | Starts Qdrant, Postgres and Valkey from the same compose file, then one step per module: "Test api", "Test ai", "Test ci". Every step runs even if an earlier one failed |
 | 5 · Coverage | Full runs only. Merges per-module coverage and fails below `fail_under` in `pyproject.toml` (90%). The table is posted to the run summary |
-| CI status | The single required check. Mark it required on `main` under Settings → Branches |
+| CI status | One summary check covering every stage. Branch protection can require it on `main` once the repository is public or on a paid plan; GitHub's free plan does not offer it for private repositories |
 
 Every action is pinned to a commit SHA, the token is read-only, CI generates its own throwaway secrets, and nothing is allowed to fail silently. **Dependabot** (`.github/dependabot.yml`) opens weekly grouped PRs for Python dependencies and actions; security updates arrive immediately. It never merges on its own.
+
+**Releases** (`.github/workflows/release.yml`) are automatic, but never happen without you:
+
+1. Every merge to `main` updates one open pull request titled **"chore: release x.y.z"**. It holds the next version number and a `CHANGELOG.md` built from commit messages: `feat:` → Features (minor version), `fix:` → Bug Fixes (patch), `chore:` / `ci:` → Maintenance, `docs:` → Documentation.
+2. When you merge that pull request, the workflow creates the **`vX.Y.Z` tag** and the **GitHub Release** with its notes, then attaches the built packages: `artlens_api` and `artlens_ai`, as wheels and source archives.
+
+Before 1.0.0 a new feature bumps the minor version (0.1.0 → 0.2.0). The first release is **v0.1.0**. The version is stamped into the packages at build time, so `pyproject.toml` and `uv.lock` never change on a release. Optional: add a fine-grained token as the `RELEASE_PLEASE_TOKEN` secret (this repository only; Contents and Pull requests: read and write) so CI also runs on the release pull request.
 
 **Deploy** (`.github/workflows/deploy.yml`) runs on a self-hosted runner on the server Mac. It installs dependencies, applies migrations, runs the tests against the live services, restarts the API, checks `/health`, and rolls back to the previous commit if the check fails. For now it is **manual**: start it from the Actions tab with "Run workflow". It needs a runner registered under Settings → Actions → Runners with the label `artlens-mac`.
 
