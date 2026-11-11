@@ -1,0 +1,36 @@
+version: 2
+updates:
+  # Python dependencies, from uv.lock
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
+      - "automated"
+    # Patch and minor updates arrive as one weekly PR each for runtime and development
+    # dependencies. Security updates are not grouped and arrive immediately. Major versions
+    # get their own PRs for individual review.
+    groups:
+      runtime-patch-minor:
+        applies-to: version-updates
+        dependency-type: "production"
+        update-types: ["minor", "patch"]
+      dev-patch-minor:
+        applies-to: version-updates
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+
+  # GitHub Actions. Our actions are pinned to commit SHAs; Dependabot updates the SHA and the
+  # version comment together.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels:
+      - "dependencies"
+      - "automated"
+      - "ci"

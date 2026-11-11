@@ -484,21 +484,30 @@ make format      # reformat and auto-fix
 make lint        # check formatting and lint, changing nothing
 make test        # unit tests, no services needed
 make test-all    # unit and integration tests, against the running services
-make security    # bandit and pip-audit
+make coverage    # integration tests with coverage; fails below the threshold
+make security    # bandit, plus pip-audit checked against .audit-allowlist.json
+make sast        # Semgrep with the same pinned image and rules as CI (needs Docker)
 make check       # everything CI runs. Run this before you commit
 ```
 
-**CI** (`.github/workflows/ci.yml`) runs on every push and pull request, in three jobs:
+**CI** (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`, as a chain of stages. Each starts only when the previous one passed:
 
-| Job | What it does |
+```
+1 · Detect changes ─► 2 · Lint & format ─► 3 · Security ─► 4 · Tests ─► 5 · Coverage ─► CI status
+```
+
+| Stage | What it does |
 |---|---|
-| Lint and format | `ruff format --check` and `ruff check` |
-| Tests | Starts Qdrant, Postgres and Valkey from the same compose file, then runs all 170 tests including the integration ones |
-| Security | `bandit` and `pip-audit` |
+| 1 · Detect changes | Decides what to test from the files a PR changed (`.github/scripts/detect_changes.py`). `backend/` tests the api; `ai/` tests ai **and** the api, which imports it; security-sensitive files, shared files and unknown paths run everything; docs-only PRs run no tests. Pushes to `main` always run everything |
+| 2 · Lint & format | `uv sync --locked` (a stale lockfile fails), `ruff format --check`, `ruff check` with inline PR annotations |
+| 3 · Security | `pip-audit` checked by `.github/scripts/check_audit.py`: any vulnerability not on `.audit-allowlist.json` fails, allow-list entries expire within 30 days, and a missing report fails closed. Also `bandit`, **Gitleaks** on the PR's commits (pinned, checksum-verified), and **Semgrep** (pinned by digest; Python, secrets and OWASP Top 10 rules) |
+| 4 · Tests | Starts Qdrant, Postgres and Valkey from the same compose file, then one step per module: "Test api", "Test ai", "Test ci". Every step runs even if an earlier one failed |
+| 5 · Coverage | Full runs only. Merges per-module coverage and fails below `fail_under` in `pyproject.toml` (90%). The table is posted to the run summary |
+| CI status | The single required check. Mark it required on `main` under Settings → Branches |
 
-Every action is pinned to a commit SHA, the token is read-only, and CI generates its own throwaway secrets.
+Every action is pinned to a commit SHA, the token is read-only, CI generates its own throwaway secrets, and nothing is allowed to fail silently. **Dependabot** (`.github/dependabot.yml`) opens weekly grouped PRs for Python dependencies and actions; security updates arrive immediately. It never merges on its own.
 
-**Deploy** (`.github/workflows/deploy.yml`) runs on a self-hosted runner on the server Mac. It installs dependencies, applies migrations, runs the tests against the live services, restarts the API, checks `/health`, and rolls back to the previous commit if the check fails. For now it is **manual**: start it from the Actions tab with "Run workflow". It needs a runner registered under Settings → Actions → Runners with the label `artlens-mac`. Deploying automatically on every merge is switched back on in Phase 6, once the runner and the launchd service both exist; the workflow file says how.
+**Deploy** (`.github/workflows/deploy.yml`) runs on a self-hosted runner on the server Mac. It installs dependencies, applies migrations, runs the tests against the live services, restarts the API, checks `/health`, and rolls back to the previous commit if the check fails. For now it is **manual**: start it from the Actions tab with "Run workflow". It needs a runner registered under Settings → Actions → Runners with the label `artlens-mac`.
 
 Data, images, keypoints, model weights, `.env` and screenshots are git-ignored.
 

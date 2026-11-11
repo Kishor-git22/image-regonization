@@ -1,0 +1,68 @@
+"""Decide which test targets a CI run needs, from the files it changed.
+
+    git diff --name-only BASE...HEAD | python .github/scripts/detect_changes.py
+    python .github/scripts/detect_changes.py --full
+
+Prints `run_full=`, `targets=` (a JSON list) and `has_tests=` lines for $GITHUB_OUTPUT.
+
+Rules, in order, for each changed file:
+  - docs and tooling that no test covers are ignored
+  - a security-sensitive file forces a full run
+  - a shared file (dependencies, services, CI itself) forces a full run
+  - backend/ tests the api; ai/ tests ai and the api, because the API imports the AI package
+  - anything else forces a full run: an unknown path is never silently left untested
+"""
+
+import json
+import re
+import sys
+
+ALL_TARGETS = ("ai", "api", "ci")
+
+IGNORED = re.compile(
+    r"(\.md$|^docs/|^\.claude/|^\.mcp\.json$|^skills-lock\.json$|^LICENSE$"
+    r"|^\.gitignore$|^\.pre-commit-config\.yaml$|^\.github/dependabot\.yml$|^\.github/workflows/deploy\.yml$)"
+)
+# Authentication, upload validation, the database role, migrations, and outbound downloads.
+SENSITIVE = re.compile(
+    r"^(backend/artlens_api/(main|config|ratelimit|catalog)\.py$"
+    r"|ai/artlens_ai/(setup_api_user|images|db|settings)\.py$"
+    r"|ai/artlens_ai/migrations/)"
+)
+SHARED = re.compile(
+    r"^(pyproject\.toml$|uv\.lock$|\.python-version$|\.env\.example$|Makefile$|\.audit-allowlist\.json$"
+    r"|infra/|\.github/workflows/ci\.yml$|\.github/scripts/)"
+)
+MODULES = {"backend/": "api", "ai/": "ai"}
+# Changing a module also tests the modules that depend on it.
+DEPENDENTS = {"ai": {"api"}}
+
+
+def decide(files: list[str], full: bool = False) -> tuple[bool, list[str]]:
+    """Return (run_full, targets) for a list of changed paths."""
+    if full:
+        return True, list(ALL_TARGETS)
+    targets: set[str] = set()
+    for path in (line.strip() for line in files):
+        if not path or IGNORED.search(path):
+            continue
+        if SENSITIVE.search(path) or SHARED.search(path):
+            return True, list(ALL_TARGETS)
+        module = next((name for prefix, name in MODULES.items() if path.startswith(prefix)), None)
+        if module is None:
+            return True, list(ALL_TARGETS)
+        targets |= {module, *DEPENDENTS.get(module, set())}
+    return False, sorted(targets)
+
+
+def main() -> None:
+    full = "--full" in sys.argv[1:]
+    files = [] if full else sys.stdin.read().splitlines()
+    run_full, targets = decide(files, full)
+    print(f"run_full={str(run_full).lower()}")
+    print(f"targets={json.dumps(targets, separators=(',', ':'))}")
+    print(f"has_tests={str(bool(targets)).lower()}")
+
+
+if __name__ == "__main__":
+    main()

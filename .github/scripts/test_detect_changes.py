@@ -1,0 +1,109 @@
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from detect_changes import ALL_TARGETS, decide
+
+FULL = (True, list(ALL_TARGETS))
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        ["README.md"],
+        ["docs/MASTER_PLAN.md", "README.md"],
+        [".claude/skills/hallmark/SKILL.md"],
+        [".github/dependabot.yml", ".pre-commit-config.yaml"],
+        [".github/workflows/deploy.yml"],
+        [],
+        ["", "  "],
+    ],
+)
+def test_docs_and_tooling_only_run_no_tests(files):
+    assert decide(files) == (False, [])
+
+
+def test_a_backend_change_tests_the_api_only():
+    assert decide(["backend/artlens_api/health.py", "backend/tests/test_health.py"]) == (False, ["api"])
+
+
+def test_an_ai_change_also_tests_the_api_that_imports_it():
+    assert decide(["ai/artlens_ai/vocabulary.py"]) == (False, ["ai", "api"])
+
+
+def test_docs_alongside_code_do_not_widen_the_run():
+    assert decide(["backend/artlens_api/health.py", "README.md"]) == (False, ["api"])
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "backend/artlens_api/main.py",
+        "backend/artlens_api/config.py",
+        "backend/artlens_api/ratelimit.py",
+        "backend/artlens_api/catalog.py",
+        "ai/artlens_ai/setup_api_user.py",
+        "ai/artlens_ai/images.py",
+        "ai/artlens_ai/db.py",
+        "ai/artlens_ai/settings.py",
+        "ai/artlens_ai/migrations/002_anything.sql",
+    ],
+)
+def test_a_security_sensitive_change_runs_everything(path):
+    assert decide([path]) == FULL
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "pyproject.toml",
+        "uv.lock",
+        ".python-version",
+        ".env.example",
+        "Makefile",
+        ".audit-allowlist.json",
+        "infra/docker-compose.yml",
+        ".github/workflows/ci.yml",
+        ".github/scripts/detect_changes.py",
+    ],
+)
+def test_a_shared_change_runs_everything(path):
+    assert decide([path]) == FULL
+
+
+@pytest.mark.parametrize("path", ["mobile/App.tsx", "data/something", "newfolder/x.py", "setup.cfg"])
+def test_an_unknown_path_runs_everything_rather_than_nothing(path):
+    assert decide([path]) == FULL
+
+
+def test_one_sensitive_file_among_many_still_runs_everything():
+    assert decide(["README.md", "backend/artlens_api/health.py", "backend/artlens_api/main.py"]) == FULL
+
+
+def test_full_flag_runs_everything_regardless_of_files():
+    assert decide(["README.md"], full=True) == FULL
+
+
+def run_script(stdin: str, *args: str) -> dict[str, str]:
+    script = Path(__file__).with_name("detect_changes.py")
+    output = subprocess.run(
+        [sys.executable, str(script), *args], input=stdin, capture_output=True, text=True, check=True
+    ).stdout
+    return dict(line.split("=", 1) for line in output.splitlines())
+
+
+def test_output_is_github_output_format():
+    assert run_script("ai/artlens_ai/search.py\n") == {
+        "run_full": "false",
+        "targets": '["ai","api"]',
+        "has_tests": "true",
+    }
+
+
+def test_output_for_a_docs_only_change_has_no_tests():
+    assert run_script("README.md\n") == {"run_full": "false", "targets": "[]", "has_tests": "false"}
+
+
+def test_output_with_the_full_flag():
+    assert run_script("", "--full") == {"run_full": "true", "targets": '["ai","api","ci"]', "has_tests": "true"}
