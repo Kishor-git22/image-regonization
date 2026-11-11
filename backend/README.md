@@ -1,0 +1,95 @@
+# ArtLens API
+
+The FastAPI service the phone app talks to. It validates the upload, asks the matcher in [`ai/`](../ai/README.md) which artwork the photo shows, and returns the catalog record.
+
+```bash
+uv run uvicorn artlens_api.main:app --port 8000      # from the repository root
+```
+
+## Endpoints
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/health` | none | Reports whether Postgres, Valkey and Qdrant are reachable. 200 when all are up, 503 otherwise |
+| POST | `/v1/scan` | `X-API-Key` | Identify the artwork in a photo |
+| GET | `/v1/artworks/{id}/image` | `X-API-Key` | The stored original image (JPEG) |
+
+### `POST /v1/scan`
+
+`multipart/form-data`:
+
+| Field | Required | Notes |
+|---|---|---|
+| `image` | yes | JPEG or PNG, at most 8 MB, each side 64–8000 px |
+| `hint` | no | `full`, `partial`, `signature` or `screen` |
+
+Response:
+
+```json
+{
+  "status": "match",
+  "confidence": 0.94,
+  "artwork": {
+    "id": "met:436535",
+    "title": "Wheat Field with Cypresses",
+    "date": "1889",
+    "medium": "Oil on canvas",
+    "dimensions": "73.2 × 93.4 cm",
+    "image_url": "/v1/artworks/met:436535/image",
+    "source": "The Metropolitan Museum of Art",
+    "source_url": "https://www.metmuseum.org/art/collection/search/436535",
+    "licence": "CC0",
+    "credit_line": "Purchase, The Annenberg Foundation Gift, 1993"
+  },
+  "artist": { "name": "Vincent van Gogh", "life": "1853–1890", "nationality": "Dutch", "bio": "Dutch, Zundert 1853–1890 Auvers-sur-Oise" },
+  "match_region": [[0, 0], [512, 0], [512, 410], [0, 410]],
+  "candidates": [],
+  "about": null
+}
+```
+
+- `status` is `match`, `candidates` (up to 3 artworks to choose from, each with its artist) or `no_match`.
+- `match_region` is where the photo sits on the original, as four corners.
+- `about` is the museum's own description when it has one. AIC text is CC BY 4.0, so it ends with its credit.
+
+### Errors
+
+| Code | When |
+|---|---|
+| 401 | Missing or wrong `X-API-Key` |
+| 404 | Artwork or its image not found |
+| 413 | Upload over 8 MB |
+| 415 | Not a JPEG or PNG (checked by file signature, not extension) |
+| 422 | Undecodable image, sides out of range, or unknown `hint` |
+| 429 | More than 60 scans a minute for this key |
+
+Error bodies are generic: no stack traces or internal details.
+
+## Security
+
+- Every endpoint except `/health` needs the API key: at least 32 characters, compared in constant time.
+- Uploads are capped before parsing and fully decoded before use. Scan images are never stored.
+- Rate limit: 60 scans a minute per key, counted in Valkey under a hash of the key. If Valkey is down the limit fails open, since refusing every scan would be worse.
+- The catalog is read through a **read-only** Postgres role (`artlens_api`), which can only `SELECT` from `artworks` and `artists`.
+- The image endpoint takes the file path from the database, never from the request, and refuses any path outside the image folder.
+
+## Settings
+
+Read from the environment or `.env` at startup. A missing value, or an API key shorter than 32 characters, stops the service. Variables: `API_KEY`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_HOST`, `POSTGRES_PORT`, `API_POSTGRES_USER`, `API_POSTGRES_PASSWORD`, `VALKEY_PASSWORD`, `VALKEY_HOST`, `VALKEY_PORT`, `QDRANT_URL`. See [infra/README.md](../infra/README.md).
+
+## Code
+
+| File | Role |
+|---|---|
+| `artlens_api/main.py` | Routes, upload validation, API key check, response building |
+| `artlens_api/catalog.py` | Reads artwork and artist records; builds the response fields |
+| `artlens_api/ratelimit.py` | Per-key scan limit |
+| `artlens_api/health.py` | Service reachability checks |
+| `artlens_api/config.py` | Settings |
+
+## Tests
+
+```bash
+uv run pytest backend/tests                          # no services needed
+ARTLENS_INTEGRATION=1 uv run pytest backend/tests    # also the real services
+```

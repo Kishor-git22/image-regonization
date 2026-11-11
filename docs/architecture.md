@@ -1,0 +1,84 @@
+# Architecture
+
+## System
+
+```
+ Phone app (Expo, next) ──HTTPS──► FastAPI :8000 ──► artlens_ai (same process)
+                                        ├─► Qdrant :6333    vectors and visual words
+                                        ├─► PostgreSQL :5433 artworks, artists
+                                        ├─► Valkey :6380    pHash buckets, rate limits
+                                        └─► data/           images, keypoints, vocabulary
+ Ingest and indexing are commands, not services.
+```
+
+One repository and one backend process. `backend/` (the API) imports `ai/` (recognition) directly, as two packages in one uv workspace. Docker runs only the data services; Python runs natively so it can use the Mac's GPU.
+
+## Ingest
+
+```
+Museum data file (Met CSV, AIC bulk file)
+   ─► keep only flat CC0 works with an image
+   ─► download the image (museum hosts only, size-capped, decode-checked)
+   ─► PostgreSQL record (with licence, credit line and source link)
+   ─► build_index: fingerprint + keypoints ─► vocabulary ─► visual words in Qdrant
+```
+
+## Scan
+
+See [ai/README.md](../ai/README.md#how-a-scan-is-decided): pHash fast path, visual-words shortlist, SIFT + RANSAC proof, then `match`, `candidates` or `no_match`.
+
+## Data model
+
+**PostgreSQL**
+- `artworks`: id, source, source_id, title, artist_id, date_display, medium, dimensions, classification, description, description_licence, credit_line, source_url, image_url, image_path, licence, ingested_at. `licence` must be `CC0`, enforced by the database.
+- `artists`: id, name, birth_year, death_year, nationality, bio, wikidata_url. Unique per name and life dates.
+
+**Qdrant**
+- `artworks`: one point per artwork; `skeleton` (576) and `palette` (32) vectors. The fallback shortlist.
+- `artwork_words`: one point per artwork; a sparse tf-idf `words` vector. The shortlist.
+
+**Valkey**
+- `phash:{band}:{bits}`: sets of artwork ids; `phash:value`: each artwork's full hash.
+- `rate:{hash of the API key}`: scan counts per minute.
+
+**Disk** (`data/`): `images/`, `keypoints/` (one compressed file per artwork), `vocabulary/words.npz`, `sources/`, `eval/`.
+
+## Image sources
+
+Only works the museum itself marks as public domain are stored; both museums also publish copyrighted works, which the loaders drop.
+
+| Source | Status | Access | Licence |
+|---|---|---|---|
+| The Metropolitan Museum of Art | In use | Open-access CSV + object API | CC0 |
+| Art Institute of Chicago | In use | Bulk data file + IIIF images | CC0 (descriptions CC BY 4.0) |
+| National Gallery of Art | Planned | CSV on GitHub + IIIF | To verify when added |
+| Rijksmuseum | Planned | API + IIIF | To verify when added |
+
+- Every record keeps its source, licence, credit line and link, and results always show the credit.
+- AIC description text is CC BY 4.0, so it is stored with its own licence and credited.
+- Only flat works (paintings, drawings, prints, photographs): matching relies on the geometry of a flat surface.
+- Open Art Images is excluded: it has no bulk API or licence terms.
+
+## Tech stack
+
+| Layer | Used |
+|---|---|
+| API | Python 3.12, uv, FastAPI, Uvicorn, Pydantic |
+| Recognition | OpenCV (SIFT, RANSAC), NumPy, our own visual-word vocabulary |
+| Data | Qdrant 1.20, PostgreSQL 16, Valkey 8 |
+| Runtime | Docker Compose (Colima), on macOS |
+| Quality | ruff, pytest, pytest-cov, bandit, pip-audit, Semgrep, Gitleaks, pre-commit |
+| CI/CD | GitHub Actions, release-please, Dependabot |
+| Planned | Expo app with vision-camera; ArtLens-1, our own model in PyTorch |
+
+Everything is free and open source. No paid hosting, database, AI API or store account.
+
+## Security baseline
+
+- No secrets in git: `.env` is ignored; only `.env.example` is committed.
+- Every endpoint except `/health` needs the API key; scans are rate-limited.
+- Uploads are size-, type- and dimension-checked and fully decoded; scan images are never stored.
+- The API reads the catalog through a read-only database role.
+- Data services listen on 127.0.0.1 only, each with its own password.
+- Errors are generic; logs never hold images, secrets or personal data.
+- Dependencies are locked and audited; CI blocks known vulnerabilities, secrets and insecure patterns.
