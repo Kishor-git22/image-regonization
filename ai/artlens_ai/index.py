@@ -1,6 +1,7 @@
 """Where each fingerprint is kept: vectors in Qdrant, pHash buckets in Valkey, keypoints on disk."""
 
 import warnings
+from typing import NamedTuple
 
 import numpy as np
 import redis
@@ -111,12 +112,20 @@ def store(
     np.savez_compressed(path, points=print_.keypoints, descriptors=print_.descriptors, size=np.array(print_.size))
 
 
-def load_keypoints(settings: Settings, artwork_id: str) -> tuple[np.ndarray, np.ndarray] | None:
+class Keypoints(NamedTuple):
+    points: np.ndarray
+    descriptors: np.ndarray
+    # (width, height) of the image the keypoints were taken from, after normalising.
+    size: tuple[int, int]
+
+
+def load_keypoints(settings: Settings, artwork_id: str) -> Keypoints | None:
     path = keypoint_path(settings, artwork_id)
     if not path.exists():
         return None
     with np.load(path) as data:
-        return data["points"], data["descriptors"]
+        width, height = (int(value) for value in data["size"])
+        return Keypoints(data["points"], data["descriptors"], (width, height))
 
 
 def phash_lookup(cache: redis.Redis, phash: int, max_distance: int = MAX_PHASH_DISTANCE) -> list[str]:

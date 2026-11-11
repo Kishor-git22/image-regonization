@@ -56,7 +56,7 @@ def with_words(monkeypatch, wiring):
 
 def register(stored, artwork_id: str, image: np.ndarray) -> None:
     print_ = fingerprint(image)
-    stored[artwork_id] = (print_.keypoints, print_.descriptors)
+    stored[artwork_id] = search.index.Keypoints(print_.keypoints, print_.descriptors, print_.size)
 
 
 def test_the_same_artwork_is_a_match(wiring):
@@ -188,3 +188,42 @@ def test_without_a_vocabulary_the_skeleton_fallback_is_used(wiring):
     assert result.route == "vector"
     assert result.artwork_id == "met:3"
     assert client.words_queried is False
+
+
+# Coverage: inliers alone are not enough; the match must have a sensible footprint.
+
+
+def test_many_inliers_with_no_footprint_on_the_artwork_is_not_a_match():
+    look_alike = Candidate(artwork_id="a", inliers=search.MATCH_INLIERS * 2, score=0.9, coverage=0.0)
+    assert _decide([look_alike], "words").status == "no_match"
+
+
+def test_a_look_alike_is_not_offered_as_a_candidate_either():
+    look_alike = Candidate(artwork_id="a", inliers=search.CANDIDATE_INLIERS + 5, score=0.9, coverage=0.001)
+    assert _decide([look_alike], "words").status == "no_match"
+
+
+def test_a_tight_zoom_covering_a_tenth_of_the_artwork_still_matches():
+    zoom = Candidate(artwork_id="a", inliers=search.MATCH_INLIERS, score=0.9, coverage=0.10)
+    assert _decide([zoom], "words").artwork_id == "a"
+
+
+def test_a_look_alike_with_more_inliers_does_not_hide_the_real_match():
+    look_alike = Candidate(artwork_id="wrong", inliers=200, score=0.9, coverage=0.0)
+    real = Candidate(artwork_id="right", inliers=60, score=0.8, coverage=0.4)
+    result = _decide([look_alike, real], "words")
+    assert (result.status, result.artwork_id) == ("match", "right")
+
+
+def test_an_exact_view_still_matches_with_the_coverage_check_on(wiring):
+    image = artwork(1, (600, 500))
+    register(wiring, "met:1", image)
+    result = run_search(jpeg(image), None, FakeQdrant([("met:1", 0.99, 0.9)]), FakeValkey())
+    assert result.status == "match"
+
+
+def test_coverage_is_part_of_every_checked_candidate(wiring):
+    image = artwork(2, (600, 500))
+    register(wiring, "met:2", image)
+    checked = search._verified(None, fingerprint(image), ["met:2"], {})
+    assert checked[0].coverage > 0.9

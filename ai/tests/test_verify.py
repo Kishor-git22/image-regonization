@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from artlens_ai import views
 from artlens_ai.fingerprint import fingerprint
-from artlens_ai.verify import MIN_MATCHES, verify
+from artlens_ai.verify import MIN_MATCHES, coverage, verify
 from helpers_ai import artwork
 
 
@@ -96,3 +96,45 @@ def test_different_real_artworks_do_not_verify_against_each_other():
 
 def test_a_blank_image_does_not_verify_against_an_artwork():
     assert check(np.full((200, 200, 3), 128, np.uint8), artwork()).inliers == 0
+
+
+# coverage(): how much of the artwork the photo's frame covers.
+
+SIZE = (400, 300)
+
+
+def test_the_whole_artwork_has_full_coverage():
+    assert coverage([[0, 0], [400, 0], [400, 300], [0, 300]], SIZE) == pytest.approx(1.0)
+
+
+def test_a_quarter_crop_covers_a_quarter():
+    assert coverage([[0, 0], [200, 0], [200, 150], [0, 150]], SIZE) == pytest.approx(0.25)
+
+
+def test_a_frame_larger_than_the_artwork_is_capped_at_one():
+    assert coverage([[-50, -50], [450, -50], [450, 350], [-50, 350]], SIZE) == pytest.approx(1.0)
+
+
+def test_a_frame_entirely_outside_the_artwork_covers_nothing():
+    assert coverage([[500, 500], [600, 500], [600, 600], [500, 600]], SIZE) == 0.0
+
+
+def test_a_twisted_frame_is_not_a_real_view():
+    # Corners in bow-tie order: no real photo of a flat surface maps to this.
+    assert coverage([[0, 0], [400, 300], [400, 0], [0, 300]], SIZE) == 0.0
+
+
+@pytest.mark.parametrize("region", [None, [[0, 0], [1, 1]], []])
+def test_no_or_malformed_region_covers_nothing(region):
+    assert coverage(region, SIZE) == 0.0
+
+
+def test_a_zero_sized_artwork_covers_nothing():
+    assert coverage([[0, 0], [1, 0], [1, 1], [0, 1]], (0, 0)) == 0.0
+
+
+def test_a_real_view_of_an_artwork_covers_it():
+    image = artwork(9, (600, 500))
+    query, target = fingerprint(views.make(image, "angled", 2)), fingerprint(image)
+    outcome = verify(query.keypoints, query.descriptors, target.keypoints, target.descriptors, query.size)
+    assert coverage(outcome.region, target.size) > 0.5

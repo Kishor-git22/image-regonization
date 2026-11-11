@@ -25,6 +25,27 @@ class Verification:
 EMPTY = Verification(inliers=0, region=None)
 
 
+def coverage(region: list[list[float]] | None, target_size: tuple[int, int]) -> float:
+    """Share of the target artwork that the photo's frame covers, from 0 to 1.
+
+    A genuine view of a flat artwork, however tightly zoomed, maps the photo's frame to a
+    convex quadrilateral that overlaps the artwork. Different artworks that share a mount,
+    frame or scan target can still produce many inliers, but their homography maps the frame
+    to nothing sensible: a twisted shape, or one outside the artwork. Both score 0.
+    """
+    if region is None:
+        return 0.0
+    quad = np.array(region, np.float32)
+    if quad.shape != (4, 2) or not cv2.isContourConvex(quad.reshape(-1, 1, 2)):
+        return 0.0
+    width, height = target_size
+    if width <= 0 or height <= 0:
+        return 0.0
+    frame = np.array([[0, 0], [width, 0], [width, height], [0, height]], np.float32)
+    overlap, _ = cv2.intersectConvexConvex(quad, frame)
+    return float(min(1.0, overlap / (width * height)))
+
+
 def _pair(query: np.ndarray, target: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Indices of descriptors that match one-to-one and pass the ratio test."""
     matcher = cv2.BFMatcher(cv2.NORM_L2)

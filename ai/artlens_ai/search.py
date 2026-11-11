@@ -21,7 +21,7 @@ from qdrant_client import QdrantClient
 from artlens_ai import index, vocabulary
 from artlens_ai.fingerprint import Fingerprint, decode, fingerprint
 from artlens_ai.settings import Settings
-from artlens_ai.verify import verify
+from artlens_ai.verify import coverage, verify
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +35,10 @@ MATCH_INLIERS = 40
 # Candidates are offered as a question, not an answer, so this stays low: surfacing the
 # right artwork for the user to pick matters more here than the odd wrong suggestion.
 CANDIDATE_INLIERS = 12
+# A candidate must also cover at least this share of the artwork. On 400 queries at 10 088
+# works, the tightest right match (a zoom) covered 10.5%, and the one genuine wrong match
+# covered 0%: two different works sharing a mount. 2% leaves a 5x margin below real zooms.
+MIN_COVERAGE = 0.02
 MAX_CANDIDATES = 3
 SKELETON_WEIGHT = 0.85
 PALETTE_WEIGHT = 0.15
@@ -48,6 +52,7 @@ class Candidate:
     inliers: int
     score: float
     region: list[list[float]] | None = None
+    coverage: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -75,20 +80,22 @@ def _verified(
         if stored is None:
             logger.warning("no keypoints stored for %s", artwork_id)
             continue
-        points, descriptors = stored
-        outcome = verify(print_.keypoints, print_.descriptors, points, descriptors, print_.size)
+        outcome = verify(print_.keypoints, print_.descriptors, stored.points, stored.descriptors, print_.size)
         checked.append(
             Candidate(
                 artwork_id=artwork_id,
                 inliers=outcome.inliers,
                 score=scores.get(artwork_id, 0.0),
                 region=outcome.region,
+                coverage=coverage(outcome.region, stored.size),
             )
         )
     return sorted(checked, key=lambda candidate: (-candidate.inliers, -candidate.score))
 
 
 def _decide(checked: list[Candidate], route: str) -> Result:
+    # Inliers without a sensible footprint on the artwork are a look-alike, not evidence.
+    checked = [candidate for candidate in checked if candidate.coverage >= MIN_COVERAGE]
     if not checked:
         return Result(status="no_match", confidence=0.0, route=route)
     best = checked[0]

@@ -68,9 +68,10 @@ def test_stored_artwork_is_findable_and_its_keypoints_come_back(services):
     skeleton_score = hits[0][1]
     assert skeleton_score > 0.99
 
-    points, descriptors = index.load_keypoints(settings, "met:1")
-    assert points.shape == print_.keypoints.shape
-    assert descriptors.shape == print_.descriptors.shape
+    stored = index.load_keypoints(settings, "met:1")
+    assert stored.points.shape == print_.keypoints.shape
+    assert stored.descriptors.shape == print_.descriptors.shape
+    assert stored.size == print_.size
     assert index.indexed_ids(client) == {"met:1"}
 
 
