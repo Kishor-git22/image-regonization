@@ -12,6 +12,21 @@ Point a phone at an artwork (full, angled, zoomed, partial or on a screen) and s
 - **Honest answers.** Every scan is `match`, `candidates` or `no_match`, never a forced guess.
 - **Free and local.** Runs on your own Mac; GitHub holds the code.
 
+<!-- KPI:START -->
+## KPIs
+
+Updated daily by a GitHub Action · last run 12 Nov 2026, 10:12 UTC · [full report](docs/kpi/README.md)
+
+| Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Releases |
+|---|---|---|---|---|---|---|---|
+| **73%** 🔴 | **0** 🟢 | **78 ms** 🟢 | **10,088** | **228** | **88%** 🔴 | **3 min** 🟢 | **5** |
+
+![Recognition by view](docs/kpi/recall.svg)
+
+![Delivery per week](docs/kpi/delivery.svg)
+
+<!-- KPI:END -->
+
 ## Status
 
 | | |

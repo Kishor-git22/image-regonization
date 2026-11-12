@@ -194,3 +194,85 @@ def test_the_matcher_still_meets_its_floor():
         row = outcome["by_view"].get(view_type)
         if row and row["queries"] >= 5:
             assert row["recall_1"] >= floor, f"{view_type} fell to {row['recall_1']}, floor is {floor}"
+
+
+def _timing() -> dict:
+    return {"false_matches": 0, "p50_ms": 30.0, "p95_ms": 78.2}
+
+
+def _result() -> dict:
+    return {
+        "generated_at": "2026-11-12T09:19:16+00:00",
+        "source": "synthetic-400",
+        "thresholds": {"match_inliers": 40, "candidate_inliers": 12},
+        "totals": {"queries": 10, "recall_1": 0.7, "false_matches": 0, "p50_ms": 30.0, "p95_ms": 78.2},
+        "by_view": {
+            "full": {"queries": 4, "recall_1": 1.0, "shown_as_candidate": 0, **_timing()},
+            "zoomed": {"queries": 4, "recall_1": 0.25, "shown_as_candidate": 1, **_timing()},
+            "unknown": {"queries": 2, "unknown_queries": 2, **_timing()},
+        },
+    }
+
+
+def test_an_evaluation_becomes_one_kpi_row():
+    row = evaluation.kpi_row(_result(), "Visual words", "own vocabulary", 10088)
+    assert row["at"] == "2026-11-12T09:19:16Z"
+    assert row["date"] == "2026-11-12"
+    assert row["stage"] == "Visual words"
+    assert row["indexed_artworks"] == 10088
+    assert row["recall_overall"] == 0.7
+    assert row["recall_full"] == 1.0
+    assert row["recall_zoomed"] == 0.25
+    assert row["recall_angled"] == ""  # a view that was not measured stays empty
+    assert row["not_sure_rate"] == 0.125  # 1 of the 8 known photos; unknown ones are left out
+    assert row["p95_ms"] == 78.2
+    assert row["evidence"] == "saved eval run (synthetic-400)"
+
+
+def test_kpi_rows_are_appended_with_one_header(tmp_path):
+    path = tmp_path / "kpi" / "recognition.csv"
+    row = evaluation.kpi_row(_result(), "A, with a comma", "", 1)
+    evaluation.append_kpi(row, path)
+    evaluation.append_kpi(row | {"stage": "B"}, path)
+    lines = path.read_text().splitlines()
+    assert lines[0].split(",") == evaluation.KPI_FIELDS
+    assert len(lines) == 3
+    assert '"A, with a comma"' in lines[1]  # quoted, so the CSV stays valid
+
+
+def _run_main(monkeypatch, tmp_path, argv: list[str]) -> list[dict]:
+    """Run the eval command with the matcher, index and KPI file replaced; returns KPI rows written."""
+    written: list[dict] = []
+
+    class Count:
+        count = 10088
+
+    class Client:
+        def count(self, collection, exact):
+            return Count()
+
+    monkeypatch.setattr("sys.argv", ["eval", *argv])
+    monkeypatch.setattr(evaluation, "Settings", lambda: _settings(tmp_path))
+    monkeypatch.setattr(evaluation, "synthetic_queries", lambda settings, count, seed: [("met:1", "full", b"x")])
+    monkeypatch.setattr(evaluation, "testset_queries", lambda settings: [])
+    monkeypatch.setattr(evaluation, "evaluate", lambda queries, settings: _result())
+    monkeypatch.setattr(evaluation.index, "qdrant", lambda settings: Client())
+    monkeypatch.setattr(evaluation, "append_kpi", written.append)
+    evaluation.main()
+    return written
+
+
+def test_the_eval_command_writes_its_result(monkeypatch, tmp_path, capsys):
+    assert _run_main(monkeypatch, tmp_path, ["--synthetic", "1"]) == []  # no --kpi, no KPI row
+    assert len(list((tmp_path / "eval").glob("*-synthetic-1.json"))) == 1
+    assert "recall@1 0.7" in capsys.readouterr().out
+
+
+def test_the_eval_command_adds_a_kpi_row_when_asked(monkeypatch, tmp_path):
+    rows = _run_main(monkeypatch, tmp_path, ["--synthetic", "1", "--kpi", "Visual words", "--kpi-note", "why"])
+    assert [(r["stage"], r["what_changed"], r["indexed_artworks"]) for r in rows] == [("Visual words", "why", 10088)]
+
+
+def test_the_eval_command_refuses_an_empty_testset(monkeypatch, tmp_path):
+    with pytest.raises(SystemExit, match="no photos"):
+        _run_main(monkeypatch, tmp_path, ["--testset"])

@@ -1,0 +1,82 @@
+name: KPI report
+
+# Rebuilds docs/kpi/ and the KPI block in README.md from GitHub and the repository, then
+# commits the result to main. What the report shows is set in docs/kpi/settings.toml.
+#
+# Runs every day, after every merge to main (so a new recognition result in
+# docs/kpi/recognition.csv shows up at once), and on demand with an optional date range.
+# Its own commit uses the default token, which never starts another workflow run.
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      period:
+        description: "Show only one period (leave empty for the ones in settings.toml)"
+        type: choice
+        options: ["", daily, weekly, biweekly, monthly]
+        default: ""
+      since:
+        description: "First day, YYYY-MM-DD (optional)"
+        type: string
+        default: ""
+      until:
+        description: "Last day, YYYY-MM-DD (optional)"
+        type: string
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: kpi-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Build and commit the KPI report
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write   # commit README.md and docs/kpi/
+      actions: read     # CI run history
+      issues: read      # issues and milestones
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      # Inputs reach the script as environment variables, never pasted into the shell.
+      - name: Build the report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PERIOD: ${{ inputs.period }}
+          SINCE: ${{ inputs.since }}
+          UNTIL: ${{ inputs.until }}
+        run: |
+          args=()
+          if [ -n "$PERIOD" ]; then args+=(--period "$PERIOD"); fi
+          if [ -n "$SINCE" ]; then args+=(--since "$SINCE"); fi
+          if [ -n "$UNTIL" ]; then args+=(--until "$UNTIL"); fi
+          python3 .github/scripts/kpi_report.py "${args[@]}"
+
+      # A one-off range is shown in the run's summary only, so main keeps the standard report.
+      - name: Show a one-off report
+        if: inputs.period != '' || inputs.since != '' || inputs.until != ''
+        run: cat docs/kpi/README.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit if anything changed
+        if: inputs.period == '' && inputs.since == '' && inputs.until == ''
+        run: |
+          git add README.md docs/kpi
+          if git diff --cached --quiet; then
+            echo "No change to the KPI report."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(kpi): update the KPI report"
+          git push origin HEAD:main

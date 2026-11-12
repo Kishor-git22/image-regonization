@@ -1,0 +1,49 @@
+# What the KPI report shows. Edit this file to change the report; no code change needed.
+# The daily job (.github/workflows/kpi.yml) reads it and rewrites docs/kpi/README.md and
+# the KPI block in the main README. An unknown name stops the job with a clear message.
+
+# Tables to show, in this order. Any of: daily, weekly, biweekly, monthly.
+periods = ["daily", "weekly", "biweekly", "monthly"]
+
+# How far back the tables and charts go.
+history_days = 90
+
+# Biweekly periods count in 14-day steps from this date (a Monday).
+project_start = 2026-11-09
+
+# Headline figures in the main README, in this order. Any of:
+# recall, wrong_matches, p95_ms, catalog, tests, ci_pass_rate, lead_time,
+# prs_merged, releases, change_failure_rate, recovery_time, issues_closed
+readme_metrics = ["recall", "wrong_matches", "p95_ms", "catalog", "tests", "ci_pass_rate", "lead_time", "releases"]
+
+# Turn whole sections of the full report on or off.
+[sections]
+ceo = true        # running cost, catalog size against the cap, top risks
+product = true    # recognition by view, "not sure" and missed rates
+api = true        # endpoints, API tests, scan time and SLO targets
+cto = true        # DORA metrics, CI time, test growth
+delivery = true   # pull requests, issues closed, milestone progress
+
+# Goals. Charts draw them as lines; tiles turn green or red against them.
+[targets]
+recall = 0.80
+wrong_matches = 0
+p95_ms = 1500
+catalog = 50000
+ci_pass_rate = 0.90
+lead_time_hours = 24
+
+[ceo]
+monthly_cost_usd = 0
+risks = [
+  "Recognition is measured on synthetic photos; real phone photos may score lower.",
+  "Zoomed-in views are recognised only 16% of the time (target 60%).",
+  "The phone app is not built yet.",
+]
+
+# Internal API targets (SLOs). Live ones show "not measured yet" until the API is deployed.
+[slo]
+scan_p95_ms = 1500
+availability = 0.995
+error_rate = 0.01
+rate_limited = 0.02

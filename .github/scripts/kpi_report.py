@@ -1,0 +1,831 @@
+"""Build the KPI report from GitHub and the repository, and write it into the README.
+
+    python .github/scripts/kpi_report.py                      # fetch from GitHub, write the report
+    python .github/scripts/kpi_report.py --period weekly --since 2026-11-01 --until 2026-11-30
+
+Needs GH_TOKEN (or GITHUB_TOKEN) with read access to the repository, and GITHUB_REPOSITORY
+(owner/name). What it shows is set in docs/kpi/settings.toml.
+
+Writes:
+  docs/kpi/README.md           the full report
+  docs/kpi/*.svg               charts
+  docs/kpi/tests.csv           one row per day: test functions and lines of product code
+  docs/kpi/milestones.csv      one row per day and milestone: open and closed issues
+  README.md                    only the part between the KPI markers
+
+Recognition figures come from docs/kpi/recognition.csv, which `artlens_ai.eval --kpi` appends
+to: the evaluation needs the image index, which only exists on a developer machine.
+"""
+
+import argparse
+import ast
+import csv
+import html
+import json
+import os
+import re
+import statistics
+import sys
+import tomllib
+import urllib.request
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+KPI_DIR = ROOT / "docs" / "kpi"
+START_MARK = "<!-- KPI:START -->"
+END_MARK = "<!-- KPI:END -->"
+API = "https://api.github.com"
+PERIODS = ("daily", "weekly", "biweekly", "monthly")
+SECTIONS = ("ceo", "product", "api", "cto", "delivery")
+ENDPOINT = re.compile(r"@(?:app|router)\.(get|post|put|patch|delete)\(\s*\"([^\"]+)\"")
+METRICS = (
+    "recall", "wrong_matches", "p95_ms", "catalog", "tests", "ci_pass_rate", "lead_time",
+    "prs_merged", "releases", "change_failure_rate", "recovery_time", "issues_closed",
+)  # fmt: skip
+VIEWS = ("full", "angled", "screen", "partial", "zoomed")
+SOURCE_DIRS = ("backend/artlens_api", "ai/artlens_ai")
+TEST_DIRS = ("backend/tests", "ai/tests", ".github/scripts")
+MAX_PAGES = 20
+
+
+class SettingsError(ValueError):
+    """docs/kpi/settings.toml asks for something the report does not have."""
+
+
+# ---------- settings ----------
+
+
+def load_settings(path: Path) -> dict:
+    """Read and check the settings file. Unknown names fail loudly instead of being skipped."""
+    settings = tomllib.loads(path.read_text())
+    periods = settings.get("periods", list(PERIODS))
+    if not periods or not set(periods) <= set(PERIODS):
+        raise SettingsError(f"periods must be some of {', '.join(PERIODS)}; got {periods}")
+    metrics = settings.get("readme_metrics", [])
+    unknown = [name for name in metrics if name not in METRICS]
+    if unknown:
+        raise SettingsError(f"unknown readme_metrics {unknown}; choose from {', '.join(METRICS)}")
+    sections = settings.get("sections", {})
+    unknown = [name for name in sections if name not in SECTIONS]
+    if unknown:
+        raise SettingsError(f"unknown sections {unknown}; choose from {', '.join(SECTIONS)}")
+    days = settings.get("history_days", 90)
+    if not isinstance(days, int) or not 1 <= days <= 3650:
+        raise SettingsError(f"history_days must be a whole number from 1 to 3650; got {days!r}")
+    start = settings.get("project_start", date(2026, 11, 9))
+    if not isinstance(start, date):
+        raise SettingsError("project_start must be a date, like 2026-11-09")
+    return {
+        "periods": periods,
+        "history_days": days,
+        "project_start": start,
+        "readme_metrics": metrics,
+        "sections": {name: bool(sections.get(name, True)) for name in SECTIONS},
+        "targets": settings.get("targets", {}),
+        "ceo": settings.get("ceo", {}),
+        "slo": settings.get("slo", {}),
+    }
+
+
+# ---------- periods ----------
+
+
+def bucket(day: date, period: str, start: date) -> date:
+    """The first day of the period that `day` falls in."""
+    if period == "daily":
+        return day
+    if period == "weekly":
+        return day - timedelta(days=day.weekday())
+    if period == "biweekly":
+        return start + timedelta(days=((day - start).days // 14) * 14)
+    if period == "monthly":
+        return day.replace(day=1)
+    raise SettingsError(f"unknown period {period}")
+
+
+def period_label(first: date, period: str) -> str:
+    if period == "daily":
+        return first.strftime("%a %d %b")
+    if period == "monthly":
+        return first.strftime("%b %Y")
+    last = first + timedelta(days=6 if period == "weekly" else 13)
+    return f"{first:%d %b} – {last:%d %b}"
+
+
+# ---------- reading GitHub ----------
+
+
+def _get(url: str, token: str) -> tuple[object, str | None]:
+    if not url.startswith(API + "/"):
+        raise ValueError("only the GitHub API is called")
+    request = urllib.request.Request(  # noqa: S310 - the URL is checked above
+        url,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "artlens-kpi-report",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310  # nosec B310
+        link = response.headers.get("Link", "")
+        body = json.load(response)
+    match = re.search(r'<([^>]+)>;\s*rel="next"', link)
+    return body, match.group(1) if match else None
+
+
+def _paged(path: str, token: str, key: str | None = None) -> list[dict]:
+    url: str | None = f"{API}{path}"
+    items: list[dict] = []
+    for _ in range(MAX_PAGES):
+        if not url:
+            break
+        body, url = _get(url, token)
+        items.extend(body[key] if key else body)  # type: ignore[index, arg-type]
+    return items
+
+
+def fetch(repo: str, token: str) -> dict:
+    """Everything the report needs from GitHub, as plain lists."""
+    if not re.fullmatch(r"[\w-][\w.-]*/[\w-][\w.-]*", repo):
+        raise ValueError("GITHUB_REPOSITORY must look like owner/name")
+    base = f"/repos/{repo}"
+    return {
+        "pulls": _paged(f"{base}/pulls?state=closed&per_page=100", token),
+        "runs": _paged(f"{base}/actions/workflows/ci.yml/runs?per_page=100", token, key="workflow_runs"),
+        "issues": [i for i in _paged(f"{base}/issues?state=all&per_page=100", token) if "pull_request" not in i],
+        "milestones": _paged(f"{base}/milestones?state=all&per_page=100", token),
+        "releases": _paged(f"{base}/releases?per_page=100", token),
+    }
+
+
+# ---------- turning GitHub data into rows ----------
+
+
+def _when(text: str | None) -> datetime | None:
+    return datetime.fromisoformat(text.replace("Z", "+00:00")) if text else None
+
+
+def pr_kind(title: str, user: str) -> str:
+    if user.startswith("dependabot"):
+        return "Dependency update"
+    prefix = title.split(":", 1)[0].split("(", 1)[0].strip().lower() if ":" in title else ""
+    return {
+        "feat": "Feature", "fix": "Fix", "perf": "Feature", "docs": "Docs",
+        "ci": "CI / tooling", "build": "CI / tooling", "test": "CI / tooling",
+    }.get(prefix, "Release" if title.startswith("chore: release") else "Other")  # fmt: skip
+
+
+@dataclass(frozen=True)
+class Data:
+    prs: list[dict]
+    runs: list[dict]
+    issues: list[dict]
+    milestones: list[dict]
+    releases: list[dict]
+
+
+def shape(raw: dict) -> Data:
+    prs = []
+    for pr in raw["pulls"]:
+        merged = _when(pr.get("merged_at"))
+        if not merged:
+            continue
+        opened = _when(pr["created_at"])
+        prs.append(
+            {
+                "day": merged.date(),
+                "kind": pr_kind(pr["title"], pr["user"]["login"]),
+                "lead_hours": (merged - opened).total_seconds() / 3600,
+            }
+        )
+    runs = []
+    for run in raw["runs"]:
+        if run.get("status") != "completed" or run.get("conclusion") not in ("success", "failure"):
+            continue
+        started, ended = _when(run["run_started_at"] or run["created_at"]), _when(run["updated_at"])
+        runs.append(
+            {
+                "at": started,
+                "day": started.date(),
+                "ok": run["conclusion"] == "success",
+                "main": run.get("head_branch") == "main" and run.get("event") == "push",
+                "minutes": max(0.0, (ended - started).total_seconds() / 60),
+            }
+        )
+    runs.sort(key=lambda r: r["at"])
+    issues = [{"day": _when(i["closed_at"]).date()} for i in raw["issues"] if i.get("closed_at")]
+    milestones = [
+        {
+            "title": m["title"],
+            "due": (_when(m["due_on"]).date() if m.get("due_on") else None),
+            "open": m["open_issues"],
+            "closed": m["closed_issues"],
+        }
+        for m in raw["milestones"]
+    ]
+    milestones.sort(key=lambda m: (m["due"] or date.max, m["title"]))
+    releases = [
+        {"tag": r["tag_name"], "day": _when(r["published_at"]).date()} for r in raw["releases"] if r.get("published_at")
+    ]
+    releases.sort(key=lambda r: r["day"])
+    return Data(prs, runs, issues, milestones, releases)
+
+
+# ---------- reading the repository ----------
+
+
+def count_tests(root: Path) -> tuple[int, int]:
+    """(test functions, lines of product code) in the repository as it is now."""
+    tests = 0
+    for folder in TEST_DIRS:
+        for path in (root / folder).rglob("test_*.py"):
+            tree = ast.parse(path.read_text())
+            tests += sum(
+                isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith("test_")
+                for node in ast.walk(tree)
+            )
+    lines = sum(
+        sum(1 for line in path.read_text().splitlines() if line.strip())
+        for folder in SOURCE_DIRS
+        for path in (root / folder).rglob("*.py")
+    )
+    return tests, lines
+
+
+def endpoints(root: Path) -> list[tuple[str, str]]:
+    """(method, path) for every route in the API package."""
+    found = []
+    for path in sorted((root / "backend" / "artlens_api").glob("*.py")):
+        found += [(method.upper(), route) for method, route in ENDPOINT.findall(path.read_text())]
+    return found
+
+
+def count_api_tests(root: Path) -> int:
+    total = 0
+    for path in (root / "backend" / "tests").rglob("test_*.py"):
+        tree = ast.parse(path.read_text())
+        total += sum(
+            isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith("test_")
+            for node in ast.walk(tree)
+        )
+    return total
+
+
+def read_csv(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    with path.open(newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def write_csv(path: Path, rows: list[dict], fields: list[str]) -> None:
+    with path.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def upsert_daily(rows: list[dict], new: list[dict], keys: tuple[str, ...]) -> list[dict]:
+    """Replace today's rows that share `keys`, keep every other row; returns a new list."""
+    replaced = {tuple(row[k] for k in keys) for row in new}
+    kept = [row for row in rows if tuple(row[k] for k in keys) not in replaced]
+    return sorted([*kept, *new], key=lambda row: tuple(row[k] for k in keys))
+
+
+# ---------- metrics ----------
+
+
+def _num(value: str | None) -> float | None:
+    return float(value) if value not in (None, "") else None
+
+
+def median(values: list[float]) -> float | None:
+    return statistics.median(values) if values else None
+
+
+def recovery_hours(runs: list[dict]) -> list[float]:
+    """Time from each failed CI run on main to the next passing one."""
+    gaps, failed_at = [], None
+    for run in (r for r in runs if r["main"]):
+        if not run["ok"] and failed_at is None:
+            failed_at = run["at"]
+        elif run["ok"] and failed_at is not None:
+            gaps.append((run["at"] - failed_at).total_seconds() / 3600)
+            failed_at = None
+    return gaps
+
+
+def headline(data: Data, recognition: list[dict], tests_now: int) -> dict:
+    last = recognition[-1] if recognition else {}
+    main_runs = [r for r in data.runs if r["main"]]
+    return {
+        "recall": _num(last.get("recall_overall")),
+        "wrong_matches": _num(last.get("false_matches")),
+        "p95_ms": _num(last.get("p95_ms")),
+        "catalog": _num(last.get("indexed_artworks")),
+        "tests": tests_now,
+        "ci_pass_rate": (sum(r["ok"] for r in data.runs) / len(data.runs)) if data.runs else None,
+        "lead_time": median([p["lead_hours"] for p in data.prs if p["kind"] != "Release"]),
+        "prs_merged": len(data.prs),
+        "releases": len(data.releases),
+        "change_failure_rate": (sum(not r["ok"] for r in main_runs) / len(main_runs)) if main_runs else None,
+        "recovery_time": median(recovery_hours(data.runs)),
+        "issues_closed": len(data.issues),
+    }
+
+
+def _hours(value: float) -> str:
+    return f"{value * 60:.0f} min" if value < 1 else f"{value:.1f} h"
+
+
+LABELS = {
+    "recall": ("Recognition (overall)", lambda v: f"{v:.0%}"),
+    "wrong_matches": ("Wrong matches shown", lambda v: f"{v:.0f}"),
+    "p95_ms": ("Scan time, p95", lambda v: f"{v:,.0f} ms"),
+    "catalog": ("Artworks indexed", lambda v: f"{v:,.0f}"),
+    "tests": ("Automated tests", lambda v: f"{v:,}"),
+    "ci_pass_rate": ("CI pass rate", lambda v: f"{v:.0%}"),
+    "lead_time": ("PR lead time, median", lambda v: _hours(v)),
+    "prs_merged": ("Pull requests merged", lambda v: f"{v:,}"),
+    "releases": ("Releases", lambda v: f"{v:,}"),
+    "change_failure_rate": ("Change failure rate", lambda v: f"{v:.0%}"),
+    "recovery_time": ("Time to recover, median", lambda v: _hours(v)),
+    "issues_closed": ("Issues closed", lambda v: f"{v:,}"),
+}
+# Whether a bigger number is better, for comparing against a target.
+HIGHER_BETTER = frozenset({"recall", "ci_pass_rate"})
+LOWER_BETTER = frozenset({"wrong_matches", "p95_ms", "lead_time"})
+TARGET_KEY = {"lead_time": "lead_time_hours"}
+
+
+def status(name: str, value: float | None, targets: dict) -> str:
+    target = targets.get(TARGET_KEY.get(name, name))
+    if value is None or target is None or name not in HIGHER_BETTER | LOWER_BETTER:
+        return ""
+    on_target = value >= target if name in HIGHER_BETTER else value <= target
+    return "🟢" if on_target else "🔴"
+
+
+def fmt(name: str, value: float | None) -> str:
+    return "—" if value is None else LABELS[name][1](value)
+
+
+def period_rows(data: Data, tests_rows: list[dict], period: str, start: date, since: date, until: date) -> list[dict]:
+    """One row per period between `since` and `until`, newest first."""
+    rows: dict[date, dict] = {}
+
+    def row(day: date) -> dict | None:
+        if not since <= day <= until:
+            return None
+        first = bucket(day, period, start)
+        return rows.setdefault(
+            first, {"first": first, "prs": [], "runs": [], "releases": 0, "issues": 0, "tests": None}
+        )
+
+    for pr in data.prs:
+        if (r := row(pr["day"])) is not None:
+            r["prs"].append(pr)
+    for run in data.runs:
+        if (r := row(run["day"])) is not None:
+            r["runs"].append(run)
+    for release in data.releases:
+        if (r := row(release["day"])) is not None:
+            r["releases"] += 1
+    for issue in data.issues:
+        if (r := row(issue["day"])) is not None:
+            r["issues"] += 1
+    for snapshot in tests_rows:
+        day = date.fromisoformat(snapshot["date"])
+        if (r := row(day)) is not None:
+            r["tests"] = int(snapshot["test_functions"])  # rows are sorted, so the last one wins
+    return sorted(rows.values(), key=lambda r: r["first"], reverse=True)
+
+
+# ---------- output ----------
+
+
+def md(text: object) -> str:
+    """Make text from GitHub safe inside a Markdown table cell."""
+    return re.sub(r"([\\`*_{}\[\]<>|#])", r"\\\1", html.unescape(str(text))).replace("\n", " ")
+
+
+def svg_line(
+    series: dict[str, list[tuple[str, float]]], title: str, percent: bool = False, target: float | None = None
+) -> str:
+    """A small line chart; works without any library and on GitHub's light and dark themes."""
+    width, height, left, right, top, bottom = 640, 260, 48, 16, 34, 40
+    labels = list(dict.fromkeys(label for points in series.values() for label, _ in points))
+    values = [v for points in series.values() for _, v in points] + ([target] if target is not None else [])
+    top_value = max([*values, 1e-09]) * 1.1
+    if percent:
+        top_value = min(1.0, max(top_value, 0.1))
+    x_step = (width - left - right) / max(1, len(labels) - 1)
+
+    def x(label: str) -> float:
+        return left + labels.index(label) * x_step if len(labels) > 1 else (left + width - right) / 2
+
+    def y(value: float) -> float:
+        return top + (height - top - bottom) * (1 - value / top_value)
+
+    colors = ["#2f6fdf", "#c2410c", "#15803d", "#7c3aed", "#b45309", "#0e7490"]
+    out = [
+        (
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
+            'font-family="sans-serif" font-size="11">'
+        ),
+        f'<rect width="{width}" height="{height}" fill="#ffffff"/>',
+        f'<text x="{left}" y="20" font-size="14" fill="#111">{html.escape(title)}</text>',
+    ]
+    for i in range(5):
+        value = top_value * i / 4
+        out.append(f'<line x1="{left}" x2="{width - right}" y1="{y(value):.1f}" y2="{y(value):.1f}" stroke="#e5e5e5"/>')
+        text = f"{value:.0%}" if percent else f"{value:,.0f}"
+        out.append(f'<text x="{left - 6}" y="{y(value) + 4:.1f}" text-anchor="end" fill="#555">{text}</text>')
+    if target is not None:
+        out.append(
+            f'<line x1="{left}" x2="{width - right}" y1="{y(target):.1f}" y2="{y(target):.1f}" '
+            'stroke="#dc2626" stroke-dasharray="5 4"/>'
+        )
+        out.append(f'<text x="{width - right}" y="{y(target) - 4:.1f}" text-anchor="end" fill="#dc2626">target</text>')
+    every = max(1, len(labels) // 8)
+    for i, label in enumerate(labels):
+        if i % every == 0 or i == len(labels) - 1:
+            out.append(
+                f'<text x="{x(label):.1f}" y="{height - bottom + 16}" text-anchor="middle" fill="#555">'
+                f"{html.escape(label)}</text>"
+            )
+    legend_x = left
+    for (name, points), color in zip(series.items(), colors, strict=False):
+        path = " ".join(f"{'M' if i == 0 else 'L'}{x(lab):.1f},{y(v):.1f}" for i, (lab, v) in enumerate(points))
+        out.append(f'<path d="{path}" fill="none" stroke="{color}" stroke-width="2"/>')
+        out.extend(f'<circle cx="{x(lab):.1f}" cy="{y(v):.1f}" r="3" fill="{color}"/>' for lab, v in points)
+        out.append(f'<rect x="{legend_x}" y="{height - 14}" width="10" height="10" fill="{color}"/>')
+        out.append(f'<text x="{legend_x + 14}" y="{height - 5}" fill="#333">{html.escape(name)}</text>')
+        legend_x += 14 + 7 * len(name) + 16
+    out.append("</svg>")
+    return "\n".join(out) + "\n"
+
+
+def charts(
+    data: Data, recognition: list[dict], tests_rows: list[dict], targets: dict, start: date, since: date
+) -> dict[str, str]:
+    steps = [(f"{i + 1}", r) for i, r in enumerate(recognition)]
+    recall = {
+        "Overall": [(s, float(r["recall_overall"])) for s, r in steps],
+        **{
+            view.title(): [(s, float(r[f"recall_{view}"])) for s, r in steps if r.get(f"recall_{view}")]
+            for view in VIEWS
+        },
+    }
+    tests = {
+        "Test functions": [
+            (r["date"][5:], float(r["test_functions"])) for r in tests_rows if r["date"] >= since.isoformat()
+        ]
+    }
+    weekly = period_rows(data, [], "weekly", start, since, date.max)[::-1]
+    delivery = {
+        "PRs merged": [(f"{w['first']:%d %b}", float(len(w["prs"]))) for w in weekly],
+        "CI runs passed": [(f"{w['first']:%d %b}", float(sum(r["ok"] for r in w["runs"]))) for w in weekly],
+        "Issues closed": [(f"{w['first']:%d %b}", float(w["issues"])) for w in weekly],
+    }
+    return {
+        "recall.svg": svg_line(
+            recall, "Recognition by view, at each matcher step", percent=True, target=targets.get("recall")
+        ),
+        "tests.svg": svg_line(tests, "Automated test functions on main, by day"),
+        "delivery.svg": svg_line(delivery, "Delivery per week"),
+    }
+
+
+def period_table(rows: list[dict], period: str) -> list[str]:
+    out = [
+        (
+            "| Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) "
+            "| Releases | Issues closed | Tests |"
+        ),
+        "|---|--:|--:|--:|--:|--:|--:|--:|--:|",
+    ]
+    for r in rows:
+        lead = median([p["lead_hours"] for p in r["prs"] if p["kind"] != "Release"])
+        passed = sum(run["ok"] for run in r["runs"])
+        minutes = median([run["minutes"] for run in r["runs"] if run["ok"]])
+        out.append(
+            f"| {period_label(r['first'], period)} | {len(r['prs'])} | {fmt('lead_time', lead)} | {len(r['runs'])} | "
+            f"{f'{passed / len(r["runs"]):.0%}' if r['runs'] else '—'} | {f'{minutes:.1f} min' if minutes else '—'} | "
+            f"{r['releases']} | {r['issues']} | {r['tests'] if r['tests'] is not None else '—'} |"
+        )
+    if not rows:
+        out.append("| No activity in this range | | | | | | | | |")
+    return out
+
+
+def tiles(names: list[str], values: dict, targets: dict) -> list[str]:
+    head = "| " + " | ".join(LABELS[n][0] for n in names) + " |"
+    line = "|" + "---|" * len(names)
+    cells = "| " + " | ".join(f"**{fmt(n, values[n])}** {status(n, values[n], targets)}".strip() for n in names) + " |"
+    return [head, line, cells]
+
+
+def full_report(
+    settings: dict,
+    data: Data,
+    recognition: list[dict],
+    tests_rows: list[dict],
+    values: dict,
+    since: date,
+    until: date,
+    now: datetime,
+) -> str:
+    targets, sections = settings["targets"], settings["sections"]
+    out = [
+        "# ArtLens KPI report",
+        "",
+        (
+            f"Updated {now:%d %b %Y, %H:%M} UTC by the daily KPI job · "
+            f"covering {since:%d %b %Y} to {min(until, now.date()):%d %b %Y}."
+        ),
+        "What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.",
+        "",
+        *tiles(list(METRICS), values, targets),
+        "",
+    ]
+    if sections["ceo"]:
+        cap = targets.get("catalog")
+        catalog = values["catalog"]
+        out += [
+            "## For the CEO",
+            "",
+            (
+                f"- **Running cost:** ${settings['ceo'].get('monthly_cost_usd', 0):,} a month. "
+                "Everything is free and runs locally."
+            ),
+            f"- **Catalog:** {fmt('catalog', catalog)} artworks indexed"
+            + (f", {catalog / cap:.0%} of the {cap:,} cap." if catalog and cap else "."),
+            (
+                f"- **Recognition:** {fmt('recall', values['recall'])} of test photos recognised, "
+                f"{fmt('wrong_matches', values['wrong_matches'])} wrong answers."
+            ),
+            f"- **Delivery:** {values['prs_merged']} changes merged, {values['releases']} releases.",
+            "",
+            "**Top risks**",
+            "",
+            *[f"{i}. {md(risk)}" for i, risk in enumerate(settings["ceo"].get("risks", []), 1)],
+            "",
+        ]
+    if sections["product"]:
+        out += [
+            "## For product: recognition",
+            "",
+            "Each step is one change to the matcher. Synthetic test photos are generated from the catalog and flatter",
+            "the matcher; real phone photos will replace them.",
+            "",
+            "![Recognition by view](recall.svg)",
+            "",
+            (
+                "| Step | Date | Change | Artworks | Overall | Full | Angled | Screen | Partial | Zoomed "
+                "| Not sure | Wrong | p95 |"
+            ),
+            "|--:|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
+        ]
+        for i, r in enumerate(recognition, 1):
+            pct = [
+                f"{float(r[k]):.0%}" if r.get(k) else "—"
+                for k in ("recall_overall", *[f"recall_{v}" for v in VIEWS], "not_sure_rate")
+            ]
+            out.append(
+                f"| {i} | {r['date']} | {md(r['stage'])} | {int(float(r['indexed_artworks'])):,} | "
+                + " | ".join(pct)
+                + f" | {r['false_matches']} | {f'{float(r["p95_ms"]):.0f} ms' if r.get('p95_ms') else '—'} |"
+            )
+        out.append("")
+    if sections["api"]:
+        out += api_section(settings["slo"], recognition, root_endpoints(settings), settings.get("_api_tests", 0))
+    if sections["cto"]:
+        out += [
+            "## For the CTO: engineering health",
+            "",
+            "| DORA metric | Value | How it is measured |",
+            "|---|--:|---|",
+            f"| Release frequency | {values['releases']} | Published GitHub releases |",
+            (
+                f"| Lead time for changes | {fmt('lead_time', values['lead_time'])} "
+                "| Pull request opened to merged, median |"
+            ),
+            (
+                f"| Change failure rate | {fmt('change_failure_rate', values['change_failure_rate'])} "
+                "| Share of CI runs on main that failed |"
+            ),
+            (
+                f"| Time to recover | {fmt('recovery_time', values['recovery_time'])} "
+                "| Failed CI run on main to the next passing one, median |"
+            ),
+            "",
+            "![Test functions](tests.svg)",
+            "",
+        ]
+    if sections["delivery"]:
+        out += ["## Delivery", "", "![Delivery per week](delivery.svg)", "", "**Milestones**", ""]
+        out += ["| Milestone | Due | Closed | Open | Progress |", "|---|---|--:|--:|---|"]
+        for m in data.milestones:
+            total = m["open"] + m["closed"]
+            share = m["closed"] / total if total else 0
+            bar = "█" * round(share * 10) + "░" * (10 - round(share * 10))
+            out.append(f"| {md(m['title'])} | {m['due'] or '—'} | {m['closed']} | {m['open']} | {bar} {share:.0%} |")
+        out.append("")
+    labels = {"daily": "Daily", "weekly": "Weekly", "biweekly": "Bi-weekly", "monthly": "Monthly"}
+    for period in settings["periods"]:
+        out += [f"## {labels[period]}", ""]
+        out += period_table(period_rows(data, tests_rows, period, settings["project_start"], since, until), period)
+        out.append("")
+    out += [
+        "## Definitions",
+        "",
+        "- **Recognition:** share of test photos answered with the right artwork.",
+        '- **Wrong match:** a confident answer naming a different artwork. "Not sure" answers ask the user instead.',
+        "- **CI pass rate:** completed CI runs that passed, on every branch.",
+        "- **Lead time:** pull request opened to merged; release pull requests are left out.",
+        "",
+    ]
+    return "\n".join(out)
+
+
+def root_endpoints(settings: dict) -> list[tuple[str, str]]:
+    return settings.get("_endpoints", [])
+
+
+def api_section(slo: dict, recognition: list[dict], routes: list[tuple[str, str]], api_tests: int) -> list[str]:
+    """API KPIs against the SLO targets. Live figures need a deployed API; until then they say so."""
+    last = recognition[-1] if recognition else {}
+    p95 = _num(last.get("p95_ms"))
+    p50 = _num(last.get("p50_ms"))
+    target = slo.get("scan_p95_ms")
+    not_live = "Not measured yet: needs the deployed API"
+
+    def check(value: float | None, limit: float | None) -> str:
+        if value is None or limit is None:
+            return ""
+        return "🟢" if value <= limit else "🔴"
+
+    rows = [
+        (
+            "Scan time, p95",
+            f"≤ {target:,} ms" if target else "—",
+            f"{p95:,.0f} ms {check(p95, target)}" if p95 else "—",
+            "Server-side, from the latest evaluation run",
+        ),
+        ("Scan time, p50", "—", f"{p50:,.0f} ms" if p50 else "—", "Server-side, from the latest evaluation run"),
+        (
+            "Availability",
+            f"{slo['availability']:.1%}" if slo.get("availability") else "—",
+            not_live,
+            "Share of minutes /health answers",
+        ),
+        (
+            "Server error rate",
+            f"≤ {slo['error_rate']:.1%}" if slo.get("error_rate") else "—",
+            not_live,
+            "5xx responses / all responses",
+        ),
+        (
+            "Rate-limited requests",
+            f"≤ {slo['rate_limited']:.1%}" if slo.get("rate_limited") else "—",
+            not_live,
+            "429 responses / all scans",
+        ),
+    ]
+    out = [
+        "## API",
+        "",
+        f"{len(routes)} endpoints, {api_tests} API tests. These are internal targets (SLOs). An SLA, a promise to",
+        "paying customers, comes only once the app is live.",
+        "",
+        "| Endpoint | Method |",
+        "|---|---|",
+        *[f"| `{re.sub(r'[`|]', '', route)}` | {method} |" for method, route in routes],
+        "",
+        "| Measure | Target (SLO) | Now | How it is measured |",
+        "|---|---|---|---|",
+        *[f"| {a} | {b} | {c} | {d} |" for a, b, c, d in rows],
+        "",
+    ]
+    return out
+
+
+def readme_block(settings: dict, values: dict, now: datetime) -> str:
+    names = settings["readme_metrics"]
+    lines = [
+        START_MARK,
+        "## KPIs",
+        "",
+        f"Updated daily by a GitHub Action · last run {now:%d %b %Y, %H:%M} UTC · [full report](docs/kpi/README.md)",
+        "",
+    ]
+    if names:
+        lines += [*tiles(names, values, settings["targets"]), ""]
+    if settings["sections"]["product"]:
+        lines += ["![Recognition by view](docs/kpi/recall.svg)", ""]
+    if settings["sections"]["delivery"]:
+        lines += ["![Delivery per week](docs/kpi/delivery.svg)", ""]
+    lines.append(END_MARK)
+    return "\n".join(lines)
+
+
+def replace_block(readme: str, block: str) -> str:
+    """Swap the KPI block in; append it before the first `## ` heading after the intro if missing."""
+    pattern = re.compile(re.escape(START_MARK) + r".*?" + re.escape(END_MARK), re.DOTALL)
+    if pattern.search(readme):
+        return pattern.sub(lambda _: block, readme, count=1)
+    anchor = readme.find("\n## ")
+    if anchor == -1:
+        return readme.rstrip("\n") + "\n\n" + block + "\n"
+    return readme[: anchor + 1] + block + "\n\n" + readme[anchor + 1 :]
+
+
+# ---------- main ----------
+
+
+def build(
+    settings: dict,
+    raw: dict,
+    root: Path,
+    now: datetime,
+    since: date | None = None,
+    until: date | None = None,
+    period: str | None = None,
+) -> dict[Path, str]:
+    """Every file the report writes, as {path: text}. Pure apart from reading the repository."""
+    if period:
+        if period not in PERIODS:
+            raise SettingsError(f"period must be one of {', '.join(PERIODS)}")
+        settings = settings | {"periods": [period]}
+    kpi_dir = root / "docs" / "kpi"
+    until = until or now.date()
+    since = since or max(settings["project_start"], until - timedelta(days=settings["history_days"] - 1))
+    if since > until:
+        raise SettingsError("--since must be on or before --until")
+    data = shape(raw)
+    tests_now, lines_now = count_tests(root)
+    tests_rows = upsert_daily(
+        read_csv(kpi_dir / "tests.csv"),
+        [{"date": now.date().isoformat(), "test_functions": str(tests_now), "source_lines": str(lines_now)}],
+        ("date",),
+    )
+    milestone_rows = upsert_daily(
+        read_csv(kpi_dir / "milestones.csv"),
+        [
+            {
+                "date": now.date().isoformat(),
+                "milestone": m["title"],
+                "open": str(m["open"]),
+                "closed": str(m["closed"]),
+            }
+            for m in data.milestones
+        ],
+        ("date", "milestone"),
+    )
+    recognition = read_csv(kpi_dir / "recognition.csv")
+    values = headline(data, recognition, tests_now)
+    settings = settings | {"_endpoints": endpoints(root), "_api_tests": count_api_tests(root)}
+    files = {
+        kpi_dir / name: svg
+        for name, svg in charts(
+            data, recognition, tests_rows, settings["targets"], settings["project_start"], since
+        ).items()
+    }
+    files[kpi_dir / "README.md"] = full_report(settings, data, recognition, tests_rows, values, since, until, now)
+    files[root / "README.md"] = replace_block((root / "README.md").read_text(), readme_block(settings, values, now))
+    return files | {"__tests__": tests_rows, "__milestones__": milestone_rows}  # type: ignore[dict-item]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--period", choices=PERIODS, help="show only this period's table")
+    parser.add_argument("--since", type=date.fromisoformat, help="first day, YYYY-MM-DD")
+    parser.add_argument("--until", type=date.fromisoformat, help="last day, YYYY-MM-DD")
+    arguments = parser.parse_args(argv)
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    repo = os.environ.get("GITHUB_REPOSITORY")
+    if not token or not repo:
+        print("GH_TOKEN (or GITHUB_TOKEN) and GITHUB_REPOSITORY must be set", file=sys.stderr)
+        return 2
+    try:
+        settings = load_settings(KPI_DIR / "settings.toml")
+        outputs = build(
+            settings, fetch(repo, token), ROOT, datetime.now(UTC), arguments.since, arguments.until, arguments.period
+        )
+    except SettingsError as error:
+        print(f"docs/kpi/settings.toml: {error}", file=sys.stderr)
+        return 1
+    write_csv(KPI_DIR / "tests.csv", outputs.pop("__tests__"), ["date", "test_functions", "source_lines"])
+    write_csv(KPI_DIR / "milestones.csv", outputs.pop("__milestones__"), ["date", "milestone", "open", "closed"])
+    for path, text in outputs.items():
+        path.write_text(text)
+    print(f"KPI report written: {len(outputs)} files")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
