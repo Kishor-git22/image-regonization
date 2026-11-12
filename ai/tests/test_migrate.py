@@ -36,7 +36,7 @@ def applied_message(caplog) -> str:
 def test_migrate_applies_every_pending_migration_to_a_fresh_database(fresh_database, caplog):
     with caplog.at_level(logging.INFO, logger="artlens_ai.migrate"):
         migrate.main()
-    assert applied_message(caplog) == "applied: 001_catalog.sql"
+    assert applied_message(caplog) == "applied: 001_catalog.sql, 002_duplicate_groups.sql"
     with connect(fresh_database) as connection:
         tables = {row[0] for row in connection.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")}
     assert {"artworks", "artists", "schema_migrations"} <= tables

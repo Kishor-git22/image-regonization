@@ -139,7 +139,12 @@ def catalog(services, monkeypatch, tmp_path):
         monkeypatch.setattr(build_index, "connect", lambda settings: FakeConnection(rows))
         monkeypatch.setattr(build_index.index, "qdrant", lambda settings: client)
         monkeypatch.setattr(build_index.index, "valkey", lambda settings: cache)
+        # The fake catalog cannot run migrations; record the groups instead of saving them.
+        monkeypatch.setattr(build_index, "save_duplicates", lambda settings, groups: saved.append(groups))
         return [artwork_id for artwork_id, _ in rows]
+
+    saved: list[dict[str, str]] = []
+    arrange.saved = saved
 
     return arrange
 
@@ -151,10 +156,11 @@ def test_build_index_is_resumable(services, catalog):
     # tf-idf rightly gives all of them zero weight.
     catalog([5, 6, 7])
     first = build_index.run(settings, words=64)
-    assert first == {"indexed": 3, "skipped": 0, "failed": 0, "words_indexed": 3, "words_empty": 0}
+    no_duplicates = {"duplicate_groups": 0, "duplicate_artworks": 0}
+    assert first == {"indexed": 3, "skipped": 0, "failed": 0, "words_indexed": 3, "words_empty": 0} | no_duplicates
     # Second pass: fingerprints and words are both already there, so nothing is rewritten.
     second = build_index.run(settings, words=64)
-    assert second == {"indexed": 0, "skipped": 3, "failed": 0, "words_indexed": 0, "words_empty": 0}
+    assert second == {"indexed": 0, "skipped": 3, "failed": 0, "words_indexed": 0, "words_empty": 0} | no_duplicates
     assert client.count(index.COLLECTION).count == 3
     assert client.count(index.WORDS_COLLECTION).count == 3
 
@@ -169,6 +175,8 @@ def test_build_index_counts_an_unreadable_file_as_failed_and_carries_on(services
         "failed": 1,
         "words_indexed": 0,
         "words_empty": 0,
+        "duplicate_groups": 0,
+        "duplicate_artworks": 0,
     }
 
 

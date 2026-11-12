@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 
 import cv2
 
-from artlens_ai import index, search, views
+from artlens_ai import duplicates, index, search, views
 from artlens_ai.db import connect
 from artlens_ai.settings import Settings
 
@@ -78,8 +78,19 @@ def testset_queries(settings: Settings) -> list[tuple[str, str, bytes]]:
     return queries
 
 
-def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings) -> dict:
-    """Run every query and summarise by view type."""
+def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings, groups: dict[str, str] | None = None) -> dict:
+    """Run every query and summarise by view type.
+
+    `groups` maps artwork id -> duplicate group (loaded from the catalog when not given).
+    Matching another record of the same artwork counts as correct, and is reported
+    separately as a duplicate record so it stays visible.
+    """
+    if groups is None:
+        groups = duplicates.load_groups(settings)
+
+    def same_artwork(found: str | None, expected: str) -> bool:
+        return found == expected or (found in groups and groups.get(found) == groups.get(expected))
+
     client = index.qdrant(settings)
     cache = index.valkey(settings)
     by_view: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
@@ -113,16 +124,18 @@ def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings) -> dict:
 
         shortlist = [candidate.artwork_id for candidate in result.candidates]
         if result.status == "match":
-            if result.artwork_id == expected_id:
+            if same_artwork(result.artwork_id, expected_id):
                 bucket["hit_1"] += 1
                 bucket["hit_5"] += 1
+                if result.artwork_id != expected_id:
+                    bucket["duplicate_record"] += 1
             else:
                 bucket["false_match"] += 1
                 wrong_matches.append({"expected": expected_id, "got": result.artwork_id, "view": view_type})
         elif result.status == "candidates":
-            if expected_id in shortlist[:1]:
+            if any(same_artwork(found, expected_id) for found in shortlist[:1]):
                 bucket["hit_1"] += 1
-            if expected_id in shortlist:
+            if any(same_artwork(found, expected_id) for found in shortlist):
                 bucket["hit_5"] += 1
                 bucket["as_candidate"] += 1
             else:
@@ -146,6 +159,7 @@ def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings) -> dict:
                 "recall_5": round(bucket["hit_5"] / known_total, 3),
                 "shown_as_candidate": bucket["as_candidate"],
                 "missed": bucket["missed"],
+                "duplicate_records": bucket["duplicate_record"],
             }
         if bucket["unknown"]:
             row |= {
@@ -166,6 +180,7 @@ def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings) -> dict:
             "queries": len(queries),
             "recall_1": round(hits / known_queries, 3) if known_queries else None,
             "false_matches": false_matches,
+            "duplicate_records": sum(bucket["duplicate_record"] for bucket in by_view.values()),
             "p50_ms": _percentile(all_latencies, 0.5),
             "p95_ms": _percentile(all_latencies, 0.95),
         },

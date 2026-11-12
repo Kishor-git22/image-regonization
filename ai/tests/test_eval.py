@@ -36,7 +36,7 @@ def test_a_correct_match_counts_as_a_hit(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(evaluation.index, "qdrant", lambda settings: None)
     monkeypatch.setattr(evaluation.index, "valkey", lambda settings: None)
-    outcome = evaluation.evaluate([("met:1", "full", b"x")], _settings(tmp_path))
+    outcome = evaluation.evaluate([("met:1", "full", b"x")], _settings(tmp_path), groups={})
     assert outcome["by_view"]["full"]["recall_1"] == 1.0
     assert outcome["totals"]["false_matches"] == 0
 
@@ -47,7 +47,7 @@ def test_a_wrong_match_is_counted_and_listed(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(evaluation.index, "qdrant", lambda settings: None)
     monkeypatch.setattr(evaluation.index, "valkey", lambda settings: None)
-    outcome = evaluation.evaluate([("met:1", "full", b"x")], _settings(tmp_path))
+    outcome = evaluation.evaluate([("met:1", "full", b"x")], _settings(tmp_path), groups={})
     assert outcome["totals"]["false_matches"] == 1
     assert outcome["by_view"]["full"]["recall_1"] == 0.0
     assert outcome["wrong_matches"] == [{"expected": "met:1", "got": "met:999", "view": "full"}]
@@ -65,7 +65,7 @@ def test_the_right_artwork_offered_as_a_candidate_counts_for_recall_5(monkeypatc
     monkeypatch.setattr(evaluation.search, "search", lambda *_: result)
     monkeypatch.setattr(evaluation.index, "qdrant", lambda settings: None)
     monkeypatch.setattr(evaluation.index, "valkey", lambda settings: None)
-    outcome = evaluation.evaluate([("met:1", "partial", b"x")], _settings(tmp_path))
+    outcome = evaluation.evaluate([("met:1", "partial", b"x")], _settings(tmp_path), groups={})
     assert outcome["by_view"]["partial"]["recall_1"] == 0.0
     assert outcome["by_view"]["partial"]["recall_5"] == 1.0
 
@@ -74,7 +74,7 @@ def test_refusing_an_artwork_that_is_not_indexed_is_correct(monkeypatch, tmp_pat
     monkeypatch.setattr(evaluation.search, "search", lambda *_: Result(status="no_match", confidence=0.0))
     monkeypatch.setattr(evaluation.index, "qdrant", lambda settings: None)
     monkeypatch.setattr(evaluation.index, "valkey", lambda settings: None)
-    outcome = evaluation.evaluate([("none", "unknown", b"x")], _settings(tmp_path))
+    outcome = evaluation.evaluate([("none", "unknown", b"x")], _settings(tmp_path), groups={})
     row = outcome["by_view"]["unknown"]
     assert row["correct_refusals"] == 1
     assert row["false_matches"] == 0
@@ -87,8 +87,39 @@ def test_matching_an_artwork_that_is_not_indexed_is_a_false_match(monkeypatch, t
     )
     monkeypatch.setattr(evaluation.index, "qdrant", lambda settings: None)
     monkeypatch.setattr(evaluation.index, "valkey", lambda settings: None)
-    outcome = evaluation.evaluate([("none", "unknown", b"x")], _settings(tmp_path))
+    outcome = evaluation.evaluate([("none", "unknown", b"x")], _settings(tmp_path), groups={})
     assert outcome["by_view"]["unknown"]["false_matches"] == 1
+
+
+def _match(monkeypatch, artwork_id):
+    monkeypatch.setattr(
+        evaluation.search, "search", lambda *_: Result(status="match", confidence=1.0, artwork_id=artwork_id)
+    )
+    monkeypatch.setattr(evaluation.index, "qdrant", lambda settings: None)
+    monkeypatch.setattr(evaluation.index, "valkey", lambda settings: None)
+
+
+def test_matching_another_record_of_the_same_artwork_counts_as_correct(monkeypatch, tmp_path):
+    _match(monkeypatch, "aic:131611")
+    groups = {"aic:131611": "aic:131611", "aic:131612": "aic:131611"}
+    outcome = evaluation.evaluate([("aic:131612", "partial", b"x")], _settings(tmp_path), groups=groups)
+    assert outcome["by_view"]["partial"]["recall_1"] == 1.0
+    assert outcome["by_view"]["partial"]["duplicate_records"] == 1
+    assert outcome["totals"]["false_matches"] == 0
+    assert outcome["totals"]["duplicate_records"] == 1
+
+
+def test_a_different_group_is_still_a_false_match(monkeypatch, tmp_path):
+    _match(monkeypatch, "met:2")
+    groups = {"met:1": "met:1", "met:9": "met:1", "met:2": "met:2", "met:3": "met:2"}
+    outcome = evaluation.evaluate([("met:1", "full", b"x")], _settings(tmp_path), groups=groups)
+    assert outcome["totals"]["false_matches"] == 1
+
+
+def test_two_ungrouped_artworks_are_never_the_same(monkeypatch, tmp_path):
+    _match(monkeypatch, "met:2")
+    outcome = evaluation.evaluate([("met:1", "full", b"x")], _settings(tmp_path), groups={})
+    assert outcome["totals"]["false_matches"] == 1
 
 
 def test_testset_labels_come_from_the_file_name(tmp_path):

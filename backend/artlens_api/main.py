@@ -126,10 +126,15 @@ class ScanResponse(BaseModel):
     match_region: list[list[float]] | None = None
     candidates: list[dict] = []
     about: str | None = None
+    # Other catalog records of the same artwork: a duplicate scan, or another museum's impression.
+    duplicates: list[dict] = []
 
 
-def build_response(result: search.Result, records: dict[str, dict]) -> ScanResponse:
+def build_response(
+    result: search.Result, records: dict[str, dict], members: dict[str, list[dict]] | None = None
+) -> ScanResponse:
     """Turn a search result plus catalog rows into the app's response."""
+    members = members or {}
     if result.status == "match":
         row = records.get(result.artwork_id)
         if row is None:
@@ -143,13 +148,24 @@ def build_response(result: search.Result, records: dict[str, dict]) -> ScanRespo
             artist=catalog.artist_payload(row),
             match_region=result.region,
             about=catalog.about(row),
+            duplicates=[
+                catalog.artwork_payload(other)
+                for other in members.get(row.get("duplicate_group"), [])
+                if other["id"] != row["id"]
+            ],
         )
-    candidates = [
-        catalog.artwork_payload(records[candidate.artwork_id])
-        | {"artist": catalog.artist_payload(records[candidate.artwork_id])}
-        for candidate in result.candidates
-        if candidate.artwork_id in records
-    ]
+    candidates, seen_groups = [], set()
+    for candidate in result.candidates:
+        row = records.get(candidate.artwork_id)
+        if row is None:
+            continue
+        # Two records of the same artwork are one choice, not two.
+        group = row.get("duplicate_group")
+        if group is not None:
+            if group in seen_groups:
+                continue
+            seen_groups.add(group)
+        candidates.append(catalog.artwork_payload(row) | {"artist": catalog.artist_payload(row)})
     if not candidates:
         return ScanResponse(status="no_match", confidence=0.0)
     return ScanResponse(status="candidates", confidence=result.confidence, candidates=candidates)
@@ -188,10 +204,14 @@ def scan(
         raise HTTPException(status_code=422, detail="Image could not be processed") from exc
     wanted = [result.artwork_id] if result.artwork_id else [c.artwork_id for c in result.candidates]
     records: dict[str, dict] = {}
+    members: dict[str, list[dict]] = {}
     if wanted:
         with catalog_connection(clients["ai"]) as connection:
             records = catalog.fetch(connection, wanted)
-    return build_response(result, records)
+            matched = records.get(result.artwork_id) if result.status == "match" else None
+            if matched and matched.get("duplicate_group"):
+                members = catalog.group_members(connection, [matched["duplicate_group"]])
+    return build_response(result, records, members)
 
 
 @app.get("/v1/artworks/{artwork_id}/image")

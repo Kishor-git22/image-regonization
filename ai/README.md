@@ -29,6 +29,7 @@ Run from the repository root, with the data services up (`make up`).
 | `uv run python -m artlens_ai.ingest --source met --limit 200` | Adds up to 200 **new** CC0 works and their images. `--source aic` for the Art Institute of Chicago. Safe to stop and re-run |
 | `uv run python -m artlens_ai.build_index` | Fingerprints every stored artwork, trains the vocabulary the first time, stores every artwork's words. Resumable. `--rebuild` redoes everything; `--rebuild-vocabulary` retrains the words |
 | `uv run python -m artlens_ai.eval --synthetic 200` | Measures recall, wrong matches and speed on generated phone-like views. `--testset` uses real photos in `data/testset/` instead |
+| `uv run python -m artlens_ai.duplicates` | Groups records that show the same artwork (pHash close, ≥ 40 inliers, ≥ 90% coverage). `build_index` also runs it |
 | `uv run python -m artlens_ai.migrate` | Applies pending database migrations |
 | `uv run python -m artlens_ai.setup_api_user` | Creates or refreshes the read-only database role the API uses (migrates first) |
 
@@ -36,7 +37,7 @@ Real test photos are named `<artwork_id>__<view>__<n>.jpg` (for example `met:436
 
 ## Current numbers
 
-10 088 artworks, 400 synthetic queries: full 99%, angled 94%, screen photo 88%, partial 64%, zoomed 16%. 3 wrong answers, two of them duplicate records in the museum's catalog. p95 77 ms. Synthetic views flatter the matcher; real photos are the next measurement.
+10 088 artworks, 400 synthetic queries: full 99%, angled 95%, screen photo 88%, partial 68%, zoomed 16%; overall 73%. **0 wrong answers.** 44 groups of duplicate records (90 artworks). p95 78 ms. Synthetic views flatter the matcher; real photos are the next measurement.
 
 ## Modules
 
@@ -46,7 +47,8 @@ Real test photos are named `<artwork_id>__<view>__<n>.jpg` (for example `met:436
 | `vocabulary.py` | RootSIFT, k-means vocabulary, tf-idf weights; saved with `allow_pickle=False` |
 | `index.py` | Qdrant collections (`artworks`, `artwork_words`), pHash buckets in Valkey, keypoints on disk |
 | `verify.py` | SIFT matching, RANSAC homography, inlier count, match region |
-| `search.py` | The match / candidates / no_match decision |
+| `search.py` | The match / candidates / no_match decision; a candidate must also cover ≥ 2% of the artwork |
+| `duplicates.py` | Finds and groups records of the same artwork |
 | `views.py` | Synthetic phone-like views: zoom, tilt, crop, glare, colour cast, screen photo |
 | `build_index.py`, `eval.py`, `ingest.py`, `migrate.py`, `setup_api_user.py` | The commands above |
 | `loaders/met.py`, `loaders/aic.py` | Read each museum's published data; keep only flat CC0 works with an image |
