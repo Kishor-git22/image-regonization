@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.1](https://github.com/Kishor-git22/image-regonization/compare/v1.1.0...v1.1.1) (2026-11-12)
+
+
+### Performance
+
+* **ai:** store SIFT descriptors as uint8 ([0e6e5bf](https://github.com/Kishor-git22/image-regonization/commit/0e6e5bf94f28d81a6c57eb154a08b798b908ee5a))
+* **ai:** store SIFT descriptors as uint8 ([64f6d2d](https://github.com/Kishor-git22/image-regonization/commit/64f6d2dbffa2e54bbb8d4996120618f34876c4b4)), closes [#13](https://github.com/Kishor-git22/image-regonization/issues/13)
+
 ## [1.1.0](https://github.com/Kishor-git22/image-regonization/compare/v1.0.2...v1.1.0) (2026-11-12)
 
 
