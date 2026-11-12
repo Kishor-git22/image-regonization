@@ -12,12 +12,14 @@ Only the real photos give an honest number.
 """
 
 import argparse
+import csv
 import json
 import logging
 import random
 import time
 from collections import defaultdict
 from datetime import UTC, datetime
+from pathlib import Path
 
 import cv2
 
@@ -28,6 +30,12 @@ from artlens_ai.settings import Settings
 logger = logging.getLogger(__name__)
 
 UNKNOWN = "none"
+KPI_FILE = Path(__file__).resolve().parents[2] / "docs" / "kpi" / "recognition.csv"
+KPI_FIELDS = [
+    "at", "date", "stage", "what_changed", "indexed_artworks", "queries", "match_inliers", "recall_overall",
+    "recall_full", "recall_angled", "recall_screen", "recall_partial", "recall_zoomed",
+    "not_sure_rate", "false_matches", "p50_ms", "p95_ms", "evidence",
+]  # fmt: skip
 
 
 def _percentile(values: list[float], fraction: float) -> float:
@@ -210,12 +218,52 @@ def report(result: dict) -> str:
     return "\n".join(lines)
 
 
+def kpi_row(result: dict, stage: str, what_changed: str, indexed: int) -> dict:
+    """One row of docs/kpi/recognition.csv from an evaluation result."""
+    totals, by_view = result["totals"], result["by_view"]
+    known = sum(row["queries"] - row.get("unknown_queries", 0) for row in by_view.values())
+    not_sure = sum(row.get("shown_as_candidate", 0) for row in by_view.values())
+    at = datetime.fromisoformat(result["generated_at"])
+    return {
+        "at": at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "date": at.date().isoformat(),
+        "stage": stage,
+        "what_changed": what_changed,
+        "indexed_artworks": indexed,
+        "queries": totals["queries"],
+        "match_inliers": result["thresholds"]["match_inliers"],
+        "recall_overall": totals["recall_1"],
+        **{
+            f"recall_{view}": by_view.get(view, {}).get("recall_1", "")
+            for view in ("full", "angled", "screen", "partial", "zoomed")
+        },
+        "not_sure_rate": round(not_sure / known, 3) if known else "",
+        "false_matches": totals["false_matches"],
+        "p50_ms": totals["p50_ms"],
+        "p95_ms": totals["p95_ms"],
+        "evidence": f"saved eval run ({result.get('source', 'unknown')})",
+    }
+
+
+def append_kpi(row: dict, path: Path = KPI_FILE) -> None:
+    """Add a row to the KPI recognition history; the daily KPI job charts it once it reaches main."""
+    new = not path.exists()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=KPI_FIELDS, extrasaction="ignore")
+        if new:
+            writer.writeheader()
+        writer.writerow(row)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--synthetic", type=int, metavar="N", help="generate N synthetic views")
     group.add_argument("--testset", action="store_true", help="use real photos from data/testset/")
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--kpi", metavar="STAGE", help="also add this run to docs/kpi/recognition.csv under this name")
+    parser.add_argument("--kpi-note", default="", help="one line on what changed, for the KPI report")
     arguments = parser.parse_args()
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -236,6 +284,10 @@ def main() -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=2))
     print(f"\nwritten to {out}")
+    if arguments.kpi:
+        indexed = index.qdrant(settings).count(index.WORDS_COLLECTION, exact=True).count
+        append_kpi(kpi_row(result, arguments.kpi, arguments.kpi_note, indexed))
+        print(f"added to {KPI_FILE}")
 
 
 if __name__ == "__main__":

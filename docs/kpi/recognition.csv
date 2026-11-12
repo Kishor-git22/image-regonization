@@ -1,0 +1,8 @@
+at,date,stage,what_changed,indexed_artworks,queries,match_inliers,recall_overall,recall_full,recall_angled,recall_screen,recall_partial,recall_zoomed,not_sure_rate,false_matches,p50_ms,p95_ms,evidence
+2026-11-10T07:43:11Z,2026-11-10,Skeleton baseline,No trained model; skeleton vector shortlist,1348,150,30,0.54,1.0,0.6,0.767,0.3,0.033,,0,,156.1,saved eval run
+2026-11-10T07:52:19Z,2026-11-10,"Skeleton baseline, larger index",Before tuning the match threshold,2102,200,30,0.505,1.0,0.725,0.65,0.15,0.0,,3,,68.3,saved eval run
+2026-11-10T07:53:29Z,2026-11-10,Match threshold tuned (30 → 40),Removed false matches at no recall cost,2102,200,40,0.505,1.0,0.725,0.65,0.15,0.0,,0,,68.7,saved eval run
+2026-11-10T13:00:00Z,2026-11-10,Skeleton at full catalog,Same 400 queries as the visual-words run,10088,400,40,0.44,0.98,0.5,0.52,0.21,0.01,,6,,,"comparison run, session log"
+2026-11-10T13:05:00Z,2026-11-10,Visual words shortlist,Our own vocabulary over SIFT keypoints,10088,400,40,0.72,0.99,0.94,0.88,0.64,0.16,,3,,77.0,"comparison run, session log"
+2026-11-11T11:53:08Z,2026-11-11,Coverage check,Rejects matches covering < 2% of the artwork,10088,400,40,0.723,0.988,0.938,0.875,0.65,0.163,,2,,100.2,saved eval run (Mac under load)
+2026-11-12T09:19:16Z,2026-11-12,Duplicate records grouped,Same artwork under two records counted correct,10088,400,40,0.73,0.988,0.95,0.875,0.675,0.163,,0,,78.2,saved eval run

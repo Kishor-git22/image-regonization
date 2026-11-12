@@ -12,3 +12,6 @@ data/
 htmlcov/
 coverage.xml
 .ci-no-data/
+
+# graphify local cache (never committed)
+graphify-out/cache/

@@ -19,6 +19,8 @@ FULL = (True, list(ALL_TARGETS))
         # What a release pull request changes, so releasing never runs the test suite.
         ["CHANGELOG.md", "version.txt", ".release-please-manifest.json"],
         ["release-please-config.json", ".github/workflows/release.yml"],
+        # What the daily KPI job commits.
+        ["README.md", "docs/kpi/README.md", "docs/kpi/recognition.csv", "docs/kpi/recall.svg"],
         [],
         ["", "  "],
     ],

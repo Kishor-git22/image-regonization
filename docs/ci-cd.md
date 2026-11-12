@@ -42,6 +42,15 @@ Commit messages decide the version: `feat:` → new minor version, `fix:` → pa
 
 The version is stamped into the packages at build time, so `pyproject.toml` and `uv.lock` never change on a release. Optional: a fine-grained token in the `RELEASE_PLEASE_TOKEN` secret (this repository only; Contents and Pull requests: read and write) lets CI run on the release pull request as well.
 
+## KPI report: `.github/workflows/kpi.yml`
+
+Every day at 06:00 UTC, and after every merge to `main`, rebuilds [docs/kpi/](kpi/README.md) and the KPI block in the main README from GitHub (pull requests, CI runs, issues, milestones, releases) and the repository (tests, endpoints), then commits the result to `main`.
+
+- What it shows: [docs/kpi/settings.toml](kpi/settings.toml). Periods, history, headline figures, sections and targets; an unknown name fails the job.
+- Recognition figures: run `eval --kpi "What changed"` locally and merge the new row in `docs/kpi/recognition.csv`. CI has no image index to measure.
+- A one-off range: Actions → KPI report → Run workflow, with a period and dates. That report goes to the run summary, not to `main`.
+- Its commit uses the default token, so it starts no other workflow.
+
 ## Deploy: `.github/workflows/deploy.yml`
 
 Runs on a self-hosted runner on the server Mac, labelled `artlens-mac`. Installs dependencies, applies migrations, runs the tests against the live services, restarts the API, checks `/health`, and rolls back to the previous commit if the check fails.
