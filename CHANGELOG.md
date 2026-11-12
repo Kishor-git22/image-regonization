@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0](https://github.com/Kishor-git22/image-regonization/compare/v1.0.2...v1.1.0) (2026-11-12)
+
+
+### Features
+
+* group duplicate catalog records and list them on a match ([f33ee4e](https://github.com/Kishor-git22/image-regonization/commit/f33ee4e0ce3bf934e250343e979b00e98c804649))
+* group duplicate catalog records and list them on a match ([85dfddf](https://github.com/Kishor-git22/image-regonization/commit/85dfddfe39240556f47c8cf4db0b63d528040e96))
+
 ## [1.0.2](https://github.com/Kishor-git22/image-regonization/compare/v1.0.1...v1.0.2) (2026-11-11)
 
 
