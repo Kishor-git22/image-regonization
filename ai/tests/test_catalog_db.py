@@ -56,7 +56,7 @@ def count(connection, table: str) -> int:
 
 def test_migrations_apply_once(settings):
     with connect(settings) as connection:
-        assert migrate(connection) == ["001_catalog.sql"]
+        assert migrate(connection) == ["001_catalog.sql", "002_duplicate_groups.sql"]
         assert migrate(connection) == []
 
 

@@ -12,9 +12,10 @@ REGION = [[0.0, 0.0], [100.0, 0.0], [100.0, 80.0], [0.0, 80.0]]
 def given(monkeypatch):
     """Fix the search result and the catalog rows the endpoint will see."""
 
-    def arrange(result: Result, rows: dict[str, dict] | None = None):
+    def arrange(result: Result, rows: dict[str, dict] | None = None, members: dict[str, list[dict]] | None = None):
         monkeypatch.setattr(main.search, "search", lambda *_: result)
         monkeypatch.setattr(main.catalog, "fetch", lambda connection, ids: rows or {})
+        monkeypatch.setattr(main.catalog, "group_members", lambda connection, groups: members or {})
         monkeypatch.setattr(main, "catalog_connection", lambda settings: _NoConnection())
 
     return arrange
@@ -144,3 +145,54 @@ def test_a_search_failure_does_not_leak_internals(client, auth, monkeypatch):
     assert response.status_code == 500
     assert "hunter2" not in response.text
     assert "Traceback" not in response.text
+
+
+# Duplicate records: the same artwork held under two records, or by two museums.
+
+GREAT_WAVE_AIC = ARTWORK_ROW | {
+    "id": "aic:89503",
+    "source": "aic",
+    "title": "Under the Wave off Kanagawa",
+    "duplicate_group": "aic:89503",
+}
+GREAT_WAVE_MET = ARTWORK_ROW | {
+    "id": "met:39799",
+    "source": "met",
+    "title": "Under the Wave off Kanagawa",
+    "duplicate_group": "aic:89503",
+}
+
+
+def test_a_match_lists_the_other_records_of_the_same_artwork(client, auth, given):
+    given(
+        Result(status="match", confidence=0.9, artwork_id="aic:89503"),
+        {"aic:89503": GREAT_WAVE_AIC},
+        {"aic:89503": [GREAT_WAVE_AIC, GREAT_WAVE_MET]},
+    )
+    body = post(client, auth).json()
+    assert body["artwork"]["id"] == "aic:89503"
+    assert [d["id"] for d in body["duplicates"]] == ["met:39799"]
+    assert body["duplicates"][0]["source"] == "The Metropolitan Museum of Art"
+
+
+def test_an_ungrouped_match_has_no_duplicates(client, auth, given):
+    given(Result(status="match", confidence=0.9, artwork_id="met:1"), {"met:1": ARTWORK_ROW})
+    assert post(client, auth).json()["duplicates"] == []
+
+
+def test_two_records_of_one_artwork_are_offered_as_one_candidate(client, auth, given):
+    other = ARTWORK_ROW | {"id": "met:7", "title": "Another Work"}
+    given(
+        Result(
+            status="candidates",
+            confidence=0.4,
+            candidates=[
+                Candidate(artwork_id="aic:89503", inliers=30, score=0.9),
+                Candidate(artwork_id="met:39799", inliers=28, score=0.9),
+                Candidate(artwork_id="met:7", inliers=20, score=0.8),
+            ],
+        ),
+        {"aic:89503": GREAT_WAVE_AIC, "met:39799": GREAT_WAVE_MET, "met:7": other},
+    )
+    body = post(client, auth).json()
+    assert [c["id"] for c in body["candidates"]] == ["aic:89503", "met:7"]

@@ -23,6 +23,7 @@ def test_valid_image_returns_no_match(client, auth, fmt):
         "match_region": None,
         "candidates": [],
         "about": None,
+        "duplicates": [],
     }
 
 

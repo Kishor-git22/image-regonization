@@ -17,7 +17,7 @@ Point a phone at an artwork (full, angled, zoomed, partial or on a screen) and s
 | | |
 |---|---|
 | Indexed | 10 088 artworks |
-| Recall (synthetic views) | full 99% · angled 94% · screen 88% · partial 64% · zoomed 16% |
+| Recall (synthetic views) | full 99% · angled 95% · screen 88% · partial 68% · zoomed 16% · **0 wrong answers** |
 | Speed | p95 77 ms per scan, server side |
 | Next | The phone app, then real-photo measurements ([plan](docs/MASTER_PLAN.md)) |
 

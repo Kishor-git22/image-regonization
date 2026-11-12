@@ -6,7 +6,7 @@ from psycopg.rows import dict_row
 ARTWORK_QUERY = """
 SELECT a.id, a.title, a.date_display, a.medium, a.dimensions, a.classification,
        a.description, a.description_licence, a.credit_line, a.source, a.source_url,
-       a.licence, a.image_path,
+       a.licence, a.image_path, a.duplicate_group,
        ar.name AS artist_name, ar.birth_year, ar.death_year, ar.nationality, ar.bio
 FROM artworks a
 LEFT JOIN artists ar ON ar.id = a.artist_id
@@ -28,6 +28,20 @@ def fetch(connection: psycopg.Connection, artwork_ids: list[str]) -> dict[str, d
     with connection.cursor(row_factory=dict_row) as cursor:
         rows = cursor.execute(ARTWORK_QUERY, (artwork_ids,)).fetchall()
     return {row["id"]: row for row in rows}
+
+
+GROUP_QUERY = ARTWORK_QUERY.replace("WHERE a.id = ANY(%s)", "WHERE a.duplicate_group = ANY(%s) ORDER BY a.id")
+
+
+def group_members(connection: psycopg.Connection, groups: list[str]) -> dict[str, list[dict]]:
+    """Every record in the given duplicate groups, keyed by group."""
+    if not groups:
+        return {}
+    members: dict[str, list[dict]] = {}
+    with connection.cursor(row_factory=dict_row) as cursor:
+        for row in cursor.execute(GROUP_QUERY, (groups,)).fetchall():
+            members.setdefault(row["duplicate_group"], []).append(row)
+    return members
 
 
 def artwork_payload(row: dict) -> dict:

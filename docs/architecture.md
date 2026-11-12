@@ -30,7 +30,7 @@ See [ai/README.md](../ai/README.md#how-a-scan-is-decided): pHash fast path, visu
 ## Data model
 
 **PostgreSQL**
-- `artworks`: id, source, source_id, title, artist_id, date_display, medium, dimensions, classification, description, description_licence, credit_line, source_url, image_url, image_path, licence, ingested_at. `licence` must be `CC0`, enforced by the database.
+- `artworks`: id, source, source_id, title, artist_id, date_display, medium, dimensions, classification, description, description_licence, credit_line, source_url, image_url, image_path, licence, ingested_at, duplicate_group. `licence` must be `CC0`, enforced by the database. `duplicate_group` links records of the same artwork.
 - `artists`: id, name, birth_year, death_year, nationality, bio, wikidata_url. Unique per name and life dates.
 
 **Qdrant**

@@ -2,9 +2,10 @@
 
     uv run python -m artlens_ai.build_index
 
-Two steps. First every artwork is fingerprinted. Then its SIFT keypoints become visual
+Three steps. First every artwork is fingerprinted. Then its SIFT keypoints become visual
 words: a vocabulary is trained from our own artworks' keypoints the first time (or with
 --rebuild-vocabulary), and each artwork's word weights are stored for the shortlist.
+Last, records that show the same artwork are grouped (see duplicates.py).
 
 Safe to stop and re-run: artworks already in the index are skipped unless --rebuild.
 """
@@ -16,8 +17,8 @@ import time
 
 import numpy as np
 
-from artlens_ai import index, vocabulary
-from artlens_ai.db import connect
+from artlens_ai import duplicates, index, vocabulary
+from artlens_ai.db import connect, migrate
 from artlens_ai.search import fingerprint_file
 from artlens_ai.settings import Settings
 
@@ -57,7 +58,17 @@ def run(
         if counts["indexed"] and counts["indexed"] % 200 == 0:
             rate = counts["indexed"] / (time.monotonic() - started)
             logger.info("%s, %.1f artworks/s", counts, rate)
-    return counts | index_words(settings, client, rebuild_vocabulary or rebuild, words)
+    counts |= index_words(settings, client, rebuild_vocabulary or rebuild, words)
+    groups = duplicates.find(settings, cache)
+    save_duplicates(settings, groups)
+    return counts | duplicates.summary(groups)
+
+
+def save_duplicates(settings: Settings, groups: dict[str, str]) -> None:
+    """Store the duplicate groups, migrating first so the column exists."""
+    with connect(settings) as connection:
+        migrate(connection)
+        duplicates.save(connection, groups)
 
 
 def _descriptors(settings: Settings, artwork_id: str) -> np.ndarray:
