@@ -49,7 +49,8 @@ def coverage(region: list[list[float]] | None, target_size: tuple[int, int]) -> 
 def _pair(query: np.ndarray, target: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Indices of descriptors that match one-to-one and pass the ratio test."""
     matcher = cv2.BFMatcher(cv2.NORM_L2)
-    pairs = matcher.knnMatch(query, target, k=2)
+    # Stored descriptors may be uint8 (current) or float32 (older keypoint files).
+    pairs = matcher.knnMatch(np.asarray(query, np.float32), np.asarray(target, np.float32), k=2)
     query_index, target_index = [], []
     for pair in pairs:
         if len(pair) == 2 and pair[0].distance < RATIO * pair[1].distance:

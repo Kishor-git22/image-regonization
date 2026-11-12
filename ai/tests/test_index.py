@@ -2,6 +2,7 @@
 
 import os
 
+import numpy as np
 import pytest
 from artlens_ai import build_index, index
 from artlens_ai.fingerprint import fingerprint
@@ -219,3 +220,27 @@ def test_tests_leave_the_real_pHash_store_alone(services):
     index.store(services[1], cache, services[0], "met:31", print_)
     assert cache.hexists("phash-test:value", "met:31")
     assert not cache.hexists("phash:value", "met:31")
+
+
+@integration
+def test_keypoint_files_store_uint8_descriptors(services):
+    settings, client, cache = services
+    print_ = fingerprint(artwork(41, (600, 500)))
+    index.store(client, cache, settings, "met:41", print_)
+    stored = index.load_keypoints(settings, "met:41")
+    assert stored.descriptors.dtype == np.uint8
+    assert np.array_equal(stored.descriptors, print_.descriptors)
+
+
+@integration
+def test_an_old_float32_keypoint_file_still_loads(services):
+    settings, _, _ = services
+    print_ = fingerprint(artwork(42, (600, 500)))
+    path = index.keypoint_path(settings, "met:42")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(
+        path, points=print_.keypoints, descriptors=print_.descriptors.astype(np.float32), size=np.array(print_.size)
+    )
+    stored = index.load_keypoints(settings, "met:42")
+    assert stored.descriptors.dtype == np.float32
+    assert np.array_equal(stored.descriptors, print_.descriptors.astype(np.float32))

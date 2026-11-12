@@ -112,3 +112,19 @@ def test_featureless_image_gives_no_keypoints_instead_of_failing():
     print_ = fingerprint(np.full((200, 200, 3), 128, np.uint8))
     assert len(print_.keypoints) == 0
     assert print_.descriptors.shape == (0, 128)
+
+
+def test_descriptors_are_stored_as_uint8_without_losing_anything():
+    import cv2
+
+    image = artwork(4, (600, 500))
+    print_ = fingerprint(image)
+    assert print_.descriptors.dtype == np.uint8
+    # The same SIFT run on the same resized image, kept as float: every value must survive.
+    grey = cv2.cvtColor(normalise(image), cv2.COLOR_BGR2GRAY)
+    _, raw = cv2.SIFT_create(nfeatures=1000).detectAndCompute(grey, None)
+    assert np.array_equal(print_.descriptors.astype(np.float32), raw)
+
+
+def test_a_featureless_image_gives_empty_uint8_descriptors():
+    assert fingerprint(np.full((200, 200, 3), 128, np.uint8)).descriptors.dtype == np.uint8

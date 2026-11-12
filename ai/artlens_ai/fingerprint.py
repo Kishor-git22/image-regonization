@@ -136,9 +136,11 @@ def keypoints(image: np.ndarray, limit: int = MAX_KEYPOINTS) -> tuple[np.ndarray
     detector = cv2.SIFT_create(nfeatures=limit)
     found, descriptors = detector.detectAndCompute(grey, None)
     if descriptors is None or len(found) == 0:
-        return np.zeros((0, 2), np.float32), np.zeros((0, 128), np.float32)
+        return np.zeros((0, 2), np.float32), np.zeros((0, 128), np.uint8)
     points = np.array([point.pt for point in found], np.float32)
-    return points, descriptors.astype(np.float32)
+    # OpenCV's SIFT values are whole numbers from 0 to about 220, so uint8 holds them exactly
+    # in a quarter of the space. Matching converts back to float where the maths needs it.
+    return points, np.clip(descriptors, 0, 255).astype(np.uint8)
 
 
 def fingerprint(image: np.ndarray) -> Fingerprint:
