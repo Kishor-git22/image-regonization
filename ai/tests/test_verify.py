@@ -138,3 +138,28 @@ def test_a_real_view_of_an_artwork_covers_it():
     query, target = fingerprint(views.make(image, "angled", 2)), fingerprint(image)
     outcome = verify(query.keypoints, query.descriptors, target.keypoints, target.descriptors, query.size)
     assert coverage(outcome.region, target.size) > 0.5
+
+
+def test_uint8_and_float32_descriptors_give_identical_results():
+    # Old keypoint files hold float32; new ones hold uint8. Both must verify the same.
+    image = artwork(11, (600, 500))
+    query, target = fingerprint(views.make(image, "angled", 3)), fingerprint(image)
+    as_uint8 = verify(query.keypoints, query.descriptors, target.keypoints, target.descriptors, query.size)
+    as_float = verify(
+        query.keypoints,
+        query.descriptors.astype(np.float32),
+        target.keypoints,
+        target.descriptors.astype(np.float32),
+        query.size,
+    )
+    assert as_uint8 == as_float
+    assert as_uint8.inliers >= MIN_MATCHES
+
+
+def test_a_uint8_query_verifies_against_an_old_float32_file():
+    image = artwork(12, (600, 500))
+    query, target = fingerprint(image), fingerprint(image)
+    outcome = verify(
+        query.keypoints, query.descriptors, target.keypoints, target.descriptors.astype(np.float32), query.size
+    )
+    assert outcome.inliers > 100
