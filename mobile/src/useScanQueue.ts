@@ -1,0 +1,60 @@
+import { addNetworkStateListener } from 'expo-network';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
+
+import { type ScanResult, scan } from './api';
+import { features } from './features';
+import type { Photo } from './photo';
+import { type Finished, enqueue, flush, readQueue } from './queue';
+import type { Settings } from './settings';
+
+export interface ScanQueue {
+  enabled: boolean;
+  waiting: number;
+  ready: Finished[];
+  keep: (photo: Photo) => Promise<void>;
+  dismiss: (id: string) => void;
+}
+
+/** Sends waiting scans when the phone comes back online or the app is reopened. */
+export function useScanQueue(settings: Settings | null, device: Record<string, string>): ScanQueue {
+  const enabled = features.offlineQueue;
+  const [waiting, setWaiting] = useState(0);
+  const [ready, setReady] = useState<Finished[]>([]);
+  const latest = useRef({ settings, device });
+  useEffect(() => {
+    latest.current = { settings, device };
+  }, [settings, device]);
+
+  const sendWaiting = useCallback(async () => {
+    const current = latest.current.settings;
+    if (!enabled || !current) return;
+    const send = (photo: Photo): Promise<ScanResult> => scan(photo, current, { device: latest.current.device });
+    const finished = await flush(send);
+    if (finished.length) setReady((before) => [...before, ...finished]);
+    setWaiting((await readQueue()).length);
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!enabled) return undefined;
+    sendWaiting().catch(() => undefined);
+    const network = addNetworkStateListener(({ isConnected, isInternetReachable }) => {
+      if (isConnected && isInternetReachable !== false) sendWaiting().catch(() => undefined);
+    });
+    const app = AppState.addEventListener('change', (state) => {
+      if (state === 'active') sendWaiting().catch(() => undefined);
+    });
+    return () => {
+      network.remove();
+      app.remove();
+    };
+  }, [enabled, sendWaiting, settings]);
+
+  const keep = useCallback(async (photo: Photo) => {
+    setWaiting(await enqueue(photo));
+  }, []);
+
+  const dismiss = useCallback((id: string) => setReady((before) => before.filter((item) => item.id !== id)), []);
+
+  return { enabled, waiting, ready, keep, dismiss };
+}

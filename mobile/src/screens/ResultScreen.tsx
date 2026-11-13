@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { type Artist, type Artwork, type ScanResult, imageSource } from '../api';
+import type { Artist, Artwork, ScanResult } from '../api';
+import { offersFullSize, resultImage } from '../images';
 import type { Settings } from '../settings';
 import { styles as shared } from '../theme';
 
@@ -20,9 +22,15 @@ interface ArtworkDetailsProps {
 
 function ArtworkDetails({ artwork, artist, settings, device }: ArtworkDetailsProps) {
   const sourceUrl = artwork.sourceUrl;
+  const [full, setFull] = useState(false);
   return (
     <View style={styles.card}>
-      <Image accessibilityLabel={artwork.title} source={imageSource(settings, artwork, device)} style={styles.image} resizeMode="contain" />
+      <Image accessibilityLabel={artwork.title} source={resultImage(settings, artwork, device, full)} style={styles.image} resizeMode="contain" />
+      {offersFullSize() && !full ? (
+        <Pressable accessibilityRole="button" onPress={() => setFull(true)}>
+          <Text style={shared.link}>View full size</Text>
+        </Pressable>
+      ) : null}
       <Text style={shared.title}>{artwork.title}</Text>
       {artist ? <Text style={shared.body}>{artist.life ? `${artist.name} (${artist.life})` : artist.name}</Text> : null}
       {artwork.date ? <Text style={shared.muted}>{artwork.date}</Text> : null}

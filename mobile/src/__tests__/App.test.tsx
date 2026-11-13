@@ -13,6 +13,14 @@ jest.mock('../settings', () => ({
 jest.mock('../photo', () => ({ prepareForUpload: jest.fn(async () => ({ uri: 'file:///small.jpg', width: 1024, height: 768 })) }));
 jest.mock('../api', () => ({ ...jest.requireActual('../api'), scan: jest.fn() }));
 jest.mock('../device', () => ({ deviceHeaders: jest.fn(async () => ({ 'X-Install-Id': 'id-1' })) }));
+const mockQueue = {
+  enabled: true,
+  waiting: 0,
+  ready: [] as { id: string; createdAt: number; result: { status: 'no_match' } }[],
+  keep: jest.fn(async () => undefined),
+  dismiss: jest.fn(),
+};
+jest.mock('../useScanQueue', () => ({ useScanQueue: () => mockQueue }));
 
 const mockTakePicture = jest.fn(async () => ({ uri: 'file:///p.jpg', width: 4032, height: 3024 }));
 jest.mock('expo-camera', () => {
@@ -29,7 +37,12 @@ jest.mock('expo-camera', () => {
 
 const settings = { apiUrl: 'http://192.168.1.20:8000', apiKey: 'k'.repeat(32) };
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockQueue.enabled = true;
+  mockQueue.waiting = 0;
+  mockQueue.ready = [];
+});
 
 it('asks for settings on first use, then opens the camera', async () => {
   jest.mocked(loadSettings).mockResolvedValue(null);
@@ -62,6 +75,7 @@ it('scans a shrunken photo and shows the result, then scans again', async () => 
 });
 
 it('keeps the camera open and explains a failed scan', async () => {
+  mockQueue.enabled = false;
   jest.mocked(loadSettings).mockResolvedValue(settings);
   jest.mocked(scan).mockRejectedValue(new ScanError('No connection to ArtLens. Check your signal or Wi-Fi.', true));
   await render(<App />);
@@ -82,4 +96,50 @@ it('opens settings from the camera', async () => {
   await render(<App />);
   await fireEvent.press(await screen.findByText('Settings'));
   expect(await screen.findByText('Connect to ArtLens')).toBeTruthy();
+});
+
+it('keeps a scan that failed for lack of signal and says so', async () => {
+  jest.mocked(loadSettings).mockResolvedValue(settings);
+  jest.mocked(scan).mockRejectedValue(new ScanError('No connection to ArtLens at x.', true));
+  await render(<App />);
+  await fireEvent.press(await screen.findByLabelText('Scan'));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/No signal. Saved/);
+  expect(mockQueue.keep).toHaveBeenCalledWith({ uri: 'file:///small.jpg', width: 1024, height: 768 });
+});
+
+it('does not keep a scan that was refused', async () => {
+  jest.mocked(loadSettings).mockResolvedValue(settings);
+  jest.mocked(scan).mockRejectedValue(new ScanError('The API key was refused. Check it in Settings.', false));
+  await render(<App />);
+  await fireEvent.press(await screen.findByLabelText('Scan'));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/API key was refused/);
+  expect(mockQueue.keep).not.toHaveBeenCalled();
+});
+
+it('with the queue switched off, a failed scan only shows the error', async () => {
+  mockQueue.enabled = false;
+  jest.mocked(loadSettings).mockResolvedValue(settings);
+  jest.mocked(scan).mockRejectedValue(new ScanError('No connection to ArtLens at x.', true));
+  await render(<App />);
+  await fireEvent.press(await screen.findByLabelText('Scan'));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/No connection/);
+  expect(mockQueue.keep).not.toHaveBeenCalled();
+});
+
+it('shows the error if the photo cannot be kept', async () => {
+  mockQueue.keep.mockRejectedValueOnce(new Error('disk full'));
+  jest.mocked(loadSettings).mockResolvedValue(settings);
+  jest.mocked(scan).mockRejectedValue(new ScanError('No connection to ArtLens at x.', true));
+  await render(<App />);
+  await fireEvent.press(await screen.findByLabelText('Scan'));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/No connection/);
+});
+
+it('opens a saved scan once it has finished', async () => {
+  mockQueue.ready = [{ id: 'q1', createdAt: 1, result: { status: 'no_match' } }];
+  jest.mocked(loadSettings).mockResolvedValue(settings);
+  await render(<App />);
+  await fireEvent.press(await screen.findByText('Ready: No match'));
+  expect(await screen.findByText('Scan another')).toBeTruthy();
+  expect(mockQueue.dismiss).toHaveBeenCalledWith('q1');
 });

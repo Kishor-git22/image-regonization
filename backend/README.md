@@ -12,7 +12,7 @@ uv run uvicorn artlens_api.main:app --port 8000      # from the repository root
 |---|---|---|---|
 | GET | `/health` | none | Reports whether Postgres, Valkey and Qdrant are reachable. 200 when all are up, 503 otherwise |
 | POST | `/v1/scan` | `X-API-Key` | Identify the artwork in a photo |
-| GET | `/v1/artworks/{id}/image` | `X-API-Key` | The stored original image (JPEG) |
+| GET | `/v1/artworks/{id}/image` | `X-API-Key` | The stored original image (JPEG). `?w=300`, `600` or `1200` returns a reduced copy, never enlarged; any other width is refused with 422 |
 
 ### `POST /v1/scan`
 
@@ -95,7 +95,7 @@ Watch it live with `tail -f data/logs/api.log`.
 
 ## Settings
 
-Read from the environment or `.env` at startup. A missing value, or an API key shorter than 32 characters, stops the service. Variables: `API_KEY`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_HOST`, `POSTGRES_PORT`, `API_POSTGRES_USER`, `API_POSTGRES_PASSWORD`, `VALKEY_PASSWORD`, `VALKEY_HOST`, `VALKEY_PORT`, `QDRANT_URL`. See [infra/README.md](../infra/README.md).
+Read from the environment or `.env` at startup. A missing value, or an API key shorter than 32 characters, stops the service. Feature switch: `SMALL_IMAGES_ENABLED` (default `true`; `false` ignores `?w=` and always serves the original). Variables: `API_KEY`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_HOST`, `POSTGRES_PORT`, `API_POSTGRES_USER`, `API_POSTGRES_PASSWORD`, `VALKEY_PASSWORD`, `VALKEY_HOST`, `VALKEY_PORT`, `QDRANT_URL`. See [infra/README.md](../infra/README.md).
 
 ## Code
 
@@ -105,6 +105,7 @@ Read from the environment or `.env` at startup. A missing value, or an API key s
 | `artlens_api/catalog.py` | Reads artwork and artist records; builds the response fields |
 | `artlens_api/ratelimit.py` | Per-key scan limit |
 | `artlens_api/activity.py` | The activity log |
+| `artlens_api/thumbnails.py` | Reduced result images (`?w=`), cached in memory |
 | `artlens_api/health.py` | Service reachability checks |
 | `artlens_api/config.py` | Settings |
 

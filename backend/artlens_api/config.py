@@ -27,6 +27,9 @@ class Settings(BaseSettings):
 
     qdrant_url: str = "http://127.0.0.1:6333"
 
+    # Feature switch: reduced result images (`?w=` on the image endpoint). See thumbnails.py.
+    small_images_enabled: bool = True
+
 
 @lru_cache
 def get_settings() -> Settings:

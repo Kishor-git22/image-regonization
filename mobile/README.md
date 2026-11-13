@@ -33,7 +33,20 @@ From [the plan](../docs/MASTER_PLAN.md#hard-conditions-old-cameras-and-weak-netw
 - Each photo is shrunk to 1024 px on its longest side and compressed to JPEG (about 100–200 KB) before upload. A small photo from an old camera is never enlarged.
 - Each attempt waits up to 45 s. A dropped connection, a timeout or a server error is retried twice, after 1.5 s and then 3 s. A refused request (wrong key, bad photo, too many scans) is not retried, and the user is told why.
 - A **Light** button switches on the torch for dark rooms.
-- Still to come: a wait-for-signal queue and smaller result images (#46), and capture help for old cameras (#47).
+- **Wait for signal:** if a scan still fails for lack of signal, the photo is kept in the app's private folder and sent when the phone is back online or the app is reopened. A banner shows how many are waiting, and each finished scan can be opened. At most 5 photos are kept, each for at most 24 hours, and each is deleted once scanned. A refused key, a bad photo or too many scans are never kept.
+- **Small result images:** the result shows a 600 px copy first (about 60 KB). **View full size** loads the original.
+- Still to come: capture help for old cameras (#47).
+
+## Feature switches
+
+Each weak-network feature can be turned off without a code change. Copy `.env.example` to `mobile/.env`, set a switch to `false`, and restart `npx expo start`:
+
+| Switch | Off means |
+|---|---|
+| `EXPO_PUBLIC_OFFLINE_QUEUE` | A scan that fails for lack of signal just shows the error |
+| `EXPO_PUBLIC_SMALL_IMAGES` | Results load the full original straight away |
+
+The API has its own switch for the small images, `SMALL_IMAGES_ENABLED` in the root `.env`. The code for each feature lives in its own files: `src/queue.ts`, `src/useScanQueue.ts`, `src/screens/QueueBanner.tsx`, `src/images.ts` and `src/features.ts`.
 
 ## Security
 
@@ -63,4 +76,7 @@ npm test            # Jest + React Native Testing Library, with coverage (90% li
 | `src/settings.ts` | Checks, saves and loads the API address and key |
 | `src/config.ts` | Upload size, timeouts and retry limits |
 | `src/device.ts` | Phone model, app version and install ID for the API log |
+| `src/features.ts` | Feature switches |
+| `src/queue.ts`, `src/useScanQueue.ts`, `src/screens/QueueBanner.tsx` | Wait-for-signal queue |
+| `src/images.ts` | Small result images |
 | `src/screens/` | Settings, camera, result |

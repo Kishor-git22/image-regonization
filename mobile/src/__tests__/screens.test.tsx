@@ -3,6 +3,7 @@ import { Linking } from 'react-native';
 
 import type { ScanResult } from '../api';
 import { CameraScreen } from '../screens/CameraScreen';
+import { QueueBanner } from '../screens/QueueBanner';
 import { ResultScreen } from '../screens/ResultScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 
@@ -164,5 +165,44 @@ describe('ResultScreen', () => {
     expect(screen.getByText('No match')).toBeTruthy();
     await fireEvent.press(screen.getByText('Scan another'));
     expect(onDone).toHaveBeenCalled();
+  });
+});
+
+describe('QueueBanner', () => {
+  it('shows nothing when nothing is waiting', async () => {
+    await render(<QueueBanner waiting={0} ready={[]} onOpen={jest.fn()} />);
+    expect(screen.toJSON()).toBeNull();
+  });
+
+  it('counts waiting scans and opens finished ones', async () => {
+    const onOpen = jest.fn();
+    const match = { status: 'match' as const, artwork, artist: null, duplicates: [] };
+    const ready = [
+      { id: 'a', createdAt: 1, result: match },
+      { id: 'b', createdAt: 2, result: { status: 'candidates' as const, candidates: [{ artwork, artist: null }] } },
+      { id: 'c', createdAt: 3, result: { status: 'no_match' as const } },
+    ];
+    await render(<QueueBanner waiting={2} ready={ready} onOpen={onOpen} />);
+    expect(screen.getByText('2 scans are waiting for signal')).toBeTruthy();
+    expect(screen.getByText('Ready: Not sure: tap to choose')).toBeTruthy();
+    expect(screen.getByText('Ready: No match')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Ready: Wheat Field with Cypresses'));
+    expect(onOpen).toHaveBeenCalledWith('a', match);
+  });
+
+  it('says one scan in the singular', async () => {
+    await render(<QueueBanner waiting={1} ready={[]} onOpen={jest.fn()} />);
+    expect(screen.getByText('1 scan is waiting for signal')).toBeTruthy();
+  });
+});
+
+describe('ResultScreen images', () => {
+  it('shows the small image first, and the original after "View full size"', async () => {
+    await render(<ResultScreen result={{ status: 'match', artwork, artist: null, duplicates: [] }} settings={settings} onDone={jest.fn()} />);
+    const image = () => screen.getByLabelText('Wheat Field with Cypresses');
+    expect(image().props.source.uri).toBe('http://192.168.1.20:8000/v1/artworks/met:1/image?w=600');
+    await fireEvent.press(screen.getByText('View full size'));
+    expect(image().props.source.uri).toBe('http://192.168.1.20:8000/v1/artworks/met:1/image');
+    expect(screen.queryByText('View full size')).toBeNull();
   });
 });

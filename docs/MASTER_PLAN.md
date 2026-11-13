@@ -93,6 +93,14 @@ At least 100 of the 500, across all views, are taken on an old or low-quality ph
 
 Named `<artwork_id>__<view>__<n>.jpg` in `data/testset/`, measured with `uv run python -m artlens_ai.eval --testset`.
 
+## Guided framing
+
+Many art visitors don't like taking photos, so the app guides the framing instead of expecting a good photo.
+
+- **Portrait and Landscape frames:** buttons in the top-right corner switch the frame shape to suit the artwork.
+- **Auto:** the frame finds the artwork in the camera view and fits itself to it, then says *"The frame is perfect, please scan"*. A later step can take the photo by itself (#17, auto-capture).
+- Auto has to look at the live camera view many times a second. That needs a development build with a frame-processing camera (react-native-vision-camera), because Expo Go cannot analyse the preview. Portrait and Landscape work in Expo Go now.
+
 ## Hard conditions: old cameras and weak networks
 
 Many visitors have an old phone, and many galleries have thick walls and poor signal. ArtLens has to work for them, not only on a new phone on Wi-Fi.
@@ -140,7 +148,7 @@ Gallery rooms may have only E, E+ or 2G/3G coverage, or a signal that comes and 
 
 - A free Kaggle account by week 6.
 - About 50 GB of free disk for training images (an external drive is fine).
-- An iPhone and an Android phone, and about a day of photo-taking in week 5.
+- An iPhone now; an Android phone, ideally an older one, borrowed in week 5. It covers Android and old-camera quality at once. About a day of photo-taking in week 5.
 
 ## Working rules
 

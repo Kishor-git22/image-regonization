@@ -1,0 +1,19 @@
+/**
+ * Feature switches, read when the app is built. Set a variable to `false` in `mobile/.env` to
+ * turn its feature off; any other value, or leaving it out, keeps it on.
+ *
+ *   EXPO_PUBLIC_OFFLINE_QUEUE=false   no wait-for-signal queue: a failed scan only shows an error
+ *   EXPO_PUBLIC_SMALL_IMAGES=false    results load the full original image straight away
+ *
+ * EXPO_PUBLIC_ values are built into the app, so they are switches, never secrets.
+ */
+
+export function enabled(value: string | undefined): boolean {
+  return value?.trim().toLowerCase() !== 'false';
+}
+
+export const features = {
+  // Expo only inlines EXPO_PUBLIC_ variables written out in full like this.
+  offlineQueue: enabled(process.env.EXPO_PUBLIC_OFFLINE_QUEUE),
+  smallImages: enabled(process.env.EXPO_PUBLIC_SMALL_IMAGES),
+};
