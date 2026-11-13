@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.0](https://github.com/Kishor-git22/image-regonization/compare/v1.4.1...v1.5.0) (2026-11-13)
+
+
+### Features
+
+* **app:** portrait and landscape frames, and a gallery-light redesign ([ba17c67](https://github.com/Kishor-git22/image-regonization/commit/ba17c67a093a00b1a4cc341c546d227ed64b36cc))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([fe31399](https://github.com/Kishor-git22/image-regonization/commit/fe313991a46885b56130218aeea91cf5485c29d7))
+
 ## [1.4.1](https://github.com/Kishor-git22/image-regonization/compare/v1.4.0...v1.4.1) (2026-11-13)
 
 
