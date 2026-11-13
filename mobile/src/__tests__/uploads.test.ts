@@ -1,0 +1,120 @@
+import { type ArtworkDraft, MAX_PHOTOS, UploadError, canSave, detailsFor, emptyDraft, missingFields, prepareArtworkPhoto, uploadArtworks } from '../uploads';
+
+const mockFiles: string[] = [];
+jest.mock('expo-file-system', () => ({
+  File: class extends Blob {
+    constructor(uri: string) {
+      super(['jpeg-bytes'], { type: 'image/jpeg' });
+      mockFiles.push(uri);
+    }
+  },
+}));
+const mockManipulate = { resize: jest.fn(), renderAsync: jest.fn() };
+jest.mock('expo-image-manipulator', () => ({
+  SaveFormat: { JPEG: 'jpeg' },
+  ImageManipulator: { manipulate: jest.fn(() => mockManipulate) },
+}));
+
+const settings = { apiUrl: 'http://192.168.1.20:8000', apiKey: 'k'.repeat(32) };
+const prepare = jest.fn(async (photo: { uri: string }) => ({ uri: photo.uri.replace('.jpg', '-small.jpg') }));
+
+function draft(changes: Partial<ArtworkDraft> = {}): ArtworkDraft {
+  return { ...emptyDraft({ uri: 'file:///a.jpg', width: 3000, height: 2000 }), title: 'Dusk', artist: 'R. Kumar', medium: 'Oil', ...changes };
+}
+
+function reply(status: number, body: unknown) {
+  return jest.fn(async () => ({ ok: status < 400, status, json: async () => body }) as Response);
+}
+
+describe('the artwork form', () => {
+  it('names the required fields still missing', () => {
+    expect(missingFields(emptyDraft({ uri: 'x', width: 1, height: 1 }))).toEqual(['Title', 'Artist', 'Medium']);
+    expect(missingFields(draft({ artist: '   ' }))).toEqual(['Artist']);
+    expect(missingFields(draft())).toEqual([]);
+  });
+
+  it('allows Save only with complete photos and the rights confirmed', () => {
+    expect(canSave([draft()], true)).toBe(true);
+    expect(canSave([draft()], false)).toBe(false);
+    expect(canSave([], true)).toBe(false);
+    expect(canSave([draft(), draft({ medium: '' })], true)).toBe(false);
+    expect(canSave(Array.from({ length: MAX_PHOTOS + 1 }, () => draft()), true)).toBe(false);
+  });
+
+  it('sends trimmed values and leaves empty optional fields out', () => {
+    expect(detailsFor(draft({ title: '  Dusk ', year: ' ', price: '₹40,000' }))).toEqual({
+      title: 'Dusk',
+      artist: 'R. Kumar',
+      medium: 'Oil',
+      year: null,
+      size: null,
+      price: '₹40,000',
+      description: null,
+    });
+  });
+});
+
+describe('uploading', () => {
+  it('sends every photo with its details and the rights confirmation, with the API key', async () => {
+    const fetchImpl = reply(201, { artworks: [{ id: 'gallery:1' }, { id: 'gallery:2' }] });
+    await expect(uploadArtworks(settings, 7, [draft(), draft({ title: 'Second' })], true, { fetchImpl, prepare })).resolves.toBe(2);
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('http://192.168.1.20:8000/v1/events/7/artworks');
+    expect(init.headers).toEqual(expect.objectContaining({ 'X-API-Key': settings.apiKey }));
+    const form = init.body as FormData;
+    expect(form.getAll('images')).toHaveLength(2);
+    expect(mockFiles.slice(-2)).toEqual(['file:///a-small.jpg', 'file:///a-small.jpg']);
+    expect(JSON.parse(form.get('details') as string).map((d: { title: string }) => d.title)).toEqual(['Dusk', 'Second']);
+    expect(form.get('rights_confirmed')).toBe('true');
+  });
+
+  it.each([
+    ['an incomplete photo', [draft({ title: '' })], true, 7],
+    ['no rights confirmation', [draft()], false, 7],
+    ['a bad event id', [draft()], true, Number.NaN],
+  ])('never sends a batch with %s', async (_why, drafts, rights, eventId) => {
+    const fetchImpl = reply(201, {});
+    await expect(uploadArtworks(settings, eventId, drafts, rights, { fetchImpl, prepare })).rejects.toThrow(UploadError);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [401, {}, 'The API key was refused. Check it in Settings.'],
+    [404, {}, 'This event is no longer listed.'],
+    [413, {}, 'The photos are too large to send together. Try fewer at a time.'],
+    [415, {}, 'One of the photos is not a JPEG or PNG.'],
+    [422, { detail: 'Confirm that you own the rights to these images' }, 'Confirm that you own the rights to these images'],
+    [422, { detail: 'x'.repeat(201) }, 'Some details are missing or too long.'],
+    [429, {}, 'Too many uploads. Wait a minute and try again.'],
+    [503, {}, 'Uploads are switched off on this server.'],
+    [500, {}, 'ArtLens had a problem. Nothing was saved; try again.'],
+  ])('explains a %i', async (status, body, message) => {
+    await expect(uploadArtworks(settings, 7, [draft()], true, { fetchImpl: reply(status, body), prepare })).rejects.toThrow(message);
+  });
+
+  it('explains a lost connection without the key', async () => {
+    const fetchImpl = jest.fn(async () => {
+      throw new TypeError('Network request failed');
+    });
+    const failure = (await uploadArtworks(settings, 7, [draft()], true, { fetchImpl, prepare }).catch((error: Error) => error)) as Error;
+    expect(failure.message).toBe('No connection to ArtLens at http://192.168.1.20:8000.');
+  });
+
+  it('refuses an answer that is not a list of artworks', async () => {
+    const fetchImpl = jest.fn(async () => ({ ok: true, status: 201, json: async () => Promise.reject(new SyntaxError('x')) }) as unknown as Response);
+    await expect(uploadArtworks(settings, 7, [draft()], true, { fetchImpl, prepare })).rejects.toThrow('The server sent an unexpected answer.');
+  });
+
+  it('shrinks a big photo to 2048 pixels as a JPEG', async () => {
+    mockManipulate.renderAsync.mockResolvedValue({ saveAsync: jest.fn(async () => ({ uri: 'file:///small.jpg' })) });
+    await expect(prepareArtworkPhoto({ uri: 'file:///big.jpg', width: 4000, height: 3000 })).resolves.toEqual({ uri: 'file:///small.jpg' });
+    expect(mockManipulate.resize).toHaveBeenCalledWith({ width: 2048 });
+  });
+
+  it('leaves a small photo at its size', async () => {
+    mockManipulate.resize.mockClear();
+    mockManipulate.renderAsync.mockResolvedValue({ saveAsync: jest.fn(async () => ({ uri: 'file:///same.jpg' })) });
+    await prepareArtworkPhoto({ uri: 'file:///s.jpg', width: 1000, height: 800 });
+    expect(mockManipulate.resize).not.toHaveBeenCalled();
+  });
+});

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { features } from '../features';
 import { type EventStatus, type Gallery, type GalleryEvent, GalleryError, eventStatus, fetchEvents, formatRange, localDate } from '../galleries';
 import type { Settings } from '../settings';
 import { colors, radius, space, styles as shared } from '../theme';
@@ -12,9 +13,12 @@ interface GalleryScreenProps {
   settings: Settings;
   gallery: Gallery;
   onBack: () => void;
+  /** Opens the upload screen for an event; without it the page is read-only. */
+  onUpload?: (event: GalleryEvent) => void;
   /** For tests: the phone's date as YYYY-MM-DD. */
   today?: string;
 }
+
 
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; events: GalleryEvent[] };
 
@@ -30,7 +34,7 @@ export function groupEvents(events: GalleryEvent[], today: string): { status: Ev
   }).filter((group) => group.events.length > 0);
 }
 
-export function GalleryScreen({ settings, gallery, onBack, today = localDate() }: GalleryScreenProps) {
+export function GalleryScreen({ settings, gallery, onBack, onUpload, today = localDate() }: GalleryScreenProps) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
 
   const fetchNow = useCallback(
@@ -58,6 +62,8 @@ export function GalleryScreen({ settings, gallery, onBack, today = localDate() }
     fetchNow().then(setLoad);
   }
 
+  const upload = features.galleryUploads ? onUpload : undefined;
+
   return (
     <SafeAreaView style={shared.screen} edges={['top', 'bottom']}>
       <View style={styles.header}>
@@ -83,7 +89,7 @@ export function GalleryScreen({ settings, gallery, onBack, today = localDate() }
               <View key={group.status} style={styles.group}>
                 <Text style={shared.eyebrow}>{LABELS[group.status]}</Text>
                 {group.events.map((event) => (
-                  <EventCard key={event.id} event={event} status={group.status} />
+                  <EventCard key={event.id} event={event} status={group.status} onUpload={upload && group.status !== 'past' ? () => upload(event) : undefined} />
                 ))}
               </View>
             ))
@@ -93,7 +99,7 @@ export function GalleryScreen({ settings, gallery, onBack, today = localDate() }
   );
 }
 
-function EventCard({ event, status }: { event: GalleryEvent; status: EventStatus }) {
+function EventCard({ event, status, onUpload }: { event: GalleryEvent; status: EventStatus; onUpload?: () => void }) {
   const past = status === 'past';
   return (
     <View testID={`event-${event.id}`} style={[styles.card, status === 'on-now' && styles.cardNow, past && styles.cardPast]}>
@@ -106,6 +112,12 @@ function EventCard({ event, status }: { event: GalleryEvent; status: EventStatus
         <Text style={shared.muted}>{formatRange(event)}</Text>
       </View>
       {event.description ? <Text style={[shared.body, past && styles.pastText]}>{event.description}</Text> : null}
+      {event.artworkCount > 0 ? (
+        <Text style={shared.muted}>
+          {event.artworkCount} {event.artworkCount === 1 ? 'artwork' : 'artworks'}
+        </Text>
+      ) : null}
+      {onUpload ? <Button label="Add artworks" icon="images-outline" variant="secondary" onPress={onUpload} /> : null}
     </View>
   );
 }

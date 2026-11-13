@@ -6,7 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { type ScanResult, ScanError, scan } from './src/api';
 import { deviceHeaders } from './src/device';
 import { type Photo, cropForFrame, prepareForUpload } from './src/photo';
-import type { Gallery } from './src/galleries';
+import type { Gallery, GalleryEvent } from './src/galleries';
 import { shouldQueue } from './src/queue';
 import { QueueBanner } from './src/screens/QueueBanner';
 import { CameraScreen } from './src/screens/CameraScreen';
@@ -14,17 +14,19 @@ import { GalleryMapScreen } from './src/screens/GalleryMapScreen';
 import { GalleryScreen } from './src/screens/GalleryScreen';
 import { ResultScreen } from './src/screens/ResultScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
+import { UploadScreen } from './src/screens/UploadScreen';
 import { type Settings, loadSettings, saveSettings } from './src/settings';
 import { styles } from './src/theme';
 import { useScanQueue } from './src/useScanQueue';
 
-type Screen = 'loading' | 'settings' | 'camera' | 'result' | 'galleries' | 'gallery';
+type Screen = 'loading' | 'settings' | 'camera' | 'result' | 'galleries' | 'gallery' | 'upload';
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>('loading');
   const [settings, setSettings] = useState<Settings | null>(null);
   const [result, setResult] = useState<ScanResult | null>(null);
   const [gallery, setGallery] = useState<Gallery | null>(null);
+  const [event, setEvent] = useState<GalleryEvent | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [device, setDevice] = useState<Record<string, string>>({});
@@ -111,7 +113,24 @@ export default function App() {
         />
       ) : null}
       {screen === 'gallery' && gallery && settings ? (
-        <GalleryScreen settings={settings} gallery={gallery} onBack={() => setScreen('galleries')} />
+        <GalleryScreen
+          settings={settings}
+          gallery={gallery}
+          onBack={() => setScreen('galleries')}
+          onUpload={(chosen) => {
+            setEvent(chosen);
+            setScreen('upload');
+          }}
+        />
+      ) : null}
+      {screen === 'upload' && gallery && event && settings ? (
+        <UploadScreen
+          settings={settings}
+          galleryName={gallery.name}
+          event={event}
+          onDone={() => setScreen('gallery')}
+          onBack={() => setScreen('gallery')}
+        />
       ) : null}
     </SafeAreaProvider>
   );

@@ -12,10 +12,11 @@ ORDER BY g.name
 GALLERY_QUERY = "SELECT id, name, city, latitude, longitude FROM galleries WHERE id = %s"
 
 EVENTS_QUERY = """
-SELECT id, name, description, starts_on, ends_on
-FROM events
-WHERE gallery_id = %s
-ORDER BY starts_on, id
+SELECT e.id, e.name, e.description, e.starts_on, e.ends_on,
+       (SELECT count(*) FROM artworks a WHERE a.event_id = e.id) AS artwork_count
+FROM events e
+WHERE e.gallery_id = %s
+ORDER BY e.starts_on, e.id
 """
 
 
@@ -42,8 +43,9 @@ def gallery_events(connection: psycopg.Connection, gallery_id: int) -> dict | No
             "description": description,
             "starts_on": starts_on.isoformat(),
             "ends_on": ends_on.isoformat(),
+            "artwork_count": artwork_count,
         }
-        for event_id, name, description, starts_on, ends_on in connection.execute(
+        for event_id, name, description, starts_on, ends_on, artwork_count in connection.execute(
             EVENTS_QUERY, (gallery_id,)
         ).fetchall()
     ]

@@ -1,9 +1,13 @@
-"""Create the read-only database role the API uses.
+"""Create the database roles the API uses.
 
     uv run python -m artlens_ai.setup_api_user
 
-The API only ever reads the catalog, so it gets a role that cannot write. Ingest keeps
-the owner account. Safe to re-run: it refreshes the password and the grants.
+- The read-only role: scans and the galleries map only ever read, so they use a role that
+  cannot write.
+- The gallery role, when GALLERY_POSTGRES_PASSWORD is set: artwork uploads to gallery
+  events. It can add artists and artworks, and cannot change or delete anything.
+
+Ingest keeps the owner account. Safe to re-run: it refreshes the passwords and the grants.
 """
 
 import logging
@@ -17,34 +21,62 @@ logger = logging.getLogger(__name__)
 
 READABLE_TABLES = ("artworks", "artists", "galleries", "events")
 
+# Table -> privileges for the gallery role: it only ever adds.
+GALLERY_GRANTS = {
+    "galleries": "SELECT",
+    "events": "SELECT",
+    "artists": "SELECT, INSERT",
+    "artworks": "SELECT, INSERT",
+}
+
+
+def _login_role(connection, role: str, password: str) -> sql.Identifier:
+    role_name = sql.Identifier(role)
+    exists = connection.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone()
+    verb = "ALTER" if exists else "CREATE"
+    connection.execute(sql.SQL(verb + " ROLE {} WITH LOGIN PASSWORD {}").format(role_name, password))
+    return role_name
+
+
+def _base_grants(connection, settings: Settings, role_name: sql.Identifier) -> None:
+    connection.execute(
+        sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(sql.Identifier(settings.postgres_db), role_name)
+    )
+    connection.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(role_name))
+    # Nothing on tables created later unless granted here.
+    connection.execute(
+        sql.SQL("ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM {}").format(role_name)
+    )
+
 
 def run(settings: Settings) -> None:
-    role = settings.api_postgres_user
-    password = settings.api_postgres_password.get_secret_value()
-    # Identifiers cannot be bound as parameters, so they are quoted by the driver instead.
-    role_name = sql.Identifier(role)
     # The grants name tables that only exist once migrated, so a fresh database is
     # migrated first. Already-applied migrations are skipped, so this is safe to repeat.
     with connect(settings) as connection:
         migrate(connection)
     with connect(settings) as connection:
         connection.autocommit = True
-        exists = connection.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone()
-        if exists:
-            connection.execute(sql.SQL("ALTER ROLE {} WITH LOGIN PASSWORD {}").format(role_name, password))
-        else:
-            connection.execute(sql.SQL("CREATE ROLE {} WITH LOGIN PASSWORD {}").format(role_name, password))
-        connection.execute(
-            sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(sql.Identifier(settings.postgres_db), role_name)
-        )
-        connection.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(role_name))
+        role = settings.api_postgres_user
+        # Identifiers cannot be bound as parameters, so they are quoted by the driver instead.
+        role_name = _login_role(connection, role, settings.api_postgres_password.get_secret_value())
+        _base_grants(connection, settings, role_name)
         for table in READABLE_TABLES:
             connection.execute(sql.SQL("GRANT SELECT ON {} TO {}").format(sql.Identifier(table), role_name))
-        # Nothing else, now or later: no INSERT, UPDATE, DELETE or TRUNCATE anywhere.
-        connection.execute(
-            sql.SQL("ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM {}").format(role_name)
-        )
-    logger.info("role %s can read %s and nothing else", role, ", ".join(READABLE_TABLES))
+        logger.info("role %s can read %s and nothing else", role, ", ".join(READABLE_TABLES))
+
+        if settings.gallery_postgres_password is None:
+            logger.info("GALLERY_POSTGRES_PASSWORD is not set: no gallery role, uploads stay off")
+            return
+        gallery = settings.gallery_postgres_user
+        gallery_name = _login_role(connection, gallery, settings.gallery_postgres_password.get_secret_value())
+        _base_grants(connection, settings, gallery_name)
+        for table, privileges in GALLERY_GRANTS.items():
+            # The privilege lists are constants above, never input.
+            connection.execute(sql.SQL("REVOKE ALL ON {} FROM {}").format(sql.Identifier(table), gallery_name))
+            connection.execute(
+                sql.SQL("GRANT " + privileges + " ON {} TO {}").format(sql.Identifier(table), gallery_name)
+            )
+        logger.info("role %s can add artists and artworks and change nothing", gallery)
 
 
 def main() -> None:
