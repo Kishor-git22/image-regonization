@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.10.0](https://github.com/Kishor-git22/image-regonization/compare/v1.9.0...v1.10.0) (2026-11-13)
+
+
+### Features
+
+* uploaded artworks get a colour palette and skeleton, and are scannable at once ([d41d50d](https://github.com/Kishor-git22/image-regonization/commit/d41d50d45d97f557ca065f4fdc7cd0e6dcdb5566))
+
+
+### Bug Fixes
+
+* **ai:** exact skeleton length, so fingerprints repeat on every machine ([af61509](https://github.com/Kishor-git22/image-regonization/commit/af6150972f00b0c03390663b7afd1569e9d1ec7c))
+* **ai:** skeleton uses only exact arithmetic, so fingerprints repeat on every CPU ([5833c26](https://github.com/Kishor-git22/image-regonization/commit/5833c26092303ac8d07ab847eda0f903b39ac2de))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([4226b51](https://github.com/Kishor-git22/image-regonization/commit/4226b513fc52eccb38bb7332b64be16656453c93))
+
 ## [1.9.0](https://github.com/Kishor-git22/image-regonization/compare/v1.8.2...v1.9.0) (2026-11-13)
 
 
