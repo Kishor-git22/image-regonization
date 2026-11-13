@@ -347,6 +347,37 @@ describe('ResultScreen', () => {
     expect(screen.queryByLabelText('Skeleton view')).toBeNull();
   });
 
+  it('outlines the part of the artwork a close-up photo matched', async () => {
+    const area: [number, number][] = [
+      [0.1, 0.2],
+      [0.6, 0.2],
+      [0.6, 0.7],
+      [0.1, 0.7],
+    ];
+    await show({ status: 'match', artwork, artist: null, duplicates: [], matchArea: area as never });
+    expect(screen.queryByTestId('match-outline')).toBeNull(); // sizes not known yet
+    const image = screen.getByLabelText('Wheat Field with Cypresses');
+    await fireEvent(image, 'layout', { nativeEvent: { layout: { width: 300, height: 300, x: 0, y: 0 } } });
+    await fireEvent(image, 'load', { nativeEvent: { source: { width: 600, height: 400 } } });
+    expect(screen.getByTestId('match-outline')).toBeTruthy();
+    expect(screen.getByText('The outline shows the part your photo matched.')).toBeTruthy();
+  });
+
+  it('draws no outline when the photo showed the whole artwork', async () => {
+    const wide: [number, number][] = [
+      [-0.2, -0.1],
+      [1.2, -0.1],
+      [1.2, 1.1],
+      [-0.2, 1.1],
+    ];
+    await show({ status: 'match', artwork, artist: null, duplicates: [], matchArea: wide as never });
+    const image = screen.getByLabelText('Wheat Field with Cypresses');
+    await fireEvent(image, 'layout', { nativeEvent: { layout: { width: 300, height: 300, x: 0, y: 0 } } });
+    await fireEvent(image, 'load', { nativeEvent: { source: { width: 600, height: 400 } } });
+    expect(screen.queryByTestId('match-outline')).toBeNull();
+    expect(screen.queryByText('The outline shows the part your photo matched.')).toBeNull();
+  });
+
   const irises = { ...artwork, id: 'met:2', title: 'Irises', imageUrl: '/v1/artworks/met:2/image', sourceUrl: null, date: null, medium: null, creditLine: null };
   const notSure: ScanResult = {
     status: 'candidates',

@@ -6,6 +6,7 @@ from artlens_api import main
 from helpers_api import ARTWORK_ROW, make_image
 
 REGION = [[0.0, 0.0], [100.0, 0.0], [100.0, 80.0], [0.0, 80.0]]
+AREA = [[0.0, 0.0], [0.5, 0.0], [0.5, 0.4], [0.0, 0.4]]
 
 
 @pytest.fixture
@@ -35,7 +36,7 @@ def post(client, auth):
 
 def test_a_match_returns_the_artwork_artist_and_region(client, auth, given):
     given(
-        Result(status="match", confidence=0.94, artwork_id="met:1", region=REGION),
+        Result(status="match", confidence=0.94, artwork_id="met:1", region=REGION, area=AREA),
         {"met:1": ARTWORK_ROW},
     )
     body = post(client, auth).json()
@@ -52,6 +53,7 @@ def test_a_match_returns_the_artwork_artist_and_region(client, auth, given):
         "bio": "Dutch, 1853-1890",
     }
     assert body["match_region"] == REGION
+    assert body["match_area"] == AREA
 
 
 def test_museum_description_text_is_credited(client, auth, given):

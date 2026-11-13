@@ -1,10 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, type LayoutChangeEvent, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { ClipPath, Defs, Polygon, Rect as SvgRect } from 'react-native-svg';
 
 import { type Artist, type Artwork, type PaletteColour, type ScanResult, imageSource } from '../api';
 import { formatRange } from '../galleries';
+import { type Area, containedRect, isPartial, polygonPoints } from '../matchArea';
 import { offersFullSize, resultImage } from '../images';
 import type { Settings } from '../settings';
 import { colors, fonts, radius, space, styles as shared } from '../theme';
@@ -30,9 +32,13 @@ function artistLine(artist: Artist | null): string | null {
 }
 
 /** The artwork on a white mat, like it hangs on the wall; gallery uploads can show their skeleton. */
-function HungImage({ artwork, settings, device }: Omit<ArtworkProps, 'artist'>) {
+function HungImage({ artwork, settings, device, matchArea = null }: Omit<ArtworkProps, 'artist'> & { matchArea?: Area | null }) {
   const [full, setFull] = useState(false);
   const [drawing, setDrawing] = useState(false);
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  const [natural, setNatural] = useState({ width: 0, height: 0 });
+  const outline = matchArea && isPartial(matchArea) ? matchArea : null;
+  const shown = containedRect(box, natural);
   const skeletonUrl = artwork.gallery?.skeletonUrl ?? null;
   const showDrawing = drawing && skeletonUrl !== null;
   const source = showDrawing ? { ...imageSource(settings, artwork, device), uri: `${settings.apiUrl}${skeletonUrl}` } : resultImage(settings, artwork, device, full);
@@ -43,7 +49,32 @@ function HungImage({ artwork, settings, device }: Omit<ArtworkProps, 'artist'>) 
         source={source}
         style={styles.image}
         resizeMode="contain"
+        onLayout={(event: LayoutChangeEvent) => setBox(event.nativeEvent.layout)}
+        onLoad={(event) => {
+          const { width, height } = event.nativeEvent.source;
+          setNatural({ width, height });
+        }}
       />
+      {outline && shown.width > 0 ? (
+        <View style={[styles.overlay, { width: box.width, height: box.height }]} pointerEvents="none">
+          <Svg testID="match-outline" width={box.width} height={box.height} accessibilityLabel="The part of the artwork your photo showed">
+            <Defs>
+              <ClipPath id="artwork">
+                <SvgRect x={shown.x} y={shown.y} width={shown.width} height={shown.height} />
+              </ClipPath>
+            </Defs>
+            <Polygon
+              points={polygonPoints(outline, shown)}
+              clipPath="url(#artwork)"
+              fill="rgba(47,107,63,0.12)"
+              stroke={colors.success}
+              strokeWidth={3}
+              strokeDasharray="8 6"
+              strokeLinejoin="round"
+            />
+          </Svg>
+        </View>
+      ) : null}
       <View style={styles.imageActions}>
         {skeletonUrl ? (
           <Pressable
@@ -129,14 +160,16 @@ function Match({
   device,
   duplicates,
   picked = false,
-}: ArtworkProps & { duplicates: { artwork: Artwork }[]; picked?: boolean }) {
+  matchArea = null,
+}: ArtworkProps & { duplicates: { artwork: Artwork }[]; picked?: boolean; matchArea?: Area | null }) {
   return (
     <>
       <View style={styles.badge}>
         <Ionicons name={picked ? 'hand-left-outline' : 'checkmark-circle'} size={16} color={picked ? colors.accent : colors.success} />
         <Text style={[styles.badgeText, picked && styles.badgePicked]}>{picked ? 'Your pick' : 'Recognised'}</Text>
       </View>
-      <HungImage artwork={artwork} settings={settings} device={device} />
+      <HungImage artwork={artwork} settings={settings} device={device} matchArea={matchArea} />
+      {matchArea && isPartial(matchArea) ? <Text style={shared.muted}>The outline shows the part your photo matched.</Text> : null}
       <WallLabel artwork={artwork} artist={artist} />
       {artwork.gallery ? <Palette colours={artwork.gallery.palette} /> : null}
       {duplicates.length ? (
@@ -231,7 +264,7 @@ export function ResultScreen({ result, settings, device = {}, onDone }: ResultSc
     <SafeAreaView style={shared.screen} edges={['top', 'bottom']}>
       <ScrollView contentContainerStyle={shared.content}>
         {result.status === 'match' ? (
-          <Match artwork={result.artwork} artist={result.artist} settings={settings} device={device} duplicates={result.duplicates} />
+          <Match artwork={result.artwork} artist={result.artist} settings={settings} device={device} duplicates={result.duplicates} matchArea={result.matchArea} />
         ) : null}
         {choice ? (
           <>
@@ -274,6 +307,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: radius.pill,
   },
+  overlay: { position: 'absolute', left: space.lg, top: space.lg },
   imageActions: {
     position: 'absolute',
     right: space.lg + space.sm,

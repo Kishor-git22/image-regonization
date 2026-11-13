@@ -150,6 +150,8 @@ class ScanResponse(BaseModel):
     artwork: dict | None = None
     artist: dict | None = None
     match_region: list[list[float]] | None = None
+    # The part of the artwork the photo showed: four corners as fractions of the image.
+    match_area: list[list[float]] | None = None
     candidates: list[dict] = []
     about: str | None = None
     # Other catalog records of the same artwork: a duplicate scan, or another museum's impression.
@@ -173,6 +175,7 @@ def build_response(
             artwork=catalog.artwork_payload(row),
             artist=catalog.artist_payload(row),
             match_region=result.region,
+            match_area=result.area,
             about=catalog.about(row),
             duplicates=[
                 catalog.artwork_payload(other)
