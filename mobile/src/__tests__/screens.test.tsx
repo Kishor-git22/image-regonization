@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Image, Linking } from 'react-native';
 
 import type { ScanResult } from '../api';
@@ -196,7 +196,7 @@ describe('CameraScreen', () => {
     mockAuto.detection = { x: 0.2, y: 0.2, width: 0.6, height: 0.6, score: 0.9 };
     mockAuto.state = 'perfect';
     await view.rerender(<CameraScreen busy={null} error={null} onCapture={onCapture} onSettings={jest.fn()} />);
-    expect(screen.getByText(/The frame is perfect, please scan/)).toBeTruthy();
+    expect(screen.getByText(/The frame is perfect/)).toBeTruthy();
     // The frame glides (about 0.25 s) to the found artwork: 480x640 shown in 400x800, with padding.
     await waitFor(() => expect(screen.getByTestId('frame').props.style).toMatchObject({ left: 13, top: 150 }));
 
@@ -208,6 +208,51 @@ describe('CameraScreen', () => {
     const expected = cropForFrame(photo, viewSize, toPreview(mockAuto.detection, mockAuto.frameSize, viewSize));
     expect(onCapture).toHaveBeenCalledWith(photo, expected);
     expect(expected).not.toEqual(cropForFrame(photo, viewSize, frameFor(viewSize, 'portrait')));
+  });
+
+  it('in Hands-free, takes the photo by itself once the shot has been perfect for a moment', async () => {
+    jest.useFakeTimers();
+    photoOf(3024, 4032);
+    mockAuto.state = 'perfect';
+    mockAuto.frameSize = { width: 480, height: 640 };
+    mockAuto.detection = { x: 0.2, y: 0.2, width: 0.6, height: 0.6, score: 0.9 };
+    const onCapture = jest.fn();
+    await render(<CameraScreen busy={null} error={null} onCapture={onCapture} onSettings={jest.fn()} />);
+    await fireEvent(screen.getByTestId('camera-area'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 800 } } });
+    await fireEvent.press(screen.getByRole('radio', { name: 'Hands-free' }));
+    expect(screen.getByTestId('capture-ring')).toBeTruthy();
+    expect(screen.getByText(/The frame is perfect — hold still/)).toBeTruthy();
+    await act(async () => jest.advanceTimersByTime(1000));
+    jest.useRealTimers();
+    await waitFor(() => expect(onCapture).toHaveBeenCalledTimes(1));
+  });
+
+  it('in Auto, waits for a tap even when the shot is perfect', async () => {
+    jest.useFakeTimers();
+    photoOf(3024, 4032);
+    mockAuto.state = 'perfect';
+    mockAuto.frameSize = { width: 480, height: 640 };
+    mockAuto.detection = { x: 0.2, y: 0.2, width: 0.6, height: 0.6, score: 0.9 };
+    const onCapture = jest.fn();
+    await render(<CameraScreen busy={null} error={null} onCapture={onCapture} onSettings={jest.fn()} />);
+    await fireEvent(screen.getByTestId('camera-area'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 800 } } });
+    await fireEvent.press(screen.getByRole('radio', { name: 'Auto' }));
+    expect(screen.queryByTestId('capture-ring')).toBeNull();
+    expect(screen.getByText(/The frame is perfect, please scan/)).toBeTruthy();
+    await act(async () => jest.advanceTimersByTime(3000));
+    jest.useRealTimers();
+    expect(onCapture).not.toHaveBeenCalled();
+  });
+
+  it('does not take photos by itself outside Auto', async () => {
+    jest.useFakeTimers();
+    mockAuto.state = 'perfect';
+    const onCapture = jest.fn();
+    await render(<CameraScreen busy={null} error={null} onCapture={onCapture} onSettings={jest.fn()} />);
+    await act(async () => jest.advanceTimersByTime(3000));
+    jest.useRealTimers();
+    expect(onCapture).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('capture-ring')).toBeNull();
   });
 
   it('in Auto, keeps adjusting while the artwork moves', async () => {

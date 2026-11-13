@@ -52,3 +52,32 @@ describe('switched off', () => {
     expect(screen.queryByRole('radio')).toBeNull();
   });
 });
+
+describe('the options on offer', () => {
+  beforeEach(() => jest.resetModules());
+  afterEach(() => jest.resetModules());
+
+  function optionsWith(autoFrame: boolean, autoCapture: boolean) {
+    jest.doMock('../features', () => ({ features: { frameModes: true, autoFrame, autoCapture } }));
+    return jest.requireActual<typeof import('../frameModes')>('../frameModes').frameModeOptions().map((o) => o.label);
+  }
+
+  it('offers all four when every switch is on', () => {
+    expect(optionsWith(true, true)).toEqual(['Portrait', 'Landscape', 'Auto', 'Hands-free']);
+  });
+
+  it('drops Hands-free when auto-capture is off', () => {
+    expect(optionsWith(true, false)).toEqual(['Portrait', 'Landscape', 'Auto']);
+  });
+
+  it('drops both Auto options when the Auto frame is off', () => {
+    expect(optionsWith(false, true)).toEqual(['Portrait', 'Landscape']);
+  });
+
+  it('treats Auto and Hands-free alike for the frame and the hint', () => {
+    const modes = jest.requireActual<typeof import('../frameModes')>('../frameModes');
+    expect(modes.isAuto('auto')).toBe(true);
+    expect(modes.isAuto('hands-free')).toBe(true);
+    expect(modes.isAuto('portrait')).toBe(false);
+  });
+});

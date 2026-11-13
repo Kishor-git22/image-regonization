@@ -6,6 +6,7 @@
  *   EXPO_PUBLIC_SMALL_IMAGES=false    results load the full original image straight away
  *   EXPO_PUBLIC_FRAME_MODES=false     one fixed frame, no Portrait / Landscape buttons
  *   EXPO_PUBLIC_AUTO_FRAME=false      no Auto button: the frame never fits itself to the artwork
+ *   EXPO_PUBLIC_AUTO_CAPTURE=false    in Auto, the visitor always taps the shutter themselves
  *
  * EXPO_PUBLIC_ values are built into the app, so they are switches, never secrets.
  */
@@ -20,4 +21,5 @@ export const features = {
   smallImages: enabled(process.env.EXPO_PUBLIC_SMALL_IMAGES),
   frameModes: enabled(process.env.EXPO_PUBLIC_FRAME_MODES),
   autoFrame: enabled(process.env.EXPO_PUBLIC_AUTO_FRAME),
+  autoCapture: enabled(process.env.EXPO_PUBLIC_AUTO_CAPTURE),
 };
