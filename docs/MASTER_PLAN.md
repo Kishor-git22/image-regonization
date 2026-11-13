@@ -20,14 +20,14 @@ Point a phone at an artwork (full, angled, zoomed, partial or on a screen) and s
 | Recall (synthetic views) | full 99%, angled 94%, screen 88%, partial 64%, zoomed 16%; 3 wrong answers in 400 |
 | Speed | p95 77 ms per scan, server side |
 | Engineering | Staged CI with security gates and 91% coverage; automatic releases (v1.0.0); 35 labels, 7 milestones, project board |
-| Not started | The phone app; real-photo measurements; ArtLens-1 |
+| Not started | The phone app; ArtLens-1 |
 
 ## Mistakes so far, and the fixes
 
 | # | Mistake | Fix |
 |---|---|---|
 | 1 | Three phases of backend work and no app | Build the app next, before more matcher work |
-| 2 | Every accuracy number is synthetic | The app gets a photo-collection mode; all gates move to real photos |
+| 2 | Every accuracy number is synthetic | The evaluation covers harder views (cluttered, old camera), and every change is spot-checked on a real phone through the activity log. No labelled real-photo test set is collected (decided 13 Nov 2026) |
 | 3 | Our own model was planned as a replacement, on too little data, on a Mac | **ArtLens-1** runs as a parallel track: 200k+ images, crop-to-whole training, free Kaggle GPUs, alongside visual words |
 | 4 | A signature model with no labels and 20–40 px signatures | Cut. A signature is treated as a zoomed detail |
 | 5 | Aiming for 600k works while zoomed recall halved from 2k to 10k | Cap at 50k curated works until the gates pass |
@@ -56,13 +56,15 @@ The **catalog** is the up-to-50k works people can scan. The **training set** is 
 | Weeks | Milestone | Main track | ArtLens-1 track | Exit gate |
 |---|---|---|---|---|
 | 1 | Matcher safety and CI | Coverage check, duplicate groups, uint8 descriptors, this plan | — | 0 false matches on the 400-query evaluation |
-| 2–4 | Thin phone app | Camera → scan → result (original, matched region, artist, credit); not-sure screen; photo-collection mode; small uploads, long timeouts and a wait-for-signal queue for weak networks | NGA and Rijksmuseum loaders; 200k+ training images | A real scan works on iPhone and Android |
-| 5 | Real-photo baseline | Collect 500 labelled photos, part of them on an old phone; scans timed on throttled 2G, 3G and 4G; first honest numbers | Training code; prototype on the Mac | Baseline recorded per view |
-| 6–8 | Matcher fixes | In the order real numbers dictate: higher-res keypoints, larger vocabulary, verify top 30, robustness to blur, noise and low resolution | Full training on Kaggle; measured against visual words | Targets met, or the gap explained |
+| 2–4 | Thin phone app | Camera → scan → result (original, matched region, artist, credit); not-sure screen; small uploads, long timeouts and a wait-for-signal queue for weak networks | NGA and Rijksmuseum loaders; 200k+ training images | A real scan works on iPhone and Android |
+| 5 | Hard conditions | `oldcam` views in the evaluation; scans timed on throttled 2G, 3G and 4G | Training code; prototype on the Mac | Old-camera and network numbers recorded |
+| 6–8 | Matcher fixes | In the order the evaluation dictates: higher-res keypoints, larger vocabulary, verify top 30, robustness to blur, noise and low resolution | Full training on Kaggle; measured against visual words | Targets met, or the gap explained |
 | 9–10 | Catalog to 50k | 50k curated works | Ship ArtLens-1 if it passes its gate | Targets hold at 50k |
 | 11–12 | Polish and harden | Result screen; auto-start, remote access, backups | — | Demo: 50 real artworks, 45+ right, no wrong match |
 
-### Real-photo targets
+### Targets
+
+Measured on the synthetic evaluation (full, angled, screen, partial, zoomed, cluttered and old-camera views), with every change also spot-checked on a real phone. Synthetic views flatter the matcher, so real galleries may score lower.
 
 | View | Target |
 |---|---|
@@ -77,22 +79,6 @@ The **catalog** is the up-to-50k works people can scan. The **training set** is 
 | Scan on 3G (about 1 Mbit/s) | < 4 s |
 | Scan on 2G / EDGE (about 150 kbit/s) | < 12 s, never a silent failure |
 
-### Real test set (week 5)
-
-| View | Photos |
-|---|---|
-| Full | 80 |
-| Angled 15–40° | 80 |
-| Zoomed (10–40% of the work) | 80 |
-| Partial | 60 |
-| Screen photo | 60 |
-| Signature | 40 |
-| Not in the catalog | 100 |
-
-At least 100 of the 500, across all views, are taken on an old or low-quality phone (named `…__oldcam__<n>.jpg`).
-
-Named `<artwork_id>__<view>__<n>.jpg` in `data/testset/`, measured with `uv run python -m artlens_ai.eval --testset`.
-
 ## Guided framing
 
 Many art visitors don't like taking photos, so the app guides the framing instead of expecting a good photo.
@@ -100,6 +86,16 @@ Many art visitors don't like taking photos, so the app guides the framing instea
 - **Portrait and Landscape frames:** buttons in the top-right corner switch the frame shape to suit the artwork.
 - **Auto:** the frame finds the artwork in the camera view and fits itself to it, then says *"The frame is perfect, please scan"*. A later step can take the photo by itself (#17, auto-capture).
 - Auto has to look at the live camera view many times a second. That needs a development build with a frame-processing camera (react-native-vision-camera), because Expo Go cannot analyse the preview. Portrait and Landscape work in Expo Go now.
+
+## Gallery events
+
+Galleries across India hold shows, usually over a weekend (Friday to Sunday). ArtLens lets visitors find them, and lets galleries put their own artworks into the app.
+
+1. **Map of galleries** (done, #64): a Gallery button opens an animated map of India. Every gallery is a pin; galleries with events on now or coming up are highlighted. Each gallery lists its events as On now, Upcoming or Past. Sample galleries for now.
+2. **Gallery members upload artworks** (next): a gallery's own members log in and add events and artworks, only for their gallery. They pick up to 10 photos from the phone and fill a preview card for each (Title, Artist and Medium are required). They must confirm they own the rights before saving.
+3. **Our own recognition of uploaded artworks**: after saving, the backend extracts each artwork's colour palette and its skeleton (an edge sketch), and adds it to the matcher. Visitors can scan it from anywhere, and the result shows the gallery, the event, the palette and the skeleton.
+
+Uploaded images are not CC0: the database accepts them only with the member's rights confirmation, recorded with who confirmed and when.
 
 ## Hard conditions: old cameras and weak networks
 
@@ -109,7 +105,7 @@ Many visitors have an old phone, and many galleries have thick walls and poor si
 
 Expect 5–8 MP sensors, weak or no autofocus, noise, blur, low light, scratched lenses and heavy JPEG compression.
 
-- **Measure it:** add synthetic `oldcam` views to the evaluation (blur, sensor noise, 640 px resolution, heavy JPEG, low light, colour cast), and include real old-phone photos in the week 5 test set.
+- **Measure it:** add synthetic `oldcam` views to the evaluation (blur, sensor noise, 640 px resolution, heavy JPEG, low light, colour cast), and check on an older phone when one is at hand.
 - **Help the user in the app:** tap to focus, a torch button, and a sharpness check that asks for a steadier photo instead of sending a blurred one.
 - **Matcher (weeks 6–8, if the numbers call for it):** extract keypoints at more than one scale, and tune for blur and noise. The "not sure" screen stays the safe answer: a poor photo must never produce a wrong match.
 
@@ -128,7 +124,7 @@ Gallery rooms may have only E, E+ or 2G/3G coverage, or a signal that comes and 
 - **What:** about 20M parameters, random initial weights, trained only on CC0 museum images.
 - **Learns:** a zoomed detail or cropped half must land beside its full artwork.
 - **Role:** improves the shortlist. Geometry still decides, so a weak model costs recall, never correctness.
-- **Ship gate:** beats visual words by 5+ points on real photos. Otherwise the classical matcher stays and the project continues.
+- **Ship gate:** beats visual words by 5+ points on the full evaluation, including cluttered and old-camera views. Otherwise the classical matcher stays and the project continues.
 - **Compute:** prototype on the Mac; full runs on free Kaggle GPUs.
 
 ## Decisions log
@@ -142,17 +138,19 @@ Gallery rooms may have only E, E+ or 2G/3G coverage, or a signal that comes and 
 | 11 Nov 2026 | App first; real photos gate every decision; ArtLens-1 as a parallel track | Review after Phase 1c |
 | 11 Nov 2026 | Keep release v1.0.0 | The number is a label; the repo is private |
 | 12 Nov 2026 | Old cameras and weak networks are product requirements | Many visitors have old phones; many galleries have poor signal |
+| 13 Nov 2026 | No labelled real-photo test set; decisions use the synthetic evaluation plus real-phone spot checks | Owner's decision; collecting and labelling 500 photos is not worth the effort now |
 | 13 Nov 2026 | Centre crops join the shortlist; cluttered photos join the evaluation | First real iPhone scan failed: background outvoted the artwork. Cluttered recall 51% → 94%, overall 68% → 77%, 0 wrong matches |
+| 13 Nov 2026 | Gallery events: a map of galleries, member uploads, palette and skeleton | Owner's idea; galleries bring their own artworks, so ArtLens is not limited to museum CC0 works |
 
 ## What the owner provides
 
 - A free Kaggle account by week 6.
 - About 50 GB of free disk for training images (an external drive is fine).
-- An iPhone now; an Android phone, ideally an older one, borrowed in week 5. It covers Android and old-camera quality at once. About a day of photo-taking in week 5.
+- An iPhone now; an Android phone, ideally an older one, borrowed when convenient, for Android and old-camera checks.
 
 ## Working rules
 
 - One branch and one PR per issue; PRs carry the template, labels, milestone, project, a release-ready title and `Closes #N`.
 - `make ci` passes locally before every commit.
 - No third-party model weights or AI services; CC0 images only.
-- No matcher change is decided without real-photo numbers.
+- No matcher change is decided without evaluation numbers and a real-phone spot check.

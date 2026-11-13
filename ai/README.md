@@ -30,12 +30,10 @@ Run from the repository root, with the data services up (`make up`).
 |---|---|
 | `uv run python -m artlens_ai.ingest --source met --limit 200` | Adds up to 200 **new** CC0 works and their images. `--source aic` for the Art Institute of Chicago. Safe to stop and re-run |
 | `uv run python -m artlens_ai.build_index` | Fingerprints every stored artwork, trains the vocabulary the first time, stores every artwork's words. Resumable. `--rebuild` redoes everything; `--rebuild-vocabulary` retrains the words |
-| `uv run python -m artlens_ai.eval --synthetic 200` | Measures recall, wrong matches and speed on generated phone-like views. `--testset` uses real photos in `data/testset/` instead. Add `--kpi "What changed" --kpi-note "one line"` to record the run in the [KPI report](../docs/kpi/README.md) once it is merged |
+| `uv run python -m artlens_ai.eval --synthetic 200` | Measures recall, wrong matches and speed on generated phone-like views. Add `--kpi "What changed" --kpi-note "one line"` to record the run in the [KPI report](../docs/kpi/README.md) once it is merged |
 | `uv run python -m artlens_ai.duplicates` | Groups records that show the same artwork (pHash close, ≥ 40 inliers, ≥ 90% coverage). `build_index` also runs it |
 | `uv run python -m artlens_ai.migrate` | Applies pending database migrations |
 | `uv run python -m artlens_ai.setup_api_user` | Creates or refreshes the read-only database role the API uses (migrates first) |
-
-Real test photos are named `<artwork_id>__<view>__<n>.jpg` (for example `met:436535__angled__1.jpg`), or `none__unknown__<n>.jpg` for an artwork that should not be found.
 
 ## Current numbers
 

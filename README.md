@@ -35,7 +35,7 @@ Updated daily by a GitHub Action · last run 13 Nov 2026, 11:16 UTC · [full rep
 | Recall (synthetic views) | full 99% · angled 96% · cluttered 94% · screen 87% · partial 64% · zoomed 23% · **0 wrong answers** |
 | Real phone | First iPhone scan recognised end to end (iPhone 14 Pro Max, 0.2–0.7 s) |
 | Speed | p95 661 ms per scan, server side, under load |
-| Next | The phone app, then real-photo measurements ([plan](docs/MASTER_PLAN.md)) |
+| Next | Gallery member uploads, then palette and skeleton recognition; old-camera views; a larger catalog ([plan](docs/MASTER_PLAN.md)) |
 
 ## Quick start
 

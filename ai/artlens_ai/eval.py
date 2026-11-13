@@ -1,14 +1,8 @@
 """Measure the matcher: recall, false matches and latency, broken down by view type.
 
-Two sources of queries:
-
-  --synthetic 200   views generated from the indexed images. Available now, always
-                    optimistic, and good enough to catch a regression.
-  --testset         real phone photos in data/testset/, named
-                    <artwork_id>__<viewtype>__<n>.jpg, or none__unknown__<n>.jpg for
-                    an artwork that is deliberately not in the index.
-
-Only the real photos give an honest number.
+Queries are views generated from the indexed images (--synthetic N): full, partial,
+angled, cluttered and old-camera views. They are optimistic, so matcher changes are also
+spot-checked on a real phone before they are decided.
 """
 
 import argparse
@@ -70,19 +64,6 @@ def synthetic_queries(settings: Settings, count: int, seed: int) -> list[tuple[s
         ok, encoded = cv2.imencode(".jpg", view, [cv2.IMWRITE_JPEG_QUALITY, 90])
         if ok:
             queries.append((artwork_id, view_type, encoded.tobytes()))
-    return queries
-
-
-def testset_queries(settings: Settings) -> list[tuple[str, str, bytes]]:
-    """Read labelled phone photos. The label comes from the file name."""
-    folder = settings.data_dir / "testset"
-    queries = []
-    for path in sorted(folder.glob("*.jpg")):
-        parts = path.stem.split("__")
-        if len(parts) < 2:
-            logger.warning("skipping %s: expected <artwork_id>__<viewtype>__<n>.jpg", path.name)
-            continue
-        queries.append((parts[0], parts[1], path.read_bytes()))
     return queries
 
 
@@ -258,9 +239,7 @@ def append_kpi(row: dict, path: Path = KPI_FILE) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--synthetic", type=int, metavar="N", help="generate N synthetic views")
-    group.add_argument("--testset", action="store_true", help="use real photos from data/testset/")
+    parser.add_argument("--synthetic", type=int, metavar="N", required=True, help="generate N synthetic views")
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--kpi", metavar="STAGE", help="also add this run to docs/kpi/recognition.csv under this name")
     parser.add_argument("--kpi-note", default="", help="one line on what changed, for the KPI report")
@@ -269,14 +248,8 @@ def main() -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     settings = Settings()
 
-    if arguments.testset:
-        queries = testset_queries(settings)
-        label = "testset"
-        if not queries:
-            raise SystemExit(f"no photos in {settings.data_dir / 'testset'}")
-    else:
-        queries = synthetic_queries(settings, arguments.synthetic, arguments.seed)
-        label = f"synthetic-{arguments.synthetic}"
+    queries = synthetic_queries(settings, arguments.synthetic, arguments.seed)
+    label = f"synthetic-{arguments.synthetic}"
 
     result = evaluate(queries, settings) | {"source": label}
     print(report(result))

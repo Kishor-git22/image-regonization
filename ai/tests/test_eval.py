@@ -5,7 +5,6 @@ import os
 import pytest
 from artlens_ai import eval as evaluation
 from artlens_ai.eval import _percentile, report
-from artlens_ai.eval import testset_queries as read_testset
 from artlens_ai.search import Candidate, Result
 from artlens_ai.settings import Settings
 
@@ -120,19 +119,6 @@ def test_two_ungrouped_artworks_are_never_the_same(monkeypatch, tmp_path):
     _match(monkeypatch, "met:2")
     outcome = evaluation.evaluate([("met:1", "full", b"x")], _settings(tmp_path), groups={})
     assert outcome["totals"]["false_matches"] == 1
-
-
-def test_testset_labels_come_from_the_file_name(tmp_path):
-    folder = tmp_path / "testset"
-    folder.mkdir()
-    (folder / "met:436535__angled__1.jpg").write_bytes(b"a")
-    (folder / "none__unknown__1.jpg").write_bytes(b"b")
-    (folder / "badname.jpg").write_bytes(b"c")
-    queries = read_testset(_settings(tmp_path))
-    assert [(expected, view) for expected, view, _ in queries] == [
-        ("met:436535", "angled"),
-        ("none", "unknown"),
-    ]
 
 
 def test_report_is_printable():
@@ -254,7 +240,6 @@ def _run_main(monkeypatch, tmp_path, argv: list[str]) -> list[dict]:
     monkeypatch.setattr("sys.argv", ["eval", *argv])
     monkeypatch.setattr(evaluation, "Settings", lambda: _settings(tmp_path))
     monkeypatch.setattr(evaluation, "synthetic_queries", lambda settings, count, seed: [("met:1", "full", b"x")])
-    monkeypatch.setattr(evaluation, "testset_queries", lambda settings: [])
     monkeypatch.setattr(evaluation, "evaluate", lambda queries, settings: _result())
     monkeypatch.setattr(evaluation.index, "qdrant", lambda settings: Client())
     monkeypatch.setattr(evaluation, "append_kpi", written.append)
@@ -273,6 +258,6 @@ def test_the_eval_command_adds_a_kpi_row_when_asked(monkeypatch, tmp_path):
     assert [(r["stage"], r["what_changed"], r["indexed_artworks"]) for r in rows] == [("Visual words", "why", 10088)]
 
 
-def test_the_eval_command_refuses_an_empty_testset(monkeypatch, tmp_path):
-    with pytest.raises(SystemExit, match="no photos"):
-        _run_main(monkeypatch, tmp_path, ["--testset"])
+def test_the_eval_command_needs_a_number_of_synthetic_views(monkeypatch, tmp_path):
+    with pytest.raises(SystemExit):
+        _run_main(monkeypatch, tmp_path, [])
