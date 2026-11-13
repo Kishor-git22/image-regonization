@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.15.0](https://github.com/Kishor-git22/image-regonization/compare/v1.14.0...v1.15.0) (2026-11-13)
+
+
+### Features
+
+* **kpi:** time scans on throttled 2G, 3G and 4G ([f0bf6e2](https://github.com/Kishor-git22/image-regonization/commit/f0bf6e2b7d245485da7c5b9d35783c82e831ef0a))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([8746237](https://github.com/Kishor-git22/image-regonization/commit/87462370aaf761c0aea79980a0afbe9d0fd0b267))
+* **kpi:** update the KPI report ([112c738](https://github.com/Kishor-git22/image-regonization/commit/112c7389d22dfcb2070785e23c2889ba4585c6d8))
+
 ## [1.14.0](https://github.com/Kishor-git22/image-regonization/compare/v1.13.0...v1.14.0) (2026-11-13)
 
 
