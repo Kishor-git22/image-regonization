@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.12.0](https://github.com/Kishor-git22/image-regonization/compare/v1.11.0...v1.12.0) (2026-11-13)
+
+
+### Features
+
+* outline the part of the artwork a close-up photo matched ([22a95e0](https://github.com/Kishor-git22/image-regonization/commit/22a95e08a33054ca45f32fa3dc3d144efbe426c5))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([b678ce0](https://github.com/Kishor-git22/image-regonization/commit/b678ce036b1eaca98d44e0045933eadb6c300124))
+
 ## [1.11.0](https://github.com/Kishor-git22/image-regonization/compare/v1.10.1...v1.11.0) (2026-11-13)
 
 
