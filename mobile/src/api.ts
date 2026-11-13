@@ -1,0 +1,195 @@
+import { File } from 'expo-file-system';
+
+import { MAX_ATTEMPTS, REQUEST_TIMEOUT_MS, RETRY_BASE_MS } from './config';
+import type { Photo } from './photo';
+import type { Settings } from './settings';
+
+export interface Artwork {
+  id: string;
+  title: string;
+  date: string | null;
+  medium: string | null;
+  imageUrl: string;
+  source: string;
+  sourceUrl: string | null;
+  creditLine: string | null;
+}
+
+export interface Artist {
+  name: string;
+  life: string | null;
+}
+
+export interface Candidate {
+  artwork: Artwork;
+  artist: Artist | null;
+}
+
+export type ScanResult =
+  | { status: 'match'; artwork: Artwork; artist: Artist | null; duplicates: Candidate[] }
+  | { status: 'candidates'; candidates: Candidate[] }
+  | { status: 'no_match' };
+
+/** A failure the user can read. `retry` says whether trying again might help. */
+export class ScanError extends Error {
+  constructor(
+    message: string,
+    readonly retry: boolean,
+  ) {
+    super(message);
+    this.name = 'ScanError';
+  }
+}
+
+const MESSAGES: Record<number, string> = {
+  401: 'The API key was refused. Check it in Settings.',
+  413: 'The photo is too large to send.',
+  415: 'The photo format was not accepted.',
+  422: 'The photo could not be read. Try another one.',
+  429: 'Too many scans in a minute. Wait a moment and try again.',
+};
+
+type Fetch = typeof fetch;
+type Sleep = (ms: number) => Promise<void>;
+const sleep: Sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// ---------- reading the response; nothing from the network is trusted ----------
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function text(value: unknown): string | null {
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+/** Only images served by this API are loaded, so the API key is never sent anywhere else. */
+const IMAGE_PATH = /^\/v1\/artworks\/[A-Za-z0-9:_-]{1,100}\/image$/;
+const WEB_LINK = /^https:\/\//;
+
+function readArtwork(value: unknown): Artwork | null {
+  if (!isRecord(value)) return null;
+  const id = text(value.id);
+  const title = text(value.title);
+  const imageUrl = text(value.image_url);
+  const source = text(value.source);
+  if (!id || !title || !imageUrl || !IMAGE_PATH.test(imageUrl) || !source) return null;
+  const sourceUrl = text(value.source_url);
+  return {
+    id,
+    title,
+    date: text(value.date),
+    medium: text(value.medium),
+    imageUrl,
+    source,
+    sourceUrl: sourceUrl && WEB_LINK.test(sourceUrl) ? sourceUrl : null,
+    creditLine: text(value.credit_line),
+  };
+}
+
+function readArtist(value: unknown): Artist | null {
+  if (!isRecord(value)) return null;
+  const name = text(value.name);
+  return name ? { name, life: text(value.life) } : null;
+}
+
+function readCandidates(value: unknown): Candidate[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (!isRecord(item)) return [];
+    // Candidates are artwork records with an `artist` field; duplicates are artwork records alone.
+    const artwork = readArtwork(isRecord(item.artwork) ? item.artwork : item);
+    return artwork ? [{ artwork, artist: readArtist(item.artist) }] : [];
+  });
+}
+
+/** Turn a /v1/scan response body into a ScanResult, or throw if it is not one. */
+export function readScanResult(body: unknown): ScanResult {
+  if (!isRecord(body)) throw new ScanError('The server sent an unexpected answer.', true);
+  if (body.status === 'match') {
+    const artwork = readArtwork(body.artwork);
+    if (!artwork) throw new ScanError('The server sent an unexpected answer.', true);
+    return { status: 'match', artwork, artist: readArtist(body.artist), duplicates: readCandidates(body.duplicates) };
+  }
+  if (body.status === 'candidates') {
+    const candidates = readCandidates(body.candidates);
+    return candidates.length ? { status: 'candidates', candidates } : { status: 'no_match' };
+  }
+  if (body.status === 'no_match') return { status: 'no_match' };
+  throw new ScanError('The server sent an unexpected answer.', true);
+}
+
+// ---------- calling the API ----------
+
+async function attempt(photo: Photo, settings: Settings, fetchImpl: Fetch, device: Record<string, string>): Promise<ScanResult> {
+  const form = new FormData();
+  // Expo's fetch reads a file part through the Blob interface; the old { uri, name, type }
+  // object is refused with "Unsupported FormDataPart implementation".
+  form.append('image', new File(photo.uri) as unknown as Blob, 'scan.jpg');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetchImpl(`${settings.apiUrl}/v1/scan`, {
+      method: 'POST',
+      headers: { ...device, 'X-API-Key': settings.apiKey, Accept: 'application/json' },
+      body: form,
+      signal: controller.signal,
+    });
+  } catch (error: unknown) {
+    // The technical reason goes to the developer log (Expo); the key is never part of it.
+    const reason = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+    console.warn(`scan request to ${settings.apiUrl} failed: ${reason}`);
+    throw new ScanError(
+      controller.signal.aborted
+        ? `The connection to ${settings.apiUrl} is very slow. The scan timed out.`
+        : `No connection to ArtLens at ${settings.apiUrl}. Check your signal or Wi-Fi.`,
+      true,
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!response.ok) {
+    const known = MESSAGES[response.status];
+    // Only server errors are worth retrying; a refused request, or the per-minute limit, won't change in seconds.
+    throw new ScanError(known ?? 'ArtLens had a problem. Please try again.', !known);
+  }
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    throw new ScanError('The server sent an unexpected answer.', true);
+  }
+  return readScanResult(body);
+}
+
+/**
+ * Send a prepared photo to /v1/scan. Network failures, timeouts and server errors are retried
+ * with a growing wait; a refused request (4xx other than 429) is not.
+ */
+export async function scan(
+  photo: Photo,
+  settings: Settings,
+  { fetchImpl = fetch, wait = sleep, device = {} }: { fetchImpl?: Fetch; wait?: Sleep; device?: Record<string, string> } = {},
+): Promise<ScanResult> {
+  let last: ScanError | null = null;
+  for (let index = 0; index < MAX_ATTEMPTS; index += 1) {
+    if (index > 0) await wait(RETRY_BASE_MS * 2 ** (index - 1));
+    try {
+      return await attempt(photo, settings, fetchImpl, device);
+    } catch (error: unknown) {
+      if (!(error instanceof ScanError) || !error.retry) throw error;
+      last = error;
+    }
+  }
+  throw last ?? new ScanError('ArtLens had a problem. Please try again.', true);
+}
+
+/** Where to load an artwork's image from, with the key in a header rather than the URL. */
+export function imageSource(
+  settings: Settings,
+  artwork: Artwork,
+  device: Record<string, string> = {},
+): { uri: string; headers: Record<string, string> } {
+  return { uri: `${settings.apiUrl}${artwork.imageUrl}`, headers: { ...device, 'X-API-Key': settings.apiKey } };
+}

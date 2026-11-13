@@ -1,0 +1,14 @@
+// Limits chosen for weak gallery networks (2G/EDGE to 5G); see docs/MASTER_PLAN.md, "Hard conditions".
+
+/** Longest side of the photo sent to the API. The matcher works at 512 px, so this keeps detail. */
+export const UPLOAD_LONG_SIDE = 1024;
+/** JPEG quality for uploads: about 100–200 KB at 1024 px, instead of the camera's 3–8 MB. */
+export const UPLOAD_QUALITY = 0.6;
+/** One attempt may take this long before it is abandoned; generous for 2G/EDGE. */
+export const REQUEST_TIMEOUT_MS = 45_000;
+/** Attempts in total for a scan that fails on the network or the server (never for a 4xx). */
+export const MAX_ATTEMPTS = 3;
+/** Wait before the second attempt; doubled before each later one. */
+export const RETRY_BASE_MS = 1_500;
+/** The API refuses keys shorter than this, so the app does too. */
+export const MIN_API_KEY_LENGTH = 32;

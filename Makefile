@@ -1,5 +1,5 @@
 # Everything CI runs, runnable locally. `make ci` is the gate before a commit.
-.PHONY: help install format lint test test-all coverage security sast secrets check ci up down index eval
+.PHONY: help install format lint test test-all coverage security sast secrets check ci mobile up down index eval
 
 PACKAGES := backend ai .github/scripts
 SEMGREP_IMAGE := semgrep/semgrep:1.185.0@sha256:67518c174185a2043fdbed16c70631b79209499b3671178e7194379b48295a0d
@@ -40,8 +40,8 @@ security: ## Static analysis and known dependency vulnerabilities, checked again
 sast: ## Semgrep, the same pinned image and rules as CI (needs Docker)
 	docker run --rm -v "$(CURDIR):/src" -w /src $(SEMGREP_IMAGE) semgrep scan \
 		--config p/python --config p/secrets --config p/owasp-top-ten \
-		--exclude '**/tests/**' --exclude '.github/scripts/test_*.py' --metrics=off --error \
-		backend ai .github/scripts
+		--exclude '**/tests/**' --exclude '.github/scripts/test_*.py' --exclude '**/__tests__/**' --metrics=off --error \
+		backend ai .github/scripts mobile/App.tsx mobile/src
 
 secrets: ## Gitleaks over everything this branch changes vs main, committed or not (needs Docker)
 	{ git diff origin/main; git ls-files --others --exclude-standard -z | xargs -0 cat; } \
@@ -64,7 +64,12 @@ ci: ## Reproduce CI exactly. Run before every commit (needs `make up` and Docker
 	uv run pytest .github/scripts -q
 	uv run coverage combine -q
 	uv run coverage report
+	$(MAKE) mobile
 	@echo "All CI checks passed."
+
+mobile: ## The phone app's CI job: lint, types, tests with coverage, dependency audit (needs Node 22)
+	cd mobile && npm ci --no-audit --no-fund && npm run lint && npm run typecheck && npm test -- --ci \
+		&& npm audit --omit=dev --audit-level=high
 
 up: ## Start Qdrant, Postgres and Valkey
 	docker compose --env-file .env -f infra/docker-compose.yml up -d --wait

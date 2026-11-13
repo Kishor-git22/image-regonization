@@ -75,6 +75,24 @@ Error bodies are generic: no stack traces or internal details.
 - The catalog is read through a **read-only** Postgres role (`artlens_api`), which can only `SELECT` from `artworks` and `artists`.
 - The image endpoint takes the file path from the database, never from the request, and refuses any path outside the image folder.
 
+## Activity log
+
+Every request under `/v1/` writes one line to the console and to `data/logs/api.log` (rotated at 5 MB, 3 old files kept):
+
+```
+2026-11-12 16:40:02 device=new install=3f2a9c1e-… model="iPhone 13" app=1.0.0 ip=192.168.68.105
+2026-11-12 16:40:03 event=scan result=match artwork=met:436535 status=200 ms=342 install=3f2a9c1e-… …
+2026-11-12 16:40:09 event=error reason="wrong API key" path=scan status=401 ms=2 install=3f2a9c1e-… …
+```
+
+- `device=new` appears the first time a phone is seen since the API started.
+- `event=scan` gives the result (`match`, `candidates` or `no_match`) and the matched artwork.
+- `event=error` gives a plain reason: wrong API key, photo too large, not a JPEG or PNG, photo unreadable, too many scans, artwork not found, or server error.
+
+The phone sends its model, app version and a random per-install ID (`X-Device-Model`, `X-App-Version`, `X-Install-Id`). These are labels only and grant no access. They are cut to 48 allow-listed characters, so a header can't forge or split a log line. The photo, the API key and the phone's own name are never logged.
+
+Watch it live with `tail -f data/logs/api.log`.
+
 ## Settings
 
 Read from the environment or `.env` at startup. A missing value, or an API key shorter than 32 characters, stops the service. Variables: `API_KEY`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_HOST`, `POSTGRES_PORT`, `API_POSTGRES_USER`, `API_POSTGRES_PASSWORD`, `VALKEY_PASSWORD`, `VALKEY_HOST`, `VALKEY_PORT`, `QDRANT_URL`. See [infra/README.md](../infra/README.md).
@@ -86,6 +104,7 @@ Read from the environment or `.env` at startup. A missing value, or an API key s
 | `artlens_api/main.py` | Routes, upload validation, API key check, response building |
 | `artlens_api/catalog.py` | Reads artwork and artist records; builds the response fields |
 | `artlens_api/ratelimit.py` | Per-key scan limit |
+| `artlens_api/activity.py` | The activity log |
 | `artlens_api/health.py` | Service reachability checks |
 | `artlens_api/config.py` | Settings |
 

@@ -3,13 +3,14 @@
     git diff --name-only BASE...HEAD | python .github/scripts/detect_changes.py
     python .github/scripts/detect_changes.py --full
 
-Prints `run_full=`, `targets=` (a JSON list) and `has_tests=` lines for $GITHUB_OUTPUT.
+Prints `run_full=`, `targets=` (a JSON list) and `has_tests=` (any Python target) lines for $GITHUB_OUTPUT.
 
 Rules, in order, for each changed file:
   - docs and tooling that no test covers are ignored
   - a security-sensitive file forces a full run
   - a shared file (dependencies, services, CI itself) forces a full run
   - backend/ tests the api; ai/ tests ai and the api, because the API imports the AI package
+  - mobile/ tests the phone app
   - anything else forces a full run: an unknown path is never silently left untested
 """
 
@@ -17,7 +18,9 @@ import json
 import re
 import sys
 
-ALL_TARGETS = ("ai", "api", "ci")
+ALL_TARGETS = ("ai", "api", "ci", "mobile")
+# Targets the Python test job runs; the phone app has its own job.
+PYTHON_TARGETS = frozenset({"ai", "api", "ci"})
 
 IGNORED = re.compile(
     r"(\.md$|^docs/|^\.claude/|^\.mcp\.json$|^skills-lock\.json$|^LICENSE$"
@@ -35,7 +38,7 @@ SHARED = re.compile(
     r"^(pyproject\.toml$|uv\.lock$|\.python-version$|\.env\.example$|Makefile$|\.audit-allowlist\.json$"
     r"|infra/|\.github/workflows/ci\.yml$|\.github/scripts/)"
 )
-MODULES = {"backend/": "api", "ai/": "ai"}
+MODULES = {"backend/": "api", "ai/": "ai", "mobile/": "mobile"}
 # Changing a module also tests the modules that depend on it.
 DEPENDENTS = {"ai": {"api"}}
 
@@ -63,7 +66,7 @@ def main() -> None:
     run_full, targets = decide(files, full)
     print(f"run_full={str(run_full).lower()}")
     print(f"targets={json.dumps(targets, separators=(',', ':'))}")
-    print(f"has_tests={str(bool(targets)).lower()}")
+    print(f"has_tests={str(bool(PYTHON_TARGETS & set(targets))).lower()}")
 
 
 if __name__ == "__main__":

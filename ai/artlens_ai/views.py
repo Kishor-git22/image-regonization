@@ -1,6 +1,7 @@
 """Make an artwork photo look like a phone photo.
 
 Used two ways: synthetic test queries now, and training pairs for ArtLens-Net in Phase 2.
+The "cluttered" view places the whole artwork in a busy scene, as real photos do.
 Every view is reproducible from a seed, so an eval run can be repeated exactly.
 """
 
@@ -9,7 +10,7 @@ from collections.abc import Callable
 import cv2
 import numpy as np
 
-VIEW_TYPES = ("full", "angled", "zoomed", "partial", "screen")
+VIEW_TYPES = ("full", "angled", "zoomed", "partial", "screen", "cluttered")
 
 
 def _warp(image: np.ndarray, corners: np.ndarray) -> np.ndarray:
@@ -83,12 +84,51 @@ def screen(image: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     return cv2.imdecode(encoded, cv2.IMREAD_COLOR)
 
 
+def _clutter(height: int, width: int, rng: np.random.Generator) -> np.ndarray:
+    """A busy, non-art background: panels, key-like blocks, text and lines, as on a desk or a wall."""
+    base = rng.uniform(30, 200, 3)
+    canvas = np.empty((height, width, 3), np.float32)
+    canvas[:] = base
+    canvas += np.linspace(-30, 30, width, dtype=np.float32)[None, :, None]
+    canvas = np.clip(canvas, 0, 255).astype(np.uint8)
+    for _ in range(int(rng.integers(25, 45))):
+        x, y = int(rng.integers(0, width)), int(rng.integers(0, height))
+        w, h = int(rng.integers(width // 30, width // 6)), int(rng.integers(height // 30, height // 6))
+        color = tuple(int(c) for c in rng.integers(0, 256, 3))
+        cv2.rectangle(canvas, (x, y), (x + w, y + h), color, -1 if rng.random() < 0.6 else 2)
+    for _ in range(int(rng.integers(8, 16))):
+        x, y = int(rng.integers(0, width)), int(rng.integers(0, height))
+        text = "".join(chr(int(c)) for c in rng.integers(65, 91, int(rng.integers(3, 10))))
+        color = tuple(int(c) for c in rng.integers(0, 256, 3))
+        cv2.putText(canvas, text, (x, y), cv2.FONT_HERSHEY_SIMPLEX, float(rng.uniform(0.4, 1.2)), color, 1)
+    for _ in range(int(rng.integers(5, 12))):
+        start = (int(rng.integers(0, width)), int(rng.integers(0, height)))
+        end = (int(rng.integers(0, width)), int(rng.integers(0, height)))
+        cv2.line(canvas, start, end, tuple(int(c) for c in rng.integers(0, 256, 3)), int(rng.integers(1, 4)))
+    return canvas
+
+
+def cluttered(image: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """The whole artwork filling only 30–50% of the photo, surrounded by an unrelated busy scene."""
+    height, width = image.shape[:2]
+    side = float(np.sqrt(rng.uniform(0.3, 0.5)))
+    art_width, art_height = max(1, int(width * side)), max(1, int(height * side))
+    art = cv2.resize(image, (art_width, art_height), interpolation=cv2.INTER_AREA)
+    canvas = _clutter(height, width, rng)
+    # People aim at what they photograph, so the artwork sits near, not exactly at, the centre.
+    left = int(np.clip((width - art_width) / 2 + rng.uniform(-0.1, 0.1) * width, 0, width - art_width))
+    top = int(np.clip((height - art_height) / 2 + rng.uniform(-0.1, 0.1) * height, 0, height - art_height))
+    canvas[top : top + art_height, left : left + art_width] = art
+    return canvas
+
+
 GENERATORS: dict[str, Callable[[np.ndarray, np.random.Generator], np.ndarray]] = {
     "full": full,
     "angled": angled,
     "zoomed": zoomed,
     "partial": partial,
     "screen": screen,
+    "cluttered": cluttered,
 }
 
 

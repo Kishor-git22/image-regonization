@@ -43,3 +43,22 @@ def test_views_work_on_awkward_shapes(size):
     image = artwork(size=size)
     for view_type in views.VIEW_TYPES:
         assert views.make(image, view_type, 1).shape == image.shape
+
+
+def test_a_cluttered_view_keeps_the_whole_artwork_small_and_surrounds_it():
+    import cv2
+
+    image = artwork()
+    view = views.cluttered(image, np.random.default_rng(5))
+    assert view.shape == image.shape
+    # Find the shrunken artwork in the photo by template matching at the sizes the view uses.
+    height, width = image.shape[:2]
+    best = (0.0, 0.0)
+    for share in np.linspace(0.3, 0.5, 21):
+        side = float(np.sqrt(share))
+        small = cv2.resize(image, (int(width * side), int(height * side)), interpolation=cv2.INTER_AREA)
+        score = cv2.matchTemplate(view, small, cv2.TM_CCOEFF_NORMED).max()
+        best = max(best, (float(score), float(share)))
+    score, share = best
+    assert score > 0.95, "the whole artwork is in the photo"
+    assert 0.3 <= share <= 0.5, "it fills 30–50% of the photo"

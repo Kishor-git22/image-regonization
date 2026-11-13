@@ -56,9 +56,9 @@ The **catalog** is the up-to-50k works people can scan. The **training set** is 
 | Weeks | Milestone | Main track | ArtLens-1 track | Exit gate |
 |---|---|---|---|---|
 | 1 | Matcher safety and CI | Coverage check, duplicate groups, uint8 descriptors, this plan | — | 0 false matches on the 400-query evaluation |
-| 2–4 | Thin phone app | Camera → scan → result (original, matched region, artist, credit); not-sure screen; photo-collection mode | NGA and Rijksmuseum loaders; 200k+ training images | A real scan works on iPhone and Android |
-| 5 | Real-photo baseline | Collect 500 labelled photos; first honest numbers | Training code; prototype on the Mac | Baseline recorded per view |
-| 6–8 | Matcher fixes | In the order real numbers dictate: higher-res keypoints, larger vocabulary, verify top 30 | Full training on Kaggle; measured against visual words | Targets met, or the gap explained |
+| 2–4 | Thin phone app | Camera → scan → result (original, matched region, artist, credit); not-sure screen; photo-collection mode; small uploads, long timeouts and a wait-for-signal queue for weak networks | NGA and Rijksmuseum loaders; 200k+ training images | A real scan works on iPhone and Android |
+| 5 | Real-photo baseline | Collect 500 labelled photos, part of them on an old phone; scans timed on throttled 2G, 3G and 4G; first honest numbers | Training code; prototype on the Mac | Baseline recorded per view |
+| 6–8 | Matcher fixes | In the order real numbers dictate: higher-res keypoints, larger vocabulary, verify top 30, robustness to blur, noise and low resolution | Full training on Kaggle; measured against visual words | Targets met, or the gap explained |
 | 9–10 | Catalog to 50k | 50k curated works | Ship ArtLens-1 if it passes its gate | Targets hold at 50k |
 | 11–12 | Polish and harden | Result screen; auto-start, remote access, backups | — | Demo: 50 real artworks, 45+ right, no wrong match |
 
@@ -72,7 +72,10 @@ The **catalog** is the up-to-50k works people can scan. The **training set** is 
 | Partial | ≥ 70% |
 | Zoomed, at least a quarter visible | ≥ 60% |
 | Wrong match shown | ≤ 1% |
-| p95 scan time on the phone | < 1.5 s |
+| p95 scan time on the phone | < 1.5 s on Wi-Fi or 4G |
+| Old or low-quality camera, all views | within 10 points of a modern phone |
+| Scan on 3G (about 1 Mbit/s) | < 4 s |
+| Scan on 2G / EDGE (about 150 kbit/s) | < 12 s, never a silent failure |
 
 ### Real test set (week 5)
 
@@ -86,7 +89,31 @@ The **catalog** is the up-to-50k works people can scan. The **training set** is 
 | Signature | 40 |
 | Not in the catalog | 100 |
 
+At least 100 of the 500, across all views, are taken on an old or low-quality phone (named `…__oldcam__<n>.jpg`).
+
 Named `<artwork_id>__<view>__<n>.jpg` in `data/testset/`, measured with `uv run python -m artlens_ai.eval --testset`.
+
+## Hard conditions: old cameras and weak networks
+
+Many visitors have an old phone, and many galleries have thick walls and poor signal. ArtLens has to work for them, not only on a new phone on Wi-Fi.
+
+### Old or low-quality cameras
+
+Expect 5–8 MP sensors, weak or no autofocus, noise, blur, low light, scratched lenses and heavy JPEG compression.
+
+- **Measure it:** add synthetic `oldcam` views to the evaluation (blur, sensor noise, 640 px resolution, heavy JPEG, low light, colour cast), and include real old-phone photos in the week 5 test set.
+- **Help the user in the app:** tap to focus, a torch button, and a sharpness check that asks for a steadier photo instead of sending a blurred one.
+- **Matcher (weeks 6–8, if the numbers call for it):** extract keypoints at more than one scale, and tune for blur and noise. The "not sure" screen stays the safe answer: a poor photo must never produce a wrong match.
+
+### Weak networks (2G, EDGE, 3G, unstable 4G and 5G)
+
+Gallery rooms may have only E, E+ or 2G/3G coverage, or a signal that comes and goes.
+
+- **Small uploads:** the app shrinks and compresses each photo before sending it (about 1024 px on the long side, roughly 100–200 KB), not the 3–8 MB the camera produces. On a weak connection it sends a smaller version first.
+- **Patient, visible waiting:** long timeouts, a progress indicator, and automatic retry with backoff. Every failure gets a clear message, never a silent spinner.
+- **Wait for signal:** with no connection, the photo is kept on the phone and scanned automatically when signal returns.
+- **Small results:** the result screen loads a reduced image first and the full original only on request; recent results are cached.
+- **Measure it:** time scans with throttled 2G, 3G and 4G profiles (Android emulator and the iOS Network Link Conditioner), and record the numbers in the KPI report.
 
 ## ArtLens-1: our own model
 
@@ -106,6 +133,8 @@ Named `<artwork_id>__<view>__<n>.jpg` in `data/testset/`, measured with `uv run 
 | Nov 2026 | Duplicates grouped by pHash + inliers + coverage | 48 real pairs covered ≥ 98% of each other; 12 look-alikes covered 0% |
 | 11 Nov 2026 | App first; real photos gate every decision; ArtLens-1 as a parallel track | Review after Phase 1c |
 | 11 Nov 2026 | Keep release v1.0.0 | The number is a label; the repo is private |
+| 12 Nov 2026 | Old cameras and weak networks are product requirements | Many visitors have old phones; many galleries have poor signal |
+| 13 Nov 2026 | Centre crops join the shortlist; cluttered photos join the evaluation | First real iPhone scan failed: background outvoted the artwork. Cluttered recall 51% → 94%, overall 68% → 77%, 0 wrong matches |
 
 ## What the owner provides
 

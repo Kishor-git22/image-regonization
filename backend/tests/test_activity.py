@@ -1,0 +1,165 @@
+"""The activity log: one line per /v1/ request, naming the phone and what happened."""
+
+import logging
+
+import pytest
+from artlens_ai.search import Result
+from artlens_api import activity, main
+from helpers_api import ARTWORK_ROW, TEST_API_KEY, make_image
+
+PHONE = {"X-Install-Id": "3f2a9c1e-1111", "X-Device-Model": "iPhone 13", "X-App-Version": "1.0.0"}
+
+
+@pytest.fixture(autouse=True)
+def fresh_devices():
+    activity._seen.clear()
+    yield
+    activity._seen.clear()
+
+
+@pytest.fixture
+def lines(caplog):
+    caplog.set_level(logging.INFO, logger="artlens.activity")
+    return lambda: [r.getMessage() for r in caplog.records if r.name == "artlens.activity"]
+
+
+class _NoConnection:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+
+def scan(client, headers, image=None):
+    return client.post("/v1/scan", headers=headers, files={"image": ("p.jpg", image or make_image())})
+
+
+def test_a_new_phone_is_announced_once_then_each_scan_is_logged(client, auth, lines, no_match):
+    scan(client, auth | PHONE)
+    scan(client, auth | PHONE)
+    logged = lines()
+    assert len([line for line in logged if line.startswith("device=new")]) == 1
+    assert 'model="iPhone 13"' in logged[0] and "install=3f2a9c1e-1111" in logged[0] and "app=1.0.0" in logged[0]
+    scans = [line for line in logged if line.startswith("event=scan")]
+    assert len(scans) == 2
+    assert "result=no_match artwork=- status=200" in scans[0]
+
+
+def test_a_match_logs_the_artwork(client, auth, lines, monkeypatch):
+    monkeypatch.setattr(main.search, "search", lambda *_: Result(status="match", confidence=0.9, artwork_id="met:1"))
+    monkeypatch.setattr(main.catalog, "fetch", lambda connection, ids: {"met:1": ARTWORK_ROW})
+    monkeypatch.setattr(main.catalog, "group_members", lambda connection, groups: {})
+    monkeypatch.setattr(main, "catalog_connection", lambda settings: _NoConnection())
+    scan(client, auth | PHONE)
+    assert any("event=scan result=match artwork=met:1 status=200" in line for line in lines())
+
+
+@pytest.mark.parametrize(
+    ("headers", "image", "reason", "status"),
+    [
+        ({"X-API-Key": "wrong-key"}, None, "wrong API key", 401),
+        ({}, None, "wrong API key", 401),
+        ({"X-API-Key": TEST_API_KEY}, b"GIF89a not an image", "not a JPEG or PNG", 415),
+        ({"X-API-Key": TEST_API_KEY}, b"\xff\xd8\xff truncated", "photo unreadable", 422),
+    ],
+)
+def test_a_failed_scan_is_logged_with_a_plain_reason(client, lines, headers, image, reason, status):
+    scan(client, headers | PHONE, image)
+    errors = [line for line in lines() if line.startswith("event=error")]
+    assert errors == [errors[0]]
+    assert f'reason="{reason}"' in errors[0] and f"status={status}" in errors[0] and "path=scan" in errors[0]
+
+
+def test_too_many_scans_is_logged(client, auth, lines, no_match, monkeypatch):
+    monkeypatch.setattr(main, "allow", lambda *_: False)
+    scan(client, auth | PHONE)
+    assert any('reason="too many scans" path=scan status=429' in line for line in lines())
+
+
+def test_a_server_failure_is_logged(client, auth, lines, monkeypatch):
+    def boom(*_):
+        raise RuntimeError("index offline")
+
+    monkeypatch.setattr(main.search, "search", boom)
+    assert scan(client, auth | PHONE).status_code == 500
+    assert any('reason="server error"' in line and "status=500" in line for line in lines())
+
+
+def test_the_key_and_the_photo_never_reach_the_log(client, lines, no_match):
+    scan(client, {"X-API-Key": TEST_API_KEY} | PHONE)
+    scan(client, {"X-API-Key": "a-wrong-but-secret-looking-key"} | PHONE)
+    text = "\n".join(lines())
+    assert TEST_API_KEY not in text
+    assert "a-wrong-but-secret-looking-key" not in text
+    assert "JFIF" not in text
+
+
+def test_a_hostile_header_cannot_forge_or_split_a_line(client, auth, lines, no_match):
+    forged = {"X-Device-Model": "Pixel\tevent=scan result=match", "X-Install-Id": "x" * 500}
+    scan(client, auth | forged)
+    first = lines()[0]
+    assert "\t" not in first and "=match" not in first.split("model=")[1].split(" install")[0]
+    assert "install=" + "x" * activity.MAX_VALUE in first and "x" * (activity.MAX_VALUE + 1) not in first
+
+
+def test_a_phone_without_app_headers_is_still_identified_by_address(client, auth, lines, no_match):
+    scan(client, auth)
+    assert lines()[0].startswith("device=new install=unknown model=unknown app=unknown ip=")
+
+
+def test_only_requests_under_v1_are_logged(client, auth, lines, monkeypatch):
+    client.get("/openapi.json")
+    assert lines() == []
+
+    class Missing(_NoConnection):
+        def execute(self, *_):
+            return self
+
+        def fetchone(self):
+            return None
+
+    monkeypatch.setattr(main, "catalog_connection", lambda settings: Missing())
+    client.get("/v1/artworks/met:404/image", headers=auth | PHONE)
+    assert any('reason="artwork not found" path=image status=404' in line for line in lines())
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, "unknown"),
+        ("", "unknown"),
+        ("\n\r\t", "unknown"),
+        ("iPhone 13 Pro", "iPhone 13 Pro"),
+        ('Pixel "8"\nevent=x', "Pixel 8eventx"),
+        ("ü" * 10, "unknown"),
+    ],
+)
+def test_clean(value, expected):
+    assert activity.clean(value) == expected
+
+
+def test_memory_for_devices_is_bounded(monkeypatch):
+    monkeypatch.setattr(activity, "MAX_DEVICES_REMEMBERED", 2)
+    assert activity._first_time({"install": "a", "ip": "1", "model": "m"})
+    assert activity._first_time({"install": "b", "ip": "1", "model": "m"})
+    assert activity._first_time({"install": "c", "ip": "1", "model": "m"})
+    assert len(activity._seen) == 1
+
+
+def test_the_log_file_is_written_only_where_a_data_folder_exists(tmp_path, monkeypatch):
+    monkeypatch.setattr(activity.configure, "done", False, raising=False)
+    monkeypatch.setattr(activity.logger, "handlers", [])
+    activity.configure(tmp_path / "missing")
+    assert [type(h).__name__ for h in activity.logger.handlers] == ["StreamHandler"]
+    monkeypatch.setattr(activity.configure, "done", False)
+    monkeypatch.setattr(activity.logger, "handlers", [])
+    activity.configure(tmp_path)
+    activity.logger.info("device=new install=test")
+    for handler in activity.logger.handlers:
+        handler.flush()
+    assert "device=new install=test" in (tmp_path / "logs" / "api.log").read_text()
+    activity.configure(tmp_path)  # a second call adds nothing
+    assert len(activity.logger.handlers) == 2
+    for handler in activity.logger.handlers:
+        handler.close()

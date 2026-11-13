@@ -1,0 +1,191 @@
+import { ScanError, imageSource, readScanResult, scan } from '../api';
+import { MAX_ATTEMPTS } from '../config';
+
+const mockFiles: string[] = [];
+jest.mock('expo-file-system', () => ({
+  File: class extends Blob {
+    constructor(uri: string) {
+      super(['jpeg-bytes'], { type: 'image/jpeg' });
+      mockFiles.push(uri);
+    }
+  },
+}));
+
+const settings = { apiUrl: 'http://192.168.1.20:8000', apiKey: 'k'.repeat(32) };
+const photo = { uri: 'file:///scan.jpg', width: 1024, height: 768 };
+const noWait = jest.fn(async () => undefined);
+
+const artwork = {
+  id: 'met:436535',
+  title: 'Wheat Field with Cypresses',
+  date: '1889',
+  medium: 'Oil on canvas',
+  image_url: '/v1/artworks/met:436535/image',
+  source: 'The Metropolitan Museum of Art',
+  source_url: 'https://www.metmuseum.org/art/collection/search/436535',
+  credit_line: 'Purchase, 1993',
+};
+
+function reply(status: number, body: unknown): Response {
+  return { ok: status >= 200 && status < 300, status, json: async () => body } as Response;
+}
+
+beforeEach(() => noWait.mockClear());
+
+describe('readScanResult', () => {
+  it('reads a match with its artist and other records', () => {
+    const result = readScanResult({
+      status: 'match',
+      artwork,
+      artist: { name: 'Vincent van Gogh', life: '1853–1890' },
+      duplicates: [{ ...artwork, id: 'aic:1', image_url: '/v1/artworks/aic:1/image', source: 'Art Institute of Chicago' }],
+    });
+    expect(result).toMatchObject({
+      status: 'match',
+      artwork: { id: 'met:436535', title: 'Wheat Field with Cypresses', creditLine: 'Purchase, 1993' },
+      artist: { name: 'Vincent van Gogh', life: '1853–1890' },
+      duplicates: [{ artwork: { id: 'aic:1', source: 'Art Institute of Chicago' }, artist: null }],
+    });
+  });
+
+  it('reads candidates, each with its artist', () => {
+    const result = readScanResult({ status: 'candidates', candidates: [{ ...artwork, artist: { name: 'Van Gogh' } }] });
+    expect(result).toMatchObject({ status: 'candidates', candidates: [{ artwork: { id: 'met:436535' }, artist: { name: 'Van Gogh' } }] });
+  });
+
+  it('treats an empty list of candidates as no match', () => {
+    expect(readScanResult({ status: 'candidates', candidates: [] })).toEqual({ status: 'no_match' });
+  });
+
+  it('reads no match', () => {
+    expect(readScanResult({ status: 'no_match' })).toEqual({ status: 'no_match' });
+  });
+
+  it('never sends the key to an image outside this API', () => {
+    const result = readScanResult({
+      status: 'candidates',
+      candidates: [
+        { ...artwork, image_url: 'https://evil.example/steal' },
+        { ...artwork, id: 'met:2', image_url: '/v1/artworks/met:2/image/../../x' },
+        { ...artwork, id: 'met:3', image_url: '/v1/artworks/met:3/image' },
+      ],
+    });
+    expect(result).toMatchObject({ status: 'candidates', candidates: [{ artwork: { id: 'met:3' } }] });
+  });
+
+  it('drops a museum link that is not https', () => {
+    const result = readScanResult({ status: 'match', artwork: { ...artwork, source_url: 'javascript:alert(1)' } });
+    expect(result).toMatchObject({ artwork: { sourceUrl: null } });
+  });
+
+  it.each([null, 'text', [], { status: 'maybe' }, { status: 'match' }, { status: 'match', artwork: { id: 'x' } }])(
+    'refuses the unexpected answer %p',
+    (body) => {
+      expect(() => readScanResult(body)).toThrow(ScanError);
+    },
+  );
+});
+
+describe('scan', () => {
+  it('sends the photo with the key in a header and returns the result', async () => {
+    const fetchImpl = jest.fn(async () => reply(200, { status: 'no_match' }));
+    await expect(scan(photo, settings, { fetchImpl, wait: noWait })).resolves.toEqual({ status: 'no_match' });
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('http://192.168.1.20:8000/v1/scan');
+    expect(init.method).toBe('POST');
+    expect(init.headers).toMatchObject({ 'X-API-Key': settings.apiKey });
+    expect(url).not.toContain(settings.apiKey);
+    expect(init.body).toBeInstanceOf(FormData);
+    const part = (init.body as FormData).get('image') as File;
+    expect(part).toBeInstanceOf(Blob);
+    expect(part.name).toBe('scan.jpg');
+    expect(mockFiles).toContain('file:///scan.jpg');
+  });
+
+  it('sends the phone labels for the API log, and cannot be made to replace the key', async () => {
+    const fetchImpl = jest.fn(async () => reply(200, { status: 'no_match' }));
+    const device = { 'X-Install-Id': 'id-1', 'X-Device-Model': 'iPhone 13', 'X-API-Key': 'not-this' };
+    await scan(photo, settings, { fetchImpl, wait: noWait, device });
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.headers).toMatchObject({ 'X-Install-Id': 'id-1', 'X-Device-Model': 'iPhone 13', 'X-API-Key': settings.apiKey });
+  });
+
+  it('retries a lost connection with a growing wait, then succeeds', async () => {
+    const fetchImpl = jest
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Network request failed'))
+      .mockRejectedValueOnce(new TypeError('Network request failed'))
+      .mockResolvedValueOnce(reply(200, { status: 'no_match' }));
+    await expect(scan(photo, settings, { fetchImpl, wait: noWait })).resolves.toEqual({ status: 'no_match' });
+    expect(noWait.mock.calls).toEqual([[1500], [3000]]);
+  });
+
+  it('names the address it tried, logs the reason, and never shows the key', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fetchImpl = jest.fn().mockRejectedValue(new TypeError('Network request failed'));
+    const failure = (await scan(photo, settings, { fetchImpl, wait: noWait }).catch((e: unknown) => e)) as Error;
+    expect(failure.message).toBe('No connection to ArtLens at http://192.168.1.20:8000. Check your signal or Wi-Fi.');
+    expect(warn).toHaveBeenCalledWith('scan request to http://192.168.1.20:8000 failed: TypeError: Network request failed');
+    const logged = warn.mock.calls.flat().join(' ');
+    expect(failure.message + logged).not.toContain(settings.apiKey);
+    warn.mockRestore();
+  });
+
+  it('gives up after the last attempt with a clear message', async () => {
+    const fetchImpl = jest.fn().mockRejectedValue(new TypeError('Network request failed'));
+    await expect(scan(photo, settings, { fetchImpl, wait: noWait })).rejects.toThrow('No connection to ArtLens');
+    expect(fetchImpl).toHaveBeenCalledTimes(MAX_ATTEMPTS);
+  });
+
+  it('retries a server error', async () => {
+    const fetchImpl = jest.fn().mockResolvedValueOnce(reply(503, {})).mockResolvedValueOnce(reply(200, { status: 'no_match' }));
+    await expect(scan(photo, settings, { fetchImpl, wait: noWait })).resolves.toEqual({ status: 'no_match' });
+  });
+
+  it.each([
+    [401, 'API key was refused'],
+    [413, 'too large'],
+    [415, 'format'],
+    [422, 'could not be read'],
+    [429, 'Too many scans'],
+  ])('does not retry a %i and explains it', async (status, message) => {
+    const fetchImpl = jest.fn(async () => reply(status, {}));
+    await expect(scan(photo, settings, { fetchImpl, wait: noWait })).rejects.toThrow(message);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a slow connection that timed out', async () => {
+    jest.useFakeTimers();
+    const fetchImpl = jest.fn(
+      (_url: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))),
+    );
+    const pending = scan(photo, settings, { fetchImpl, wait: noWait });
+    const outcome = expect(pending).rejects.toThrow('timed out');
+    for (let i = 0; i < MAX_ATTEMPTS; i += 1) await jest.advanceTimersByTimeAsync(45_000);
+    await outcome;
+    jest.useRealTimers();
+  });
+
+  it('refuses a body that is not JSON', async () => {
+    const bad = { ok: true, status: 200, json: async () => Promise.reject(new SyntaxError('x')) } as unknown as Response;
+    const fetchImpl = jest.fn(async () => bad);
+    await expect(scan(photo, settings, { fetchImpl, wait: noWait })).rejects.toThrow('unexpected answer');
+  });
+});
+
+it('loads an artwork image with the key in a header, not the address', () => {
+  const result = readScanResult({ status: 'match', artwork });
+  if (result.status !== 'match') throw new Error('expected a match');
+  expect(imageSource(settings, result.artwork)).toEqual({
+    uri: 'http://192.168.1.20:8000/v1/artworks/met:436535/image',
+    headers: { 'X-API-Key': settings.apiKey },
+  });
+});
+
+it('labels an image request with the phone, and the labels cannot replace the key', () => {
+  const result = readScanResult({ status: 'match', artwork });
+  if (result.status !== 'match') throw new Error('expected a match');
+  const device = { 'X-Install-Id': 'id-1', 'X-API-Key': 'not-this' };
+  expect(imageSource(settings, result.artwork, device).headers).toEqual({ 'X-Install-Id': 'id-1', 'X-API-Key': settings.apiKey });
+});

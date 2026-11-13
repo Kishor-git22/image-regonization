@@ -8,6 +8,11 @@ Visual words replaced the skeleton vector as the shortlist because a zoomed or c
 photo shares local patches with the artwork but not its overall layout. On the same 280
 synthetic queries: zoomed 1% -> 32%, partial 22% -> 60%, angled 72% -> 98%, no false
 matches. The skeleton path remains as a fallback until a vocabulary has been built.
+
+Real photos show more than the artwork: a wall, a frame, a keyboard. Those keypoints can
+outvote the artwork's own, so it never reaches the shortlist even though geometry would
+prove it (first iPhone scan: 98 inliers, not in the top 50; cropped to the drawing: 1st,
+188 inliers). So centre crops of the photo, where people aim, shortlist too.
 """
 
 import logging
@@ -19,7 +24,7 @@ import redis
 from qdrant_client import QdrantClient
 
 from artlens_ai import index, vocabulary
-from artlens_ai.fingerprint import Fingerprint, decode, fingerprint
+from artlens_ai.fingerprint import Fingerprint, decode, fingerprint, keypoints, normalise
 from artlens_ai.settings import Settings
 from artlens_ai.verify import coverage, verify
 
@@ -27,6 +32,11 @@ logger = logging.getLogger(__name__)
 
 SHORTLIST = 50
 VERIFY_TOP = 10
+# Centre crops searched alongside the whole photo (share of each side kept), and how many of
+# each crop's best candidates join the geometry check. On the first real iPhone scan the
+# artwork ranked 9th in the 50% crop and was absent from every larger one, so 10 per crop.
+CENTRE_CROPS = (0.7, 0.5)
+CROP_VERIFY = 10
 # Tuned on a 120-query sample at an index of ~2100 artworks (seed 11, separate from the
 # evaluation sample). False matches clustered at 19 inliers or fewer, true matches at 40 or
 # more, so 40 removed every false match but one without costing any true match. Re-tune as
@@ -125,7 +135,8 @@ def search(
     cache: redis.Redis,
 ) -> Result:
     """Identify the artwork in `image_bytes`."""
-    print_ = fingerprint(decode(image_bytes))
+    image = decode(image_bytes)
+    print_ = fingerprint(image)
 
     # Fast path: a screenshot or a saved copy hashes to the same value as the stored image.
     exact = index.phash_lookup(cache, print_.phash)
@@ -138,6 +149,10 @@ def search(
     words = _vocabulary(settings)
     if words is not None:
         ranked = index.search_words(client, *vocabulary.weights(print_.descriptors, words), SHORTLIST)
+        crop_lists = [
+            index.search_words(client, *vocabulary.weights(descriptors, words), CROP_VERIFY)
+            for descriptors in _centre_descriptors(image)
+        ]
         route = "words"
     else:
         global _warned_no_vocabulary
@@ -152,12 +167,34 @@ def search(
             ),
             key=lambda pair: -pair[1],
         )
+        crop_lists = []
         route = "vector"
-    if not ranked:
+    shortlist = _merge([artwork_id for artwork_id, _ in ranked[:VERIFY_TOP]], crop_lists)
+    if not shortlist:
         return Result(status="no_match", confidence=0.0, route=route)
-    scores = dict(ranked)
-    checked = _verified(settings, print_, [artwork_id for artwork_id, _ in ranked[:VERIFY_TOP]], scores)
+    checked = _verified(settings, print_, shortlist, dict(ranked))
     return _decide(checked, route=route)
+
+
+def _centre_descriptors(image: np.ndarray) -> list[np.ndarray]:
+    """Keypoint descriptors of each centre crop, enlarged back to the working size."""
+    height, width = image.shape[:2]
+    found = []
+    for share in CENTRE_CROPS:
+        crop_height, crop_width = int(height * share), int(width * share)
+        top, left = (height - crop_height) // 2, (width - crop_width) // 2
+        _, descriptors = keypoints(normalise(image[top : top + crop_height, left : left + crop_width]))
+        if len(descriptors):
+            found.append(descriptors)
+    return found
+
+
+def _merge(first: list[str], others: list[list[tuple[str, float]]]) -> list[str]:
+    """The whole photo's candidates, then each crop's, in order, without repeats."""
+    merged = list(dict.fromkeys(first))
+    for ranked in others:
+        merged.extend(artwork_id for artwork_id, _ in ranked if artwork_id not in merged)
+    return merged
 
 
 _warned_no_vocabulary = False

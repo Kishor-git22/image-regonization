@@ -77,7 +77,7 @@ def test_a_shared_change_runs_everything(path):
     assert decide([path]) == FULL
 
 
-@pytest.mark.parametrize("path", ["mobile/App.tsx", "data/something", "newfolder/x.py", "setup.cfg"])
+@pytest.mark.parametrize("path", ["website/index.html", "data/something", "newfolder/x.py", "setup.cfg"])
 def test_an_unknown_path_runs_everything_rather_than_nothing(path):
     assert decide([path]) == FULL
 
@@ -111,4 +111,24 @@ def test_output_for_a_docs_only_change_has_no_tests():
 
 
 def test_output_with_the_full_flag():
-    assert run_script("", "--full") == {"run_full": "true", "targets": '["ai","api","ci"]', "has_tests": "true"}
+    assert run_script("", "--full") == {
+        "run_full": "true",
+        "targets": '["ai","api","ci","mobile"]',
+        "has_tests": "true",
+    }
+
+
+def test_a_mobile_change_tests_the_app_only():
+    assert decide(["mobile/App.tsx", "mobile/src/api.ts", "mobile/package-lock.json"]) == (False, ["mobile"])
+
+
+def test_a_mobile_only_change_needs_no_python_test_job():
+    assert run_script("mobile/src/api.ts\n") == {"run_full": "false", "targets": '["mobile"]', "has_tests": "false"}
+
+
+def test_mobile_and_backend_together_run_both():
+    assert run_script("mobile/src/api.ts\nbackend/artlens_api/health.py\n") == {
+        "run_full": "false",
+        "targets": '["api","mobile"]',
+        "has_tests": "true",
+    }
