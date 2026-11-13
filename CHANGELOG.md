@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.8.0](https://github.com/Kishor-git22/image-regonization/compare/v1.7.0...v1.8.0) (2026-11-13)
+
+
+### Features
+
+* **app:** gallery events with an animated map of India ([bf7485c](https://github.com/Kishor-git22/image-regonization/commit/bf7485cbdb8689d56e97699ddf08b84acd425ae6))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([a816159](https://github.com/Kishor-git22/image-regonization/commit/a816159df3f0f01dc89f3ae822ecb2271f648dfc))
+
 ## [1.7.0](https://github.com/Kishor-git22/image-regonization/compare/v1.6.0...v1.7.0) (2026-11-13)
 
 
