@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.14.0](https://github.com/Kishor-git22/image-regonization/compare/v1.13.0...v1.14.0) (2026-11-13)
+
+
+### Features
+
+* **ai:** recognise artworks from any poor camera ([ff1229e](https://github.com/Kishor-git22/image-regonization/commit/ff1229efa3f8b6134bf0481b2e4b973a09eb061c))
+* **ai:** recognise artworks from any poor camera ([9596e5b](https://github.com/Kishor-git22/image-regonization/commit/9596e5b2b1db9b8c1279d0d83b1ecd5aa6853a84)), closes [#47](https://github.com/Kishor-git22/image-regonization/issues/47)
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([1e1f153](https://github.com/Kishor-git22/image-regonization/commit/1e1f153785f6a1ea8c3c705087a75927bfdff8ff))
+
 ## [1.13.0](https://github.com/Kishor-git22/image-regonization/compare/v1.12.0...v1.13.0) (2026-11-13)
 
 
