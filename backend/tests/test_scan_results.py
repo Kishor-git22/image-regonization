@@ -196,3 +196,42 @@ def test_two_records_of_one_artwork_are_offered_as_one_candidate(client, auth, g
     )
     body = post(client, auth).json()
     assert [c["id"] for c in body["candidates"]] == ["aic:89503", "met:7"]
+
+
+GALLERY_ROW = ARTWORK_ROW | {
+    "id": "gallery:abc",
+    "source": "gallery",
+    "source_url": None,
+    "licence": "gallery",
+    "credit_line": "Gallery ABC",
+    "price": "₹40,000",
+    "palette": [{"hex": "#2850c8", "share": 0.67}, {"hex": "#dcdc1e", "share": 0.33}],
+    "skeleton_path": "images/gallery/abc-skeleton.png",
+    "event_name": "Temple Lines",
+    "event_starts_on": __import__("datetime").date(2026, 11, 13),
+    "event_ends_on": __import__("datetime").date(2026, 11, 15),
+    "gallery_name": "Gallery ABC",
+    "gallery_city": "Chennai",
+}
+
+
+def test_a_gallery_artwork_shows_its_event_palette_and_skeleton(client, auth, given):
+    given(Result(status="match", confidence=0.9, artwork_id="gallery:abc", region=REGION), {"gallery:abc": GALLERY_ROW})
+    artwork = post(client, auth).json()["artwork"]
+    assert artwork["source"] == "Gallery ABC"
+    assert artwork["event"] == {
+        "name": "Temple Lines",
+        "gallery": "Gallery ABC",
+        "city": "Chennai",
+        "starts_on": "2026-11-13",
+        "ends_on": "2026-11-15",
+    }
+    assert artwork["palette"] == GALLERY_ROW["palette"]
+    assert artwork["skeleton_url"] == "/v1/artworks/gallery:abc/skeleton"
+    assert artwork["price"] == "₹40,000"
+
+
+def test_a_museum_artwork_has_no_gallery_fields(client, auth, given):
+    given(Result(status="match", confidence=0.9, artwork_id="met:1", region=REGION), {"met:1": ARTWORK_ROW})
+    artwork = post(client, auth).json()["artwork"]
+    assert not {"event", "palette", "skeleton_url", "price"} & artwork.keys()

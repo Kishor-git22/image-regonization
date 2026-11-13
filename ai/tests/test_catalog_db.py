@@ -61,6 +61,7 @@ def test_migrations_apply_once(settings):
             "002_duplicate_groups.sql",
             "003_galleries.sql",
             "004_gallery_uploads.sql",
+            "005_artwork_appearance.sql",
         ]
         assert migrate(connection) == []
 

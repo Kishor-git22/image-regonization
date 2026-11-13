@@ -6,10 +6,14 @@ from psycopg.rows import dict_row
 ARTWORK_QUERY = """
 SELECT a.id, a.title, a.date_display, a.medium, a.dimensions, a.classification,
        a.description, a.description_licence, a.credit_line, a.source, a.source_url,
-       a.licence, a.image_path, a.duplicate_group,
-       ar.name AS artist_name, ar.birth_year, ar.death_year, ar.nationality, ar.bio
+       a.licence, a.image_path, a.duplicate_group, a.palette, a.skeleton_path, a.price,
+       ar.name AS artist_name, ar.birth_year, ar.death_year, ar.nationality, ar.bio,
+       e.name AS event_name, e.starts_on AS event_starts_on, e.ends_on AS event_ends_on,
+       g.name AS gallery_name, g.city AS gallery_city
 FROM artworks a
 LEFT JOIN artists ar ON ar.id = a.artist_id
+LEFT JOIN events e ON e.id = a.event_id
+LEFT JOIN galleries g ON g.id = e.gallery_id
 WHERE a.id = ANY(%s)
 """
 
@@ -44,15 +48,36 @@ def group_members(connection: psycopg.Connection, groups: list[str]) -> dict[str
     return members
 
 
-def artwork_payload(row: dict) -> dict:
+def _gallery_extras(row: dict) -> dict:
+    """For an artwork uploaded to a gallery event: where it is shown, its colours and its drawing."""
+    if row.get("source") != "gallery":
+        return {}
+    event = None
+    if row.get("event_name"):
+        event = {
+            "name": row["event_name"],
+            "gallery": row["gallery_name"],
+            "city": row["gallery_city"],
+            "starts_on": row["event_starts_on"].isoformat(),
+            "ends_on": row["event_ends_on"].isoformat(),
+        }
     return {
+        "event": event,
+        "price": row.get("price"),
+        "palette": row.get("palette") or [],
+        "skeleton_url": f"/v1/artworks/{row['id']}/skeleton" if row.get("skeleton_path") else None,
+    }
+
+
+def artwork_payload(row: dict) -> dict:
+    return _gallery_extras(row) | {
         "id": row["id"],
         "title": row["title"],
         "date": row["date_display"],
         "medium": row["medium"],
         "dimensions": row["dimensions"],
         "image_url": f"/v1/artworks/{row['id']}/image",
-        "source": MUSEUMS.get(row["source"], row["source"]),
+        "source": row.get("gallery_name") or MUSEUMS.get(row["source"], row["source"]),
         "source_url": row["source_url"],
         "licence": row["licence"],
         "credit_line": row["credit_line"],

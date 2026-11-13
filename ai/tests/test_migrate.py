@@ -36,10 +36,14 @@ def applied_message(caplog) -> str:
 def test_migrate_applies_every_pending_migration_to_a_fresh_database(fresh_database, caplog):
     with caplog.at_level(logging.INFO, logger="artlens_ai.migrate"):
         migrate.main()
-    assert (
-        applied_message(caplog)
-        == "applied: 001_catalog.sql, 002_duplicate_groups.sql, 003_galleries.sql, 004_gallery_uploads.sql"
-    )
+    applied = [name.strip() for name in applied_message(caplog).removeprefix("applied:").split(",")]
+    assert applied == [
+        "001_catalog.sql",
+        "002_duplicate_groups.sql",
+        "003_galleries.sql",
+        "004_gallery_uploads.sql",
+        "005_artwork_appearance.sql",
+    ]
     with connect(fresh_database) as connection:
         tables = {row[0] for row in connection.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")}
     assert {"artworks", "artists", "galleries", "events", "schema_migrations"} <= tables

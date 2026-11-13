@@ -86,6 +86,61 @@ describe('readScanResult', () => {
   );
 });
 
+describe('gallery artworks', () => {
+  const upload = {
+    id: 'gallery:abc',
+    title: 'Temple at dusk',
+    image_url: '/v1/artworks/gallery:abc/image',
+    source: 'Gallery ABC',
+    source_url: null,
+    event: { name: 'Temple Lines', gallery: 'Gallery ABC', city: 'Chennai', starts_on: '2026-11-13', ends_on: '2026-11-15' },
+    price: '₹40,000',
+    palette: [
+      { hex: '#2850C8', share: 0.67 },
+      { hex: '#dcdc1e', share: 0.33 },
+    ],
+    skeleton_url: '/v1/artworks/gallery:abc/skeleton',
+  };
+
+  function read(artwork: Record<string, unknown>) {
+    const result = readScanResult({ status: 'match', artwork, artist: null });
+    if (result.status !== 'match') throw new Error('expected a match');
+    return result.artwork;
+  }
+
+  it('reads the event, price, palette and skeleton', () => {
+    expect(read(upload).gallery).toEqual({
+      event: { name: 'Temple Lines', gallery: 'Gallery ABC', city: 'Chennai', startsOn: '2026-11-13', endsOn: '2026-11-15' },
+      price: '₹40,000',
+      palette: [
+        { hex: '#2850c8', share: 0.67 },
+        { hex: '#dcdc1e', share: 0.33 },
+      ],
+      skeletonUrl: '/v1/artworks/gallery:abc/skeleton',
+    });
+  });
+
+  it('leaves museum works without gallery details', () => {
+    const { event: _event, price: _price, palette: _palette, skeleton_url: _skeleton, ...museum } = upload;
+    expect(read({ ...museum, id: 'met:1' }).gallery).toBeUndefined();
+  });
+
+  it('never loads a skeleton from outside this API', () => {
+    expect(read({ ...upload, skeleton_url: 'https://evil.example/x.png' }).gallery?.skeletonUrl).toBeNull();
+    expect(read({ ...upload, skeleton_url: '/v1/artworks/../../x/skeleton' }).gallery?.skeletonUrl).toBeNull();
+  });
+
+  it('drops colours that are not colours', () => {
+    const palette = [{ hex: 'red', share: 0.5 }, { hex: '#123456', share: 2 }, { hex: '#123456', share: 0.5 }, 'x', { hex: '#abcdef' }];
+    expect(read({ ...upload, palette }).gallery?.palette).toEqual([{ hex: '#123456', share: 0.5 }]);
+    expect(read({ ...upload, palette: Array.from({ length: 20 }, () => ({ hex: '#000000', share: 0.05 })) }).gallery?.palette).toHaveLength(8);
+  });
+
+  it('drops an event with bad dates', () => {
+    expect(read({ ...upload, event: { ...upload.event, starts_on: 'soon' } }).gallery?.event).toBeNull();
+  });
+});
+
 describe('scan', () => {
   it('sends the photo with the key in a header and returns the result', async () => {
     const fetchImpl = jest.fn(async () => reply(200, { status: 'no_match' }));

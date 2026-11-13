@@ -10,8 +10,12 @@ import logging
 import uuid
 from pathlib import Path
 
+import cv2
+import numpy as np
 import psycopg
+from artlens_ai import appearance
 from PIL import Image, ImageOps
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
 logger = logging.getLogger(__name__)
@@ -57,9 +61,9 @@ ARTIST_ID = "SELECT id FROM artists WHERE name = %s AND birth_year IS NULL AND d
 NEW_ARTWORK = """
 INSERT INTO artworks (
     id, source, source_id, title, artist_id, date_display, medium, dimensions, description,
-    credit_line, image_path, licence, event_id, price, rights_confirmed_at
+    credit_line, image_path, licence, event_id, price, rights_confirmed_at, palette, skeleton_path
 )
-VALUES (%s, 'gallery', %s, %s, %s, %s, %s, %s, %s, %s, %s, 'gallery', %s, %s, now())
+VALUES (%s, 'gallery', %s, %s, %s, %s, %s, %s, %s, %s, %s, 'gallery', %s, %s, now(), %s, %s)
 """
 
 
@@ -75,7 +79,7 @@ def store_artworks(
     gallery_name: str,
     items: list[tuple[ArtworkIn, bytes]],
 ) -> list[dict]:
-    """Save every photo and its record in one go: all of them, or none."""
+    """Save every photo, its skeleton drawing and its record in one go: all of them, or none."""
     folder = data_dir / "images" / "gallery"
     folder.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
@@ -84,9 +88,12 @@ def store_artworks(
         for details, photo in items:
             key = uuid.uuid4().hex
             relative = f"images/gallery/{key}.jpg"
-            path = data_dir / relative
-            path.write_bytes(clean_jpeg(photo))
-            written.append(path)
+            skeleton_relative = f"images/gallery/{key}-skeleton.png"
+            cleaned = clean_jpeg(photo)
+            pixels = cv2.imdecode(np.frombuffer(cleaned, np.uint8), cv2.IMREAD_COLOR)
+            for target, content in ((relative, cleaned), (skeleton_relative, appearance.skeleton_png(pixels))):
+                (data_dir / target).write_bytes(content)
+                written.append(data_dir / target)
             artwork_id = f"gallery:{key}"
             connection.execute(
                 NEW_ARTWORK,
@@ -103,9 +110,11 @@ def store_artworks(
                     relative,
                     event_id,
                     details.price,
+                    Jsonb(appearance.palette_colours(pixels)),
+                    skeleton_relative,
                 ),
             )
-            saved.append({"id": artwork_id, "title": details.title})
+            saved.append({"id": artwork_id, "title": details.title, "image_path": relative})
         connection.commit()
     except Exception:
         connection.rollback()

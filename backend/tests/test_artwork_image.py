@@ -132,3 +132,31 @@ def test_scanning_continues_when_the_cache_is_unreachable():
 
     # Losing the rate limit is less harmful than refusing every scan.
     assert allow(Broken(), "key") is True
+
+
+def test_a_skeleton_drawing_is_served_as_png(client, auth, clients, catalog_row):
+    path = clients["ai"].data_dir / "images" / "gallery" / "abc-skeleton.png"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(make_image("PNG"))
+    connection = catalog_row(("images/gallery/abc-skeleton.png",))
+    response = client.get("/v1/artworks/gallery:abc/skeleton", headers=auth)
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/png"
+    assert connection.queries[0][1] == ("gallery:abc",)
+    assert "skeleton_path" in connection.queries[0][0]
+
+
+def test_a_missing_skeleton_is_404(client, auth, catalog_row):
+    catalog_row(None)
+    assert client.get("/v1/artworks/met:1/skeleton", headers=auth).status_code == 404
+
+
+def test_a_skeleton_outside_the_image_folder_is_404(client, auth, catalog_row):
+    catalog_row(("../../etc/passwd",))
+    assert client.get("/v1/artworks/gallery:abc/skeleton", headers=auth).status_code == 404
+
+
+def test_skeletons_need_the_api_key(client, catalog_row):
+    connection = catalog_row(("images/gallery/abc-skeleton.png",))
+    assert client.get("/v1/artworks/gallery:abc/skeleton").status_code == 401
+    assert connection.queries == []
