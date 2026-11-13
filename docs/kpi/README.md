@@ -1,6 +1,6 @@
 # ArtLens KPI report
 
-Updated 13 Nov 2026, 13:18 UTC by the daily KPI job · covering 09 Nov 2026 to 13 Nov 2026.
+Updated 13 Nov 2026, 13:43 UTC by the daily KPI job · covering 09 Nov 2026 to 13 Nov 2026.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed |
@@ -94,7 +94,7 @@ paying customers, comes only once the app is live.
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Fri 13 Nov | 30 | 3 min | 32 | 94% | 2.8 min | 16 | 15 | 314 |
+| Fri 13 Nov | 30 | 3 min | 33 | 94% | 2.8 min | 16 | 15 | 314 |
 | Thu 12 Nov | 5 | 7 min | 8 | 88% | 2.9 min | 2 | 3 | 231 |
 | Wed 11 Nov | 11 | 3 min | 15 | 93% | 2.6 min | 3 | 4 | 179 |
 | Tue 10 Nov | 3 | 3 min | 7 | 86% | 0.9 min | 0 | 0 | 142 |
@@ -103,19 +103,19 @@ paying customers, comes only once the app is live.
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 09 Nov – 15 Nov | 49 | 3 min | 62 | 92% | 2.6 min | 21 | 22 | 314 |
+| 09 Nov – 15 Nov | 49 | 3 min | 63 | 92% | 2.7 min | 21 | 22 | 314 |
 
 ## Bi-weekly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 09 Nov – 22 Nov | 49 | 3 min | 62 | 92% | 2.6 min | 21 | 22 | 314 |
+| 09 Nov – 22 Nov | 49 | 3 min | 63 | 92% | 2.7 min | 21 | 22 | 314 |
 
 ## Monthly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Nov 2026 | 49 | 3 min | 62 | 92% | 2.6 min | 21 | 22 | 314 |
+| Nov 2026 | 49 | 3 min | 63 | 92% | 2.7 min | 21 | 22 | 314 |
 
 ## Definitions
 
