@@ -16,9 +16,10 @@ prove it (first iPhone scan: 98 inliers, not in the top 50; cropped to the drawi
 """
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
+import cv2
 import numpy as np
 import redis
 from qdrant_client import QdrantClient
@@ -51,6 +52,9 @@ CANDIDATE_INLIERS = 12
 MIN_COVERAGE = 0.02
 MAX_CANDIDATES = 3
 SKELETON_WEIGHT = 0.85
+# Lightness percentiles mapped to black and white when evening out a poor photo's light.
+LIGHT_PERCENTILES = (1, 99)
+MIN_LIGHT_RANGE = 8
 PALETTE_WEIGHT = 0.15
 
 Status = Literal["match", "candidates", "no_match"]
@@ -141,14 +145,46 @@ def _decide(checked: list[Candidate], route: str) -> Result:
     return Result(status="no_match", confidence=0.0, route=route)
 
 
+def even_out_light(image: np.ndarray) -> np.ndarray:
+    """Stretch lightness so the darkest 1% is black and the brightest 1% white.
+
+    Poor cameras give dim, flat, washed-out photos; this restores the contrast the matcher
+    needs. Colour is left alone, and the image is normalised first so the cost stays small.
+    """
+    work = normalise(image)
+    lab = cv2.cvtColor(work, cv2.COLOR_BGR2LAB)
+    lightness = lab[:, :, 0].astype(np.float32)
+    low, high = np.percentile(lightness, LIGHT_PERCENTILES)
+    if high - low < MIN_LIGHT_RANGE:
+        # One even colour (a blank wall): nothing to stretch, and stretching would turn it black.
+        return work
+    lab[:, :, 0] = np.clip((lightness - low) * 255 / (high - low), 0, 255).astype(np.uint8)
+    return cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
+
+
 def search(
     image_bytes: bytes,
     settings: Settings,
     client: QdrantClient,
     cache: redis.Redis,
 ) -> Result:
-    """Identify the artwork in `image_bytes`."""
+    """Identify the artwork in `image_bytes`.
+
+    The photo is tried as it is first. Only if that is not a sure match is it tried again
+    with its light evened out, so a good photo is never changed, and a dim, flat or
+    washed-out one from a poor camera gets a second chance.
+    """
     image = decode(image_bytes)
+    first = _search(image, settings, client, cache)
+    if first.status == "match":
+        return first
+    second = _search(even_out_light(image), settings, client, cache)
+    if second.status == "match" or (first.status == "no_match" and second.status == "candidates"):
+        return replace(second, route=f"{second.route}+light")
+    return first
+
+
+def _search(image: np.ndarray, settings: Settings, client: QdrantClient, cache: redis.Redis) -> Result:
     print_ = fingerprint(image)
 
     # Fast path: a screenshot or a saved copy hashes to the same value as the stored image.

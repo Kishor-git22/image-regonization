@@ -2,8 +2,8 @@
 
 Used two ways: synthetic test queries now, and training pairs for ArtLens-Net in Phase 2.
 The "cluttered" view places the whole artwork in a busy scene, as real photos do. The
-"oldcam" view is what an old or cheap phone makes of it: low resolution, soft focus,
-grain, dim light, a colour cast and heavy JPEG compression.
+"oldcam" view is what any poor camera makes of it, old or cheap, any sensor and any pixel
+count: every fault drawn at random from a wide range.
 Every view is reproducible from a seed, so an eval run can be repeated exactly.
 """
 
@@ -14,9 +14,12 @@ import numpy as np
 
 VIEW_TYPES = ("full", "angled", "zoomed", "partial", "screen", "cluttered", "oldcam")
 
-# What an old camera does to a photo (see docs/MASTER_PLAN.md, "Hard conditions").
-OLDCAM_LONG_SIDE = (480, 640)
-OLDCAM_JPEG_QUALITY = (20, 45)
+# Any poor camera, old or cheap, of any make: each view draws its faults at random from these
+# ranges (see docs/MASTER_PLAN.md, "Hard conditions").
+OLDCAM_LONG_SIDE = (320, 1600)  # 0.1 MP sensors up to ordinary ones
+OLDCAM_JPEG_QUALITY = (10, 60)
+OLDCAM_LIGHT = (0.3, 1.1)  # very dim gallery to slightly over-exposed
+OLDCAM_NOISE = (2, 18)  # grain, sigma in 0-255 levels
 
 
 def _warp(image: np.ndarray, corners: np.ndarray) -> np.ndarray:
@@ -128,23 +131,73 @@ def cluttered(image: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     return canvas
 
 
-def oldcam(image: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-    """The artwork straight on, through an old or low-quality phone camera.
+def _lens(image: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """A cheap lens: barrel distortion, dark corners and colour fringes, each only sometimes."""
+    height, width = image.shape[:2]
+    result = image
+    if rng.random() < 0.5:
+        strength = rng.uniform(0.02, 0.12)
+        ys, xs = np.indices((height, width), np.float32)
+        cx, cy = (width - 1) / 2, (height - 1) / 2
+        nx, ny = (xs - cx) / cx, (ys - cy) / cy
+        factor = 1 + strength * (nx * nx + ny * ny)
+        result = cv2.remap(
+            result, cx + nx * factor * cx, cy + ny * factor * cy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE
+        )
+    if rng.random() < 0.6:
+        ys, xs = np.indices((height, width), np.float32)
+        radius = np.hypot((xs - width / 2) / (width / 2), (ys - height / 2) / (height / 2)) / np.sqrt(2)
+        result = (
+            (result.astype(np.float32) * (1 - rng.uniform(0.2, 0.6) * radius**2)[..., None])
+            .clip(0, 255)
+            .astype(np.uint8)
+        )
+    if rng.random() < 0.4:
+        shift = int(rng.integers(1, 3, endpoint=True))
+        channels = list(cv2.split(result))
+        channels[0] = np.roll(channels[0], shift, axis=1)
+        channels[2] = np.roll(channels[2], -shift, axis=1)
+        result = cv2.merge(channels)
+    return result
 
-    Shot at 480–640 px, soft, grainy, dim, with a colour cast, saved as a heavily compressed
-    JPEG, then shown at the original size again, as the app would upload it.
+
+def _soften(image: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Weak or fixed focus, or a shaky hand."""
+    if rng.random() < 0.3:
+        length = int(rng.integers(3, 9, endpoint=True))
+        kernel = np.zeros((length, length), np.float32)
+        kernel[length // 2, :] = 1.0 / length
+        angle = rng.uniform(0, 180)
+        rotation = cv2.getRotationMatrix2D((length / 2 - 0.5, length / 2 - 0.5), angle, 1.0)
+        kernel = cv2.warpAffine(kernel, rotation, (length, length))
+        return cv2.filter2D(image, -1, kernel / max(kernel.sum(), 1e-6))
+    blur = int(rng.choice([1, 3, 5, 7]))
+    return image if blur == 1 else cv2.GaussianBlur(image, (blur, blur), 0)
+
+
+def oldcam(image: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """The artwork straight on, through any poor camera: old, cheap, any sensor, any pixel count.
+
+    Each fault is drawn at random from a wide range: resolution, lens faults, focus, light,
+    contrast, colour cast and fading, grain and JPEG compression. The result is shown at the
+    original size again, as the app would upload it.
     """
     height, width = image.shape[:2]
     long_side = int(rng.integers(*OLDCAM_LONG_SIDE, endpoint=True))
     scale = min(1.0, long_side / max(height, width))
     small = cv2.resize(image, (max(1, int(width * scale)), max(1, int(height * scale))), interpolation=cv2.INTER_AREA)
-    # Fixed-focus lenses and small sensors: soft everywhere.
-    blur = int(rng.choice([3, 5, 7]))
-    small = cv2.GaussianBlur(small, (blur, blur), 0).astype(np.float32)
-    # Dim gallery light, a cheap sensor's colour cast, then grain that shows most in the dark.
-    small *= rng.uniform(0.45, 0.8)
-    small *= rng.uniform(0.85, 1.15, 3).astype(np.float32)
-    small += rng.normal(0, rng.uniform(4, 10), small.shape)
+    small = _soften(_lens(small, rng), rng).astype(np.float32)
+    # Light and contrast: dim or bright, and often flat (washed out) on cheap sensors.
+    contrast = rng.uniform(0.5, 1.0)
+    small = (small - 128) * contrast + 128
+    small *= rng.uniform(*OLDCAM_LIGHT)
+    # Colour: a cast in any direction, and faded colour.
+    small *= rng.uniform(0.75, 1.25, 3).astype(np.float32)
+    grey = small.mean(axis=2, keepdims=True)
+    small = grey + (small - grey) * rng.uniform(0.3, 1.0)
+    # Grain: worse the darker the photo, as on a small sensor.
+    sigma = rng.uniform(*OLDCAM_NOISE)
+    small += rng.normal(0, 1, small.shape).astype(np.float32) * sigma * (1.4 - np.clip(small, 0, 255) / 255)
     small = np.clip(small, 0, 255).astype(np.uint8)
     quality = int(rng.integers(*OLDCAM_JPEG_QUALITY, endpoint=True))
     ok, encoded = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, quality])
