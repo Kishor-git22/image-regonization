@@ -1,3 +1,4 @@
+import cv2
 import numpy as np
 import pytest
 from artlens_ai import views
@@ -62,3 +63,33 @@ def test_a_cluttered_view_keeps_the_whole_artwork_small_and_surrounds_it():
     score, share = best
     assert score > 0.95, "the whole artwork is in the photo"
     assert 0.3 <= share <= 0.5, "it fills 30–50% of the photo"
+
+
+def _detail(image: np.ndarray) -> float:
+    """Fine detail: how much the image changes from one pixel to the next."""
+    grey = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    return float(np.abs(cv2.Laplacian(grey, cv2.CV_32F)).mean())
+
+
+def test_an_old_camera_loses_detail_and_light_but_keeps_the_shape():
+    rng = np.random.default_rng(0)
+    image = rng.integers(0, 256, (900, 1200, 3), dtype=np.uint8)
+    image = cv2.GaussianBlur(image, (3, 3), 0)  # an artwork has some detail, not pure noise
+    view = views.oldcam(image, np.random.default_rng(1))
+    assert view.shape == image.shape
+    assert _detail(view) < _detail(image) * 0.5
+    assert view.mean() < image.mean() * 0.9
+
+
+def test_an_old_camera_view_is_soft_at_any_seed():
+    image = np.zeros((600, 800, 3), np.uint8)
+    image[:, 400:] = 255  # one sharp edge
+    for seed in range(5):
+        row = views.oldcam(image, np.random.default_rng(seed))[300].astype(int).mean(axis=1)
+        # The jump from dark to light is spread over several pixels, not one.
+        assert np.count_nonzero((row > 40) & (row < 0.9 * row.max())) >= 3
+
+
+def test_a_small_image_is_not_enlarged_before_the_old_camera_shrinks_it():
+    image = np.full((200, 300, 3), 180, np.uint8)
+    assert views.oldcam(image, np.random.default_rng(2)).shape == (200, 300, 3)
