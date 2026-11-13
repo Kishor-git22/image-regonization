@@ -12,11 +12,13 @@
 <line x1="48" x2="624" y1="34.0" y2="34.0" stroke="#e5e5e5"/>
 <text x="42" y="38.0" text-anchor="end" fill="#555">254</text>
 <text x="48.0" y="236" text-anchor="middle" fill="#555">11-10</text>
-<text x="336.0" y="236" text-anchor="middle" fill="#555">11-11</text>
-<text x="624.0" y="236" text-anchor="middle" fill="#555">11-12</text>
-<path d="M48.0,116.1 L336.0,89.0 L624.0,50.9" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+<text x="240.0" y="236" text-anchor="middle" fill="#555">11-11</text>
+<text x="432.0" y="236" text-anchor="middle" fill="#555">11-12</text>
+<text x="624.0" y="236" text-anchor="middle" fill="#555">11-13</text>
+<path d="M48.0,116.1 L240.0,89.0 L432.0,50.9 L624.0,50.9" fill="none" stroke="#2f6fdf" stroke-width="2"/>
 <circle cx="48.0" cy="116.1" r="3" fill="#2f6fdf"/>
-<circle cx="336.0" cy="89.0" r="3" fill="#2f6fdf"/>
+<circle cx="240.0" cy="89.0" r="3" fill="#2f6fdf"/>
+<circle cx="432.0" cy="50.9" r="3" fill="#2f6fdf"/>
 <circle cx="624.0" cy="50.9" r="3" fill="#2f6fdf"/>
 <rect x="48" y="246" width="10" height="10" fill="#2f6fdf"/>
 <text x="62" y="255" fill="#333">Test functions</text>
