@@ -5,6 +5,7 @@ composition from lightness only (so gallery lighting and screen casts matter les
 the palette is a soft tie-break, and SIFT keypoints are what prove a match.
 """
 
+import math
 from dataclasses import dataclass
 
 import cv2
@@ -107,7 +108,9 @@ def skeleton(image: np.ndarray) -> np.ndarray:
             cells.append(np.append(histogram, density))
     vector = np.concatenate(cells).astype(np.float32)
     # Unit length, so overall contrast drops out and only the pattern remains.
-    norm = np.linalg.norm(vector)
+    # math.fsum is exact, so the length is the same on every machine. np.linalg.norm goes
+    # through BLAS, whose SIMD path can depend on memory alignment and change the last bit.
+    norm = np.float32(math.sqrt(math.fsum(value * value for value in vector.astype(np.float64).tolist())))
     return vector / norm if norm > 0 else vector
 
 

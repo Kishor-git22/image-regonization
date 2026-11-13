@@ -66,6 +66,17 @@ def test_fingerprint_is_repeatable():
     assert np.array_equal(first.palette, second.palette)
 
 
+def test_the_skeleton_does_not_depend_on_where_the_image_sits_in_memory():
+    """Regression: BLAS could round the vector's length differently for different alignments."""
+    image = artwork()
+    expected = skeleton(image)
+    for offset in range(1, 8):
+        buffer = np.empty(image.nbytes + offset, np.uint8)
+        moved = buffer[offset:].reshape(image.shape)
+        moved[:] = image
+        assert np.array_equal(skeleton(moved), expected)
+
+
 def test_skeleton_is_unit_length_and_ignores_overall_brightness():
     image = artwork()
     vector = skeleton(image)
