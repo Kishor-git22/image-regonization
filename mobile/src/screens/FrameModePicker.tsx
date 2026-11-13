@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { features } from '../features';
 import { type FrameMode, frameModeOptions } from '../frameModes';
@@ -9,6 +9,7 @@ const ICONS = {
   portrait: 'phone-portrait-outline',
   landscape: 'phone-landscape-outline',
   auto: 'sparkles-outline',
+  'hands-free': 'hand-left-outline',
 } as const;
 
 interface FrameModePickerProps {
@@ -20,7 +21,7 @@ interface FrameModePickerProps {
 export function FrameModePicker({ mode, onChange }: FrameModePickerProps) {
   if (!features.frameModes) return <View />;
   return (
-    <View style={styles.group} accessibilityRole="radiogroup" accessibilityLabel="Frame shape">
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scroll} contentContainerStyle={styles.group} accessibilityRole="radiogroup" accessibilityLabel="Frame shape">
       {frameModeOptions().map((option) => {
         const selected = option.mode === mode;
         const tint = selected ? colors.chrome : colors.onChrome;
@@ -38,20 +39,21 @@ export function FrameModePicker({ mode, onChange }: FrameModePickerProps) {
           </Pressable>
         );
       })}
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  group: { flexDirection: 'row', backgroundColor: 'rgba(244,240,232,0.14)', borderRadius: radius.pill, padding: 3 },
+  scroll: { flexShrink: 1, marginRight: space.sm, backgroundColor: 'rgba(244,240,232,0.14)', borderRadius: radius.pill },
+  group: { flexDirection: 'row', padding: 3 },
   option: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingVertical: 7,
-    paddingHorizontal: space.md,
+    paddingHorizontal: 10,
     borderRadius: radius.pill,
   },
   selected: { backgroundColor: colors.onChrome },
-  label: { fontSize: 14, fontWeight: '600' },
+  label: { fontSize: 13, fontWeight: '600' },
 });

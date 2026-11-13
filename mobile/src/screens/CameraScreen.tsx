@@ -5,14 +5,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Camera, useCameraDevice, useCameraPermission, usePhotoOutput } from 'react-native-vision-camera';
 
 import { hintForAuto, toPreview } from '../autoFrame/judge';
+import { useAutoCapture } from '../autoFrame/useAutoCapture';
 import { useAutoFrame } from '../autoFrame/useAutoFrame';
 import { useGlide } from '../autoFrame/useGlide';
 import { features } from '../features';
 
-import { type FrameMode, currentFrame, hintFor } from '../frameModes';
+import { type FrameMode, currentFrame, hintFor, isAuto } from '../frameModes';
 import { type Photo, type Rect, type Size, cropForFrame } from '../photo';
 import { colors, radius, space, styles as shared } from '../theme';
 import { Button } from '../ui/Button';
+import { CaptureRing } from './CaptureRing';
 import { FrameModePicker } from './FrameModePicker';
 
 interface CameraScreenProps {
@@ -33,6 +35,31 @@ export function CameraScreen({ busy, error, onCapture, onSettings, banner }: Cam
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [view, setView] = useState<Size | null>(null);
   const [mode, setMode] = useState<FrameMode>('portrait');
+
+  const autoOn = features.autoFrame && isAuto(mode);
+  const autoRect = autoOn && view && auto.detection && auto.frameSize ? toPreview(auto.detection, auto.frameSize, view) : null;
+  const perfect = autoOn && auto.state === 'perfect';
+
+  async function capture() {
+    setCaptureError(null);
+    try {
+      const file = await photoOutput.capturePhotoToFile({}, {});
+      const uri = file.filePath.startsWith('file://') ? file.filePath : `file://${file.filePath}`;
+      const size = await Image.getSize(uri);
+      const photo = { uri, width: size.width, height: size.height };
+      onCapture(photo, view ? cropForFrame(photo, view, currentFrame(view, mode, autoRect)) : null);
+    } catch {
+      setCaptureError('The photo could not be taken. Try again.');
+    }
+  }
+
+  // Auto-capture: takes the photo itself once the Auto frame has been perfect for a moment.
+  const autoCapture = useAutoCapture({
+    enabled: features.autoCapture && autoOn && mode === 'hands-free',
+    state: auto.state,
+    busy: !!busy,
+    onCapture: () => void capture(),
+  });
 
   if (!hasPermission) {
     return (
@@ -56,26 +83,9 @@ export function CameraScreen({ busy, error, onCapture, onSettings, banner }: Cam
     );
   }
 
-  const autoOn = features.autoFrame && mode === 'auto';
-  const autoRect = autoOn && view && auto.detection && auto.frameSize ? toPreview(auto.detection, auto.frameSize, view) : null;
-  const perfect = autoOn && auto.state === 'perfect';
-
-  async function capture() {
-    setCaptureError(null);
-    try {
-      const file = await photoOutput.capturePhotoToFile({}, {});
-      const uri = file.filePath.startsWith('file://') ? file.filePath : `file://${file.filePath}`;
-      const size = await Image.getSize(uri);
-      const photo = { uri, width: size.width, height: size.height };
-      onCapture(photo, view ? cropForFrame(photo, view, currentFrame(view, mode, autoRect)) : null);
-    } catch {
-      setCaptureError('The photo could not be taken. Try again.');
-    }
-  }
-
   const message = error ?? captureError;
   const frame = view ? currentFrame(view, mode, autoRect) : null;
-  const hint = autoOn ? hintForAuto(auto.state) : hintFor(mode);
+  const hint = autoCapture.counting ? 'The frame is perfect — hold still…' : autoOn ? hintForAuto(auto.state) : hintFor(mode);
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <View style={styles.topBar}>
@@ -132,6 +142,7 @@ export function CameraScreen({ busy, error, onCapture, onSettings, banner }: Cam
           style={({ pressed }) => [styles.shutterRing, pressed && styles.shutterPressed]}
         >
           <View style={styles.shutter}>{busy ? <ActivityIndicator color={colors.chrome} /> : null}</View>
+          {autoCapture.counting ? <CaptureRing progress={autoCapture.progress} size={78} /> : null}
         </Pressable>
         <View style={styles.sideButton} />
       </View>

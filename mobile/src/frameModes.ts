@@ -8,27 +8,37 @@ import { type Rect, type Size, frameIn } from './photo';
  * (see autoFrame/); it is switched separately by EXPO_PUBLIC_AUTO_FRAME.
  */
 
-export type FrameMode = 'portrait' | 'landscape' | 'auto';
+/** Auto fits the frame and waits for a tap; hands-free also takes the photo by itself. */
+export type FrameMode = 'portrait' | 'landscape' | 'auto' | 'hands-free';
+
+export function isAuto(mode: FrameMode): mode is 'auto' | 'hands-free' {
+  return mode === 'auto' || mode === 'hands-free';
+}
 
 export const FRAME_MODES: { mode: FrameMode; label: string }[] = [
   { mode: 'portrait', label: 'Portrait' },
   { mode: 'landscape', label: 'Landscape' },
   { mode: 'auto', label: 'Auto' },
+  { mode: 'hands-free', label: 'Hands-free' },
 ];
 
 /** The shapes on offer: Auto only when its switch is on. */
 export function frameModeOptions(): { mode: FrameMode; label: string }[] {
-  return FRAME_MODES.filter((option) => option.mode !== 'auto' || features.autoFrame);
+  return FRAME_MODES.filter((option) => {
+    if (option.mode === 'auto') return features.autoFrame;
+    if (option.mode === 'hands-free') return features.autoFrame && features.autoCapture;
+    return true;
+  });
 }
 
 /** Width over height of each frame shape: the common proportions of paintings. */
-const ASPECT: Record<Exclude<FrameMode, 'auto'>, number> = { portrait: 3 / 4, landscape: 4 / 3 };
+const ASPECT: Record<'portrait' | 'landscape', number> = { portrait: 3 / 4, landscape: 4 / 3 };
 /** Most of the preview a frame may use, leaving room for the buttons and the hint. */
 const MAX_WIDTH = 0.9;
 const MAX_HEIGHT = 0.72;
 
 /** The largest frame of the chosen shape that fits the preview, centred. */
-export function frameFor(view: Size, mode: Exclude<FrameMode, 'auto'>): Rect {
+export function frameFor(view: Size, mode: 'portrait' | 'landscape'): Rect {
   const aspect = ASPECT[mode];
   let width = view.width * MAX_WIDTH;
   let height = width / aspect;
@@ -47,12 +57,12 @@ export function frameFor(view: Size, mode: Exclude<FrameMode, 'auto'>): Rect {
  */
 export function currentFrame(view: Size, mode: FrameMode, auto: Rect | null = null): Rect {
   if (!features.frameModes) return frameIn(view);
-  if (mode === 'auto') return auto ?? frameFor(view, 'portrait');
+  if (isAuto(mode)) return auto ?? frameFor(view, 'portrait');
   return frameFor(view, mode);
 }
 
 export function hintFor(mode: FrameMode): string {
   if (!features.frameModes) return 'Fit the artwork inside the frame';
-  if (mode === 'auto') return 'Point at the artwork to fit the frame';
+  if (isAuto(mode)) return 'Point at the artwork to fit the frame';
   return mode === 'portrait' ? 'Fit the tall artwork inside the frame' : 'Fit the wide artwork inside the frame';
 }
