@@ -42,3 +42,6 @@ yarn-error.*
 
 # test coverage
 coverage/
+
+# local feature switches (see .env.example)
+.env

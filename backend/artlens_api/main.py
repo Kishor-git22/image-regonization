@@ -15,6 +15,7 @@ from fastapi import (
     Form,
     Header,
     HTTPException,
+    Query,
     Request,
     Response,
     UploadFile,
@@ -23,7 +24,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image
 from pydantic import BaseModel
 
-from artlens_api import activity, catalog
+from artlens_api import activity, catalog, thumbnails
 from artlens_api.config import Settings, get_settings
 from artlens_api.health import CHECK_ERRORS, CHECKS
 from artlens_api.ratelimit import allow
@@ -235,7 +236,13 @@ def scan(
 
 
 @app.get("/v1/artworks/{artwork_id}/image")
-def artwork_image(artwork_id: str, api_key: ApiKeyDep, clients: ClientsDep) -> FileResponse:
+def artwork_image(
+    artwork_id: str,
+    api_key: ApiKeyDep,
+    clients: ClientsDep,
+    settings: SettingsDep,
+    w: Annotated[int | None, Query()] = None,
+) -> Response:
     """Serve a stored artwork image.
 
     The path comes from the database, never from the request, so a crafted id
@@ -253,4 +260,8 @@ def artwork_image(artwork_id: str, api_key: ApiKeyDep, clients: ClientsDep) -> F
     if not path.is_relative_to(images_root) or not path.is_file():
         logger.warning("image for %s is missing or outside the image folder", artwork_id)
         raise HTTPException(status_code=404, detail="Artwork not found")
+    if w is not None and settings.small_images_enabled:
+        if w not in thumbnails.ALLOWED_WIDTHS:
+            raise HTTPException(status_code=422, detail=f"w must be one of {list(thumbnails.ALLOWED_WIDTHS)}")
+        return Response(thumbnails.resized_jpeg(path, w), media_type="image/jpeg")
     return FileResponse(path, media_type="image/jpeg")

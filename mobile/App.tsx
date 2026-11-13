@@ -5,11 +5,14 @@ import { View } from 'react-native';
 import { type ScanResult, ScanError, scan } from './src/api';
 import { deviceHeaders } from './src/device';
 import { type Photo, cropForFrame, prepareForUpload } from './src/photo';
+import { shouldQueue } from './src/queue';
+import { QueueBanner } from './src/screens/QueueBanner';
 import { CameraScreen } from './src/screens/CameraScreen';
 import { ResultScreen } from './src/screens/ResultScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { type Settings, loadSettings, saveSettings } from './src/settings';
 import { styles } from './src/theme';
+import { useScanQueue } from './src/useScanQueue';
 
 type Screen = 'loading' | 'settings' | 'camera' | 'result';
 
@@ -20,6 +23,7 @@ export default function App() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [device, setDevice] = useState<Record<string, string>>({});
+  const queue = useScanQueue(settings, device);
 
   useEffect(() => {
     loadSettings()
@@ -39,9 +43,10 @@ export default function App() {
   async function handleCapture(photo: Photo, crop: ReturnType<typeof cropForFrame>) {
     if (!settings) return;
     setError(null);
+    let small: Photo | null = null;
     try {
       setBusy('Preparing the photo…');
-      const small = await prepareForUpload(photo, crop);
+      small = await prepareForUpload(photo, crop);
       setBusy('Sending to ArtLens… this can take a while on a weak signal');
       const labels = await deviceHeaders();
       setDevice(labels);
@@ -49,6 +54,13 @@ export default function App() {
       setResult(answer);
       setScreen('result');
     } catch (failure: unknown) {
+      if (queue.enabled && small && shouldQueue(failure)) {
+        await queue.keep(small).then(
+          () => setError('No signal. Saved — ArtLens will scan it when you are back online.'),
+          () => setError(failure instanceof ScanError ? failure.message : 'Something went wrong. Please try again.'),
+        );
+        return;
+      }
       setError(failure instanceof ScanError ? failure.message : 'Something went wrong. Please try again.');
     } finally {
       setBusy(null);
@@ -61,7 +73,18 @@ export default function App() {
       {screen === 'loading' ? <View style={styles.screen} /> : null}
       {screen === 'settings' ? <SettingsScreen initial={settings} onSave={handleSave} /> : null}
       {screen === 'camera' ? (
-        <CameraScreen busy={busy} error={error} onCapture={handleCapture} onSettings={() => setScreen('settings')} />
+        <>
+          <CameraScreen busy={busy} error={error} onCapture={handleCapture} onSettings={() => setScreen('settings')} />
+          <QueueBanner
+            waiting={queue.waiting}
+            ready={queue.ready}
+            onOpen={(id, finished) => {
+              queue.dismiss(id);
+              setResult(finished);
+              setScreen('result');
+            }}
+          />
+        </>
       ) : null}
       {screen === 'result' && result && settings ? (
         <ResultScreen result={result} settings={settings} device={device} onDone={() => setScreen('camera')} />
