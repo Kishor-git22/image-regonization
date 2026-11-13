@@ -1,18 +1,18 @@
 # ArtLens KPI report
 
-Updated 13 Nov 2026, 13:59 UTC by the daily KPI job · covering 09 Nov 2026 to 13 Nov 2026.
+Updated 13 Nov 2026, 14:41 UTC by the daily KPI job · covering 09 Nov 2026 to 13 Nov 2026.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **78%** 🔴 | **0** 🟢 | **240 ms** 🟢 | **10,079** | **321** | **92%** 🟢 | **3 min** 🟢 | **51** | **22** | **0%** | **—** | **23** |
+| **78%** 🔴 | **0** 🟢 | **240 ms** 🟢 | **10,079** | **321** | **93%** 🟢 | **3 min** 🟢 | **52** | **23** | **0%** | **—** | **23** |
 
 ## For the CEO
 
 - **Running cost:** $0 a month. Everything is free and runs locally.
 - **Catalog:** 10,079 artworks indexed, 20% of the 50,000 cap.
 - **Recognition:** 78% of test photos recognised, 0 wrong answers.
-- **Delivery:** 51 changes merged, 22 releases.
+- **Delivery:** 52 changes merged, 23 releases.
 
 **Top risks**
 
@@ -69,7 +69,7 @@ paying customers, comes only once the app is live.
 
 | DORA metric | Value | How it is measured |
 |---|--:|---|
-| Release frequency | 22 | Published GitHub releases |
+| Release frequency | 23 | Published GitHub releases |
 | Lead time for changes | 3 min | Pull request opened to merged, median |
 | Change failure rate | 0% | Share of CI runs on main that failed |
 | Time to recover | — | Failed CI run on main to the next passing one, median |
@@ -86,7 +86,7 @@ paying customers, comes only once the app is live.
 |---|---|--:|--:|---|
 | Week 1 – Matcher safety and CI | 2026-11-18 | 13 | 0 | ██████████ 100% |
 | Weeks 2–4 – Thin phone app | 2026-12-09 | 26 | 0 | ██████████ 100% |
-| Week 5 – Hard conditions | 2026-12-16 | 5 | 0 | ██████████ 100% |
+| Week 5 – Hard conditions | 2026-12-16 | 5 | 1 | ████████░░ 83% |
 | Weeks 6–8 – Matcher fixes | 2027-01-06 | 0 | 3 | ░░░░░░░░░░ 0% |
 | ArtLens-1 – Our own model | 2027-01-20 | 0 | 4 | ░░░░░░░░░░ 0% |
 | Weeks 9–10 – Catalog to 50k works | 2027-01-20 | 0 | 1 | ░░░░░░░░░░ 0% |
@@ -96,7 +96,7 @@ paying customers, comes only once the app is live.
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Fri 13 Nov | 32 | 3 min | 35 | 94% | 2.8 min | 17 | 16 | 321 |
+| Fri 13 Nov | 33 | 3 min | 37 | 95% | 2.8 min | 18 | 16 | 321 |
 | Thu 12 Nov | 5 | 7 min | 8 | 88% | 2.9 min | 2 | 3 | 231 |
 | Wed 11 Nov | 11 | 3 min | 15 | 93% | 2.6 min | 3 | 4 | 179 |
 | Tue 10 Nov | 3 | 3 min | 7 | 86% | 0.9 min | 0 | 0 | 142 |
@@ -105,19 +105,19 @@ paying customers, comes only once the app is live.
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 09 Nov – 15 Nov | 51 | 3 min | 65 | 92% | 2.7 min | 22 | 23 | 321 |
+| 09 Nov – 15 Nov | 52 | 3 min | 67 | 93% | 2.7 min | 23 | 23 | 321 |
 
 ## Bi-weekly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 09 Nov – 22 Nov | 51 | 3 min | 65 | 92% | 2.7 min | 22 | 23 | 321 |
+| 09 Nov – 22 Nov | 52 | 3 min | 67 | 93% | 2.7 min | 23 | 23 | 321 |
 
 ## Monthly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Nov 2026 | 51 | 3 min | 65 | 92% | 2.7 min | 22 | 23 | 321 |
+| Nov 2026 | 52 | 3 min | 67 | 93% | 2.7 min | 23 | 23 | 321 |
 
 ## Definitions
 
