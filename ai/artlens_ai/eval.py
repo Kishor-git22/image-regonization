@@ -28,7 +28,7 @@ KPI_FILE = Path(__file__).resolve().parents[2] / "docs" / "kpi" / "recognition.c
 KPI_FIELDS = [
     "at", "date", "stage", "what_changed", "indexed_artworks", "queries", "match_inliers", "recall_overall",
     "recall_full", "recall_angled", "recall_screen", "recall_partial", "recall_zoomed",
-    "not_sure_rate", "false_matches", "p50_ms", "p95_ms", "evidence",
+    "recall_cluttered", "recall_oldcam", "not_sure_rate", "false_matches", "p50_ms", "p95_ms", "evidence",
 ]  # fmt: skip
 
 
@@ -216,7 +216,7 @@ def kpi_row(result: dict, stage: str, what_changed: str, indexed: int) -> dict:
         "recall_overall": totals["recall_1"],
         **{
             f"recall_{view}": by_view.get(view, {}).get("recall_1", "")
-            for view in ("full", "angled", "screen", "partial", "zoomed")
+            for view in ("full", "angled", "screen", "partial", "zoomed", "cluttered", "oldcam")
         },
         "not_sure_rate": round(not_sure / known, 3) if known else "",
         "false_matches": totals["false_matches"],
@@ -230,6 +230,17 @@ def append_kpi(row: dict, path: Path = KPI_FILE) -> None:
     """Add a row to the KPI recognition history; the daily KPI job charts it once it reaches main."""
     new = not path.exists()
     path.parent.mkdir(parents=True, exist_ok=True)
+    if not new:
+        with path.open(newline="") as handle:
+            reader = csv.DictReader(handle)
+            existing, old_rows = reader.fieldnames or [], list(reader)
+        if existing != KPI_FIELDS:
+            # A column was added since the file was written: rewrite it with the new header,
+            # leaving the new columns empty in older rows.
+            with path.open("w", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=KPI_FIELDS, extrasaction="ignore")
+                writer.writeheader()
+                writer.writerows(old_rows)
     with path.open("a", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=KPI_FIELDS, extrasaction="ignore")
         if new:

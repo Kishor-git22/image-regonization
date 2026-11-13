@@ -44,7 +44,8 @@ METRICS = (
     "recall", "wrong_matches", "p95_ms", "catalog", "tests", "ci_pass_rate", "lead_time",
     "prs_merged", "releases", "change_failure_rate", "recovery_time", "issues_closed",
 )  # fmt: skip
-VIEWS = ("full", "angled", "screen", "partial", "zoomed")
+VIEWS = ("full", "angled", "screen", "partial", "zoomed", "cluttered", "oldcam")
+VIEW_LABELS = {"oldcam": "Old camera"}
 SOURCE_DIRS = ("backend/artlens_api", "ai/artlens_ai")
 RELEASE_BOT_BRANCH = "release-please--"
 TEST_DIRS = ("backend/tests", "ai/tests", ".github/scripts")
@@ -480,7 +481,9 @@ def charts(
     recall = {
         "Overall": [(s, float(r["recall_overall"])) for s, r in steps],
         **{
-            view.title(): [(s, float(r[f"recall_{view}"])) for s, r in steps if r.get(f"recall_{view}")]
+            VIEW_LABELS.get(view, view.title()): [
+                (s, float(r[f"recall_{view}"])) for s, r in steps if r.get(f"recall_{view}")
+            ]
             for view in VIEWS
         },
     }
@@ -590,9 +593,9 @@ def full_report(
             "",
             (
                 "| Step | Date | Change | Artworks | Overall | Full | Angled | Screen | Partial | Zoomed "
-                "| Not sure | Wrong | p95 |"
+                "| Cluttered | Old camera | Not sure | Wrong | p95 |"
             ),
-            "|--:|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
+            "|--:|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
         ]
         for i, r in enumerate(recognition, 1):
             pct = [

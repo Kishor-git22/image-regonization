@@ -195,6 +195,7 @@ def _result() -> dict:
         "by_view": {
             "full": {"queries": 4, "recall_1": 1.0, "shown_as_candidate": 0, **_timing()},
             "zoomed": {"queries": 4, "recall_1": 0.25, "shown_as_candidate": 1, **_timing()},
+            "oldcam": {"queries": 4, "recall_1": 0.5, "shown_as_candidate": 0, **_timing()},
             "unknown": {"queries": 2, "unknown_queries": 2, **_timing()},
         },
     }
@@ -209,8 +210,10 @@ def test_an_evaluation_becomes_one_kpi_row():
     assert row["recall_overall"] == 0.7
     assert row["recall_full"] == 1.0
     assert row["recall_zoomed"] == 0.25
+    assert row["recall_oldcam"] == 0.5
+    assert row["recall_cluttered"] == ""
     assert row["recall_angled"] == ""  # a view that was not measured stays empty
-    assert row["not_sure_rate"] == 0.125  # 1 of the 8 known photos; unknown ones are left out
+    assert row["not_sure_rate"] == 0.083  # 1 of the 12 known photos; unknown ones are left out
     assert row["p95_ms"] == 78.2
     assert row["evidence"] == "saved eval run (synthetic-400)"
 
@@ -261,3 +264,23 @@ def test_the_eval_command_adds_a_kpi_row_when_asked(monkeypatch, tmp_path):
 def test_the_eval_command_needs_a_number_of_synthetic_views(monkeypatch, tmp_path):
     with pytest.raises(SystemExit):
         _run_main(monkeypatch, tmp_path, [])
+
+
+def test_an_older_kpi_file_gains_the_new_columns_and_keeps_its_rows(tmp_path):
+    import csv
+
+    path = tmp_path / "recognition.csv"
+    old_fields = [f for f in evaluation.KPI_FIELDS if f not in ("recall_cluttered", "recall_oldcam")]
+    with path.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=old_fields)
+        writer.writeheader()
+        writer.writerow(dict.fromkeys(old_fields, "") | {"stage": "Old, with, commas", "recall_full": "0.9"})
+    evaluation.append_kpi(evaluation.kpi_row(_result(), "New", "oldcam", 10088), path)
+    with path.open(newline="") as handle:
+        reader = csv.DictReader(handle)
+        rows = list(reader)
+    assert reader.fieldnames == evaluation.KPI_FIELDS
+    assert [(r["stage"], r["recall_full"], r["recall_oldcam"]) for r in rows] == [
+        ("Old, with, commas", "0.9", ""),
+        ("New", "1.0", "0.5"),
+    ]

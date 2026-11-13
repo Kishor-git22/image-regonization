@@ -1,7 +1,9 @@
 """Make an artwork photo look like a phone photo.
 
 Used two ways: synthetic test queries now, and training pairs for ArtLens-Net in Phase 2.
-The "cluttered" view places the whole artwork in a busy scene, as real photos do.
+The "cluttered" view places the whole artwork in a busy scene, as real photos do. The
+"oldcam" view is what an old or cheap phone makes of it: low resolution, soft focus,
+grain, dim light, a colour cast and heavy JPEG compression.
 Every view is reproducible from a seed, so an eval run can be repeated exactly.
 """
 
@@ -10,7 +12,11 @@ from collections.abc import Callable
 import cv2
 import numpy as np
 
-VIEW_TYPES = ("full", "angled", "zoomed", "partial", "screen", "cluttered")
+VIEW_TYPES = ("full", "angled", "zoomed", "partial", "screen", "cluttered", "oldcam")
+
+# What an old camera does to a photo (see docs/MASTER_PLAN.md, "Hard conditions").
+OLDCAM_LONG_SIDE = (480, 640)
+OLDCAM_JPEG_QUALITY = (20, 45)
 
 
 def _warp(image: np.ndarray, corners: np.ndarray) -> np.ndarray:
@@ -122,6 +128,31 @@ def cluttered(image: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     return canvas
 
 
+def oldcam(image: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """The artwork straight on, through an old or low-quality phone camera.
+
+    Shot at 480–640 px, soft, grainy, dim, with a colour cast, saved as a heavily compressed
+    JPEG, then shown at the original size again, as the app would upload it.
+    """
+    height, width = image.shape[:2]
+    long_side = int(rng.integers(*OLDCAM_LONG_SIDE, endpoint=True))
+    scale = min(1.0, long_side / max(height, width))
+    small = cv2.resize(image, (max(1, int(width * scale)), max(1, int(height * scale))), interpolation=cv2.INTER_AREA)
+    # Fixed-focus lenses and small sensors: soft everywhere.
+    blur = int(rng.choice([3, 5, 7]))
+    small = cv2.GaussianBlur(small, (blur, blur), 0).astype(np.float32)
+    # Dim gallery light, a cheap sensor's colour cast, then grain that shows most in the dark.
+    small *= rng.uniform(0.45, 0.8)
+    small *= rng.uniform(0.85, 1.15, 3).astype(np.float32)
+    small += rng.normal(0, rng.uniform(4, 10), small.shape)
+    small = np.clip(small, 0, 255).astype(np.uint8)
+    quality = int(rng.integers(*OLDCAM_JPEG_QUALITY, endpoint=True))
+    ok, encoded = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, quality])
+    if ok:
+        small = cv2.imdecode(encoded, cv2.IMREAD_COLOR)
+    return cv2.resize(small, (width, height), interpolation=cv2.INTER_LINEAR)
+
+
 GENERATORS: dict[str, Callable[[np.ndarray, np.random.Generator], np.ndarray]] = {
     "full": full,
     "angled": angled,
@@ -129,6 +160,7 @@ GENERATORS: dict[str, Callable[[np.ndarray, np.random.Generator], np.ndarray]] =
     "partial": partial,
     "screen": screen,
     "cluttered": cluttered,
+    "oldcam": oldcam,
 }
 
 
