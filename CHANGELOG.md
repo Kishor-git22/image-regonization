@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.13.0](https://github.com/Kishor-git22/image-regonization/compare/v1.12.0...v1.13.0) (2026-11-13)
+
+
+### Features
+
+* **eval:** measure old and low-quality cameras ([dfa8b0a](https://github.com/Kishor-git22/image-regonization/commit/dfa8b0a69dae2621484605a35dcc9166d6d7207e))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([1ee1c4d](https://github.com/Kishor-git22/image-regonization/commit/1ee1c4d0c30a393f097d207edfb438263311a9e5))
+* **kpi:** update the KPI report ([905d929](https://github.com/Kishor-git22/image-regonization/commit/905d92990bbb156c327b02216679d742f08cfff9))
+
 ## [1.12.0](https://github.com/Kishor-git22/image-regonization/compare/v1.11.0...v1.12.0) (2026-11-13)
 
 
