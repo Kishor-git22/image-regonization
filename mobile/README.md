@@ -56,6 +56,7 @@ Each weak-network feature can be turned off without a code change. Copy `.env.ex
 | `EXPO_PUBLIC_AUTO_FRAME` | No Auto button; the frame never fits itself to the artwork |
 | `EXPO_PUBLIC_AUTO_CAPTURE` | No Hands-free option; the visitor always taps |
 | `EXPO_PUBLIC_GALLERIES` | No Gallery button: no map of galleries and their events |
+| `EXPO_PUBLIC_GALLERY_UPLOADS` | No Add artworks button: galleries can be browsed but not changed |
 
 The API has its own switch for the small images, `SMALL_IMAGES_ENABLED` in the root `.env`. The code for each feature lives in its own files: `src/queue.ts`, `src/useScanQueue.ts`, `src/screens/QueueBanner.tsx`, `src/images.ts` and `src/features.ts`.
 

@@ -15,7 +15,7 @@ const settings = { apiUrl: 'http://192.168.1.20:8000', apiKey: 'k'.repeat(32) };
 const abc = { id: 1, name: 'Gallery ABC', city: 'Chennai', latitude: 13.0827, longitude: 80.2707, has_events: true };
 
 function event(startsOn: string, endsOn: string): GalleryEvent {
-  return { id: 1, name: 'Show', description: null, startsOn, endsOn };
+  return { id: 1, name: 'Show', description: null, startsOn, endsOn, artworkCount: 0 };
 }
 
 function reply(status: number, body: unknown) {
@@ -57,7 +57,7 @@ describe('reading events', () => {
 
   it('keeps good events', () => {
     expect(readEvents({ events: [good] })).toEqual([
-      { id: 7, name: 'Temple Lines', description: 'Ink.', startsOn: '2026-11-13', endsOn: '2026-11-15' },
+      { id: 7, name: 'Temple Lines', description: 'Ink.', startsOn: '2026-11-13', endsOn: '2026-11-15', artworkCount: 0 },
     ]);
   });
 

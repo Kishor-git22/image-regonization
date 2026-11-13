@@ -76,7 +76,7 @@ def test_no_galleries_is_an_empty_list(client, auth, database):
 
 
 def test_a_gallery_lists_its_events_with_iso_dates(client, auth, database):
-    connection = database(ABC, [(7, "Temple Lines", "Ink drawings.", date(2026, 11, 13), date(2026, 11, 15))])
+    connection = database(ABC, [(7, "Temple Lines", "Ink drawings.", date(2026, 11, 13), date(2026, 11, 15), 4)])
     response = client.get("/v1/galleries/1/events", headers=auth)
     assert response.status_code == 200
     body = response.json()
@@ -88,6 +88,7 @@ def test_a_gallery_lists_its_events_with_iso_dates(client, auth, database):
             "description": "Ink drawings.",
             "starts_on": "2026-11-13",
             "ends_on": "2026-11-15",
+            "artwork_count": 4,
         }
     ]
     # The id is bound as a parameter, never written into the SQL.

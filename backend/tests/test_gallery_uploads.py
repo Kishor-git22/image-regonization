@@ -1,0 +1,262 @@
+"""Uploading artworks to a gallery event."""
+
+import io
+import json
+import os
+
+import pytest
+from artlens_api import main, uploads
+from artlens_api.main import app, get_clients
+from fastapi.testclient import TestClient
+from helpers_api import TEST_API_KEY, make_image
+from PIL import Image
+from pydantic import ValidationError
+
+integration = pytest.mark.skipif(os.getenv("ARTLENS_INTEGRATION") != "1", reason="needs the docker compose services")
+
+GOOD = {"title": "Temple at dusk", "artist": "R. Kumar", "medium": "Oil on canvas"}
+KEY = {"X-API-Key": TEST_API_KEY}
+
+
+def gps_photo() -> bytes:
+    """A JPEG carrying a GPS position and a camera model in its EXIF data."""
+    image = Image.new("RGB", (300, 200), "teal")
+    exif = Image.Exif()
+    exif[0x0110] = "Secret Phone"  # camera model
+    exif[0x8825] = {1: "N", 2: (13.0, 4.0, 57.0), 3: "E", 4: (80.0, 16.0, 14.0)}  # GPS
+    buffer = io.BytesIO()
+    image.save(buffer, "JPEG", exif=exif)
+    return buffer.getvalue()
+
+
+def upload(client, event_id, photos, details, rights="true", headers=None):
+    files = [("images", (f"{i}.jpg", photo, "image/jpeg")) for i, photo in enumerate(photos)]
+    return client.post(
+        f"/v1/events/{event_id}/artworks",
+        headers=KEY if headers is None else headers,
+        files=files,
+        data={"details": json.dumps(details), "rights_confirmed": rights},
+    )
+
+
+# ---------- what an upload may contain ----------
+
+
+def test_saved_photos_lose_their_gps_and_camera_details():
+    original = gps_photo()
+    assert b"Secret Phone" in original
+    cleaned = uploads.clean_jpeg(original)
+    assert b"Secret Phone" not in cleaned
+    with Image.open(io.BytesIO(cleaned)) as image:
+        assert image.format == "JPEG"
+        assert not image.getexif()
+
+
+def test_big_photos_are_stored_at_most_2048_pixels():
+    with Image.open(io.BytesIO(uploads.clean_jpeg(make_image(size=(4000, 3000))))) as image:
+        assert max(image.size) == 2048
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"title": ""}, {"artist": "  "}, {"medium": "x" * 201}, {"price": "x" * 61}, {"extra": "no"}],
+)
+def test_artwork_details_are_checked(change):
+    with pytest.raises(ValidationError):
+        uploads.ArtworkIn(**(GOOD | change))
+
+
+def test_artwork_details_are_trimmed():
+    assert uploads.ArtworkIn(**(GOOD | {"title": "  Dusk  "})).title == "Dusk"
+
+
+# ---------- refusals that need no database ----------
+
+
+@pytest.fixture
+def no_database(monkeypatch):
+    monkeypatch.setattr(main, "gallery_connection", lambda settings: pytest.fail("database touched"))
+
+
+@pytest.mark.parametrize("headers", [{}, {"X-API-Key": "wrong-key-" + "x" * 22}])
+def test_uploads_need_the_api_key(client, no_database, headers):
+    assert upload(client, 1, [make_image()], [GOOD], headers=headers).status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("photos", "details", "rights", "message"),
+    [
+        (1, [GOOD], "false", "Confirm that you own the rights to these images"),
+        (1, [GOOD | {"title": ""}], "true", "Every photo needs a title, an artist and a medium"),
+        (1, "not json", "true", "Every photo needs a title, an artist and a medium"),
+        (2, [GOOD], "true", "Each photo needs its own details"),
+        (11, [GOOD] * 11, "true", "Send between 1 and 10 photos"),
+    ],
+)
+def test_bad_batches_are_refused_before_the_database(client, no_database, photos, details, rights, message):
+    response = upload(client, 1, [make_image()] * photos, details, rights)
+    assert response.status_code == 422
+    assert response.json() == {"detail": message}
+
+
+@pytest.mark.parametrize("event_id", ["0", "-1", "abc", str(2**63)])
+def test_a_bad_event_id_is_refused(client, no_database, event_id):
+    assert upload(client, event_id, [make_image()], [GOOD]).status_code == 422
+
+
+def test_uploads_are_off_without_the_gallery_role(client, clients):
+    clients["ai"] = clients["ai"].model_copy(update={"gallery_postgres_password": None})
+    response = upload(client, 1, [make_image()], [GOOD])
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Gallery uploads are switched off"}
+
+
+def test_uploads_are_rate_limited(client, no_database):
+    for _ in range(main.UPLOADS_PER_MINUTE):
+        upload(client, 1, [make_image()], [GOOD], rights="false")
+    response = upload(client, 1, [make_image()], [GOOD], rights="false")
+    assert response.status_code == 429
+
+
+def test_an_oversized_batch_is_refused_before_it_is_read(client):
+    headers = KEY | {"Content-Length": str(main.MAX_BATCH_BYTES + 1)}
+    response = client.post("/v1/events/1/artworks", headers=headers, content=b"")
+    assert response.status_code == 413
+    assert response.json() == {"detail": "The photos are larger than 80 MB in total"}
+
+
+def test_a_batch_may_be_bigger_than_one_scan(client):
+    headers = KEY | {"Content-Length": str(20 * 1024 * 1024)}
+    assert client.post("/v1/scan", headers=headers, content=b"").status_code == 413
+    assert client.post("/v1/events/1/artworks", headers=headers, content=b"").status_code != 413
+
+
+# ---------- against the real database and roles ----------
+
+TEST_DB = "artlens_uploads_test"
+
+
+@pytest.fixture
+def database(tmp_path):
+    """A throwaway database with the real migrations, roles and grants."""
+    from artlens_ai import setup_api_user
+    from artlens_ai.db import connect
+    from artlens_ai.settings import Settings as AiSettings
+
+    real = AiSettings()
+    if real.gallery_postgres_password is None:
+        pytest.skip("GALLERY_POSTGRES_PASSWORD is not set")
+    with connect(real) as admin:
+        admin.autocommit = True
+        admin.execute(f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)")
+        admin.execute(f"CREATE DATABASE {TEST_DB}")
+    settings = AiSettings(postgres_db=TEST_DB, data_dir=tmp_path)
+    setup_api_user.run(settings)
+    yield settings
+    with connect(real) as admin:
+        admin.autocommit = True
+        admin.execute(f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)")
+
+
+@pytest.fixture
+def live(database, clients):
+    from conftest import test_settings
+
+    app.dependency_overrides[main.get_settings] = test_settings
+    app.dependency_overrides[get_clients] = lambda: clients | {"ai": database}
+    yield TestClient(app, raise_server_exceptions=False)
+    app.dependency_overrides.clear()
+
+
+def _event(settings) -> int:
+    from artlens_ai.db import connect
+
+    with connect(settings) as connection:
+        return connection.execute(
+            "SELECT e.id FROM events e JOIN galleries g ON g.id = e.gallery_id WHERE g.name = 'Gallery ABC' LIMIT 1"
+        ).fetchone()[0]
+
+
+def _count(settings) -> int:
+    from artlens_ai.db import connect
+
+    with connect(settings) as connection:
+        return connection.execute("SELECT count(*) FROM artworks").fetchone()[0]
+
+
+@integration
+def test_artworks_are_uploaded_to_the_event_without_their_gps(live, database):
+    from artlens_ai.db import connect
+
+    event_id = _event(database)
+    details = [GOOD, GOOD | {"title": "Second", "year": "2024", "price": "₹40,000"}]
+    response = upload(live, event_id, [gps_photo(), make_image()], details)
+    assert response.status_code == 201
+    assert [a["title"] for a in response.json()["artworks"]] == ["Temple at dusk", "Second"]
+    with connect(database) as connection:
+        rows = connection.execute(
+            "SELECT licence, source, event_id, rights_confirmed_at IS NOT NULL, credit_line, image_path, price"
+            " FROM artworks ORDER BY title DESC"
+        ).fetchall()
+    assert [r[:5] for r in rows] == [("gallery", "gallery", event_id, True, "Gallery ABC")] * 2
+    assert rows[1][6] == "₹40,000"
+    assert b"Secret Phone" not in (database.data_dir / rows[0][5]).read_bytes()
+    events = live.get("/v1/galleries/1/events", headers=KEY).json()["events"]
+    assert next(e for e in events if e["id"] == event_id)["artwork_count"] == 2
+
+
+@integration
+def test_an_unknown_event_is_404(live, database):
+    assert upload(live, 999999, [make_image()], [GOOD]).status_code == 404
+    assert _count(database) == 0
+
+
+@integration
+def test_a_batch_with_one_bad_file_stores_nothing(live, database):
+    response = upload(live, _event(database), [make_image(), b"not an image at all"], [GOOD, GOOD])
+    assert response.status_code == 415
+    assert _count(database) == 0
+    assert not list((database.data_dir / "images" / "gallery").glob("*.jpg"))
+
+
+@integration
+def test_the_gallery_role_can_only_add(database):
+    import psycopg
+    from artlens_ai.db import connect
+
+    role = connect(database, user=database.gallery_postgres_user, password=database.gallery_postgres_password)
+    with role:
+        for statement in (
+            "UPDATE artworks SET title = 'x'",
+            "DELETE FROM artworks",
+            "INSERT INTO events (gallery_id, name, starts_on, ends_on) VALUES (1, 'x', '2026-11-13', '2026-11-13')",
+            "DELETE FROM events",
+            "UPDATE galleries SET name = 'x'",
+        ):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                role.execute(statement)
+            role.rollback()
+
+
+@integration
+def test_the_database_refuses_a_gallery_artwork_without_rights(database):
+    import psycopg
+    from artlens_ai.db import connect
+
+    with connect(database) as connection, pytest.raises(psycopg.errors.CheckViolation):
+        connection.execute(
+            "INSERT INTO artworks (id, source, source_id, title, licence, event_id)"
+            " VALUES ('gallery:x', 'gallery', 'x', 't', 'gallery', (SELECT min(id) FROM events))"
+        )
+
+
+@integration
+def test_a_museum_artwork_must_still_be_cc0(database):
+    import psycopg
+    from artlens_ai.db import connect
+
+    with connect(database) as connection, pytest.raises(psycopg.errors.CheckViolation):
+        connection.execute(
+            "INSERT INTO artworks (id, source, source_id, title, source_url, image_url, licence)"
+            " VALUES ('met:x', 'met', 'x', 't', 'u', 'u', 'gallery')"
+        )

@@ -1,6 +1,7 @@
 import hmac
 import io
 import logging
+import re
 import time
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
@@ -23,9 +24,9 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from artlens_api import activity, catalog, galleries, thumbnails
+from artlens_api import activity, catalog, galleries, thumbnails, uploads
 from artlens_api.config import Settings, get_settings
 from artlens_api.health import CHECK_ERRORS, CHECKS
 from artlens_api.ratelimit import allow
@@ -34,6 +35,9 @@ logger = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 MULTIPART_OVERHEAD_BYTES = 64 * 1024
+# An upload batch to a gallery event: up to 10 photos plus their details.
+UPLOAD_BATCH_PATH = re.compile(r"^/v1/events/[^/]+/artworks$")
+MAX_BATCH_BYTES = uploads.MAX_PHOTOS * MAX_UPLOAD_BYTES + 256 * 1024
 MIN_SIDE_PX = 64
 MAX_SIDE_PX = 8000
 IMAGE_MAGIC = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")
@@ -76,8 +80,11 @@ async def reject_oversized_body(request: Request, call_next):
     # shortcut: a chunked upload declares no length and is only capped in read_image after
     # it is spooled to disk; set request_body max_size in Caddy when it fronts the API.
     declared = request.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES:
-        return JSONResponse({"detail": "Image is larger than 8 MB"}, status_code=413)
+    batch = request.method == "POST" and UPLOAD_BATCH_PATH.match(request.url.path)
+    limit = MAX_BATCH_BYTES if batch else MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES
+    if declared.isdigit() and int(declared) > limit:
+        detail = "The photos are larger than 80 MB in total" if batch else "Image is larger than 8 MB"
+        return JSONResponse({"detail": detail}, status_code=413)
     return await call_next(request)
 
 
@@ -288,3 +295,60 @@ def gallery_events(
     if found is None:
         raise HTTPException(status_code=404, detail="Gallery not found")
     return found
+
+
+# ---------- artwork uploads to gallery events ----------
+
+# Anyone with the app's API key can upload (owner's decision, 13 Nov 2026: no login), so
+# batches are rate limited per address and per key, and can be switched off on the server.
+UPLOADS_PER_MINUTE = 5
+DETAILS_MAX_CHARS = 40_000
+ArtworkList = TypeAdapter(list[uploads.ArtworkIn])
+
+
+def gallery_connection(ai_settings: AiSettings):
+    """Open a connection as the gallery role, which can only add artists and artworks."""
+    from artlens_ai.db import connect
+
+    if ai_settings.gallery_postgres_password is None:
+        raise HTTPException(status_code=503, detail="Gallery uploads are switched off")
+    return connect(ai_settings, user=ai_settings.gallery_postgres_user, password=ai_settings.gallery_postgres_password)
+
+
+@app.post("/v1/events/{event_id}/artworks", status_code=201)
+def upload_artworks(
+    request: Request,
+    event_id: Annotated[int, Path(ge=1, le=MAX_ID)],
+    api_key: ApiKeyDep,
+    clients: ClientsDep,
+    images: Annotated[list[UploadFile], File()],
+    details: Annotated[str, Form(max_length=DETAILS_MAX_CHARS)],
+    rights_confirmed: Annotated[bool, Form()],
+) -> dict:
+    client = request.client.host if request.client else "unknown"
+    if not (
+        allow(clients["valkey"], f"upload-ip:{client}", UPLOADS_PER_MINUTE)
+        and allow(clients["valkey"], f"upload-key:{api_key}", UPLOADS_PER_MINUTE * 4)
+    ):
+        raise HTTPException(status_code=429, detail="Too many uploads. Wait a minute and try again.")
+    if not 1 <= len(images) <= uploads.MAX_PHOTOS:
+        raise HTTPException(status_code=422, detail=f"Send between 1 and {uploads.MAX_PHOTOS} photos")
+    if not rights_confirmed:
+        raise HTTPException(status_code=422, detail="Confirm that you own the rights to these images")
+    try:
+        items = ArtworkList.validate_json(details)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail="Every photo needs a title, an artist and a medium") from exc
+    if len(items) != len(images):
+        raise HTTPException(status_code=422, detail="Each photo needs its own details")
+    with gallery_connection(clients["ai"]) as connection:
+        found = uploads.event_gallery(connection, event_id)
+        if found is None:
+            raise HTTPException(status_code=404, detail="Event not found")
+        _, gallery_name = found
+        photos = [read_image(image) for image in images]
+        saved = uploads.store_artworks(
+            connection, clients["ai"].data_dir, event_id, gallery_name, list(zip(items, photos, strict=True))
+        )
+    logger.info("%d artworks added to event %s from %s", len(saved), event_id, client)
+    return {"artworks": saved}

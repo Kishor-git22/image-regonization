@@ -131,8 +131,8 @@ describe('GalleryScreen', () => {
 
   it('lists past events newest first', () => {
     const past = [
-      { id: 1, name: 'a', description: null, startsOn: '2026-10-02', endsOn: '2026-10-04' },
-      { id: 2, name: 'b', description: null, startsOn: '2026-10-30', endsOn: '2026-11-01' },
+      { id: 1, name: 'a', description: null, startsOn: '2026-10-02', endsOn: '2026-10-04', artworkCount: 0 },
+      { id: 2, name: 'b', description: null, startsOn: '2026-10-30', endsOn: '2026-11-01', artworkCount: 0 },
     ];
     expect(groupEvents(past, '2026-11-14')).toEqual([{ status: 'past', events: [past[1], past[0]] }]);
   });

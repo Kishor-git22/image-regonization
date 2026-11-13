@@ -180,11 +180,11 @@ jobs:
         # Secrets are generated per run, never printed, and die with the job.
         run: |
           cp .env.example .env
-          for name in API_KEY POSTGRES_PASSWORD API_POSTGRES_PASSWORD VALKEY_PASSWORD QDRANT_API_KEY; do
+          for name in API_KEY POSTGRES_PASSWORD API_POSTGRES_PASSWORD GALLERY_POSTGRES_PASSWORD VALKEY_PASSWORD QDRANT_API_KEY; do
             sed -i "s|^${name}=.*|${name}=$(openssl rand -hex 32)|" .env
           done
           # Fail loudly rather than start services with blank passwords.
-          ! grep -qE '^(API_KEY|POSTGRES_PASSWORD|API_POSTGRES_PASSWORD|VALKEY_PASSWORD|QDRANT_API_KEY)=$' .env
+          ! grep -qE '^(API_KEY|POSTGRES_PASSWORD|API_POSTGRES_PASSWORD|GALLERY_POSTGRES_PASSWORD|VALKEY_PASSWORD|QDRANT_API_KEY)=$' .env
 
       - name: Start the data services
         # The same compose file the Mac uses, so a mistake in it fails here too.

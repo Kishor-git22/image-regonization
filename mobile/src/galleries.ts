@@ -19,6 +19,8 @@ export interface GalleryEvent {
   /** YYYY-MM-DD */
   startsOn: string;
   endsOn: string;
+  /** Artworks galleries have uploaded to this event. */
+  artworkCount: number;
 }
 
 export type EventStatus = 'upcoming' | 'on-now' | 'past';
@@ -71,7 +73,9 @@ function readEvent(value: unknown): GalleryEvent | null {
   const startsOn = text(value.starts_on);
   const endsOn = text(value.ends_on);
   if (eventId === null || !name || !startsOn || !endsOn || !DATE.test(startsOn) || !DATE.test(endsOn)) return null;
-  return { id: eventId, name, description: text(value.description, 2000), startsOn, endsOn };
+  const count = value.artwork_count;
+  const artworkCount = typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? count : 0;
+  return { id: eventId, name, description: text(value.description, 2000), startsOn, endsOn, artworkCount };
 }
 
 /** Turn a /v1/galleries body into galleries, dropping any malformed entry. */

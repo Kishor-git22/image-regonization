@@ -3,6 +3,7 @@ import { Image } from 'react-native';
 
 import App from '../../App';
 import { ScanError, scan } from '../api';
+import { uploadArtworks } from '../uploads';
 import { prepareForUpload } from '../photo';
 import { loadSettings, saveSettings } from '../settings';
 
@@ -12,6 +13,10 @@ jest.mock('../settings', () => ({
   saveSettings: jest.fn(async () => undefined),
 }));
 jest.mock('../photo', () => ({ prepareForUpload: jest.fn(async () => ({ uri: 'file:///small.jpg', width: 1024, height: 768 })) }));
+jest.mock('../uploads', () => ({ ...jest.requireActual('../uploads'), uploadArtworks: jest.fn(async () => 1) }));
+jest.mock('expo-image-picker', () => ({
+  launchImageLibraryAsync: jest.fn(async () => ({ canceled: false, assets: [{ uri: 'file:///art.jpg', width: 3000, height: 2000 }] })),
+}));
 jest.mock('../api', () => ({ ...jest.requireActual('../api'), scan: jest.fn() }));
 jest.mock('../device', () => ({ deviceHeaders: jest.fn(async () => ({ 'X-Install-Id': 'id-1' })) }));
 const mockQueue = {
@@ -163,4 +168,28 @@ it('goes from the camera to the galleries map, into a gallery, and back', async 
   await fireEvent.press(screen.getByLabelText('Back to the map'));
   await fireEvent.press(await screen.findByLabelText('Back to the camera'));
   expect(await screen.findByLabelText('Scan')).toBeTruthy();
+});
+
+
+it('uploads artworks to an event picked from a gallery, then shows the gallery again', async () => {
+  jest.mocked(loadSettings).mockResolvedValue(settings);
+  const abc = { id: 1, name: 'Gallery ABC', city: 'Chennai', latitude: 13.08, longitude: 80.27, has_events: true };
+  const show = { id: 7, name: 'Kolam and Form', description: null, starts_on: '2099-11-20', ends_on: '2099-11-22', artwork_count: 0 };
+  const reply = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+  globalThis.fetch = jest.fn(async (url: string) => reply(url.endsWith('/events') ? { gallery: abc, events: [show] } : { galleries: [abc] })) as unknown as typeof fetch;
+  await render(<App />);
+  await fireEvent.press(await screen.findByLabelText('Galleries'));
+  await fireEvent.press(await screen.findByLabelText('Gallery ABC, Chennai, has events'));
+  await fireEvent.press(await screen.findByText('Add artworks'));
+  await fireEvent.press(await screen.findByText('Choose photos'));
+  await fireEvent.changeText(await screen.findByLabelText('Title for photo 1'), 'Dusk');
+  await fireEvent.changeText(screen.getByLabelText('Artist for photo 1'), 'R. Kumar');
+  await fireEvent.changeText(screen.getByLabelText('Medium for photo 1'), 'Oil');
+  await fireEvent.press(screen.getByRole('checkbox'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByText('Kolam and Form')).toBeTruthy();
+  expect(uploadArtworks).toHaveBeenCalledWith(settings, 7, [expect.objectContaining({ title: 'Dusk' })], true);
+  await fireEvent.press(screen.getByText('Add artworks'));
+  await fireEvent.press(await screen.findByLabelText('Back to the gallery'));
+  expect(await screen.findByText('Kolam and Form')).toBeTruthy();
 });

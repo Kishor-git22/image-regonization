@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     api_postgres_user: str = "artlens_api"
     api_postgres_password: SecretStr
 
+    # The role artwork uploads write through: it can add artists and artworks, nothing else.
+    # Left empty, uploads are switched off. See setup_api_user.
+    gallery_postgres_user: str = "artlens_gallery"
+    gallery_postgres_password: SecretStr | None = None
+
     valkey_password: SecretStr
     valkey_host: str = "127.0.0.1"
     valkey_port: int = 6380
