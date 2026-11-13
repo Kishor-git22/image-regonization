@@ -63,6 +63,8 @@ class Candidate:
     score: float
     region: list[list[float]] | None = None
     coverage: float = 1.0
+    # `region` as fractions of the artwork image (0 to 1 across and down), for drawing it.
+    area: list[list[float]] | None = None
 
 
 @dataclass(frozen=True)
@@ -71,6 +73,7 @@ class Result:
     confidence: float
     artwork_id: str | None = None
     region: list[list[float]] | None = None
+    area: list[list[float]] | None = None
     candidates: list[Candidate] = field(default_factory=list)
     route: str = "vector"
 
@@ -78,6 +81,14 @@ class Result:
 def _confidence(inliers: int) -> float:
     """Map inlier count onto 0–1. Full confidence at roughly twice the match threshold."""
     return round(min(1.0, inliers / (MATCH_INLIERS * 2)), 3)
+
+
+def as_fractions(region: list[list[float]] | None, size: tuple[int, int]) -> list[list[float]] | None:
+    """Region corners as fractions of the artwork's width and height, rounded to 0.1%."""
+    width, height = size
+    if region is None or width <= 0 or height <= 0:
+        return None
+    return [[round(x / width, 3), round(y / height, 3)] for x, y in region]
 
 
 def _verified(
@@ -98,6 +109,7 @@ def _verified(
                 score=scores.get(artwork_id, 0.0),
                 region=outcome.region,
                 coverage=coverage(outcome.region, stored.size),
+                area=as_fractions(outcome.region, stored.size),
             )
         )
     return sorted(checked, key=lambda candidate: (-candidate.inliers, -candidate.score))
@@ -115,6 +127,7 @@ def _decide(checked: list[Candidate], route: str) -> Result:
             confidence=_confidence(best.inliers),
             artwork_id=best.artwork_id,
             region=best.region,
+            area=best.area,
             route=route,
         )
     plausible = [candidate for candidate in checked if candidate.inliers >= CANDIDATE_INLIERS]

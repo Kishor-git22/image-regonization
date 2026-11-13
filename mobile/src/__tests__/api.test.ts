@@ -86,6 +86,29 @@ describe('readScanResult', () => {
   );
 });
 
+describe('match area', () => {
+  const body = {
+    status: 'match',
+    artwork: { id: 'met:1', title: 'T', image_url: '/v1/artworks/met:1/image', source: 'Met' },
+    artist: null,
+  };
+
+  it('reads the area the photo matched', () => {
+    const area = [
+      [0.1, 0.2],
+      [0.6, 0.2],
+      [0.6, 0.7],
+      [0.1, 0.7],
+    ];
+    expect(readScanResult({ ...body, match_area: area })).toEqual(expect.objectContaining({ matchArea: area }));
+  });
+
+  it('treats a missing or broken area as none', () => {
+    expect(readScanResult(body)).toEqual(expect.objectContaining({ matchArea: null }));
+    expect(readScanResult({ ...body, match_area: [[1, 2]] })).toEqual(expect.objectContaining({ matchArea: null }));
+  });
+});
+
 describe('gallery artworks', () => {
   const upload = {
     id: 'gallery:abc',

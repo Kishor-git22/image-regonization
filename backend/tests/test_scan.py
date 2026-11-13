@@ -21,6 +21,7 @@ def test_valid_image_returns_no_match(client, auth, fmt):
         "artwork": None,
         "artist": None,
         "match_region": None,
+        "match_area": None,
         "candidates": [],
         "about": None,
         "duplicates": [],

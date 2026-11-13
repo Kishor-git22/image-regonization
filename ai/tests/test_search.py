@@ -281,3 +281,23 @@ def test_the_shortlist_keeps_the_whole_photo_first_then_adds_each_crop_without_r
 def test_centre_crops_give_descriptors_for_a_textured_photo_and_none_for_a_blank_one():
     assert len(search._centre_descriptors(artwork(6, (600, 500)))) == len(search.CENTRE_CROPS)
     assert search._centre_descriptors(np.full((500, 600, 3), 128, np.uint8)) == []
+
+
+def test_a_region_becomes_fractions_of_the_artwork():
+    from artlens_ai.search import as_fractions
+
+    region = [[0.0, 0.0], [256.0, 0.0], [256.0, 100.0], [-51.2, 100.0]]
+    assert as_fractions(region, (512, 400)) == [[0.0, 0.0], [0.5, 0.0], [0.5, 0.25], [-0.1, 0.25]]
+
+
+def test_no_region_or_no_size_gives_no_area():
+    from artlens_ai.search import as_fractions
+
+    assert as_fractions(None, (512, 400)) is None
+    assert as_fractions([[0.0, 0.0]] * 4, (0, 400)) is None
+
+
+def test_a_match_carries_its_area():
+    area = [[0.1, 0.1], [0.6, 0.1], [0.6, 0.5], [0.1, 0.5]]
+    best = Candidate(artwork_id="a", inliers=search.MATCH_INLIERS, score=0.9, region=[[0, 0]] * 4, area=area)
+    assert _decide([best], "vector").area == area

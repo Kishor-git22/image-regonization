@@ -1,6 +1,7 @@
 import { File } from 'expo-file-system';
 
 import { MAX_ATTEMPTS, REQUEST_TIMEOUT_MS, RETRY_BASE_MS } from './config';
+import { type Area, readArea } from './matchArea';
 import type { Photo } from './photo';
 import type { Settings } from './settings';
 
@@ -42,7 +43,7 @@ export interface Candidate {
 }
 
 export type ScanResult =
-  | { status: 'match'; artwork: Artwork; artist: Artist | null; duplicates: Candidate[] }
+  | { status: 'match'; artwork: Artwork; artist: Artist | null; duplicates: Candidate[]; matchArea?: Area | null }
   | { status: 'candidates'; candidates: Candidate[] }
   | { status: 'no_match' };
 
@@ -162,7 +163,13 @@ export function readScanResult(body: unknown): ScanResult {
   if (body.status === 'match') {
     const artwork = readArtwork(body.artwork);
     if (!artwork) throw new ScanError('The server sent an unexpected answer.', true);
-    return { status: 'match', artwork, artist: readArtist(body.artist), duplicates: readCandidates(body.duplicates) };
+    return {
+      status: 'match',
+      artwork,
+      artist: readArtist(body.artist),
+      duplicates: readCandidates(body.duplicates),
+      matchArea: readArea(body.match_area),
+    };
   }
   if (body.status === 'candidates') {
     const candidates = readCandidates(body.candidates);
