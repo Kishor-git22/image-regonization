@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.16.0](https://github.com/Kishor-git22/image-regonization/compare/v1.15.0...v1.16.0) (2026-11-13)
+
+
+### Features
+
+* **ai:** verify the whole shortlist, not just the top 10 ([e7e95e0](https://github.com/Kishor-git22/image-regonization/commit/e7e95e07a245c17bdde199235259fd3282e40178))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([2d83c84](https://github.com/Kishor-git22/image-regonization/commit/2d83c8430645f00d3ca86b99056a9403810efeec))
+
 ## [1.15.0](https://github.com/Kishor-git22/image-regonization/compare/v1.14.0...v1.15.0) (2026-11-13)
 
 
