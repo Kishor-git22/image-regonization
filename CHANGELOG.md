@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.10.1](https://github.com/Kishor-git22/image-regonization/compare/v1.10.0...v1.10.1) (2026-11-13)
+
+
+### Bug Fixes
+
+* **ai:** exact length for visual-word weights, so they repeat on every CPU ([aea6478](https://github.com/Kishor-git22/image-regonization/commit/aea6478cab3143d76980e2649b119df311172e79))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([1b525e8](https://github.com/Kishor-git22/image-regonization/commit/1b525e8d1660bf402f4999e4d9b8c348daaff782))
+
 ## [1.10.0](https://github.com/Kishor-git22/image-regonization/compare/v1.9.0...v1.10.0) (2026-11-13)
 
 
