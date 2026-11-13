@@ -384,3 +384,18 @@ def replace_route(result: Result, route: str) -> Result:
     from dataclasses import replace
 
     return replace(result, route=route)
+
+
+def test_an_artwork_ranked_last_on_the_shortlist_is_still_checked_and_found(with_words):
+    """Regression for #25: only the top 10 used to be verified, so a close-up whose artwork
+    ranked lower was never checked."""
+    image = artwork(6, (600, 500))
+    register(with_words, "met:1", image)
+    decoys = [(f"met:decoy{n}", 0.9 - n / 1000) for n in range(search.SHORTLIST - 1)]
+    client = FakeQdrant(hits=[], word_hits=[*decoys, ("met:1", 0.1)])
+    result = run_search(jpeg(image), None, client, FakeValkey())
+    assert (result.status, result.artwork_id) == ("match", "met:1")
+
+
+def test_the_whole_shortlist_is_verified():
+    assert search.VERIFY_TOP >= search.SHORTLIST

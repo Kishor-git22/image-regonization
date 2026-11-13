@@ -32,7 +32,10 @@ from artlens_ai.verify import coverage, verify
 logger = logging.getLogger(__name__)
 
 SHORTLIST = 50
-VERIFY_TOP = 10
+# Every shortlisted candidate gets the geometry check. Measured on 800 synthetic views
+# (13 Nov 2026): 10 -> 50 lifted partial 63.5% -> 78% and zoomed 25% -> 34.5%, with no wrong
+# match and p95 248 -> 473 ms. 100 gained ~5 points more at nearly twice the time.
+VERIFY_TOP = 50
 # Centre crops searched alongside the whole photo (share of each side kept), and how many of
 # each crop's best candidates join the geometry check. On the first real iPhone scan the
 # artwork ranked 9th in the 50% crop and was absent from every larger one, so 10 per crop.
