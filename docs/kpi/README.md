@@ -1,18 +1,18 @@
 # ArtLens KPI report
 
-Updated 13 Nov 2026, 14:41 UTC by the daily KPI job · covering 09 Nov 2026 to 13 Nov 2026.
+Updated 13 Nov 2026, 14:42 UTC by the daily KPI job · covering 09 Nov 2026 to 13 Nov 2026.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **78%** 🔴 | **0** 🟢 | **240 ms** 🟢 | **10,079** | **321** | **93%** 🟢 | **3 min** 🟢 | **52** | **23** | **0%** | **—** | **23** |
+| **78%** 🔴 | **0** 🟢 | **240 ms** 🟢 | **10,079** | **332** | **93%** 🟢 | **3 min** 🟢 | **53** | **23** | **0%** | **—** | **24** |
 
 ## For the CEO
 
 - **Running cost:** $0 a month. Everything is free and runs locally.
 - **Catalog:** 10,079 artworks indexed, 20% of the 50,000 cap.
 - **Recognition:** 78% of test photos recognised, 0 wrong answers.
-- **Delivery:** 52 changes merged, 23 releases.
+- **Delivery:** 53 changes merged, 23 releases.
 
 **Top risks**
 
@@ -65,6 +65,18 @@ paying customers, comes only once the app is live.
 | Server error rate | ≤ 1.0% | Not measured yet: needs the deployed API | 5xx responses / all responses |
 | Rate-limited requests | ≤ 2.0% | Not measured yet: needs the deployed API | 429 responses / all scans |
 
+### Weak networks
+
+Real scans through a throttled connection on 2026-11-13 (`.github/scripts/network_timing.py`): photo sent, matched, and the small result image shown.
+
+| Network | Speed down / up | Delay | Photo | Scan (median) | Photo to result | Target | Failed |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| 2G / EDGE | 150 / 100 kbit/s | 500 ms | 55 KB | 5.6 s | 9.4 s | 12 s ✅ | 0 |
+| 3G | 1,000 / 500 kbit/s | 200 ms | 55 KB | 1.4 s | 2.1 s | 4 s ✅ | 0 |
+| 4G | 10,000 / 5,000 kbit/s | 60 ms | 55 KB | 0.3 s | 0.4 s | — | 0 |
+| 2G / EDGE | 150 / 100 kbit/s | 500 ms | 117 KB | 11.8 s | 14.4 s | 12 s ❌ | 0 |
+| 3G | 1,000 / 500 kbit/s | 200 ms | 117 KB | 2.6 s | 3.1 s | 4 s ✅ | 0 |
+
 ## For the CTO: engineering health
 
 | DORA metric | Value | How it is measured |
@@ -86,7 +98,7 @@ paying customers, comes only once the app is live.
 |---|---|--:|--:|---|
 | Week 1 – Matcher safety and CI | 2026-11-18 | 13 | 0 | ██████████ 100% |
 | Weeks 2–4 – Thin phone app | 2026-12-09 | 26 | 0 | ██████████ 100% |
-| Week 5 – Hard conditions | 2026-12-16 | 5 | 1 | ████████░░ 83% |
+| Week 5 – Hard conditions | 2026-12-16 | 7 | 0 | ██████████ 100% |
 | Weeks 6–8 – Matcher fixes | 2027-01-06 | 0 | 3 | ░░░░░░░░░░ 0% |
 | ArtLens-1 – Our own model | 2027-01-20 | 0 | 4 | ░░░░░░░░░░ 0% |
 | Weeks 9–10 – Catalog to 50k works | 2027-01-20 | 0 | 1 | ░░░░░░░░░░ 0% |
@@ -96,7 +108,7 @@ paying customers, comes only once the app is live.
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Fri 13 Nov | 33 | 3 min | 37 | 95% | 2.8 min | 18 | 16 | 321 |
+| Fri 13 Nov | 34 | 3 min | 37 | 95% | 2.8 min | 18 | 17 | 332 |
 | Thu 12 Nov | 5 | 7 min | 8 | 88% | 2.9 min | 2 | 3 | 231 |
 | Wed 11 Nov | 11 | 3 min | 15 | 93% | 2.6 min | 3 | 4 | 179 |
 | Tue 10 Nov | 3 | 3 min | 7 | 86% | 0.9 min | 0 | 0 | 142 |
@@ -105,19 +117,19 @@ paying customers, comes only once the app is live.
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 09 Nov – 15 Nov | 52 | 3 min | 67 | 93% | 2.7 min | 23 | 23 | 321 |
+| 09 Nov – 15 Nov | 53 | 3 min | 67 | 93% | 2.7 min | 23 | 24 | 332 |
 
 ## Bi-weekly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 09 Nov – 22 Nov | 52 | 3 min | 67 | 93% | 2.7 min | 23 | 23 | 321 |
+| 09 Nov – 22 Nov | 53 | 3 min | 67 | 93% | 2.7 min | 23 | 24 | 332 |
 
 ## Monthly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Nov 2026 | 52 | 3 min | 67 | 93% | 2.7 min | 23 | 23 | 321 |
+| Nov 2026 | 53 | 3 min | 67 | 93% | 2.7 min | 23 | 24 | 332 |
 
 ## Definitions
 
