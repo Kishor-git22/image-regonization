@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0](https://github.com/Kishor-git22/image-regonization/compare/v1.1.1...v1.2.0) (2026-11-12)
+
+
+### Features
+
+* daily KPI report in the README ([3adc36a](https://github.com/Kishor-git22/image-regonization/commit/3adc36a5240e3de426c19df838af9a462df46bce))
+* daily KPI report in the README ([02cf22a](https://github.com/Kishor-git22/image-regonization/commit/02cf22a97fe1ec9fc8945587697260db4ce50e09)), closes [#42](https://github.com/Kishor-git22/image-regonization/issues/42)
+
 ## [1.1.1](https://github.com/Kishor-git22/image-regonization/compare/v1.1.0...v1.1.1) (2026-11-12)
 
 
