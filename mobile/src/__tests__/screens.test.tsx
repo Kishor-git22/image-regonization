@@ -103,6 +103,18 @@ describe('CameraScreen', () => {
     expect(mockRequest).toHaveBeenCalled();
   });
 
+  it('opens the galleries from the top bar', async () => {
+    const onGalleries = jest.fn();
+    await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} onGalleries={onGalleries} />);
+    await fireEvent.press(screen.getByLabelText('Galleries'));
+    expect(onGalleries).toHaveBeenCalled();
+  });
+
+  it('has no Gallery button when nothing handles it', async () => {
+    await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    expect(screen.queryByLabelText('Galleries')).toBeNull();
+  });
+
   it('explains when the phone has no back camera', async () => {
     mockCamera.device = undefined;
     await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);

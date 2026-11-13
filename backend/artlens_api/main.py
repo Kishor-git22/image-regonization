@@ -15,6 +15,7 @@ from fastapi import (
     Form,
     Header,
     HTTPException,
+    Path,
     Query,
     Request,
     Response,
@@ -24,7 +25,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image
 from pydantic import BaseModel
 
-from artlens_api import activity, catalog, thumbnails
+from artlens_api import activity, catalog, galleries, thumbnails
 from artlens_api.config import Settings, get_settings
 from artlens_api.health import CHECK_ERRORS, CHECKS
 from artlens_api.ratelimit import allow
@@ -265,3 +266,25 @@ def artwork_image(
             raise HTTPException(status_code=422, detail=f"w must be one of {list(thumbnails.ALLOWED_WIDTHS)}")
         return Response(thumbnails.resized_jpeg(path, w), media_type="image/jpeg")
     return FileResponse(path, media_type="image/jpeg")
+
+
+MAX_ID = 2**63 - 1
+
+
+@app.get("/v1/galleries")
+def list_galleries(api_key: ApiKeyDep, clients: ClientsDep) -> dict:
+    with catalog_connection(clients["ai"]) as connection:
+        return {"galleries": galleries.list_galleries(connection)}
+
+
+@app.get("/v1/galleries/{gallery_id}/events")
+def gallery_events(
+    gallery_id: Annotated[int, Path(ge=1, le=MAX_ID)],
+    api_key: ApiKeyDep,
+    clients: ClientsDep,
+) -> dict:
+    with catalog_connection(clients["ai"]) as connection:
+        found = galleries.gallery_events(connection, gallery_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Gallery not found")
+    return found

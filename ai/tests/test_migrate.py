@@ -36,10 +36,17 @@ def applied_message(caplog) -> str:
 def test_migrate_applies_every_pending_migration_to_a_fresh_database(fresh_database, caplog):
     with caplog.at_level(logging.INFO, logger="artlens_ai.migrate"):
         migrate.main()
-    assert applied_message(caplog) == "applied: 001_catalog.sql, 002_duplicate_groups.sql"
+    assert applied_message(caplog) == "applied: 001_catalog.sql, 002_duplicate_groups.sql, 003_galleries.sql"
     with connect(fresh_database) as connection:
         tables = {row[0] for row in connection.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")}
-    assert {"artworks", "artists", "schema_migrations"} <= tables
+    assert {"artworks", "artists", "galleries", "events", "schema_migrations"} <= tables
+    with connect(fresh_database) as connection:
+        galleries = connection.execute("SELECT count(*) FROM galleries").fetchone()[0]
+        orphans = connection.execute(
+            "SELECT count(*) FROM events e LEFT JOIN galleries g ON g.id = e.gallery_id WHERE g.id IS NULL"
+        ).fetchone()[0]
+    assert galleries == 9
+    assert orphans == 0
 
 
 def test_running_migrate_again_changes_nothing(fresh_database, caplog):

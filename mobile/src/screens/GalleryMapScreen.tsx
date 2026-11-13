@@ -1,0 +1,243 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Animated, Easing, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
+
+import { type Gallery, GalleryError, fetchGalleries } from '../galleries';
+import { INDIA_PATH, MAP_HEIGHT, MAP_WIDTH, OUTLINE_LENGTH, project } from '../indiaMap';
+import type { Settings } from '../settings';
+import { colors, radius, space, styles as shared } from '../theme';
+import { Button } from '../ui/Button';
+
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+/** For a gallery added after the pins were made: shown straight away. */
+const FULL = new Animated.Value(1);
+
+/** How long the outline takes to draw itself in, then each pin's delay after the one before. */
+export const DRAW_MS = 1400;
+export const PIN_STAGGER_MS = 90;
+const PIN = 14;
+const EVENT_PIN = 18;
+
+interface GalleryMapScreenProps {
+  settings: Settings;
+  onOpen: (gallery: Gallery) => void;
+  onBack: () => void;
+}
+
+type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; galleries: Gallery[] };
+
+/** Galleries first by whether they have events, then by name. */
+export function sortGalleries(galleries: Gallery[]): Gallery[] {
+  return [...galleries].sort((a, b) => Number(b.hasEvents) - Number(a.hasEvents) || a.name.localeCompare(b.name));
+}
+
+export function GalleryMapScreen({ settings, onOpen, onBack }: GalleryMapScreenProps) {
+  const [load, setLoad] = useState<Load>({ state: 'loading' });
+
+  const fetchNow = useCallback(
+    () =>
+      fetchGalleries(settings).then(
+        (galleries): Load => ({ state: 'ready', galleries: sortGalleries(galleries) }),
+        (failure: unknown): Load => ({
+          state: 'error',
+          message: failure instanceof GalleryError ? failure.message : 'Something went wrong. Please try again.',
+        }),
+      ),
+    [settings],
+  );
+
+  useEffect(() => {
+    let live = true;
+    fetchNow().then((next) => live && setLoad(next));
+    return () => {
+      live = false;
+    };
+  }, [fetchNow]);
+
+  function retry() {
+    setLoad({ state: 'loading' });
+    fetchNow().then(setLoad);
+  }
+
+  const galleries = load.state === 'ready' ? load.galleries : [];
+  const withEvents = galleries.filter((gallery) => gallery.hasEvents).length;
+
+  return (
+    <SafeAreaView style={shared.screen} edges={['top', 'bottom']}>
+      <View style={styles.header}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back to the camera" onPress={onBack} hitSlop={8} style={styles.back}>
+          <Ionicons name="chevron-back" size={24} color={colors.ink} />
+        </Pressable>
+        <Text style={shared.eyebrow}>Galleries</Text>
+      </View>
+      <ScrollView contentContainerStyle={shared.content}>
+        <Text style={shared.title} accessibilityRole="header">
+          Galleries in India
+        </Text>
+        {load.state === 'loading' ? <ActivityIndicator color={colors.accent} accessibilityLabel="Loading galleries" /> : null}
+        {load.state === 'error' ? (
+          <View style={styles.errorBox} accessible accessibilityRole="alert">
+            <Text style={shared.error}>{load.message}</Text>
+            <Button label="Try again" variant="secondary" icon="refresh" onPress={retry} />
+          </View>
+        ) : null}
+        {load.state === 'ready' && galleries.length === 0 ? <Text style={shared.muted}>No galleries are listed yet.</Text> : null}
+        {load.state === 'ready' && galleries.length > 0 ? (
+          <>
+            <Text style={shared.muted}>
+              {galleries.length} {galleries.length === 1 ? 'gallery' : 'galleries'} · {withEvents} with events
+            </Text>
+            <IndiaMap galleries={galleries} onOpen={onOpen} />
+            <View style={styles.legend}>
+              <View style={[styles.legendDot, styles.eventDot]} />
+              <Text style={shared.muted}>Events on now or coming up</Text>
+              <View style={[styles.legendDot, styles.quietDot]} />
+              <Text style={shared.muted}>Gallery</Text>
+            </View>
+            {galleries.map((gallery) => (
+              <Pressable
+                key={gallery.id}
+                accessibilityRole="button"
+                accessibilityLabel={`${gallery.name}, ${gallery.city}${gallery.hasEvents ? ', has events' : ''}`}
+                onPress={() => onOpen(gallery)}
+                style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+              >
+                <View style={styles.rowText}>
+                  <Text style={styles.rowName}>{gallery.name}</Text>
+                  <Text style={shared.muted}>{gallery.city}</Text>
+                </View>
+                {gallery.hasEvents ? <Text style={styles.badge}>Events</Text> : null}
+                <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+              </Pressable>
+            ))}
+          </>
+        ) : null}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function IndiaMap({ galleries, onOpen }: { galleries: Gallery[]; onOpen: (gallery: Gallery) => void }) {
+  const [width, setWidth] = useState(0);
+  const [draw] = useState(() => new Animated.Value(0));
+  const [pins] = useState(() => galleries.map(() => new Animated.Value(0)));
+  const [pulse] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    const drop = Animated.stagger(
+      PIN_STAGGER_MS,
+      pins.map((pin) => Animated.spring(pin, { toValue: 1, friction: 5, useNativeDriver: true })),
+    );
+    const intro = Animated.sequence([Animated.timing(draw, { toValue: 1, duration: DRAW_MS, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }), drop]);
+    const beat = Animated.loop(Animated.timing(pulse, { toValue: 1, duration: 1600, easing: Easing.out(Easing.quad), useNativeDriver: true }));
+    intro.start();
+    beat.start();
+    return () => {
+      intro.stop();
+      beat.stop();
+    };
+  }, [draw, pins, pulse]);
+
+  const ratio = width / MAP_WIDTH;
+  const dashOffset = draw.interpolate({ inputRange: [0, 1], outputRange: [OUTLINE_LENGTH, 0] });
+  const fillOpacity = draw.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, 0, 1] });
+
+  return (
+    <View
+      testID="india-map"
+      style={[styles.map, { height: width ? MAP_HEIGHT * ratio : undefined, aspectRatio: width ? undefined : MAP_WIDTH / MAP_HEIGHT }]}
+      onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}
+      accessibilityLabel={`Map of India with ${galleries.length} galleries`}
+    >
+      {width ? (
+        <Svg width={width} height={MAP_HEIGHT * ratio} viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}>
+          <AnimatedPath
+            d={INDIA_PATH}
+            fill={colors.line}
+            fillOpacity={fillOpacity}
+            stroke={colors.muted}
+            strokeWidth={3}
+            strokeLinejoin="round"
+            strokeDasharray={`${OUTLINE_LENGTH} ${OUTLINE_LENGTH}`}
+            strokeDashoffset={dashOffset}
+          />
+        </Svg>
+      ) : null}
+      {width
+        ? galleries.map((gallery, index) => {
+            const point = project(gallery.latitude, gallery.longitude);
+            const size = gallery.hasEvents ? EVENT_PIN : PIN;
+            const pin = pins[index] ?? FULL;
+            const lift = pin.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] });
+            return (
+              <Animated.View
+                key={gallery.id}
+                style={[styles.pinSpot, { left: point.x * ratio - size / 2, top: point.y * ratio - size / 2, opacity: pin, transform: [{ translateY: lift }] }]}
+              >
+                {gallery.hasEvents ? (
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[
+                      styles.pulse,
+                      { width: size, height: size, borderRadius: size / 2 },
+                      {
+                        opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.6, 0] }),
+                        transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 2.6] }) }],
+                      },
+                    ]}
+                  />
+                ) : null}
+                <Pressable
+                  testID={`pin-${gallery.id}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${gallery.name} on the map`}
+                  onPress={() => onOpen(gallery)}
+                  hitSlop={10}
+                  style={[styles.pin, { width: size, height: size, borderRadius: size / 2 }, gallery.hasEvents ? styles.eventDot : styles.quietDot]}
+                />
+              </Animated.View>
+            );
+          })
+        : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm },
+  back: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', marginLeft: -space.sm },
+  errorBox: { gap: space.md, padding: space.lg, borderRadius: radius.md, backgroundColor: colors.errorSoft },
+  map: { width: '100%', position: 'relative' },
+  pinSpot: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
+  pin: { borderWidth: 2, borderColor: colors.surface },
+  pulse: { position: 'absolute', backgroundColor: colors.accent },
+  eventDot: { backgroundColor: colors.accent },
+  quietDot: { backgroundColor: colors.muted },
+  legend: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' },
+  legendDot: { width: 10, height: 10, borderRadius: 5 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.lg,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+  },
+  rowPressed: { backgroundColor: colors.wall },
+  rowText: { flex: 1, gap: 2 },
+  rowName: { fontSize: 17, fontWeight: '600', color: colors.ink },
+  badge: {
+    color: colors.onAccent,
+    backgroundColor: colors.accent,
+    fontSize: 12,
+    fontWeight: '700',
+    paddingVertical: 3,
+    paddingHorizontal: space.sm,
+    borderRadius: radius.pill,
+    overflow: 'hidden',
+  },
+});
