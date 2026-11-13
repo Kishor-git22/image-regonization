@@ -1,27 +1,55 @@
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
+/**
+ * Gallery light: a warm wall, charcoal text, serif titles like a museum wall label, and one
+ * deep accent. The camera chrome is charcoal so the live view stays the brightest thing on
+ * screen.
+ */
 export const colors = {
-  background: '#ffffff',
-  text: '#111111',
-  muted: '#666666',
-  border: '#cccccc',
-  accent: '#1d4ed8',
-  error: '#b91c1c',
+  wall: '#F4F0E8',
+  surface: '#FFFFFF',
+  ink: '#1D1B18',
+  muted: '#6E685F',
+  line: '#E3DCD0',
+  accent: '#7B2D26',
+  accentPressed: '#5E211C',
+  onAccent: '#FFFFFF',
+  chrome: '#161513',
+  onChrome: '#F4F0E8',
+  onChromeMuted: '#A9A397',
+  error: '#A3322A',
+  errorSoft: '#F7E4E1',
+  success: '#2F6B3F',
+  // Kept for screens and tests that still refer to the older names.
+  background: '#F4F0E8',
+  text: '#1D1B18',
+  border: '#E3DCD0',
 };
 
+export const fonts = {
+  serif: Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' }),
+};
+
+export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
+export const radius = { sm: 8, md: 12, lg: 20, pill: 999 };
+
 export const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background, padding: 24, paddingTop: 64 },
-  title: { fontSize: 26, fontWeight: '700', color: colors.text, marginBottom: 8 },
-  body: { fontSize: 16, lineHeight: 22, color: colors.text },
+  screen: { flex: 1, backgroundColor: colors.wall },
+  content: { padding: space.xl, paddingBottom: space.xxl, gap: space.lg },
+  eyebrow: { fontSize: 12, letterSpacing: 1.4, textTransform: 'uppercase', color: colors.muted, fontWeight: '600' },
+  title: { fontFamily: fonts.serif, fontSize: 28, lineHeight: 34, color: colors.ink },
+  heading: { fontFamily: fonts.serif, fontSize: 22, lineHeight: 28, color: colors.ink },
+  body: { fontSize: 16, lineHeight: 23, color: colors.ink },
   muted: { fontSize: 14, lineHeight: 20, color: colors.muted },
-  error: { fontSize: 15, color: colors.error, marginTop: 12 },
+  error: { fontSize: 15, lineHeight: 21, color: colors.error },
+  link: { color: colors.accent, fontSize: 16, fontWeight: '600', paddingVertical: space.sm },
+  // Older shared names, used by the button component.
   button: {
     backgroundColor: colors.accent,
-    borderRadius: 10,
-    paddingVertical: 14,
+    borderRadius: radius.pill,
+    paddingVertical: 15,
+    paddingHorizontal: space.xl,
     alignItems: 'center',
-    marginTop: 20,
   },
-  buttonText: { color: '#ffffff', fontSize: 17, fontWeight: '600' },
-  link: { color: colors.accent, fontSize: 16, paddingVertical: 10 },
+  buttonText: { color: colors.onAccent, fontSize: 17, fontWeight: '600' },
 });

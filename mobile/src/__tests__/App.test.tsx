@@ -94,7 +94,7 @@ it('gives a general message for an unexpected failure', async () => {
 it('opens settings from the camera', async () => {
   jest.mocked(loadSettings).mockResolvedValue(settings);
   await render(<App />);
-  await fireEvent.press(await screen.findByText('Settings'));
+  await fireEvent.press(await screen.findByLabelText('Settings'));
   expect(await screen.findByText('Connect to ArtLens')).toBeTruthy();
 });
 

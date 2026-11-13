@@ -1,7 +1,9 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { ScanResult } from '../api';
 import type { Finished } from '../queue';
+import { colors, radius, space } from '../theme';
 
 interface QueueBannerProps {
   waiting: number;
@@ -21,13 +23,18 @@ export function QueueBanner({ waiting, ready, onOpen }: QueueBannerProps) {
   return (
     <View style={styles.banner} accessibilityLiveRegion="polite">
       {waiting ? (
-        <Text style={styles.text}>
-          {waiting === 1 ? '1 scan is' : `${waiting} scans are`} waiting for signal
-        </Text>
+        <View style={styles.row}>
+          <Ionicons name="cloud-offline-outline" size={18} color={colors.muted} />
+          <Text style={styles.text}>{waiting === 1 ? '1 scan is' : `${waiting} scans are`} waiting for signal</Text>
+        </View>
       ) : null}
       {ready.map((item) => (
-        <Pressable key={item.id} accessibilityRole="button" onPress={() => onOpen(item.id, item.result)}>
-          <Text style={styles.ready}>Ready: {title(item.result)}</Text>
+        <Pressable key={item.id} accessibilityRole="button" onPress={() => onOpen(item.id, item.result)} style={styles.row} hitSlop={6}>
+          <Ionicons name="checkmark-circle" size={18} color={colors.success} />
+          <Text style={styles.ready} numberOfLines={1}>
+            Ready: {title(item.result)}
+          </Text>
+          <Ionicons name="chevron-forward" size={16} color={colors.muted} />
         </Pressable>
       ))}
     </View>
@@ -35,7 +42,8 @@ export function QueueBanner({ waiting, ready, onOpen }: QueueBannerProps) {
 }
 
 const styles = StyleSheet.create({
-  banner: { position: 'absolute', top: 56, left: 16, right: 16, backgroundColor: 'rgba(0,0,0,0.75)', borderRadius: 10, padding: 12, gap: 6 },
-  text: { color: '#ffffff', fontSize: 14 },
-  ready: { color: '#93c5fd', fontSize: 15, fontWeight: '600', paddingVertical: 4 },
+  banner: { backgroundColor: colors.wall, borderRadius: radius.md, paddingVertical: space.sm, paddingHorizontal: space.md, gap: space.xs },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 6 },
+  text: { flex: 1, color: colors.ink, fontSize: 14 },
+  ready: { flex: 1, color: colors.ink, fontSize: 15, fontWeight: '600' },
 });

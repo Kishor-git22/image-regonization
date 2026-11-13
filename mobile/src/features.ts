@@ -4,6 +4,7 @@
  *
  *   EXPO_PUBLIC_OFFLINE_QUEUE=false   no wait-for-signal queue: a failed scan only shows an error
  *   EXPO_PUBLIC_SMALL_IMAGES=false    results load the full original image straight away
+ *   EXPO_PUBLIC_FRAME_MODES=false     one fixed frame, no Portrait / Landscape buttons
  *
  * EXPO_PUBLIC_ values are built into the app, so they are switches, never secrets.
  */
@@ -16,4 +17,5 @@ export const features = {
   // Expo only inlines EXPO_PUBLIC_ variables written out in full like this.
   offlineQueue: enabled(process.env.EXPO_PUBLIC_OFFLINE_QUEUE),
   smallImages: enabled(process.env.EXPO_PUBLIC_SMALL_IMAGES),
+  frameModes: enabled(process.env.EXPO_PUBLIC_FRAME_MODES),
 };
