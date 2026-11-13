@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from artlens_ai import search
 from artlens_ai.fingerprint import fingerprint
-from artlens_ai.search import Candidate, _decide
+from artlens_ai.search import Candidate, Result, _decide
 from artlens_ai.search import search as run_search
 from helpers_ai import artwork, jpeg
 
@@ -301,3 +301,86 @@ def test_a_match_carries_its_area():
     area = [[0.1, 0.1], [0.6, 0.1], [0.6, 0.5], [0.1, 0.5]]
     best = Candidate(artwork_id="a", inliers=search.MATCH_INLIERS, score=0.9, region=[[0, 0]] * 4, area=area)
     assert _decide([best], "vector").area == area
+
+
+# ---------- the even-light retry for poor cameras ----------
+
+
+def test_even_out_light_turns_a_dim_flat_photo_into_full_contrast():
+    import numpy as np
+    from artlens_ai.search import even_out_light
+
+    dim = np.tile(np.linspace(30, 90, 400, dtype=np.uint8), (300, 1))
+    dim = np.dstack([dim] * 3)
+    lifted = even_out_light(dim)
+    assert lifted.shape == dim.shape
+    assert lifted.min() <= 5 and lifted.max() >= 250
+
+
+def test_even_out_light_leaves_a_plain_photo_alone():
+    import numpy as np
+    from artlens_ai.search import even_out_light
+
+    plain = np.full((100, 100, 3), 120, np.uint8)
+    assert np.array_equal(even_out_light(plain), plain)
+
+
+@pytest.fixture
+def two_tries(monkeypatch):
+    """Answer the first try and the retry with chosen results, and record what was searched."""
+    import numpy as np
+
+    tries = []
+
+    def arrange(first: Result, second: Result):
+        answers = iter([first, second])
+        monkeypatch.setattr(search, "decode", lambda data: np.zeros((10, 10, 3), np.uint8))
+        monkeypatch.setattr(search, "even_out_light", lambda image: "lifted")
+
+        def fake(image, *_):
+            tries.append(image if isinstance(image, str) else "original")
+            return next(answers)
+
+        monkeypatch.setattr(search, "_search", fake)
+        return tries
+
+    return arrange
+
+
+MATCH = Result(status="match", confidence=0.9, artwork_id="a", route="words")
+UNSURE = Result(status="candidates", confidence=0.4, candidates=[Candidate("b", 20, 0.5)], route="words")
+NOTHING = Result(status="no_match", confidence=0.0, route="words")
+
+
+def test_a_sure_match_is_never_retried(two_tries):
+    tries = two_tries(MATCH, MATCH)
+    assert search.search(b"x", None, None, None) == MATCH
+    assert tries == ["original"]
+
+
+def test_a_failed_photo_is_retried_with_even_light(two_tries):
+    tries = two_tries(NOTHING, MATCH)
+    result = search.search(b"x", None, None, None)
+    assert (result.status, result.artwork_id, result.route) == ("match", "a", "words+light")
+    assert tries == ["original", "lifted"]
+
+
+def test_an_unsure_photo_is_upgraded_only_by_a_sure_retry(two_tries):
+    two_tries(UNSURE, NOTHING)
+    assert search.search(b"x", None, None, None) == UNSURE
+
+
+def test_nothing_found_becomes_candidates_if_the_retry_finds_some(two_tries):
+    two_tries(NOTHING, UNSURE)
+    assert search.search(b"x", None, None, None).route == "words+light"
+
+
+def test_candidates_are_kept_when_the_retry_only_finds_other_candidates(two_tries):
+    two_tries(UNSURE, replace_route(UNSURE, "other"))
+    assert search.search(b"x", None, None, None) == UNSURE
+
+
+def replace_route(result: Result, route: str) -> Result:
+    from dataclasses import replace
+
+    return replace(result, route=route)
