@@ -6,6 +6,8 @@ name: CI
 #               Pushes to main always run everything.
 #   4 Tests:    one step per module (api, ai, ci), so results show per module. Every step runs
 #               even if an earlier one failed; the job fails if any did.
+#   4 Mobile:   the phone app (lint, types, tests with coverage, dependency audit), in its own
+#               job because it needs Node, not the data services.
 #   5 Coverage: full runs only. Merges the modules' coverage and checks the threshold in
 #               pyproject.toml.
 #   CI status:  the single required check for branch protection.
@@ -140,9 +142,10 @@ jobs:
               --config p/owasp-top-ten \
               --exclude '**/tests/**' \
               --exclude '.github/scripts/test_*.py' \
+              --exclude '**/__tests__/**' \
               --metrics=off \
               --error \
-              backend ai .github/scripts
+              backend ai .github/scripts mobile/App.tsx mobile/src
 
   test:
     name: "4 · Tests"
@@ -156,7 +159,7 @@ jobs:
       TARGETS: ${{ needs.security.outputs.targets }}
       ARTLENS_INTEGRATION: "1"
       # Every target with a "Test <target>" step below; keep in sync when adding a module.
-      KNOWN_TARGETS: "ai api ci"
+      KNOWN_TARGETS: "ai api ci mobile"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -229,6 +232,39 @@ jobs:
         if: failure()
         run: docker compose --env-file .env -f infra/docker-compose.yml logs --tail 50
 
+  mobile:
+    name: "4 · Mobile app"
+    needs: security
+    if: contains(fromJson(needs.security.outputs.targets), 'mobile')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: npm run lint
+      - name: Type-check
+        if: ${{ !cancelled() }}
+        run: npm run typecheck
+      - name: Tests (coverage threshold in package.json)
+        if: ${{ !cancelled() }}
+        run: npm test -- --ci
+      # The app's own runtime packages. Moderate findings in Expo's build tooling are reported
+      # in the PR; high and critical ones fail the build.
+      - name: Dependency audit
+        if: ${{ !cancelled() }}
+        run: npm audit --omit=dev --audit-level=high
+
   coverage:
     name: "5 · Coverage (merged)"
     needs: test
@@ -274,7 +310,7 @@ jobs:
   ci-status:
     name: "CI status"
     if: always()
-    needs: [changes, quality, security, test, coverage]
+    needs: [changes, quality, security, test, mobile, coverage]
     runs-on: ubuntu-24.04
     steps:
       - name: Check job results

@@ -6,3 +6,5 @@ at,date,stage,what_changed,indexed_artworks,queries,match_inliers,recall_overall
 2026-11-10T13:05:00Z,2026-11-10,Visual words shortlist,Our own vocabulary over SIFT keypoints,10088,400,40,0.72,0.99,0.94,0.88,0.64,0.16,,3,,77.0,"comparison run, session log"
 2026-11-11T11:53:08Z,2026-11-11,Coverage check,Rejects matches covering < 2% of the artwork,10088,400,40,0.723,0.988,0.938,0.875,0.65,0.163,,2,,100.2,saved eval run (Mac under load)
 2026-11-12T09:19:16Z,2026-11-12,Duplicate records grouped,Same artwork under two records counted correct,10088,400,40,0.73,0.988,0.95,0.875,0.675,0.163,,0,,78.2,saved eval run
+2026-11-12T20:32:33Z,2026-11-12,Cluttered views added (baseline),New view: artwork fills 30–50% of a busy photo; same matcher,10088,420,40,0.681,0.971,0.943,0.829,0.643,0.186,0.048,0,189.3,579.6,saved eval run (synthetic-420)
+2026-11-12T23:06:54Z,2026-11-12,Centre-crop shortlist,Centre crops shortlist too; first real iPhone scan now matches,10088,420,40,0.771,0.986,0.957,0.871,0.643,0.229,0.06,0,290.7,661.4,saved eval run (synthetic-420)

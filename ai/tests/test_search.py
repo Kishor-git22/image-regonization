@@ -227,3 +227,57 @@ def test_coverage_is_part_of_every_checked_candidate(wiring):
     register(wiring, "met:2", image)
     checked = search._verified(None, fingerprint(image), ["met:2"], {})
     assert checked[0].coverage > 0.9
+
+
+class CallsQdrant(FakeQdrant):
+    """Answers each visual-words search in turn: the whole photo first, then each centre crop."""
+
+    def __init__(self, answers: list[list[tuple[str, float]]]):
+        super().__init__(hits=[])
+        self.answers = answers
+        self.calls = 0
+
+
+@pytest.fixture
+def per_call_words(monkeypatch, with_words):
+    def fake_search_words(client, indices, values, limit):
+        answer = client.answers[client.calls] if client.calls < len(client.answers) else []
+        client.calls += 1
+        return answer[:limit]
+
+    monkeypatch.setattr(search.index, "search_words", fake_search_words)
+    return with_words
+
+
+DECOYS = [(f"met:decoy{n}", 0.9 - n / 100) for n in range(search.VERIFY_TOP)]
+
+
+def test_an_artwork_lost_in_a_cluttered_photo_is_found_through_a_centre_crop(per_call_words):
+    from artlens_ai import views
+
+    image = artwork(3, (600, 500))
+    register(per_call_words, "met:1", image)
+    photo = views.cluttered(image, np.random.default_rng(7))
+    # The whole photo's shortlist is all background look-alikes; only the crops find the artwork.
+    client = CallsQdrant([DECOYS, [("met:1", 0.5)], [("met:1", 0.6)]])
+    result = run_search(jpeg(photo), None, client, FakeValkey())
+    assert result.status == "match"
+    assert result.artwork_id == "met:1"
+    assert client.calls == 1 + len(search.CENTRE_CROPS)
+
+
+def test_a_crop_cannot_force_a_wrong_match_because_geometry_still_decides(per_call_words):
+    register(per_call_words, "met:other", artwork(4, (600, 500)))
+    client = CallsQdrant([[], [("met:other", 0.9)], [("met:other", 0.9)]])
+    result = run_search(jpeg(artwork(5, (600, 500))), None, client, FakeValkey())
+    assert result.status == "no_match"
+
+
+def test_the_shortlist_keeps_the_whole_photo_first_then_adds_each_crop_without_repeats():
+    merged = search._merge(["a", "b"], [[("b", 1.0), ("c", 0.9)], [("c", 1.0), ("d", 0.5), ("d", 0.4)]])
+    assert merged == ["a", "b", "c", "d"]
+
+
+def test_centre_crops_give_descriptors_for_a_textured_photo_and_none_for_a_blank_one():
+    assert len(search._centre_descriptors(artwork(6, (600, 500)))) == len(search.CENTRE_CROPS)
+    assert search._centre_descriptors(np.full((500, 600, 3), 128, np.uint8)) == []

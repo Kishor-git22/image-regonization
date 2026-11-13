@@ -42,6 +42,10 @@ Commit messages decide the version: `feat:` → new minor version, `fix:` → pa
 
 The version is stamped into the packages at build time, so `pyproject.toml` and `uv.lock` never change on a release. Optional: a fine-grained token in the `RELEASE_PLEASE_TOKEN` secret (this repository only; Contents and Pull requests: read and write) lets CI run on the release pull request as well.
 
+## Mobile app job
+
+When `mobile/` changes, and on every full run, the "4 · Mobile app" job runs `npm ci`, ESLint, the TypeScript check, Jest with a 90% line-coverage threshold, and `npm audit --omit=dev --audit-level=high`. It needs only Node, so it runs alongside the Python tests and doesn't wait on the data services. `make mobile` runs the same steps locally.
+
 ## KPI report: `.github/workflows/kpi.yml`
 
 Every day at 06:00 UTC, and after every merge to `main`, rebuilds [docs/kpi/](kpi/README.md) and the KPI block in the main README from GitHub (pull requests, CI runs, issues, milestones, releases) and the repository (tests, endpoints), then commits the result to `main`.

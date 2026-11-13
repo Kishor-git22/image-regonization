@@ -1,0 +1,47 @@
+import * as SecureStore from 'expo-secure-store';
+
+import { MIN_API_KEY_LENGTH } from './config';
+
+export type Settings = { apiUrl: string; apiKey: string };
+
+const URL_KEY = 'artlens.apiUrl';
+const API_KEY_KEY = 'artlens.apiKey';
+// Stored in the iOS Keychain / Android Keystore, readable only while the phone is unlocked.
+const STORE_OPTIONS = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
+
+/** Normalise and check the settings form; returns the clean settings or a message for the user. */
+export function validateSettings(apiUrl: string, apiKey: string): Settings | { error: string } {
+  const url = apiUrl.trim().replace(/\/+$/, '');
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return { error: 'Enter the API address, for example http://192.168.1.20:8000' };
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return { error: 'The API address must start with http:// or https://' };
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash || (parsed.pathname && parsed.pathname !== '/')) {
+    return { error: 'Enter only the address and port, with no path or extra parts' };
+  }
+  const key = apiKey.trim();
+  if (key.length < MIN_API_KEY_LENGTH) {
+    return { error: `The API key is at least ${MIN_API_KEY_LENGTH} characters` };
+  }
+  return { apiUrl: `${parsed.protocol}//${parsed.host}`, apiKey: key };
+}
+
+export async function loadSettings(): Promise<Settings | null> {
+  const [apiUrl, apiKey] = await Promise.all([
+    SecureStore.getItemAsync(URL_KEY, STORE_OPTIONS),
+    SecureStore.getItemAsync(API_KEY_KEY, STORE_OPTIONS),
+  ]);
+  if (!apiUrl || !apiKey) return null;
+  const checked = validateSettings(apiUrl, apiKey);
+  return 'error' in checked ? null : checked;
+}
+
+export async function saveSettings(settings: Settings): Promise<void> {
+  await SecureStore.setItemAsync(URL_KEY, settings.apiUrl, STORE_OPTIONS);
+  await SecureStore.setItemAsync(API_KEY_KEY, settings.apiKey, STORE_OPTIONS);
+}

@@ -1,6 +1,7 @@
 import hmac
 import io
 import logging
+import time
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
@@ -22,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image
 from pydantic import BaseModel
 
-from artlens_api import catalog
+from artlens_api import activity, catalog
 from artlens_api.config import Settings, get_settings
 from artlens_api.health import CHECK_ERRORS, CHECKS
 from artlens_api.ratelimit import allow
@@ -58,7 +59,8 @@ ClientsDep = Annotated[dict, Depends(get_clients)]
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     get_settings()  # refuse to start with missing or weak configuration
-    get_clients()
+    clients = get_clients()
+    activity.configure(clients["ai"].data_dir)
     yield
     _clients.clear()
 
@@ -75,6 +77,21 @@ async def reject_oversized_body(request: Request, call_next):
     if declared.isdigit() and int(declared) > MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES:
         return JSONResponse({"detail": "Image is larger than 8 MB"}, status_code=413)
     return await call_next(request)
+
+
+@app.middleware("http")
+async def log_activity(request: Request, call_next):
+    # Registered after the size check, so it wraps it and logs its refusals too.
+    if not request.url.path.startswith("/v1/"):
+        return await call_next(request)
+    started = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        activity.record(request, 500, started)
+        raise
+    activity.record(request, response.status_code, started)
+    return response
 
 
 def require_api_key(settings: SettingsDep, x_api_key: Annotated[str | None, Header()] = None) -> str:
@@ -190,6 +207,7 @@ def health(settings: SettingsDep, response: Response) -> dict:
 
 @app.post("/v1/scan")
 def scan(
+    request: Request,
     api_key: ApiKeyDep,
     clients: ClientsDep,
     image: Annotated[UploadFile, File()],
@@ -211,7 +229,9 @@ def scan(
             matched = records.get(result.artwork_id) if result.status == "match" else None
             if matched and matched.get("duplicate_group"):
                 members = catalog.group_members(connection, [matched["duplicate_group"]])
-    return build_response(result, records, members)
+    response = build_response(result, records, members)
+    request.state.scan = (response.status, response.artwork["id"] if response.artwork else None)
+    return response
 
 
 @app.get("/v1/artworks/{artwork_id}/image")

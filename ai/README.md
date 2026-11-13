@@ -8,15 +8,17 @@ Everything that turns a photo into an answer, plus the commands that fill the ca
 photo ─► fingerprint (resize to 512 px; pHash; SIFT keypoints)
    ├─► pHash lookup in Valkey ── near-identical copy? ──► verify ──► match
    ▼
- SIFT keypoints ─► visual words ─► sparse search in Qdrant ─► top 50
+ SIFT keypoints ─► visual words ─► sparse search in Qdrant ─► top 10
+   + centre crops (70%, 50%) of the photo ─► visual words ─► top 10 each
    ▼
- SIFT + RANSAC against the top 10 ─► inlier count + where the photo sits on the original
+ SIFT + RANSAC against that shortlist (up to 30) ─► inlier count + where the photo sits on the original
    ▼
  ≥ 40 inliers ─► match      12–39 ─► candidates      < 12 ─► no_match
 ```
 
 - **pHash** catches screenshots and re-saved copies in milliseconds.
 - **Visual words** build the shortlist. Each SIFT keypoint is mapped to its nearest "word" in a 4 096-word vocabulary learned from our own artworks, and every artwork becomes a sparse tf-idf vector. A zoomed or cropped photo still shares many words with the full work.
+- **Centre crops** keep a busy background (a wall, a keyboard, a frame) from drowning the artwork: people aim at what they photograph. On the first real iPhone scan the artwork wasn't in the whole photo's top 50, but ranked 9th in the 50% crop.
 - **SIFT + RANSAC** is the proof: a homography with many consistent keypoints only exists between two views of the same flat surface. Vectors shortlist; geometry decides.
 - Until a vocabulary has been built, the shortlist falls back to the older skeleton (edge) vector.
 
@@ -37,7 +39,7 @@ Real test photos are named `<artwork_id>__<view>__<n>.jpg` (for example `met:436
 
 ## Current numbers
 
-10 088 artworks, 400 synthetic queries: full 99%, angled 95%, screen photo 88%, partial 68%, zoomed 16%; overall 73%. **0 wrong answers.** 44 groups of duplicate records (90 artworks). p95 78 ms. Synthetic views flatter the matcher; real photos are the next measurement.
+10 088 artworks, 420 synthetic queries: full 99%, angled 96%, cluttered 94%, screen photo 87%, partial 64%, zoomed 23%; overall 77%. **0 wrong answers.** 44 groups of duplicate records (90 artworks). p95 78 ms. Synthetic views flatter the matcher; real photos are the next measurement.
 
 ## Modules
 

@@ -32,8 +32,9 @@ Updated daily by a GitHub Action · last run 12 Nov 2026, 10:28 UTC · [full rep
 | | |
 |---|---|
 | Indexed | 10 088 artworks |
-| Recall (synthetic views) | full 99% · angled 95% · screen 88% · partial 68% · zoomed 16% · **0 wrong answers** |
-| Speed | p95 77 ms per scan, server side |
+| Recall (synthetic views) | full 99% · angled 96% · cluttered 94% · screen 87% · partial 64% · zoomed 23% · **0 wrong answers** |
+| Real phone | First iPhone scan recognised end to end (iPhone 14 Pro Max, 0.2–0.7 s) |
+| Speed | p95 661 ms per scan, server side, under load |
 | Next | The phone app, then real-photo measurements ([plan](docs/MASTER_PLAN.md)) |
 
 ## Quick start
@@ -56,6 +57,7 @@ Then `curl localhost:8000/health`. Before every commit, run `make ci`.
 
 | Topic | Read |
 |---|---|
+| The phone app: run it on your phone | [mobile/README.md](mobile/README.md) |
 | The API: endpoints, requests, errors | [backend/README.md](backend/README.md) |
 | How recognition works, and the AI commands | [ai/README.md](ai/README.md) |
 | Docker services, ports and settings | [infra/README.md](infra/README.md) |
@@ -71,7 +73,7 @@ backend/   the API (FastAPI)
 ai/        recognition: fingerprint, visual words, verification, ingest, evaluation
 infra/     Docker Compose for the data services
 docs/      plan, architecture, CI/CD
-mobile/    the phone app (next)
+mobile/    the phone app (Expo)
 data/      git-ignored: museum files, images, keypoints, index data
 ```
 
