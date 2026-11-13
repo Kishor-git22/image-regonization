@@ -145,6 +145,27 @@ def index_words(settings: Settings, client, rebuild_vocabulary: bool, words: int
     return result
 
 
+def index_one(settings: Settings, client, cache, artwork_id: str, image_path) -> bool:
+    """Make one newly stored artwork findable straight away, without a full rebuild.
+
+    Returns True when its visual words were stored too. Without a vocabulary yet, only the
+    fingerprint and pHash are stored; the next build_index run adds the words.
+    """
+    index.ensure_collection(client)
+    print_ = fingerprint_file(image_path)
+    index.store(client, cache, settings, artwork_id, print_)
+    model = vocabulary.load(vocabulary.path(settings.data_dir))
+    if model is None:
+        logger.warning("no vocabulary yet: %s is findable by pHash only until build_index runs", artwork_id)
+        return False
+    indices, values = vocabulary.weights(print_.descriptors, model)
+    if len(indices) == 0:
+        return False
+    index.ensure_words_collection(client)
+    index.store_words(client, [(artwork_id, indices, values)])
+    return True
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--limit", type=int, help="stop after this many newly indexed artworks")

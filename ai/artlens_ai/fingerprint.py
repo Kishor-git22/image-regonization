@@ -5,6 +5,7 @@ composition from lightness only (so gallery lighting and screen casts matter les
 the palette is a soft tie-break, and SIFT keypoints are what prove a match.
 """
 
+import math
 from dataclasses import dataclass
 
 import cv2
@@ -82,15 +83,25 @@ def skeleton(image: np.ndarray) -> np.ndarray:
 
     Colour is dropped on purpose: the same artwork under warm gallery light, on a
     screen, or in a faded print keeps its composition but not its colours.
+
+    Bit-for-bit repeatable on every machine: only +, -, *, sqrt and comparisons (exact in
+    IEEE arithmetic) and sequential sums are used. NumPy's vectorised arctan2 and float32
+    sums can round differently depending on where an array sits in memory (seen on x86 CI).
     """
     lightness = cv2.cvtColor(image, cv2.COLOR_BGR2LAB)[:, :, 0]
     lightness = cv2.GaussianBlur(lightness, (3, 3), 0)
-    dx = cv2.Sobel(lightness, cv2.CV_32F, 1, 0, ksize=3)
-    dy = cv2.Sobel(lightness, cv2.CV_32F, 0, 1, ksize=3)
-    magnitude = cv2.magnitude(dx, dy)
-    # Orientation is taken modulo 180°, so a line reads the same from either end.
-    angle = np.mod(np.arctan2(dy, dx), np.pi)
-    bucket = np.minimum((angle / np.pi * SKELETON_ORIENTATIONS).astype(np.int32), SKELETON_ORIENTATIONS - 1)
+    # From 8-bit input the Sobel values are whole numbers, so float64 holds them exactly.
+    dx = cv2.Sobel(lightness, cv2.CV_32F, 1, 0, ksize=3).astype(np.float64)
+    dy = cv2.Sobel(lightness, cv2.CV_32F, 0, 1, ksize=3).astype(np.float64)
+    magnitude = np.sqrt(dx * dx + dy * dy)
+    # Orientation is taken modulo 180°, so a line reads the same from either end: turn every
+    # gradient into the upper half-plane, then count the bucket borders it lies past.
+    flip = (dy < 0) | ((dy == 0) & (dx < 0))
+    fx, fy = np.where(flip, -dx, dx), np.where(flip, -dy, dy)
+    bucket = np.zeros(magnitude.shape, np.int64)
+    for border in range(1, SKELETON_ORIENTATIONS):
+        theta = border * math.pi / SKELETON_ORIENTATIONS
+        bucket += (fy * math.cos(theta) - fx * math.sin(theta)) >= 0
 
     height, width = magnitude.shape
     rows = np.linspace(0, height, SKELETON_GRID + 1).astype(int)
@@ -100,15 +111,16 @@ def skeleton(image: np.ndarray) -> np.ndarray:
         for column in range(SKELETON_GRID):
             tile_magnitude = magnitude[rows[row] : rows[row + 1], columns[column] : columns[column + 1]]
             tile_bucket = bucket[rows[row] : rows[row + 1], columns[column] : columns[column + 1]]
+            # bincount adds in a plain loop, so its sums do not depend on memory layout.
             histogram = np.bincount(
                 tile_bucket.ravel(), weights=tile_magnitude.ravel(), minlength=SKELETON_ORIENTATIONS
             )
-            density = tile_magnitude.mean() if tile_magnitude.size else 0.0
+            density = math.fsum(histogram.tolist()) / tile_magnitude.size if tile_magnitude.size else 0.0
             cells.append(np.append(histogram, density))
-    vector = np.concatenate(cells).astype(np.float32)
-    # Unit length, so overall contrast drops out and only the pattern remains.
-    norm = np.linalg.norm(vector)
-    return vector / norm if norm > 0 else vector
+    vector = np.concatenate(cells)
+    # Unit length, so overall contrast drops out and only the pattern remains. math.fsum is exact.
+    norm = math.sqrt(math.fsum((vector * vector).tolist()))
+    return (vector / norm if norm > 0 else vector).astype(np.float32)
 
 
 def palette(image: np.ndarray, colours: int = PALETTE_COLOURS) -> np.ndarray:

@@ -1,0 +1,122 @@
+"""The colour palette and skeleton drawing shown for uploaded artworks, and indexing one artwork."""
+
+import cv2
+import numpy as np
+import pytest
+from artlens_ai import appearance, build_index
+
+
+def two_colours() -> np.ndarray:
+    """A blue picture (BGR) with a yellow square covering a third of it."""
+    image = np.zeros((300, 400, 3), np.uint8)
+    image[:] = (200, 80, 40)  # blue in BGR
+    image[50:250, 100:300] = (30, 220, 220)  # yellow in BGR
+    return image
+
+
+def test_the_palette_lists_real_colours_biggest_first():
+    colours = appearance.palette_colours(two_colours())
+    assert [c["hex"] for c in colours] == ["#2850c8", "#dcdc1e"]
+    assert colours[0]["share"] == pytest.approx(2 / 3, abs=0.01)
+    assert sum(c["share"] for c in colours) == pytest.approx(1.0, abs=0.01)
+
+
+def test_the_palette_is_the_same_every_time():
+    image = np.random.default_rng(1).integers(0, 256, (120, 160, 3), dtype=np.uint8)
+    assert appearance.palette_colours(image) == appearance.palette_colours(image)
+
+
+def test_the_palette_has_at_most_five_colours_and_drops_specks():
+    image = np.random.default_rng(2).integers(0, 256, (120, 160, 3), dtype=np.uint8)
+    assert 1 <= len(appearance.palette_colours(image)) <= appearance.PALETTE_COLOURS
+    speck = two_colours()
+    speck[0:3, 0:3] = (255, 255, 255)  # 9 pixels of 120,000
+    assert len(appearance.palette_colours(speck)) == 2
+
+
+def test_a_one_colour_picture_has_one_colour():
+    image = np.full((50, 50, 3), (10, 20, 30), np.uint8)
+    assert appearance.palette_colours(image) == [{"hex": "#1e140a", "share": 1.0}]
+
+
+def _decode(png: bytes) -> np.ndarray:
+    return cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_GRAYSCALE)
+
+
+def test_the_skeleton_draws_the_edges_dark_on_white():
+    drawing = _decode(appearance.skeleton_png(two_colours()))
+    assert drawing.shape == (300, 400)
+    assert drawing[150, 50] == 255  # inside a plain area: white paper
+    assert drawing[150, 99:102].min() == 0  # the square's left edge: a dark line
+    assert (drawing == 0).mean() < 0.1  # mostly paper, not ink
+
+
+def test_a_plain_picture_has_an_empty_skeleton():
+    assert _decode(appearance.skeleton_png(np.full((80, 80, 3), 128, np.uint8))).min() == 255
+
+
+def test_big_pictures_are_drawn_at_most_1024_pixels():
+    big = cv2.resize(two_colours(), (3000, 2000), interpolation=cv2.INTER_NEAREST)
+    assert max(_decode(appearance.skeleton_png(big)).shape) == 1024
+
+
+# ---------- indexing one new artwork ----------
+
+
+@pytest.fixture
+def calls(monkeypatch):
+    seen = {"store": [], "words": []}
+    monkeypatch.setattr(build_index.index, "ensure_collection", lambda client: None)
+    monkeypatch.setattr(build_index.index, "ensure_words_collection", lambda client: None)
+    monkeypatch.setattr(
+        build_index.index, "store", lambda client, cache, settings, artwork_id, print_: seen["store"].append(artwork_id)
+    )
+    monkeypatch.setattr(
+        build_index.index, "store_words", lambda client, items: seen["words"].extend(i[0] for i in items)
+    )
+    return seen
+
+
+@pytest.fixture
+def photo(tmp_path):
+    path = tmp_path / "art.jpg"
+    rng = np.random.default_rng(3)
+    cv2.imwrite(str(path), rng.integers(0, 256, (400, 400, 3), dtype=np.uint8))
+    return path
+
+
+def test_a_new_artwork_gets_its_fingerprint_and_words(monkeypatch, calls, photo, tmp_path):
+    class Model:
+        pass
+
+    monkeypatch.setattr(build_index.vocabulary, "load", lambda source: Model())
+    monkeypatch.setattr(
+        build_index.vocabulary, "weights", lambda descriptors, model: (np.array([1, 5]), np.array([0.6, 0.8]))
+    )
+    settings = type("S", (), {"data_dir": tmp_path})()
+    assert build_index.index_one(settings, object(), object(), "gallery:abc", photo) is True
+    assert calls == {"store": ["gallery:abc"], "words": ["gallery:abc"]}
+
+
+def test_without_a_vocabulary_only_the_fingerprint_is_stored(monkeypatch, calls, photo, tmp_path):
+    monkeypatch.setattr(build_index.vocabulary, "load", lambda source: None)
+    settings = type("S", (), {"data_dir": tmp_path})()
+    assert build_index.index_one(settings, object(), object(), "gallery:abc", photo) is False
+    assert calls == {"store": ["gallery:abc"], "words": []}
+
+
+def test_an_artwork_with_no_keypoints_stores_no_words(monkeypatch, calls, photo, tmp_path):
+    monkeypatch.setattr(build_index.vocabulary, "load", lambda source: object())
+    monkeypatch.setattr(build_index.vocabulary, "weights", lambda descriptors, model: (np.zeros(0), np.zeros(0)))
+    settings = type("S", (), {"data_dir": tmp_path})()
+    assert build_index.index_one(settings, object(), object(), "gallery:abc", photo) is False
+    assert calls["words"] == []
+
+
+def test_shapes_that_differ_only_in_colour_are_drawn():
+    # Red and green of about the same lightness: invisible to a lightness-only edge finder.
+    image = np.zeros((200, 200, 3), np.uint8)
+    image[:] = cv2.cvtColor(np.uint8([[[60, 180, 160]]]), cv2.COLOR_LAB2BGR)[0, 0]
+    image[50:150, 50:150] = cv2.cvtColor(np.uint8([[[60, 80, 160]]]), cv2.COLOR_LAB2BGR)[0, 0]
+    drawing = _decode(appearance.skeleton_png(image))
+    assert drawing[100, 48:53].min() == 0

@@ -6,7 +6,7 @@ import time
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
-from artlens_ai import index, search
+from artlens_ai import build_index, index, search
 from artlens_ai.fingerprint import ImageError
 from artlens_ai.settings import Settings as AiSettings
 from fastapi import (
@@ -243,6 +243,32 @@ def scan(
     return response
 
 
+STORED_FILE_QUERIES = {
+    "image_path": "SELECT image_path FROM artworks WHERE id = %s AND image_path IS NOT NULL",
+    "skeleton_path": "SELECT skeleton_path FROM artworks WHERE id = %s AND skeleton_path IS NOT NULL",
+}
+
+
+def stored_file(ai_settings: AiSettings, artwork_id: str, column: Literal["image_path", "skeleton_path"]):
+    """The file an artwork row points to, only if it is inside the image folder."""
+    with catalog_connection(ai_settings) as connection:
+        row = connection.execute(STORED_FILE_QUERIES[column], (artwork_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Artwork not found")
+    path = (ai_settings.data_dir / row[0]).resolve()
+    images_root = (ai_settings.data_dir / "images").resolve()
+    if not path.is_relative_to(images_root) or not path.is_file():
+        logger.warning("%s for %s is missing or outside the image folder", column, artwork_id)
+        raise HTTPException(status_code=404, detail="Artwork not found")
+    return path
+
+
+@app.get("/v1/artworks/{artwork_id}/skeleton")
+def artwork_skeleton(artwork_id: str, api_key: ApiKeyDep, clients: ClientsDep) -> Response:
+    """The line drawing of an uploaded artwork. As with images, the path comes from the database."""
+    return FileResponse(stored_file(clients["ai"], artwork_id, "skeleton_path"), media_type="image/png")
+
+
 @app.get("/v1/artworks/{artwork_id}/image")
 def artwork_image(
     artwork_id: str,
@@ -256,18 +282,7 @@ def artwork_image(
     The path comes from the database, never from the request, so a crafted id
     cannot reach a file outside the image folder.
     """
-    with catalog_connection(clients["ai"]) as connection:
-        row = connection.execute(
-            "SELECT image_path FROM artworks WHERE id = %s AND image_path IS NOT NULL", (artwork_id,)
-        ).fetchone()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Artwork not found")
-    ai_settings = clients["ai"]
-    path = (ai_settings.data_dir / row[0]).resolve()
-    images_root = (ai_settings.data_dir / "images").resolve()
-    if not path.is_relative_to(images_root) or not path.is_file():
-        logger.warning("image for %s is missing or outside the image folder", artwork_id)
-        raise HTTPException(status_code=404, detail="Artwork not found")
+    path = stored_file(clients["ai"], artwork_id, "image_path")
     if w is not None and settings.small_images_enabled:
         if w not in thumbnails.ALLOWED_WIDTHS:
             raise HTTPException(status_code=422, detail=f"w must be one of {list(thumbnails.ALLOWED_WIDTHS)}")
@@ -351,4 +366,21 @@ def upload_artworks(
             connection, clients["ai"].data_dir, event_id, gallery_name, list(zip(items, photos, strict=True))
         )
     logger.info("%d artworks added to event %s from %s", len(saved), event_id, client)
-    return {"artworks": saved}
+    return {"artworks": [make_scannable(clients, artwork) for artwork in saved]}
+
+
+def make_scannable(clients: dict, artwork: dict) -> dict:
+    """Add a just-saved artwork to the matcher, so it can be scanned straight away.
+
+    The artwork is already saved; if this step fails it stays saved, and the next
+    build_index run indexes it.
+    """
+    ai_settings = clients["ai"]
+    try:
+        image_path = ai_settings.data_dir / artwork["image_path"]
+        build_index.index_one(ai_settings, clients["qdrant"], clients["valkey"], artwork["id"], image_path)
+        scannable = True
+    except Exception as exc:  # noqa: BLE001 - the upload succeeded; indexing can be redone later
+        logger.warning("could not index %s yet: %s", artwork["id"], type(exc).__name__)
+        scannable = False
+    return {"id": artwork["id"], "title": artwork["title"], "scannable": scannable}

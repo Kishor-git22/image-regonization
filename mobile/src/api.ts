@@ -13,6 +13,22 @@ export interface Artwork {
   source: string;
   sourceUrl: string | null;
   creditLine: string | null;
+  /** Only for artworks uploaded to a gallery event. */
+  gallery?: GalleryDetails;
+}
+
+export interface PaletteColour {
+  hex: string;
+  /** 0–1: how much of the picture this colour covers. */
+  share: number;
+}
+
+export interface GalleryDetails {
+  event: { name: string; gallery: string; city: string | null; startsOn: string; endsOn: string } | null;
+  price: string | null;
+  palette: PaletteColour[];
+  /** API path of the line drawing, loaded with the key in a header like the image. */
+  skeletonUrl: string | null;
 }
 
 export interface Artist {
@@ -66,6 +82,42 @@ function text(value: unknown): string | null {
 /** Only images served by this API are loaded, so the API key is never sent anywhere else. */
 const IMAGE_PATH = /^\/v1\/artworks\/[A-Za-z0-9:_-]{1,100}\/image$/;
 const WEB_LINK = /^https:\/\//;
+const SKELETON_PATH = /^\/v1\/artworks\/[A-Za-z0-9:_-]{1,100}\/skeleton$/;
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_COLOURS = 8;
+
+function readPalette(value: unknown): PaletteColour[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, MAX_COLOURS).flatMap((item) => {
+    if (!isRecord(item) || typeof item.hex !== 'string' || !HEX.test(item.hex)) return [];
+    const share = item.share;
+    if (typeof share !== 'number' || !Number.isFinite(share) || share < 0 || share > 1) return [];
+    return [{ hex: item.hex.toLowerCase(), share }];
+  });
+}
+
+function readEvent(value: unknown): GalleryDetails['event'] {
+  if (!isRecord(value)) return null;
+  const name = text(value.name);
+  const gallery = text(value.gallery);
+  const startsOn = text(value.starts_on);
+  const endsOn = text(value.ends_on);
+  if (!name || !gallery || !startsOn || !endsOn || !DAY.test(startsOn) || !DAY.test(endsOn)) return null;
+  return { name, gallery, city: text(value.city), startsOn, endsOn };
+}
+
+function readGallery(value: Record<string, unknown>): GalleryDetails | undefined {
+  // Only gallery uploads carry these fields; museum works never do.
+  if (!('palette' in value) && !('event' in value) && !('skeleton_url' in value)) return undefined;
+  const skeletonUrl = text(value.skeleton_url);
+  return {
+    event: readEvent(value.event),
+    price: text(value.price),
+    palette: readPalette(value.palette),
+    skeletonUrl: skeletonUrl && SKELETON_PATH.test(skeletonUrl) ? skeletonUrl : null,
+  };
+}
 
 function readArtwork(value: unknown): Artwork | null {
   if (!isRecord(value)) return null;
@@ -84,6 +136,7 @@ function readArtwork(value: unknown): Artwork | null {
     source,
     sourceUrl: sourceUrl && WEB_LINK.test(sourceUrl) ? sourceUrl : null,
     creditLine: text(value.credit_line),
+    gallery: readGallery(value),
   };
 }
 

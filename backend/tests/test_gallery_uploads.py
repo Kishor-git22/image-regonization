@@ -192,7 +192,11 @@ def test_artworks_are_uploaded_to_the_event_without_their_gps(live, database):
     details = [GOOD, GOOD | {"title": "Second", "year": "2024", "price": "₹40,000"}]
     response = upload(live, event_id, [gps_photo(), make_image()], details)
     assert response.status_code == 201
-    assert [a["title"] for a in response.json()["artworks"]] == ["Temple at dusk", "Second"]
+    # The test clients have no real Qdrant, so indexing fails and the upload still succeeds.
+    assert [(a["title"], a["scannable"]) for a in response.json()["artworks"]] == [
+        ("Temple at dusk", False),
+        ("Second", False),
+    ]
     with connect(database) as connection:
         rows = connection.execute(
             "SELECT licence, source, event_id, rights_confirmed_at IS NOT NULL, credit_line, image_path, price"
@@ -201,6 +205,10 @@ def test_artworks_are_uploaded_to_the_event_without_their_gps(live, database):
     assert [r[:5] for r in rows] == [("gallery", "gallery", event_id, True, "Gallery ABC")] * 2
     assert rows[1][6] == "₹40,000"
     assert b"Secret Phone" not in (database.data_dir / rows[0][5]).read_bytes()
+    with connect(database) as connection:
+        palette, skeleton = connection.execute("SELECT palette, skeleton_path FROM artworks LIMIT 1").fetchone()
+    assert palette[0]["hex"].startswith("#") and 0 < palette[0]["share"] <= 1
+    assert (database.data_dir / skeleton).read_bytes().startswith(b"\x89PNG")
     events = live.get("/v1/galleries/1/events", headers=KEY).json()["events"]
     assert next(e for e in events if e["id"] == event_id)["artwork_count"] == 2
 
@@ -260,3 +268,23 @@ def test_a_museum_artwork_must_still_be_cc0(database):
             "INSERT INTO artworks (id, source, source_id, title, source_url, image_url, licence)"
             " VALUES ('met:x', 'met', 'x', 't', 'u', 'u', 'gallery')"
         )
+
+
+@integration
+def test_a_new_artwork_is_indexed_straight_away(live, database, monkeypatch):
+    indexed = []
+    monkeypatch.setattr(
+        main.build_index,
+        "index_one",
+        lambda settings, client, cache, artwork_id, path: indexed.append((artwork_id, path.is_file())),
+    )
+    response = upload(live, _event(database), [make_image()], [GOOD])
+    saved = response.json()["artworks"]
+    assert saved[0]["scannable"] is True
+    assert indexed == [(saved[0]["id"], True)]
+
+
+@integration
+def test_a_failed_upload_leaves_no_skeleton_behind(live, database):
+    upload(live, _event(database), [make_image(), b"not an image"], [GOOD, GOOD])
+    assert not list((database.data_dir / "images" / "gallery").glob("*"))

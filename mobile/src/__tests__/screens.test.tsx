@@ -304,6 +304,49 @@ describe('ResultScreen', () => {
     expect(Linking.openURL).toHaveBeenCalledWith('https://www.metmuseum.org/x');
   });
 
+  it('shows a gallery artwork with its event, price, palette and skeleton', async () => {
+    const upload = {
+      ...artwork,
+      id: 'gallery:abc',
+      imageUrl: '/v1/artworks/gallery:abc/image',
+      source: 'Gallery ABC',
+      sourceUrl: null,
+      creditLine: 'Gallery ABC',
+      gallery: {
+        event: { name: 'Temple Lines', gallery: 'Gallery ABC', city: 'Chennai', startsOn: '2026-11-13', endsOn: '2026-11-15' },
+        price: '₹40,000',
+        palette: [
+          { hex: '#2850c8', share: 0.67 },
+          { hex: '#dcdc1e', share: 0.33 },
+        ],
+        skeletonUrl: '/v1/artworks/gallery:abc/skeleton',
+      },
+    };
+    await show({ status: 'match', artwork: upload, artist: { name: 'R. Kumar', life: null }, duplicates: [] });
+    expect(screen.getByText('Temple Lines · Fri 13 – Sun 15 Nov 2026 · Chennai')).toBeTruthy();
+    expect(screen.getByText('₹40,000')).toBeTruthy();
+    expect(screen.queryByText('View at the museum')).toBeNull();
+    expect(screen.getByLabelText('Colour palette: #2850c8 67%, #dcdc1e 33%')).toBeTruthy();
+    expect(screen.getByText('#2850C8 · 67%')).toBeTruthy();
+    expect(screen.getByTestId('swatch-#2850c8').props.style).toEqual(expect.objectContaining({ flex: 0.67, backgroundColor: '#2850c8' }));
+    const image = () => screen.getByLabelText(/Temple at dusk|Wheat Field/);
+    expect(image().props.source.uri).toContain('/v1/artworks/gallery:abc/image');
+    await fireEvent.press(screen.getByLabelText('Skeleton view'));
+    expect(screen.getByLabelText(/^Skeleton drawing of/).props.source).toEqual({
+      uri: 'http://192.168.1.20:8000/v1/artworks/gallery:abc/skeleton',
+      headers: { 'X-API-Key': settings.apiKey },
+    });
+    expect(screen.queryByLabelText('View full size')).toBeNull();
+    await fireEvent.press(screen.getByText('Show artwork'));
+    expect(screen.queryByLabelText(/^Skeleton drawing of/)).toBeNull();
+  });
+
+  it('shows no palette or skeleton for a museum work', async () => {
+    await show({ status: 'match', artwork, artist: null, duplicates: [] });
+    expect(screen.queryByText('Colour palette')).toBeNull();
+    expect(screen.queryByLabelText('Skeleton view')).toBeNull();
+  });
+
   it('offers candidates when it is not sure', async () => {
     await show({
       status: 'candidates',
