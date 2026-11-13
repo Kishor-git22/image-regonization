@@ -9,6 +9,7 @@ summary vector of the whole image loses exactly that.
 Nothing here is pretrained: the centres come from k-means over the indexed artworks.
 """
 
+import math
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -97,10 +98,12 @@ def weigh(distinct: np.ndarray, counts: np.ndarray, idf: np.ndarray) -> tuple[np
     values = counts.astype(np.float32) * idf[distinct]
     keep = values > 0
     distinct, values = distinct[keep], values[keep]
-    norm = np.linalg.norm(values)
+    # math.fsum is exact, so the weights are bit-for-bit the same on every CPU. np.linalg.norm
+    # can round differently depending on where the array sits in memory (seen on x86 CI).
+    norm = math.sqrt(math.fsum((values.astype(np.float64) ** 2).tolist()))
     if norm == 0:
         return np.zeros(0, np.int32), np.zeros(0, np.float32)
-    return distinct.astype(np.int32), (values / norm).astype(np.float32)
+    return distinct.astype(np.int32), (values.astype(np.float64) / norm).astype(np.float32)
 
 
 def weights(descriptors: np.ndarray, vocabulary: Vocabulary) -> tuple[np.ndarray, np.ndarray]:
