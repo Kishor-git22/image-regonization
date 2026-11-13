@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.8.2](https://github.com/Kishor-git22/image-regonization/compare/v1.8.1...v1.8.2) (2026-11-13)
+
+
+### Documentation
+
+* replace real-photo collection with the gallery events plan ([94a87c3](https://github.com/Kishor-git22/image-regonization/commit/94a87c3cf49962579aea5394bcf713de1539c834))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([bc7f897](https://github.com/Kishor-git22/image-regonization/commit/bc7f897a29e679de273a7c5ce53c62d7c158230d))
+
 ## [1.8.1](https://github.com/Kishor-git22/image-regonization/compare/v1.8.0...v1.8.1) (2026-11-13)
 
 
