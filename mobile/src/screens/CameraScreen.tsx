@@ -22,11 +22,13 @@ interface CameraScreenProps {
   error: string | null;
   onCapture: (photo: Photo, crop: ReturnType<typeof cropForFrame>) => void;
   onSettings: () => void;
+  /** Opens the galleries map; the button is hidden when this is missing or switched off. */
+  onGalleries?: () => void;
   /** Shown at the top of the camera view, for example scans waiting for signal. */
   banner?: ReactNode;
 }
 
-export function CameraScreen({ busy, error, onCapture, onSettings, banner }: CameraScreenProps) {
+export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, banner }: CameraScreenProps) {
   const { hasPermission, requestPermission } = useCameraPermission();
   const device = useCameraDevice('back');
   const photoOutput = usePhotoOutput({});
@@ -90,6 +92,12 @@ export function CameraScreen({ busy, error, onCapture, onSettings, banner }: Cam
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <View style={styles.topBar}>
         <FrameModePicker mode={mode} onChange={setMode} />
+        {features.galleries && onGalleries ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Galleries" onPress={onGalleries} style={styles.galleryButton} hitSlop={8}>
+            <Ionicons name="business-outline" size={16} color={colors.onChrome} />
+            <Text style={styles.galleryLabel}>Gallery</Text>
+          </Pressable>
+        ) : null}
         <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={onSettings} style={styles.iconButton} hitSlop={8}>
           <Ionicons name="settings-outline" size={22} color={colors.onChrome} />
         </Pressable>
@@ -194,6 +202,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     paddingVertical: space.md,
   },
+  galleryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    marginRight: space.xs,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(244,240,232,0.14)',
+  },
+  galleryLabel: { color: colors.onChrome, fontSize: 13, fontWeight: '600' },
   iconButton: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   camera: { flex: 1, overflow: 'hidden', borderRadius: radius.lg, marginHorizontal: space.sm },
   dim: { position: 'absolute', backgroundColor: 'rgba(16,15,13,0.55)' },

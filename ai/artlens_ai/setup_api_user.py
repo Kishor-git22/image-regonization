@@ -15,7 +15,7 @@ from artlens_ai.settings import Settings
 
 logger = logging.getLogger(__name__)
 
-READABLE_TABLES = ("artworks", "artists")
+READABLE_TABLES = ("artworks", "artists", "galleries", "events")
 
 
 def run(settings: Settings) -> None:

@@ -7,6 +7,7 @@
  *   EXPO_PUBLIC_FRAME_MODES=false     one fixed frame, no Portrait / Landscape buttons
  *   EXPO_PUBLIC_AUTO_FRAME=false      no Auto button: the frame never fits itself to the artwork
  *   EXPO_PUBLIC_AUTO_CAPTURE=false    in Auto, the visitor always taps the shutter themselves
+ *   EXPO_PUBLIC_GALLERIES=false       no Gallery button: no map of galleries and their events
  *
  * EXPO_PUBLIC_ values are built into the app, so they are switches, never secrets.
  */
@@ -22,4 +23,5 @@ export const features = {
   frameModes: enabled(process.env.EXPO_PUBLIC_FRAME_MODES),
   autoFrame: enabled(process.env.EXPO_PUBLIC_AUTO_FRAME),
   autoCapture: enabled(process.env.EXPO_PUBLIC_AUTO_CAPTURE),
+  galleries: enabled(process.env.EXPO_PUBLIC_GALLERIES),
 };

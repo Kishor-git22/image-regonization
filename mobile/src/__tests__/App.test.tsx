@@ -146,3 +146,21 @@ it('opens a saved scan once it has finished', async () => {
   expect(await screen.findByText('Scan another')).toBeTruthy();
   expect(mockQueue.dismiss).toHaveBeenCalledWith('q1');
 });
+
+it('goes from the camera to the galleries map, into a gallery, and back', async () => {
+  jest.mocked(loadSettings).mockResolvedValue(settings);
+  const abc = { id: 1, name: 'Gallery ABC', city: 'Chennai', latitude: 13.08, longitude: 80.27, has_events: true };
+  const reply = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+  globalThis.fetch = jest
+    .fn()
+    .mockResolvedValueOnce(reply({ galleries: [abc] }))
+    .mockResolvedValueOnce(reply({ gallery: abc, events: [] }))
+    .mockResolvedValueOnce(reply({ galleries: [abc] })) as unknown as typeof fetch;
+  await render(<App />);
+  await fireEvent.press(await screen.findByLabelText('Galleries'));
+  await fireEvent.press(await screen.findByLabelText('Gallery ABC, Chennai, has events'));
+  expect(await screen.findByText('No events yet. Check back for the next weekend show.')).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('Back to the map'));
+  await fireEvent.press(await screen.findByLabelText('Back to the camera'));
+  expect(await screen.findByLabelText('Scan')).toBeTruthy();
+});
