@@ -94,14 +94,34 @@ describe('CameraScreen', () => {
     mockTakePicture.mockResolvedValue({ uri: 'file:///p.jpg', width: 3024, height: 4032 });
     const onCapture = jest.fn();
     await render(<CameraScreen busy={null} error={null} onCapture={onCapture} onSettings={jest.fn()} />);
-    expect(screen.queryByText('Fit the artwork inside the frame')).toBeNull();
+    expect(screen.queryByText('Fit the tall artwork inside the frame')).toBeNull();
     await fireEvent(screen.getByTestId('camera-area'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 800 } } });
-    expect(screen.getByText('Fit the artwork inside the frame')).toBeTruthy();
+    expect(screen.getByText('Fit the tall artwork inside the frame')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Scan'));
+    // Portrait frame in a 400x800 preview: 360x480 at (20, 160), mapped back onto the photo.
     await waitFor(() =>
       expect(onCapture).toHaveBeenCalledWith(
         { uri: 'file:///p.jpg', width: 3024, height: 4032 },
-        { originX: 665, originY: 806, width: 1694, height: 2420 },
+        { originX: 605, originY: 806, width: 1814, height: 2420 },
+      ),
+    );
+  });
+
+  it('switches to a wide frame for a landscape artwork', async () => {
+    mockTakePicture.mockResolvedValue({ uri: 'file:///p.jpg', width: 3024, height: 4032 });
+    const onCapture = jest.fn();
+    await render(<CameraScreen busy={null} error={null} onCapture={onCapture} onSettings={jest.fn()} />);
+    await fireEvent(screen.getByTestId('camera-area'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 800 } } });
+    expect(screen.getByRole('radio', { name: 'Portrait' })).toBeSelected();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Landscape' }));
+    expect(screen.getByRole('radio', { name: 'Landscape' })).toBeSelected();
+    expect(screen.getByText('Fit the wide artwork inside the frame')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Scan'));
+    // Landscape frame in a 400x800 preview: 360x270 at (20, 265).
+    await waitFor(() =>
+      expect(onCapture).toHaveBeenCalledWith(
+        { uri: 'file:///p.jpg', width: 3024, height: 4032 },
+        { originX: 605, originY: 1336, width: 1814, height: 1360 },
       ),
     );
   });
@@ -113,15 +133,27 @@ describe('CameraScreen', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not be taken/);
   });
 
-  it('shows progress and the last error, and has a light and settings', async () => {
-    const onSettings = jest.fn();
-    await render(<CameraScreen busy="Sending to ArtLens…" error="No connection" onCapture={jest.fn()} onSettings={onSettings} />);
+  it('shows progress while scanning, with the shutter disabled', async () => {
+    await render(<CameraScreen busy="Sending to ArtLens…" error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
     expect(screen.getByText('Sending to ArtLens…')).toBeTruthy();
-    expect(screen.getByRole('alert')).toHaveTextContent('No connection');
-    await fireEvent.press(screen.getByText('Light on'));
-    expect(screen.getByText('Light off')).toBeTruthy();
-    await fireEvent.press(screen.getByText('Settings'));
+    expect(screen.getByLabelText('Scan')).toBeDisabled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows the last error, and has a light and settings', async () => {
+    const onSettings = jest.fn();
+    await render(<CameraScreen busy={null} error="No connection" onCapture={jest.fn()} onSettings={onSettings} />);
+    expect(screen.getByRole('alert')).toHaveTextContent(/No connection/);
+    await fireEvent.press(screen.getByLabelText('Light on'));
+    expect(screen.getByLabelText('Light off')).toBeSelected();
+    await fireEvent.press(screen.getByLabelText('Settings'));
     expect(onSettings).toHaveBeenCalled();
+  });
+
+  it('shows a banner inside the camera view', async () => {
+    const { Text } = jest.requireActual('react-native');
+    await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} banner={<Text>2 waiting</Text>} />);
+    expect(screen.getByText('2 waiting')).toBeTruthy();
   });
 });
 

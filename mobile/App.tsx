@@ -1,6 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { type ScanResult, ScanError, scan } from './src/api';
 import { deviceHeaders } from './src/device';
@@ -68,27 +69,32 @@ export default function App() {
   }
 
   return (
-    <>
+    <SafeAreaProvider>
       <StatusBar style={screen === 'camera' ? 'light' : 'dark'} />
       {screen === 'loading' ? <View style={styles.screen} /> : null}
       {screen === 'settings' ? <SettingsScreen initial={settings} onSave={handleSave} /> : null}
       {screen === 'camera' ? (
-        <>
-          <CameraScreen busy={busy} error={error} onCapture={handleCapture} onSettings={() => setScreen('settings')} />
-          <QueueBanner
-            waiting={queue.waiting}
-            ready={queue.ready}
-            onOpen={(id, finished) => {
-              queue.dismiss(id);
-              setResult(finished);
-              setScreen('result');
-            }}
-          />
-        </>
+        <CameraScreen
+          busy={busy}
+          error={error}
+          onCapture={handleCapture}
+          onSettings={() => setScreen('settings')}
+          banner={
+            <QueueBanner
+              waiting={queue.waiting}
+              ready={queue.ready}
+              onOpen={(id, finished) => {
+                queue.dismiss(id);
+                setResult(finished);
+                setScreen('result');
+              }}
+            />
+          }
+        />
       ) : null}
       {screen === 'result' && result && settings ? (
         <ResultScreen result={result} settings={settings} device={device} onDone={() => setScreen('camera')} />
       ) : null}
-    </>
+    </SafeAreaProvider>
   );
 }
