@@ -1,18 +1,18 @@
 # ArtLens KPI report
 
-Updated 13 Nov 2026, 10:43 UTC by the daily KPI job · covering 09 Nov 2026 to 13 Nov 2026.
+Updated 13 Nov 2026, 10:51 UTC by the daily KPI job · covering 09 Nov 2026 to 13 Nov 2026.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **77%** 🔴 | **0** 🟢 | **661 ms** 🟢 | **10,088** | **268** | **76%** 🔴 | **3 min** 🟢 | **34** | **14** | **0%** | **—** | **14** |
+| **77%** 🔴 | **0** 🟢 | **661 ms** 🟢 | **10,088** | **270** | **93%** 🟢 | **3 min** 🟢 | **35** | **14** | **0%** | **—** | **15** |
 
 ## For the CEO
 
 - **Running cost:** $0 a month. Everything is free and runs locally.
 - **Catalog:** 10,088 artworks indexed, 20% of the 50,000 cap.
 - **Recognition:** 77% of test photos recognised, 0 wrong answers.
-- **Delivery:** 34 changes merged, 14 releases.
+- **Delivery:** 35 changes merged, 14 releases.
 
 **Top risks**
 
@@ -80,7 +80,7 @@ paying customers, comes only once the app is live.
 | Milestone | Due | Closed | Open | Progress |
 |---|---|--:|--:|---|
 | Week 1 – Matcher safety and CI | 2026-11-18 | 13 | 0 | ██████████ 100% |
-| Weeks 2–4 – Thin phone app | 2026-12-09 | 13 | 3 | ████████░░ 81% |
+| Weeks 2–4 – Thin phone app | 2026-12-09 | 15 | 3 | ████████░░ 83% |
 | Week 5 – Real-photo baseline | 2026-12-16 | 0 | 3 | ░░░░░░░░░░ 0% |
 | Weeks 6–8 – Matcher fixes from real numbers | 2027-01-06 | 0 | 3 | ░░░░░░░░░░ 0% |
 | ArtLens-1 – Our own model | 2027-01-20 | 0 | 4 | ░░░░░░░░░░ 0% |
@@ -91,28 +91,28 @@ paying customers, comes only once the app is live.
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Fri 13 Nov | 15 | 3 min | 22 | 64% | 2.7 min | 9 | 7 | 268 |
-| Thu 12 Nov | 5 | 7 min | 11 | 73% | 2.9 min | 2 | 3 | 231 |
-| Wed 11 Nov | 11 | 3 min | 19 | 89% | 2.5 min | 3 | 4 | 179 |
+| Fri 13 Nov | 16 | 3 min | 16 | 100% | 2.7 min | 9 | 8 | 270 |
+| Thu 12 Nov | 5 | 7 min | 8 | 88% | 2.9 min | 2 | 3 | 231 |
+| Wed 11 Nov | 11 | 3 min | 15 | 93% | 2.6 min | 3 | 4 | 179 |
 | Tue 10 Nov | 3 | 3 min | 7 | 86% | 0.9 min | 0 | 0 | 142 |
 
 ## Weekly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 09 Nov – 15 Nov | 34 | 3 min | 59 | 76% | 2.6 min | 14 | 14 | 268 |
+| 09 Nov – 15 Nov | 35 | 3 min | 46 | 93% | 2.6 min | 14 | 15 | 270 |
 
 ## Bi-weekly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 09 Nov – 22 Nov | 34 | 3 min | 59 | 76% | 2.6 min | 14 | 14 | 268 |
+| 09 Nov – 22 Nov | 35 | 3 min | 46 | 93% | 2.6 min | 14 | 15 | 270 |
 
 ## Monthly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Nov 2026 | 34 | 3 min | 59 | 76% | 2.6 min | 14 | 14 | 268 |
+| Nov 2026 | 35 | 3 min | 46 | 93% | 2.6 min | 14 | 15 | 270 |
 
 ## Definitions
 
