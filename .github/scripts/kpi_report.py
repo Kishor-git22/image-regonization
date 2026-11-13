@@ -46,6 +46,7 @@ METRICS = (
 )  # fmt: skip
 VIEWS = ("full", "angled", "screen", "partial", "zoomed")
 SOURCE_DIRS = ("backend/artlens_api", "ai/artlens_ai")
+RELEASE_BOT_BRANCH = "release-please--"
 TEST_DIRS = ("backend/tests", "ai/tests", ".github/scripts")
 MAX_PAGES = 20
 
@@ -204,6 +205,9 @@ def shape(raw: dict) -> Data:
     runs = []
     for run in raw["runs"]:
         if run.get("status") != "completed" or run.get("conclusion") not in ("success", "failure"):
+            continue
+        # The release bot's PRs start no jobs, and GitHub marks those runs failed: not a test result.
+        if (run.get("head_branch") or "").startswith(RELEASE_BOT_BRANCH):
             continue
         started, ended = _when(run["run_started_at"] or run["created_at"]), _when(run["updated_at"])
         runs.append(

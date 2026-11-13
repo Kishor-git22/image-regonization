@@ -322,3 +322,23 @@ def test_the_script_refuses_to_run_without_a_token(monkeypatch, capsys):
     monkeypatch.setenv("GITHUB_REPOSITORY", "a/b")
     assert kpi.main([]) == 2
     assert "GH_TOKEN" in capsys.readouterr().err
+
+
+def _run(conclusion: str, branch: str) -> dict:
+    return {"status": "completed", "conclusion": conclusion, "run_started_at": "2026-11-12T10:00:00Z",
+            "created_at": "2026-11-12T10:00:00Z", "updated_at": "2026-11-12T10:01:00Z",
+            "head_branch": branch, "event": "pull_request"}  # fmt: skip
+
+
+def test_release_bot_runs_do_not_count_towards_the_ci_pass_rate():
+    raw = _raw()
+    raw["runs"] = [_run("success", "feat/x"), _run("failure", "release-please--branches--main--components--artlens")]
+    data = kpi.shape(raw)
+    assert len(data.runs) == 1
+    assert kpi.headline(data, [], 0)["ci_pass_rate"] == 1.0
+
+
+def test_a_real_failure_still_lowers_the_ci_pass_rate():
+    raw = _raw()
+    raw["runs"] = [_run("success", "feat/x"), _run("failure", "fix/y")]
+    assert kpi.headline(kpi.shape(raw), [], 0)["ci_pass_rate"] == 0.5
