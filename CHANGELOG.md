@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.9.0](https://github.com/Kishor-git22/image-regonization/compare/v1.8.2...v1.9.0) (2026-11-13)
+
+
+### Features
+
+* **app:** upload artworks to a gallery event ([676a8bd](https://github.com/Kishor-git22/image-regonization/commit/676a8bdc4034258ffa2b97c32dcb8073ed5c884a))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([fb2dfa3](https://github.com/Kishor-git22/image-regonization/commit/fb2dfa37453824ee6f808c657063daa283a6f176))
+
 ## [1.8.2](https://github.com/Kishor-git22/image-regonization/compare/v1.8.1...v1.8.2) (2026-11-13)
 
 
