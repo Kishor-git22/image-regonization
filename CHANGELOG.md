@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.8.1](https://github.com/Kishor-git22/image-regonization/compare/v1.8.0...v1.8.1) (2026-11-13)
+
+
+### Bug Fixes
+
+* **kpi:** leave release-bot runs out of the CI pass rate ([f8ef30a](https://github.com/Kishor-git22/image-regonization/commit/f8ef30ae9b196798c8c4be9d72576184556a89ef))
+* **kpi:** leave release-bot runs out of the CI pass rate ([6e4862a](https://github.com/Kishor-git22/image-regonization/commit/6e4862a52373d06e62ef5d0aeacc273313a856a3)), closes [#67](https://github.com/Kishor-git22/image-regonization/issues/67)
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([4b3aba3](https://github.com/Kishor-git22/image-regonization/commit/4b3aba34a9f38b7c3ca4efba7c2c5338926dd37e))
+
 ## [1.8.0](https://github.com/Kishor-git22/image-regonization/compare/v1.7.0...v1.8.0) (2026-11-13)
 
 
