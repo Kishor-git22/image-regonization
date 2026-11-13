@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.4.0](https://github.com/Kishor-git22/image-regonization/compare/v1.3.0...v1.4.0) (2026-11-13)
+
+
+### Features
+
+* scans survive weak signal, and results load small images first ([eaabce9](https://github.com/Kishor-git22/image-regonization/commit/eaabce9ed0d8a9fa413352bca1c13f5d5f2f9bb9))
+* scans survive weak signal, and results load small images first ([25bd03f](https://github.com/Kishor-git22/image-regonization/commit/25bd03f880f990e35f9dd451dd0f018759d05e1f)), closes [#46](https://github.com/Kishor-git22/image-regonization/issues/46)
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([4efaf6b](https://github.com/Kishor-git22/image-regonization/commit/4efaf6bba67928b1d481ce2af60e1d70822ec14d))
+
 ## [1.3.0](https://github.com/Kishor-git22/image-regonization/compare/v1.2.0...v1.3.0) (2026-11-13)
 
 
