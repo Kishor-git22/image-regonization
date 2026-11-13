@@ -1,18 +1,18 @@
 # ArtLens KPI report
 
-Updated 13 Nov 2026, 05:20 UTC by the daily KPI job · covering 09 Nov 2026 to 13 Nov 2026.
+Updated 13 Nov 2026, 07:02 UTC by the daily KPI job · covering 09 Nov 2026 to 13 Nov 2026.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **77%** 🔴 | **0** 🟢 | **661 ms** 🟢 | **10,088** | **260** | **79%** 🔴 | **3 min** 🟢 | **27** | **9** | **0%** | **—** | **11** |
+| **77%** 🔴 | **0** 🟢 | **661 ms** 🟢 | **10,088** | **260** | **78%** 🔴 | **3 min** 🟢 | **28** | **11** | **0%** | **—** | **11** |
 
 ## For the CEO
 
 - **Running cost:** $0 a month. Everything is free and runs locally.
 - **Catalog:** 10,088 artworks indexed, 20% of the 50,000 cap.
 - **Recognition:** 77% of test photos recognised, 0 wrong answers.
-- **Delivery:** 27 changes merged, 9 releases.
+- **Delivery:** 28 changes merged, 11 releases.
 
 **Top risks**
 
@@ -62,7 +62,7 @@ paying customers, comes only once the app is live.
 
 | DORA metric | Value | How it is measured |
 |---|--:|---|
-| Release frequency | 9 | Published GitHub releases |
+| Release frequency | 11 | Published GitHub releases |
 | Lead time for changes | 3 min | Pull request opened to merged, median |
 | Change failure rate | 0% | Share of CI runs on main that failed |
 | Time to recover | — | Failed CI run on main to the next passing one, median |
@@ -89,7 +89,7 @@ paying customers, comes only once the app is live.
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Fri 13 Nov | 8 | 3 min | 11 | 64% | 2.6 min | 4 | 4 | 260 |
+| Fri 13 Nov | 9 | 3 min | 13 | 62% | 2.7 min | 6 | 4 | 260 |
 | Thu 12 Nov | 5 | 7 min | 11 | 73% | 2.9 min | 2 | 3 | 231 |
 | Wed 11 Nov | 11 | 3 min | 19 | 89% | 2.5 min | 3 | 4 | 179 |
 | Tue 10 Nov | 3 | 3 min | 7 | 86% | 0.9 min | 0 | 0 | 142 |
@@ -98,19 +98,19 @@ paying customers, comes only once the app is live.
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 09 Nov – 15 Nov | 27 | 3 min | 48 | 79% | 2.5 min | 9 | 11 | 260 |
+| 09 Nov – 15 Nov | 28 | 3 min | 50 | 78% | 2.5 min | 11 | 11 | 260 |
 
 ## Bi-weekly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 09 Nov – 22 Nov | 27 | 3 min | 48 | 79% | 2.5 min | 9 | 11 | 260 |
+| 09 Nov – 22 Nov | 28 | 3 min | 50 | 78% | 2.5 min | 11 | 11 | 260 |
 
 ## Monthly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Nov 2026 | 27 | 3 min | 48 | 79% | 2.5 min | 9 | 11 | 260 |
+| Nov 2026 | 28 | 3 min | 50 | 78% | 2.5 min | 11 | 11 | 260 |
 
 ## Definitions
 
