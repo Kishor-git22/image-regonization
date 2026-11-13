@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.7.0](https://github.com/Kishor-git22/image-regonization/compare/v1.6.0...v1.7.0) (2026-11-13)
+
+
+### Features
+
+* **app:** hands-free mode takes the photo once the auto frame is perfect ([885fea7](https://github.com/Kishor-git22/image-regonization/commit/885fea7de5a3da8c6d557a3c8be0e51c080127c0))
+* **app:** hands-free mode takes the photo once the auto frame is perfect ([b30905a](https://github.com/Kishor-git22/image-regonization/commit/b30905aa49f7d2f4ccafc1f32dd48c21c7d8db40)), closes [#17](https://github.com/Kishor-git22/image-regonization/issues/17)
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([eced367](https://github.com/Kishor-git22/image-regonization/commit/eced367a7a3797bc7c8488d65c07a35934355f05))
+
 ## [1.6.0](https://github.com/Kishor-git22/image-regonization/compare/v1.5.1...v1.6.0) (2026-11-13)
 
 
