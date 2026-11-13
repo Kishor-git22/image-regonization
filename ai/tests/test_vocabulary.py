@@ -144,3 +144,19 @@ def test_a_malformed_vocabulary_is_refused(tmp_path):
     np.savez(destination, centres=np.ones((4, 64), np.float32), idf=np.ones(4, np.float32))
     with pytest.raises(ValueError, match="malformed"):
         load(destination)
+
+
+def test_weights_do_not_depend_on_where_the_counts_sit_in_memory():
+    """Regression: BLAS could round the vector's length differently for different alignments."""
+    rng = np.random.default_rng(5)
+    distinct = np.arange(300)
+    counts = rng.integers(1, 9, 300)
+    idf = rng.random(300).astype(np.float32) + 0.1
+    expected = weigh(distinct, counts, idf)
+    for offset in range(1, 8):
+        buffer = np.empty(counts.nbytes + offset, np.uint8)
+        moved = np.frombuffer(buffer[offset:].data, counts.dtype)
+        moved[:] = counts
+        indices, values = weigh(distinct, moved, idf)
+        assert np.array_equal(indices, expected[0])
+        assert np.array_equal(values, expected[1])
