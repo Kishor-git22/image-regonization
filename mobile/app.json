@@ -7,7 +7,11 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "io.github.kishorgit22.artlens",
+      "infoPlist": {
+        "NSCameraUsageDescription": "ArtLens uses the camera to recognise the artwork in front of you. Photos are not stored."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -16,20 +20,16 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "io.github.kishorgit22.artlens",
+      "permissions": [
+        "android.permission.CAMERA"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      [
-        "expo-camera",
-        {
-          "cameraPermission": "ArtLens uses the camera to recognise the artwork in front of you. Photos are not stored.",
-          "microphonePermission": false,
-          "recordAudioAndroid": false
-        }
-      ],
       "expo-secure-store",
       "expo-font",
       "expo-asset"

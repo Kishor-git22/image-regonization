@@ -1,27 +1,50 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Linking } from 'react-native';
+import { Image, Linking } from 'react-native';
 
 import type { ScanResult } from '../api';
+import { toPreview } from '../autoFrame/judge';
+import { frameFor } from '../frameModes';
+import { cropForFrame } from '../photo';
 import { CameraScreen } from '../screens/CameraScreen';
 import { QueueBanner } from '../screens/QueueBanner';
 import { ResultScreen } from '../screens/ResultScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 
-const mockPermission = { current: { granted: true } as { granted: boolean } | null };
-const mockRequest = jest.fn();
-const mockTakePicture = jest.fn();
+const mockRequest = jest.fn(async () => true);
+const mockCamera = {
+  hasPermission: true,
+  device: { id: 'back' } as object | undefined,
+  capture: jest.fn(),
+  props: null as null | { outputs: unknown[]; torchMode: string },
+};
+const mockAuto = {
+  output: { kind: 'frames' },
+  state: 'searching' as 'searching' | 'adjusting' | 'perfect',
+  detection: null as null | { x: number; y: number; width: number; height: number; score: number },
+  frameSize: null as null | { width: number; height: number },
+  receive: jest.fn(),
+};
+const mockPhotoOutput = { kind: 'photos', capturePhotoToFile: (...args: unknown[]) => mockCamera.capture(...args) };
 
-jest.mock('expo-camera', () => {
-  const { forwardRef, useImperativeHandle } = jest.requireActual('react');
+jest.mock('react-native-vision-camera', () => {
   const { View } = jest.requireActual('react-native');
   return {
-    useCameraPermissions: () => [mockPermission.current, mockRequest],
-    CameraView: forwardRef((props: object, ref: unknown) => {
-      useImperativeHandle(ref, () => ({ takePictureAsync: mockTakePicture }));
-      return <View testID="camera" {...props} />;
-    }),
+    useCameraPermission: () => ({ hasPermission: mockCamera.hasPermission, requestPermission: mockRequest, status: 'x' }),
+    useCameraDevice: () => mockCamera.device,
+    usePhotoOutput: () => mockPhotoOutput,
+    Camera: (props: { outputs: unknown[]; torchMode: string }) => {
+      mockCamera.props = props;
+      return <View testID="camera" />;
+    },
   };
 });
+jest.mock('../autoFrame/useAutoFrame', () => ({ useAutoFrame: () => mockAuto }));
+
+/** The photo the camera "takes": a file path, whose size is read from the file. */
+function photoOf(width: number, height: number) {
+  mockCamera.capture.mockResolvedValue({ filePath: '/tmp/p.jpg' });
+  (jest.spyOn(Image, 'getSize') as unknown as jest.Mock).mockResolvedValue({ width, height });
+}
 
 const settings = { apiUrl: 'http://192.168.1.20:8000', apiKey: 'k'.repeat(32) };
 const artwork = {
@@ -37,7 +60,12 @@ const artwork = {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockPermission.current = { granted: true };
+  mockCamera.hasPermission = true;
+  mockCamera.device = { id: 'back' };
+  mockCamera.props = null;
+  mockAuto.state = 'searching';
+  mockAuto.detection = null;
+  mockAuto.frameSize = null;
 });
 
 describe('SettingsScreen', () => {
@@ -69,29 +97,30 @@ describe('SettingsScreen', () => {
 
 describe('CameraScreen', () => {
   it('asks for camera access first', async () => {
-    mockPermission.current = { granted: false };
+    mockCamera.hasPermission = false;
     await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
     await fireEvent.press(screen.getByText('Allow camera'));
     expect(mockRequest).toHaveBeenCalled();
   });
 
-  it('shows nothing while the permission is still being read', async () => {
-    mockPermission.current = null;
+  it('explains when the phone has no back camera', async () => {
+    mockCamera.device = undefined;
     await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
-    expect(screen.queryByText('Scan')).toBeNull();
+    expect(screen.getByText('No camera found')).toBeTruthy();
+    expect(screen.queryByLabelText('Scan')).toBeNull();
   });
 
   it('takes a photo and hands it on', async () => {
-    mockTakePicture.mockResolvedValue({ uri: 'file:///p.jpg', width: 4032, height: 3024 });
+    photoOf(4032, 3024);
     const onCapture = jest.fn();
     await render(<CameraScreen busy={null} error={null} onCapture={onCapture} onSettings={jest.fn()} />);
     await fireEvent.press(screen.getByLabelText('Scan'));
-    await waitFor(() => expect(onCapture).toHaveBeenCalledWith({ uri: 'file:///p.jpg', width: 4032, height: 3024 }, null));
-    expect(mockTakePicture).toHaveBeenCalledWith({ quality: 0.8, shutterSound: false });
+    await waitFor(() => expect(onCapture).toHaveBeenCalledWith({ uri: 'file:///tmp/p.jpg', width: 4032, height: 3024 }, null));
+    expect(Image.getSize).toHaveBeenCalledWith('file:///tmp/p.jpg');
   });
 
   it('shows the framing guide and crops the photo to it once the preview is measured', async () => {
-    mockTakePicture.mockResolvedValue({ uri: 'file:///p.jpg', width: 3024, height: 4032 });
+    photoOf(3024, 4032);
     const onCapture = jest.fn();
     await render(<CameraScreen busy={null} error={null} onCapture={onCapture} onSettings={jest.fn()} />);
     expect(screen.queryByText('Fit the tall artwork inside the frame')).toBeNull();
@@ -101,14 +130,14 @@ describe('CameraScreen', () => {
     // Portrait frame in a 400x800 preview: 360x480 at (20, 160), mapped back onto the photo.
     await waitFor(() =>
       expect(onCapture).toHaveBeenCalledWith(
-        { uri: 'file:///p.jpg', width: 3024, height: 4032 },
+        { uri: 'file:///tmp/p.jpg', width: 3024, height: 4032 },
         { originX: 605, originY: 806, width: 1814, height: 2420 },
       ),
     );
   });
 
   it('switches to a wide frame for a landscape artwork', async () => {
-    mockTakePicture.mockResolvedValue({ uri: 'file:///p.jpg', width: 3024, height: 4032 });
+    photoOf(3024, 4032);
     const onCapture = jest.fn();
     await render(<CameraScreen busy={null} error={null} onCapture={onCapture} onSettings={jest.fn()} />);
     await fireEvent(screen.getByTestId('camera-area'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 800 } } });
@@ -120,14 +149,14 @@ describe('CameraScreen', () => {
     // Landscape frame in a 400x800 preview: 360x270 at (20, 265).
     await waitFor(() =>
       expect(onCapture).toHaveBeenCalledWith(
-        { uri: 'file:///p.jpg', width: 3024, height: 4032 },
+        { uri: 'file:///tmp/p.jpg', width: 3024, height: 4032 },
         { originX: 605, originY: 1336, width: 1814, height: 1360 },
       ),
     );
   });
 
   it('explains a failed photo', async () => {
-    mockTakePicture.mockRejectedValue(new Error('camera busy'));
+    mockCamera.capture.mockRejectedValue(new Error('camera busy'));
     await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
     await fireEvent.press(screen.getByLabelText('Scan'));
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not be taken/);
@@ -144,10 +173,49 @@ describe('CameraScreen', () => {
     const onSettings = jest.fn();
     await render(<CameraScreen busy={null} error="No connection" onCapture={jest.fn()} onSettings={onSettings} />);
     expect(screen.getByRole('alert')).toHaveTextContent(/No connection/);
+    expect(mockCamera.props?.torchMode).toBe('off');
     await fireEvent.press(screen.getByLabelText('Light on'));
     expect(screen.getByLabelText('Light off')).toBeSelected();
+    expect(mockCamera.props?.torchMode).toBe('on');
     await fireEvent.press(screen.getByLabelText('Settings'));
     expect(onSettings).toHaveBeenCalled();
+  });
+
+  it('in Auto, analyses live frames, fits the frame to the artwork and says when it is perfect', async () => {
+    photoOf(3024, 4032);
+    const onCapture = jest.fn();
+    const view = await render(<CameraScreen busy={null} error={null} onCapture={onCapture} onSettings={jest.fn()} />);
+    await fireEvent(screen.getByTestId('camera-area'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 800 } } });
+    expect(mockCamera.props?.outputs).toEqual([mockPhotoOutput]); // no live analysis outside Auto
+    await fireEvent.press(screen.getByRole('radio', { name: 'Auto' }));
+    expect(mockCamera.props?.outputs).toEqual([mockPhotoOutput, mockAuto.output]);
+    expect(screen.getByText('Point at the artwork to fit the frame')).toBeTruthy();
+
+    // The detector found the artwork and it has been steady: frame fits it, and it is perfect.
+    mockAuto.frameSize = { width: 480, height: 640 };
+    mockAuto.detection = { x: 0.2, y: 0.2, width: 0.6, height: 0.6, score: 0.9 };
+    mockAuto.state = 'perfect';
+    await view.rerender(<CameraScreen busy={null} error={null} onCapture={onCapture} onSettings={jest.fn()} />);
+    expect(screen.getByText(/The frame is perfect, please scan/)).toBeTruthy();
+    // The frame glides (about 0.25 s) to the found artwork: 480x640 shown in 400x800, with padding.
+    await waitFor(() => expect(screen.getByTestId('frame').props.style).toMatchObject({ left: 13, top: 150 }));
+
+    await fireEvent.press(screen.getByLabelText('Scan'));
+    await waitFor(() => expect(onCapture).toHaveBeenCalled());
+    // Cropped to the found artwork, not the default portrait frame.
+    const viewSize = { width: 400, height: 800 };
+    const photo = { uri: 'file:///tmp/p.jpg', width: 3024, height: 4032 };
+    const expected = cropForFrame(photo, viewSize, toPreview(mockAuto.detection, mockAuto.frameSize, viewSize));
+    expect(onCapture).toHaveBeenCalledWith(photo, expected);
+    expect(expected).not.toEqual(cropForFrame(photo, viewSize, frameFor(viewSize, 'portrait')));
+  });
+
+  it('in Auto, keeps adjusting while the artwork moves', async () => {
+    mockAuto.state = 'adjusting';
+    await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    await fireEvent(screen.getByTestId('camera-area'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 800 } } });
+    await fireEvent.press(screen.getByRole('radio', { name: 'Auto' }));
+    expect(screen.getByText(/Hold steady/)).toBeTruthy();
   });
 
   it('shows a banner inside the camera view', async () => {

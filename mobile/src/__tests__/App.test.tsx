@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Image } from 'react-native';
 
 import App from '../../App';
 import { ScanError, scan } from '../api';
@@ -22,23 +23,25 @@ const mockQueue = {
 };
 jest.mock('../useScanQueue', () => ({ useScanQueue: () => mockQueue }));
 
-const mockTakePicture = jest.fn(async () => ({ uri: 'file:///p.jpg', width: 4032, height: 3024 }));
-jest.mock('expo-camera', () => {
-  const { forwardRef, useImperativeHandle } = jest.requireActual('react');
+const mockCapture = jest.fn(async () => ({ filePath: '/tmp/p.jpg' }));
+jest.mock('react-native-vision-camera', () => {
   const { View } = jest.requireActual('react-native');
   return {
-    useCameraPermissions: () => [{ granted: true }, jest.fn()],
-    CameraView: forwardRef((_props: object, ref: unknown) => {
-      useImperativeHandle(ref, () => ({ takePictureAsync: mockTakePicture }));
-      return <View />;
-    }),
+    useCameraPermission: () => ({ hasPermission: true, requestPermission: jest.fn(), status: 'x' }),
+    useCameraDevice: () => ({ id: 'back' }),
+    usePhotoOutput: () => ({ capturePhotoToFile: mockCapture }),
+    Camera: () => <View />,
   };
 });
+jest.mock('../autoFrame/useAutoFrame', () => ({
+  useAutoFrame: () => ({ output: {}, state: 'searching', detection: null, frameSize: null, receive: jest.fn() }),
+}));
 
 const settings = { apiUrl: 'http://192.168.1.20:8000', apiKey: 'k'.repeat(32) };
 
 beforeEach(() => {
   jest.clearAllMocks();
+  (jest.spyOn(Image, 'getSize') as unknown as jest.Mock).mockResolvedValue({ width: 4032, height: 3024 });
   mockQueue.enabled = true;
   mockQueue.waiting = 0;
   mockQueue.ready = [];
@@ -66,7 +69,7 @@ it('scans a shrunken photo and shows the result, then scans again', async () => 
   await render(<App />);
   await fireEvent.press(await screen.findByLabelText('Scan'));
   expect(await screen.findByText('No match')).toBeTruthy();
-  expect(prepareForUpload).toHaveBeenCalledWith({ uri: 'file:///p.jpg', width: 4032, height: 3024 }, null);
+  expect(prepareForUpload).toHaveBeenCalledWith({ uri: 'file:///tmp/p.jpg', width: 4032, height: 3024 }, null);
   expect(scan).toHaveBeenCalledWith({ uri: 'file:///small.jpg', width: 1024, height: 768 }, settings, {
     device: { 'X-Install-Id': 'id-1' },
   });
