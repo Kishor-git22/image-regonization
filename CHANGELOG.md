@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.3.0](https://github.com/Kishor-git22/image-regonization/compare/v1.2.0...v1.3.0) (2026-11-13)
+
+
+### Features
+
+* phone app with activity log, and find artworks in cluttered photos ([db73b87](https://github.com/Kishor-git22/image-regonization/commit/db73b870619ff5ae050ddfde7e408333d6c2c404))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([4fe389f](https://github.com/Kishor-git22/image-regonization/commit/4fe389fda0dd7f42fc4e9df99292ae48df6375df))
+* **kpi:** update the KPI report ([3d0ef5b](https://github.com/Kishor-git22/image-regonization/commit/3d0ef5bb102db6fa562f64e6059e06c2d32b2c66))
+
 ## [1.2.0](https://github.com/Kishor-git22/image-regonization/compare/v1.1.1...v1.2.0) (2026-11-12)
 
 
