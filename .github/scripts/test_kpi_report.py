@@ -342,3 +342,23 @@ def test_a_real_failure_still_lowers_the_ci_pass_rate():
     raw = _raw()
     raw["runs"] = [_run("success", "feat/x"), _run("failure", "fix/y")]
     assert kpi.headline(kpi.shape(raw), [], 0)["ci_pass_rate"] == 0.5
+
+
+def test_the_network_section_shows_the_latest_day_with_targets():
+    rows = [
+        {"date": "2026-11-12", "profile": "old", "down_kbps": "1", "up_kbps": "1", "rtt_ms": "1", "upload_kb": "1",
+         "scan_p50_s": "1", "total_p50_s": "1", "target_s": "", "met": "", "failed": "0"},
+        {"date": "2026-11-13", "profile": "2G / EDGE", "down_kbps": "150", "up_kbps": "100", "rtt_ms": "500",
+         "upload_kb": "117", "scan_p50_s": "11.83", "total_p50_s": "14.38", "target_s": "12.0", "met": "no",
+         "failed": "0"},
+        {"date": "2026-11-13", "profile": "3G", "down_kbps": "1000", "up_kbps": "500", "rtt_ms": "200",
+         "upload_kb": "55", "scan_p50_s": "", "total_p50_s": "", "target_s": "4.0", "met": "no", "failed": "10"},
+    ]  # fmt: skip
+    text = "\n".join(kpi.network_section(rows))
+    assert "| 2G / EDGE | 150 / 100 kbit/s | 500 ms | 117 KB | 11.8 s | 14.4 s | 12 s ❌ | 0 |" in text
+    assert "| 3G | 1,000 / 500 kbit/s | 200 ms | 55 KB | — | — | 4 s ❌ | 10 |" in text
+    assert "| old |" not in text
+
+
+def test_no_network_runs_means_no_network_section():
+    assert kpi.network_section([]) == []

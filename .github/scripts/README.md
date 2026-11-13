@@ -35,3 +35,18 @@ Reads `pip-audit`'s JSON report and fails on any vulnerability not on `.audit-al
 ```
 
 An entry may last at most 30 days and must be renewed deliberately. The advisory can be listed by its id or any alias.
+
+## `network_timing.py`
+
+Times real scans over a throttled connection, the way a visitor on weak gallery signal sees them. Not run by CI: it needs the API running with the catalog.
+
+```bash
+uv run python .github/scripts/network_timing.py --api http://<mac>.local:8000 --photos 10 --record
+```
+
+- A local proxy limits upload and download speed and adds delay. Profiles: **2G / EDGE** 150/100 kbit/s and 500 ms, **3G** 1,000/500 kbit/s and 200 ms, **4G** 10,000/5,000 kbit/s and 60 ms.
+- Photos are catalog images prepared like the app prepares a photo: 1024 px, JPEG quality 60. `--grain 20` adds dim-gallery sensor grain, which makes the upload bigger.
+- Each scan is timed, and so is the small result image the app then loads. A failed scan is counted, not hidden.
+- `--record` adds the results to `docs/kpi/network.csv`, which the KPI report shows under "Weak networks". The targets come from the master plan: 2G under 12 s, 3G under 4 s.
+
+Unlike the scripts above, it needs the project's packages (OpenCV and httpx), so run it with `uv run`.

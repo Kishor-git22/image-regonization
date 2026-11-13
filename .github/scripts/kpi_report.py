@@ -610,6 +610,7 @@ def full_report(
         out.append("")
     if sections["api"]:
         out += api_section(settings["slo"], recognition, root_endpoints(settings), settings.get("_api_tests", 0))
+        out += network_section(settings.get("_network", []))
     if sections["cto"]:
         out += [
             "## For the CTO: engineering health",
@@ -661,6 +662,35 @@ def full_report(
 
 def root_endpoints(settings: dict) -> list[tuple[str, str]]:
     return settings.get("_endpoints", [])
+
+
+def network_section(rows: list[dict]) -> list[str]:
+    """Scan times over throttled 2G, 3G and 4G, from docs/kpi/network.csv (latest day only)."""
+    if not rows:
+        return []
+    latest = max(r["date"] for r in rows)
+    out = [
+        "### Weak networks",
+        "",
+        (
+            f"Real scans through a throttled connection on {latest} "
+            "(`.github/scripts/network_timing.py`): photo sent, matched, and the small result image shown."
+        ),
+        "",
+        "| Network | Speed down / up | Delay | Photo | Scan (median) | Photo to result | Target | Failed |",
+        "|---|--:|--:|--:|--:|--:|--:|--:|",
+    ]
+    for r in rows:
+        if r["date"] != latest:
+            continue
+        target = f"{float(r['target_s']):g} s {'✅' if r['met'] == 'yes' else '❌'}" if r.get("target_s") else "—"
+        scan = f"{float(r['scan_p50_s']):.1f} s" if r.get("scan_p50_s") else "—"
+        total = f"{float(r['total_p50_s']):.1f} s" if r.get("total_p50_s") else "—"
+        out.append(
+            f"| {md(r['profile'])} | {int(r['down_kbps']):,} / {int(r['up_kbps']):,} kbit/s | {r['rtt_ms']} ms "
+            f"| {r['upload_kb']} KB | {scan} | {total} | {target} | {r['failed']} |"
+        )
+    return [*out, ""]
 
 
 def api_section(slo: dict, recognition: list[dict], routes: list[tuple[str, str]], api_tests: int) -> list[str]:
@@ -795,7 +825,11 @@ def build(
     )
     recognition = read_csv(kpi_dir / "recognition.csv")
     values = headline(data, recognition, tests_now)
-    settings = settings | {"_endpoints": endpoints(root), "_api_tests": count_api_tests(root)}
+    settings = settings | {
+        "_endpoints": endpoints(root),
+        "_api_tests": count_api_tests(root),
+        "_network": read_csv(kpi_dir / "network.csv"),
+    }
     files = {
         kpi_dir / name: svg
         for name, svg in charts(
