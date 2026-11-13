@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.6.0](https://github.com/Kishor-git22/image-regonization/compare/v1.5.1...v1.6.0) (2026-11-13)
+
+
+### Features
+
+* **app:** auto frame that finds the artwork and says when the shot is perfect ([125ea6c](https://github.com/Kishor-git22/image-regonization/commit/125ea6c233555d8bf4a6fc0c38a03b93ace1404b))
+* **app:** auto frame that finds the artwork and says when the shot is perfect ([5139688](https://github.com/Kishor-git22/image-regonization/commit/5139688841390b3ca7f062da70d1897e63c61bf1)), closes [#51](https://github.com/Kishor-git22/image-regonization/issues/51)
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([486dae7](https://github.com/Kishor-git22/image-regonization/commit/486dae7fa5d7cdd0d8ab4473007d04934fa5f847))
+
 ## [1.5.1](https://github.com/Kishor-git22/image-regonization/compare/v1.5.0...v1.5.1) (2026-11-13)
 
 
