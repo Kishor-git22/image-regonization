@@ -122,12 +122,19 @@ function WallLabel({ artwork, artist }: Pick<ArtworkProps, 'artwork' | 'artist'>
   );
 }
 
-function Match({ artwork, artist, settings, device, duplicates }: ArtworkProps & { duplicates: { artwork: Artwork }[] }) {
+function Match({
+  artwork,
+  artist,
+  settings,
+  device,
+  duplicates,
+  picked = false,
+}: ArtworkProps & { duplicates: { artwork: Artwork }[]; picked?: boolean }) {
   return (
     <>
       <View style={styles.badge}>
-        <Ionicons name="checkmark-circle" size={16} color={colors.success} />
-        <Text style={styles.badgeText}>Recognised</Text>
+        <Ionicons name={picked ? 'hand-left-outline' : 'checkmark-circle'} size={16} color={picked ? colors.accent : colors.success} />
+        <Text style={[styles.badgeText, picked && styles.badgePicked]}>{picked ? 'Your pick' : 'Recognised'}</Text>
       </View>
       <HungImage artwork={artwork} settings={settings} device={device} />
       <WallLabel artwork={artwork} artist={artist} />
@@ -139,23 +146,61 @@ function Match({ artwork, artist, settings, device, duplicates }: ArtworkProps &
   );
 }
 
-function Candidates({ candidates, settings, device }: { candidates: { artwork: Artwork; artist: Artist | null }[] } & Pick<ArtworkProps, 'settings' | 'device'>) {
+/** How many choices the not-sure screen offers; the API sends at most this many too. */
+export const MAX_CHOICES = 3;
+
+type Choice = { artwork: Artwork; artist: Artist | null };
+
+/** One choice: a small picture and its label, tapped to say "this is the one". */
+function ChoiceCard({ choice, settings, device, onPick }: { choice: Choice; onPick: () => void } & Pick<ArtworkProps, 'settings' | 'device'>) {
+  const byline = artistLine(choice.artist);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`It is ${choice.artwork.title}${byline ? `, by ${byline}` : ''}`}
+      onPress={onPick}
+      style={({ pressed }) => [styles.choice, pressed && styles.choicePressed]}
+    >
+      <Image testID={`choice-image-${choice.artwork.id}`} source={resultImage(settings, choice.artwork, device, false)} style={styles.thumb} resizeMode="cover" accessibilityIgnoresInvertColors />
+      <View style={styles.choiceText}>
+        <Text style={styles.choiceTitle} numberOfLines={2}>
+          {choice.artwork.title}
+        </Text>
+        {byline ? (
+          <Text style={styles.artistSmall} numberOfLines={1}>
+            {byline}
+          </Text>
+        ) : null}
+        <Text style={shared.muted} numberOfLines={1}>
+          {choice.artwork.source}
+        </Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+    </Pressable>
+  );
+}
+
+function Candidates({ candidates, settings, device, onPick, onNone }: { candidates: Choice[]; onPick: (index: number) => void; onNone: () => void } & Pick<ArtworkProps, 'settings' | 'device'>) {
   return (
     <>
       <Text style={shared.eyebrow}>Not sure</Text>
       <Text style={shared.title}>Not sure. Is it one of these?</Text>
-      {candidates.map((c) => (
-        <View key={c.artwork.id} style={styles.candidate}>
-          <HungImage artwork={c.artwork} settings={settings} device={device} />
-          <WallLabel artwork={c.artwork} artist={c.artist} />
-        </View>
+      <Text style={shared.muted}>Tap the one in front of you.</Text>
+      {candidates.slice(0, MAX_CHOICES).map((choice, index) => (
+        <ChoiceCard key={choice.artwork.id} choice={choice} settings={settings} device={device} onPick={() => onPick(index)} />
       ))}
+      <View style={styles.hint}>
+        <Ionicons name="resize-outline" size={20} color={colors.accent} />
+        <Text style={[shared.body, styles.fill]}>None of these? Step back a little so the whole artwork fits in the frame, then scan again.</Text>
+      </View>
+      <Button label="None of these, scan again" variant="secondary" icon="scan-outline" onPress={onNone} />
     </>
   );
 }
 
-const TIPS: { icon: 'crop-outline' | 'sunny-outline' | 'phone-portrait-outline'; text: string }[] = [
-  { icon: 'crop-outline', text: 'Fill the frame with the whole artwork' },
+const TIPS: { icon: 'resize-outline' | 'crop-outline' | 'sunny-outline' | 'phone-portrait-outline'; text: string }[] = [
+  { icon: 'resize-outline', text: 'Step back a little so the whole artwork fits' },
+  { icon: 'crop-outline', text: 'Fill the frame with the artwork, not the wall' },
   { icon: 'sunny-outline', text: 'Step aside from glare and reflections' },
   { icon: 'phone-portrait-outline', text: 'Hold the phone straight and steady' },
 ];
@@ -165,7 +210,8 @@ function NoMatch() {
     <View style={styles.noMatch}>
       <Ionicons name="search-outline" size={44} color={colors.muted} />
       <Text style={[shared.title, styles.centered]}>No match</Text>
-      <Text style={[shared.body, styles.centered]}>This artwork isn’t in the ArtLens collection yet, or the photo was unclear.</Text>
+      <Text style={[shared.body, styles.centered]}>Not found. Try stepping back a little.</Text>
+      <Text style={[shared.muted, styles.centered]}>The artwork may not be in ArtLens yet, or the photo was unclear.</Text>
       <View style={styles.tips}>
         {TIPS.map((tip) => (
           <View key={tip.text} style={styles.tip}>
@@ -179,13 +225,23 @@ function NoMatch() {
 }
 
 export function ResultScreen({ result, settings, device = {}, onDone }: ResultScreenProps) {
+  const [picked, setPicked] = useState<number | null>(null);
+  const choice = result.status === 'candidates' && picked !== null ? result.candidates[picked] : undefined;
   return (
     <SafeAreaView style={shared.screen} edges={['top', 'bottom']}>
       <ScrollView contentContainerStyle={shared.content}>
         {result.status === 'match' ? (
           <Match artwork={result.artwork} artist={result.artist} settings={settings} device={device} duplicates={result.duplicates} />
         ) : null}
-        {result.status === 'candidates' ? <Candidates candidates={result.candidates} settings={settings} device={device} /> : null}
+        {choice ? (
+          <>
+            <Button label="Back to the choices" variant="quiet" icon="chevron-back" onPress={() => setPicked(null)} />
+            <Match artwork={choice.artwork} artist={choice.artist} settings={settings} device={device} duplicates={[]} picked />
+          </>
+        ) : null}
+        {result.status === 'candidates' && !choice ? (
+          <Candidates candidates={result.candidates} settings={settings} device={device} onPick={setPicked} onNone={onDone} />
+        ) : null}
         {result.status === 'no_match' ? <NoMatch /> : null}
       </ScrollView>
       <View style={styles.footer}>
@@ -236,7 +292,24 @@ const styles = StyleSheet.create({
   source: { fontSize: 14, fontWeight: '700', color: colors.ink },
   credit: { fontSize: 13, lineHeight: 19, color: colors.muted },
   museumLink: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  candidate: { gap: space.md, marginBottom: space.lg },
+  badgePicked: { color: colors.accent },
+  choice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  choicePressed: { backgroundColor: colors.wall, borderColor: colors.accent },
+  thumb: { width: 88, height: 88, borderRadius: radius.sm, backgroundColor: colors.wall },
+  choiceText: { flex: 1, gap: 2 },
+  choiceTitle: { fontFamily: fonts.serif, fontSize: 18, lineHeight: 23, color: colors.ink },
+  artistSmall: { fontFamily: fonts.serif, fontSize: 15, color: colors.ink, fontStyle: 'italic' },
+  hint: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, padding: space.lg, borderRadius: radius.md, backgroundColor: colors.surface },
+  fill: { flex: 1 },
   noMatch: { alignItems: 'center', gap: space.md, paddingTop: space.xxl },
   centered: { textAlign: 'center' },
   tips: { alignSelf: 'stretch', gap: space.md, marginTop: space.lg, backgroundColor: colors.surface, borderRadius: radius.md, padding: space.lg },

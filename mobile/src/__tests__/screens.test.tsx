@@ -347,22 +347,54 @@ describe('ResultScreen', () => {
     expect(screen.queryByLabelText('Skeleton view')).toBeNull();
   });
 
-  it('offers candidates when it is not sure', async () => {
-    await show({
-      status: 'candidates',
-      candidates: [
-        { artwork, artist: { name: 'Van Gogh', life: null } },
-        { artwork: { ...artwork, id: 'met:2', title: 'Irises', sourceUrl: null, date: null, medium: null, creditLine: null }, artist: null },
-      ],
-    });
+  const irises = { ...artwork, id: 'met:2', title: 'Irises', imageUrl: '/v1/artworks/met:2/image', sourceUrl: null, date: null, medium: null, creditLine: null };
+  const notSure: ScanResult = {
+    status: 'candidates',
+    candidates: [
+      { artwork, artist: { name: 'Van Gogh', life: null } },
+      { artwork: irises, artist: null },
+    ],
+  };
+
+  it('offers the candidates as small cards to pick from, with a step-back hint', async () => {
+    await show(notSure);
     expect(screen.getByText('Not sure. Is it one of these?')).toBeTruthy();
-    expect(screen.getByText('Irises')).toBeTruthy();
-    expect(screen.getByText('Van Gogh')).toBeTruthy();
+    expect(screen.getByLabelText('It is Wheat Field with Cypresses, by Van Gogh')).toBeTruthy();
+    expect(screen.getByLabelText('It is Irises')).toBeTruthy();
+    expect(screen.getByText(/Step back a little so the whole artwork fits in the frame/)).toBeTruthy();
+    // Cards load the small image, not the full one.
+    expect(screen.getByTestId('choice-image-met:1').props.source.uri).toBe('http://192.168.1.20:8000/v1/artworks/met:1/image?w=600');
+    expect(screen.getByTestId('choice-image-met:2').props.source.uri).toBe('http://192.168.1.20:8000/v1/artworks/met:2/image?w=600');
   });
 
-  it('says plainly when there is no match, and goes back', async () => {
+  it('offers at most three choices', async () => {
+    const many = Array.from({ length: 5 }, (_, i) => ({ artwork: { ...irises, id: `met:${i + 10}`, title: `Work ${i}` }, artist: null }));
+    await show({ status: 'candidates', candidates: many });
+    expect(screen.getAllByLabelText(/^It is Work/)).toHaveLength(3);
+  });
+
+  it('opens a picked candidate as the result, and goes back to the choices', async () => {
+    await show(notSure);
+    await fireEvent.press(screen.getByLabelText('It is Irises'));
+    expect(screen.getByText('Your pick')).toBeTruthy();
+    expect(screen.getByText('Irises')).toBeTruthy();
+    expect(screen.queryByText('Not sure. Is it one of these?')).toBeNull();
+    await fireEvent.press(screen.getByText('Back to the choices'));
+    expect(screen.getByText('Not sure. Is it one of these?')).toBeTruthy();
+    expect(screen.queryByText('Your pick')).toBeNull();
+  });
+
+  it('scans again when it is none of them', async () => {
+    const onDone = await show(notSure);
+    await fireEvent.press(screen.getByText('None of these, scan again'));
+    expect(onDone).toHaveBeenCalled();
+  });
+
+  it('says plainly when there is no match, suggests stepping back, and goes back', async () => {
     const onDone = await show({ status: 'no_match' });
     expect(screen.getByText('No match')).toBeTruthy();
+    expect(screen.getByText('Not found. Try stepping back a little.')).toBeTruthy();
+    expect(screen.getByText('Step back a little so the whole artwork fits')).toBeTruthy();
     await fireEvent.press(screen.getByText('Scan another'));
     expect(onDone).toHaveBeenCalled();
   });
