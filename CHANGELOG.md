@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.11.0](https://github.com/Kishor-git22/image-regonization/compare/v1.10.1...v1.11.0) (2026-11-13)
+
+
+### Features
+
+* **app:** not-sure screen with three cards to pick from and a step-back hint ([660f398](https://github.com/Kishor-git22/image-regonization/commit/660f3981512a46174eb7e77948723b0e0e495641))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([f95c5c3](https://github.com/Kishor-git22/image-regonization/commit/f95c5c36ba5978201a09f3e2883053af800f1d60))
+
 ## [1.10.1](https://github.com/Kishor-git22/image-regonization/compare/v1.10.0...v1.10.1) (2026-11-13)
 
 
