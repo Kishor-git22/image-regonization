@@ -2,8 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { features } from '../features';
-import { FRAME_MODES, type FrameMode } from '../frameModes';
+import { type FrameMode, frameModeOptions } from '../frameModes';
 import { colors, radius, space } from '../theme';
+
+const ICONS = {
+  portrait: 'phone-portrait-outline',
+  landscape: 'phone-landscape-outline',
+  auto: 'sparkles-outline',
+} as const;
 
 interface FrameModePickerProps {
   mode: FrameMode;
@@ -15,7 +21,7 @@ export function FrameModePicker({ mode, onChange }: FrameModePickerProps) {
   if (!features.frameModes) return <View />;
   return (
     <View style={styles.group} accessibilityRole="radiogroup" accessibilityLabel="Frame shape">
-      {FRAME_MODES.map((option) => {
+      {frameModeOptions().map((option) => {
         const selected = option.mode === mode;
         const tint = selected ? colors.chrome : colors.onChrome;
         return (
@@ -27,7 +33,7 @@ export function FrameModePicker({ mode, onChange }: FrameModePickerProps) {
             onPress={() => onChange(option.mode)}
             style={[styles.option, selected && styles.selected]}
           >
-            <Ionicons name={option.mode === 'portrait' ? 'phone-portrait-outline' : 'phone-landscape-outline'} size={16} color={tint} />
+            <Ionicons name={ICONS[option.mode]} size={16} color={tint} />
             <Text style={[styles.label, { color: tint }]}>{option.label}</Text>
           </Pressable>
         );

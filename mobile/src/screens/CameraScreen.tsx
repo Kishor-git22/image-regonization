@@ -1,8 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import { CameraView, useCameraPermissions } from 'expo-camera';
-import { type ReactNode, useRef, useState } from 'react';
-import { ActivityIndicator, type LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import { type ReactNode, useState } from 'react';
+import { ActivityIndicator, Animated, Image, type LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Camera, useCameraDevice, useCameraPermission, usePhotoOutput } from 'react-native-vision-camera';
+
+import { hintForAuto, toPreview } from '../autoFrame/judge';
+import { useAutoFrame } from '../autoFrame/useAutoFrame';
+import { useGlide } from '../autoFrame/useGlide';
+import { features } from '../features';
 
 import { type FrameMode, currentFrame, hintFor } from '../frameModes';
 import { type Photo, type Rect, type Size, cropForFrame } from '../photo';
@@ -20,15 +25,16 @@ interface CameraScreenProps {
 }
 
 export function CameraScreen({ busy, error, onCapture, onSettings, banner }: CameraScreenProps) {
-  const [permission, requestPermission] = useCameraPermissions();
-  const camera = useRef<CameraView>(null);
+  const { hasPermission, requestPermission } = useCameraPermission();
+  const device = useCameraDevice('back');
+  const photoOutput = usePhotoOutput({});
+  const auto = useAutoFrame();
   const [torch, setTorch] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [view, setView] = useState<Size | null>(null);
   const [mode, setMode] = useState<FrameMode>('portrait');
 
-  if (!permission) return <View style={shared.screen} />;
-  if (!permission.granted) {
+  if (!hasPermission) {
     return (
       <SafeAreaView style={[shared.screen, styles.permission]}>
         <Ionicons name="camera-outline" size={56} color={colors.accent} />
@@ -36,25 +42,40 @@ export function CameraScreen({ busy, error, onCapture, onSettings, banner }: Cam
         <Text style={[shared.body, styles.center]}>
           ArtLens looks at the artwork through your camera. Photos are only used to find the artwork, and are not stored.
         </Text>
-        <Button label="Allow camera" icon="camera-outline" onPress={requestPermission} />
+        <Button label="Allow camera" icon="camera-outline" onPress={() => void requestPermission()} />
+      </SafeAreaView>
+    );
+  }
+  if (!device) {
+    return (
+      <SafeAreaView style={[shared.screen, styles.permission]}>
+        <Ionicons name="camera-outline" size={56} color={colors.muted} />
+        <Text style={[shared.title, styles.center]}>No camera found</Text>
+        <Text style={[shared.body, styles.center]}>ArtLens needs the phone’s back camera.</Text>
       </SafeAreaView>
     );
   }
 
+  const autoOn = features.autoFrame && mode === 'auto';
+  const autoRect = autoOn && view && auto.detection && auto.frameSize ? toPreview(auto.detection, auto.frameSize, view) : null;
+  const perfect = autoOn && auto.state === 'perfect';
+
   async function capture() {
     setCaptureError(null);
     try {
-      const picture = await camera.current?.takePictureAsync({ quality: 0.8, shutterSound: false });
-      if (!picture) return;
-      const photo = { uri: picture.uri, width: picture.width, height: picture.height };
-      onCapture(photo, view ? cropForFrame(photo, view, currentFrame(view, mode)) : null);
+      const file = await photoOutput.capturePhotoToFile({}, {});
+      const uri = file.filePath.startsWith('file://') ? file.filePath : `file://${file.filePath}`;
+      const size = await Image.getSize(uri);
+      const photo = { uri, width: size.width, height: size.height };
+      onCapture(photo, view ? cropForFrame(photo, view, currentFrame(view, mode, autoRect)) : null);
     } catch {
       setCaptureError('The photo could not be taken. Try again.');
     }
   }
 
   const message = error ?? captureError;
-  const frame = view ? currentFrame(view, mode) : null;
+  const frame = view ? currentFrame(view, mode, autoRect) : null;
+  const hint = autoOn ? hintForAuto(auto.state) : hintFor(mode);
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <View style={styles.topBar}>
@@ -65,8 +86,14 @@ export function CameraScreen({ busy, error, onCapture, onSettings, banner }: Cam
       </View>
 
       <View testID="camera-area" style={styles.camera} onLayout={(e: LayoutChangeEvent) => setView(e.nativeEvent.layout)}>
-        <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" enableTorch={torch} />
-        {view && frame ? <FrameOverlay view={view} frame={frame} hint={hintFor(mode)} /> : null}
+        <Camera
+          style={StyleSheet.absoluteFill}
+          device={device}
+          isActive
+          outputs={autoOn ? [photoOutput, auto.output] : [photoOutput]}
+          torchMode={torch ? 'on' : 'off'}
+        />
+        {view && frame ? <FrameOverlay view={view} frame={frame} hint={hint} ready={perfect} /> : null}
         {banner ? <View style={styles.banner}>{banner}</View> : null}
         {busy || message ? (
           <View style={styles.statusArea} pointerEvents="none">
@@ -113,22 +140,30 @@ export function CameraScreen({ busy, error, onCapture, onSettings, banner }: Cam
 }
 
 /** Dims everything outside the frame and marks its corners, so the target is unmistakable. */
-function FrameOverlay({ view, frame, hint }: { view: Size; frame: Rect; hint: string }) {
-  const below = frame.y + frame.height;
+function FrameOverlay({ view, frame, hint, ready }: { view: Size; frame: Rect; hint: string; ready: boolean }) {
+  // Every edge glides to its new place, so the frame moves like stabilised video.
+  const { left, top, width, height } = useGlide(frame);
+  const right = Animated.add(left, width);
+  const bottom = Animated.add(top, height);
+  const tone = ready ? { borderColor: colors.success } : null;
+  const hintTop = Math.min(frame.y + frame.height + space.md, view.height - 44);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <View style={[styles.dim, { top: 0, left: 0, right: 0, height: frame.y }]} />
-      <View style={[styles.dim, { top: below, left: 0, right: 0, bottom: 0 }]} />
-      <View style={[styles.dim, { top: frame.y, left: 0, width: frame.x, height: frame.height }]} />
-      <View style={[styles.dim, { top: frame.y, left: frame.x + frame.width, right: 0, height: frame.height }]} />
-      <View testID="frame" style={[styles.frame, { left: frame.x, top: frame.y, width: frame.width, height: frame.height }]}>
-        <View style={[styles.corner, styles.topLeft]} />
-        <View style={[styles.corner, styles.topRight]} />
-        <View style={[styles.corner, styles.bottomLeft]} />
-        <View style={[styles.corner, styles.bottomRight]} />
-      </View>
-      <View style={[styles.hintWrap, { top: Math.min(below + space.md, view.height - 44) }]}>
-        <Text style={styles.hint}>{hint}</Text>
+      <Animated.View style={[styles.dim, { top: 0, left: 0, right: 0, height: top }]} />
+      <Animated.View style={[styles.dim, { top: bottom, left: 0, right: 0, bottom: 0 }]} />
+      <Animated.View style={[styles.dim, { top, left: 0, width: left, height }]} />
+      <Animated.View style={[styles.dim, { top, left: right, right: 0, height }]} />
+      <Animated.View testID="frame" style={[styles.frame, { left, top, width, height }]}>
+        <View style={[styles.corner, styles.topLeft, tone]} />
+        <View style={[styles.corner, styles.topRight, tone]} />
+        <View style={[styles.corner, styles.bottomLeft, tone]} />
+        <View style={[styles.corner, styles.bottomRight, tone]} />
+      </Animated.View>
+      <View style={[styles.hintWrap, { top: hintTop }]}>
+        <Text accessibilityLiveRegion="polite" style={[styles.hint, ready && styles.hintReady]}>
+          {ready ? '✓ ' : ''}
+          {hint}
+        </Text>
       </View>
     </View>
   );
@@ -168,6 +203,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     overflow: 'hidden',
   },
+  hintReady: { backgroundColor: colors.success },
   banner: { position: 'absolute', top: space.md, left: space.md, right: space.md },
   statusArea: { position: 'absolute', left: space.md, right: space.md, bottom: space.md },
   statusCard: {

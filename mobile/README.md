@@ -4,25 +4,29 @@ Expo (SDK 58, TypeScript). Point the camera at an artwork and tap **Scan**: the 
 
 ## Run it on your phone
 
-You need the free **Expo Go** app on the phone, and the phone on the same Wi-Fi as the Mac.
+The app uses its own camera code (live frame analysis for the Auto frame), so it runs as a **development build** installed from Xcode, not inside Expo Go.
 
-1. Start the API so the phones can reach it. `127.0.0.1` is reachable only from the Mac, so use the Mac's Wi-Fi address:
+**One-time setup (macOS):** Xcode from the App Store, then `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`; CocoaPods (`brew install cocoapods`); your Apple ID in Xcode → Settings → Apple Accounts; on the iPhone, **Developer Mode** on (Settings → Privacy & Security).
+
+1. Start the API so the phone can reach it. `127.0.0.1` is reachable only from the Mac, so use the Mac's Wi-Fi address:
 
    ```bash
    make up
    uv run uvicorn artlens_api.main:app --host "$(ipconfig getifaddr en0)" --port 8000
    ```
 
-2. Start the app:
+2. Connect the iPhone by cable, unlock it, and build and install the app:
 
    ```bash
    cd mobile
    npm install
-   npx expo start
+   npx expo run:ios --device
    ```
 
-3. Scan the QR code: with the Camera app on iPhone, or from inside Expo Go on Android.
-4. On first launch, enter the API address (for example `http://192.168.1.20:8000`) and the `API_KEY` from `.env`.
+   The first build takes several minutes. Pick your iPhone when asked. With a free Apple account the app stops opening after 7 days; run the command again to reinstall it.
+3. Later, to work on the code without rebuilding, run `npx expo start` and open **ArtLens** on the phone; it loads the latest code over Wi-Fi.
+4. On first launch, enter the API address and the `API_KEY` from `.env`. Use the Mac's **`.local` name**, for example `http://your-mac.local:8000` (find it with `scutil --get LocalHostName`). iOS allows plain HTTP only to local-network names, not to raw IP addresses, and the name keeps working when the Mac's IP changes.
+5. If the app's launcher can't find the development server, choose **Enter URL manually** and type `http://your-mac.local:8081`.
 
 > **Home network only.** Traffic on your Wi-Fi is plain HTTP, so anyone on the same network could read it. The API key and rate limit still apply. Only the API listens on the Wi-Fi address; Qdrant, Postgres and Valkey stay on `127.0.0.1`. Use HTTPS before running it anywhere else.
 
@@ -33,7 +37,8 @@ From [the plan](../docs/MASTER_PLAN.md#hard-conditions-old-cameras-and-weak-netw
 - Each photo is shrunk to 1024 px on its longest side and compressed to JPEG (about 100–200 KB) before upload. A small photo from an old camera is never enlarged.
 - Each attempt waits up to 45 s. A dropped connection, a timeout or a server error is retried twice, after 1.5 s and then 3 s. A refused request (wrong key, bad photo, too many scans) is not retried, and the user is told why.
 - A **Light** button switches on the torch for dark rooms.
-- **Portrait** and **Landscape** buttons (top right) change the frame to fit a tall or a wide artwork. Only what's inside the frame is sent. **Auto**, a frame that fits itself to the artwork, needs a development build (#51).
+- **Portrait**, **Landscape** and **Auto** buttons (top bar) choose the frame. Only what's inside the frame is sent.
+- **Auto** finds the artwork in the live camera view about 5 times a second, with our own edge-and-rectangle finder (no model), and fits the frame to it. When the artwork is steady and fully inside, the frame turns green and says *"The frame is perfect, please scan"*. Live frames are analysed on the phone and never stored or sent.
 - **Wait for signal:** if a scan still fails for lack of signal, the photo is kept in the app's private folder and sent when the phone is back online or the app is reopened. A banner shows how many are waiting, and each finished scan can be opened. At most 5 photos are kept, each for at most 24 hours, and each is deleted once scanned. A refused key, a bad photo or too many scans are never kept.
 - **Small result images:** the result shows a 600 px copy first (about 60 KB). **View full size** loads the original.
 - Still to come: capture help for old cameras (#47).
@@ -47,6 +52,7 @@ Each weak-network feature can be turned off without a code change. Copy `.env.ex
 | `EXPO_PUBLIC_OFFLINE_QUEUE` | A scan that fails for lack of signal just shows the error |
 | `EXPO_PUBLIC_SMALL_IMAGES` | Results load the full original straight away |
 | `EXPO_PUBLIC_FRAME_MODES` | One fixed frame, with no Portrait / Landscape buttons |
+| `EXPO_PUBLIC_AUTO_FRAME` | No Auto button; the frame never fits itself to the artwork |
 
 The API has its own switch for the small images, `SMALL_IMAGES_ENABLED` in the root `.env`. The code for each feature lives in its own files: `src/queue.ts`, `src/useScanQueue.ts`, `src/screens/QueueBanner.tsx`, `src/images.ts` and `src/features.ts`.
 
@@ -81,5 +87,8 @@ npm test            # Jest + React Native Testing Library, with coverage (90% li
 | `src/features.ts` | Feature switches |
 | `src/queue.ts`, `src/useScanQueue.ts`, `src/screens/QueueBanner.tsx` | Wait-for-signal queue |
 | `src/images.ts` | Small result images |
-| `src/frameModes.ts`, `src/screens/FrameModePicker.tsx` | Portrait and Landscape frames |
+| `src/frameModes.ts`, `src/screens/FrameModePicker.tsx` | Portrait, Landscape and Auto frame choice |
+| `src/autoFrame/detect.ts` | Our own artwork finder: edges and the strongest rectangle, no model |
+| `src/autoFrame/judge.ts` | Steadiness, "perfect" and placing the frame on screen |
+| `src/autoFrame/useAutoFrame.ts` | Runs the finder on live camera frames (about 5 a second) |
 | `src/screens/` | Settings, camera, result |

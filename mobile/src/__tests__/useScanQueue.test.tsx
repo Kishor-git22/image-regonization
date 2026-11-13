@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react-native';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 
 import { scan } from '../api';
@@ -17,6 +17,7 @@ jest.mock('expo-network', () => ({
 }));
 jest.mock('../queue', () => ({ enqueue: jest.fn(async () => 2), flush: jest.fn(async () => []), readQueue: jest.fn(async () => []) }));
 jest.mock('../api', () => ({ ...jest.requireActual('../api'), scan: jest.fn(async () => ({ status: 'no_match' })) }));
+jest.mock('../device', () => ({ deviceHeaders: jest.fn(async () => ({ 'X-Install-Id': 'from-device' })) }));
 const mockFeatures = { offlineQueue: true, smallImages: true };
 jest.mock('../features', () => ({
   get features() {
@@ -47,6 +48,7 @@ it('sends waiting scans on start, and lists the ones that finished', async () =>
 
 it('sends again when the phone is back online, but not while still offline', async () => {
   await renderHook(() => useScanQueue(settings, {}));
+  await waitFor(() => expect(flush).toHaveBeenCalled()); // the send on start has run
   await act(async () => undefined);
   jest.mocked(flush).mockClear();
   await act(async () => mockNetwork.listener?.({ isConnected: false }));
@@ -64,6 +66,7 @@ it('sends again when the app comes back to the front', async () => {
     return { remove: jest.fn() } as unknown as ReturnType<typeof AppState.addEventListener>;
   });
   await renderHook(() => useScanQueue(settings, {}));
+  await waitFor(() => expect(flush).toHaveBeenCalled()); // the send on start has run
   await act(async () => undefined);
   jest.mocked(flush).mockClear();
   await act(async () => listeners.forEach((listener) => listener('background')));
@@ -99,4 +102,13 @@ it('switched off, never sends or listens', async () => {
   expect(result.current.enabled).toBe(false);
   expect(flush).not.toHaveBeenCalled();
   expect(mockNetwork.listener).toBeNull();
+});
+
+it('labels saved scans with the phone even before any normal scan this session', async () => {
+  jest.mocked(flush).mockResolvedValueOnce([]);
+  await renderHook(() => useScanQueue(settings, {}));
+  await act(async () => undefined);
+  const send = jest.mocked(flush).mock.calls[0][0];
+  await send({ uri: 'file:///q.jpg', width: 1, height: 1 });
+  expect(scan).toHaveBeenCalledWith({ uri: 'file:///q.jpg', width: 1, height: 1 }, settings, { device: { 'X-Install-Id': 'from-device' } });
 });

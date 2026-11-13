@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { type ScanResult, scan } from './api';
+import { deviceHeaders } from './device';
 import { features } from './features';
 import type { Photo } from './photo';
 import { type Finished, enqueue, flush, readQueue } from './queue';
@@ -29,7 +30,9 @@ export function useScanQueue(settings: Settings | null, device: Record<string, s
   const sendWaiting = useCallback(async () => {
     const current = latest.current.settings;
     if (!enabled || !current) return;
-    const send = (photo: Photo): Promise<ScanResult> => scan(photo, current, { device: latest.current.device });
+    // Labels for the API log; scans saved before any normal scan this session still get them.
+    const labels = Object.keys(latest.current.device).length ? latest.current.device : await deviceHeaders();
+    const send = (photo: Photo): Promise<ScanResult> => scan(photo, current, { device: labels });
     const finished = await flush(send);
     if (finished.length) setReady((before) => [...before, ...finished]);
     setWaiting((await readQueue()).length);
