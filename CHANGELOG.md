@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.17.0](https://github.com/Kishor-git22/image-regonization/compare/v1.16.0...v1.17.0) (2026-11-14)
+
+
+### Features
+
+* **ai:** store larger reference images and fingerprint at 1024 px ([fdd5c5b](https://github.com/Kishor-git22/image-regonization/commit/fdd5c5b77d2a4ec16bb1bc146a6c1f5a187d610b))
+* **ai:** store larger reference images and fingerprint at 1024 px ([b5d1a53](https://github.com/Kishor-git22/image-regonization/commit/b5d1a53c856d13e99a090dea80aecfb70291f5fe))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([4b848c2](https://github.com/Kishor-git22/image-regonization/commit/4b848c28244968bc298a26f5f22a80c701c0b041))
+
 ## [1.16.0](https://github.com/Kishor-git22/image-regonization/compare/v1.15.0...v1.16.0) (2026-11-13)
 
 
