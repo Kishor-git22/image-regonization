@@ -12,8 +12,8 @@
 <line x1="48" x2="624" y1="34.0" y2="34.0" stroke="#e5e5e5"/>
 <text x="42" y="38.0" text-anchor="end" fill="#555">78</text>
 <text x="336.0" y="236" text-anchor="middle" fill="#555">09 Nov</text>
-<path d="M336.0,79.5" fill="none" stroke="#2f6fdf" stroke-width="2"/>
-<circle cx="336.0" cy="79.5" r="3" fill="#2f6fdf"/>
+<path d="M336.0,77.1" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+<circle cx="336.0" cy="77.1" r="3" fill="#2f6fdf"/>
 <rect x="48" y="246" width="10" height="10" fill="#2f6fdf"/>
 <text x="62" y="255" fill="#333">PRs merged</text>
 <path d="M336.0,50.9" fill="none" stroke="#c2410c" stroke-width="2"/>
