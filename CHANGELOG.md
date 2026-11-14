@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.18.0](https://github.com/Kishor-git22/image-regonization/compare/v1.17.0...v1.18.0) (2026-11-14)
+
+
+### Features
+
+* **ai:** grow the visual vocabulary to 32,768 words ([a4f3247](https://github.com/Kishor-git22/image-regonization/commit/a4f32479c2534ef1b4db8b6b8b8779b93c22774e))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([1345ab1](https://github.com/Kishor-git22/image-regonization/commit/1345ab1d24113b35d45759620360eae82157f8ab))
+
 ## [1.17.0](https://github.com/Kishor-git22/image-regonization/compare/v1.16.0...v1.17.0) (2026-11-14)
 
 
