@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.19.0](https://github.com/Kishor-git22/image-regonization/compare/v1.18.0...v1.19.0) (2026-11-14)
+
+
+### Features
+
+* **ai:** larger evaluation with per-photo results and unknown artworks ([8f2f883](https://github.com/Kishor-git22/image-regonization/commit/8f2f883fa9e6dd57f5a38f665550378740684a50))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([acb0a3e](https://github.com/Kishor-git22/image-regonization/commit/acb0a3e9e454beeb8d92638b2732c30d09c4d69f))
+
 ## [1.18.0](https://github.com/Kishor-git22/image-regonization/compare/v1.17.0...v1.18.0) (2026-11-14)
 
 
