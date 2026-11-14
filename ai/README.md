@@ -17,7 +17,7 @@ photo ─► fingerprint (resize to 512 px; pHash; SIFT keypoints)
 ```
 
 - **pHash** catches screenshots and re-saved copies in milliseconds.
-- **Visual words** build the shortlist. Each SIFT keypoint is mapped to its nearest "word" in a 4 096-word vocabulary learned from our own artworks, and every artwork becomes a sparse tf-idf vector. A zoomed or cropped photo still shares many words with the full work.
+- **Visual words** build the shortlist. Each SIFT keypoint is mapped to its nearest "word" in a 32 768-word vocabulary learned from our own artworks, and every artwork becomes a sparse tf-idf vector. A zoomed or cropped photo still shares many words with the full work.
 - **Centre crops** keep a busy background (a wall, a keyboard, a frame) from drowning the artwork: people aim at what they photograph. On the first real iPhone scan the artwork wasn't in the whole photo's top 50, but ranked 9th in the 50% crop.
 - **SIFT + RANSAC** is the proof: a homography with many consistent keypoints only exists between two views of the same flat surface. Vectors shortlist; geometry decides.
 - Until a vocabulary has been built, the shortlist falls back to the older skeleton (edge) vector.
@@ -30,7 +30,7 @@ Run from the repository root, with the data services up (`make up`).
 |---|---|
 | `uv run python -m artlens_ai.ingest --source met --limit 200` | Adds up to 200 **new** CC0 works and their images. `--source aic` for the Art Institute of Chicago. Safe to stop and re-run |
 | `uv run python -m artlens_ai.build_index` | Fingerprints every stored artwork, trains the vocabulary the first time, stores every artwork's words. Resumable. `--rebuild` redoes everything; `--rebuild-vocabulary` retrains the words |
-| `uv run python -m artlens_ai.eval --synthetic 200` | Measures recall, wrong matches and speed on generated phone-like views. Add `--kpi "What changed" --kpi-note "one line"` to record the run in the [KPI report](../docs/kpi/README.md) once it is merged |
+| `uv run python -m artlens_ai.eval --synthetic 1400 --unknown 200` | Measures recall, wrong matches and speed on generated phone-like views: 200 per view type, plus 200 views of artworks we do not hold, where any match is a mistake (fetch those once with `--fetch-unknown 200`). Every scan's outcome is saved, and `--compare before.json after.json` lists the photos that changed between two runs. Add `--kpi "What changed" --kpi-note "one line"` to record the run in the [KPI report](../docs/kpi/README.md) once it is merged |
 | `uv run python -m artlens_ai.duplicates` | Groups records that show the same artwork (pHash close, ≥ 40 inliers, ≥ 90% coverage). `build_index` also runs it |
 | `uv run python -m artlens_ai.migrate` | Applies pending database migrations |
 | `uv run python -m artlens_ai.setup_api_user` | Creates or refreshes the read-only database role the API uses (migrates first) |
@@ -63,7 +63,7 @@ Run from the repository root, with the data services up (`make up`).
 |---|---|---|
 | `MATCH_INLIERS` | 40 | Wrong matches sat at ≤ 19 inliers, right ones at ≥ 40 |
 | `CANDIDATE_INLIERS` | 12 | Low on purpose: candidates are a question to the user |
-| Vocabulary | 4 096 words | 64 words told 2 of 6 test artworks apart; 1 024 told all 6 |
+| Vocabulary | 32 768 words | 4 096 words gave 82.4% overall and 33% on close-ups; 16 384 gave 85.2% and 43%; 32 768 gave 86.9% and 45% |
 | pHash distance | ≤ 6 of 64 bits | Matches a re-saved copy, not an ordinary photo |
 
 **Tried and rejected:** tile vectors (the skeleton of 2x2 to 4x4 tiles). Every layout made partial and angled views worse; details in [docs/MASTER_PLAN.md](../docs/MASTER_PLAN.md).
