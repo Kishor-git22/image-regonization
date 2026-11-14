@@ -160,3 +160,23 @@ def test_weights_do_not_depend_on_where_the_counts_sit_in_memory():
         indices, values = weigh(distinct, moved, idf)
         assert np.array_equal(indices, expected[0])
         assert np.array_equal(values, expected[1])
+
+
+@pytest.mark.parametrize("words", [1, 4096, 32_768, 65_536, 10**9])
+def test_distance_blocks_stay_within_the_memory_limit(words):
+    rows = vocabulary._block_rows(words)
+    assert rows >= 1
+    assert rows == 1 or rows * words <= vocabulary._BLOCK_CELLS
+
+
+def test_assignments_do_not_depend_on_the_block_size(monkeypatch):
+    points, centres = clusters()
+    expected = assign(points, centres)
+    # 4 centres and 10 cells: blocks of 2 features, so the 240 points take 120 blocks.
+    monkeypatch.setattr(vocabulary, "_BLOCK_CELLS", 10)
+    assert (assign(points, centres) == expected).all()
+
+
+def test_the_training_sample_grows_with_the_vocabulary():
+    assert vocabulary.TRAINING_SAMPLE == vocabulary.WORDS * vocabulary.SAMPLES_PER_WORD
+    assert vocabulary.WORDS == 32_768
