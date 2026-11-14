@@ -284,3 +284,228 @@ def test_an_older_kpi_file_gains_the_new_columns_and_keeps_its_rows(tmp_path):
         ("Old, with, commas", "0.9", ""),
         ("New", "1.0", "0.5"),
     ]
+
+
+def _matcher(monkeypatch, result: Result) -> None:
+    monkeypatch.setattr(evaluation.search, "search", lambda *_: result)
+    monkeypatch.setattr(evaluation.index, "qdrant", lambda settings: None)
+    monkeypatch.setattr(evaluation.index, "valkey", lambda settings: None)
+
+
+def test_every_scan_is_saved_with_its_outcome(monkeypatch, tmp_path):
+    best = Candidate(artwork_id="met:1", inliers=77, score=0.9)
+    _matcher(monkeypatch, Result(status="match", confidence=1.0, artwork_id="met:1", candidates=[best], route="words"))
+    outcome = evaluation.evaluate([("met:1", "zoomed", b"x")], _settings(tmp_path), groups={})
+    (record,) = outcome["queries"]
+    assert record["ms"] >= 0
+    assert record | {"ms": 0} == {
+        "expected": "met:1",
+        "view": "zoomed",
+        "status": "match",
+        "got": "met:1",
+        "inliers": 77,
+        "route": "words",
+        "ms": 0,
+        "outcome": "hit",
+    }
+
+
+@pytest.mark.parametrize(
+    ("result", "outcome"),
+    [
+        (Result(status="no_match", confidence=0.0), "missed"),
+        (Result(status="match", confidence=1.0, artwork_id="met:9"), "false_match"),
+        (
+            Result(status="candidates", confidence=0.4, candidates=[Candidate("met:1", 20, 0.9)]),
+            "candidate",
+        ),
+    ],
+)
+def test_outcomes_of_a_known_artwork(monkeypatch, tmp_path, result, outcome):
+    _matcher(monkeypatch, result)
+    saved = evaluation.evaluate([("met:1", "full", b"x")], _settings(tmp_path), groups={})
+    assert saved["queries"][0]["outcome"] == outcome
+
+
+def test_a_failed_scan_is_saved_as_an_error(monkeypatch, tmp_path):
+    def broken(*_):
+        raise ValueError("bad image")
+
+    _matcher(monkeypatch, Result(status="no_match", confidence=0.0))
+    monkeypatch.setattr(evaluation.search, "search", broken)
+    saved = evaluation.evaluate([("met:1", "full", b"x")], _settings(tmp_path), groups={})
+    assert saved["queries"] == [{"expected": "met:1", "view": "full", "outcome": "error"}]
+
+
+def test_artworks_we_do_not_hold_are_counted_apart(monkeypatch, tmp_path):
+    _matcher(monkeypatch, Result(status="match", confidence=1.0, artwork_id="met:1"))
+    queries = [("met:1", "full", b"x"), ("none:aic:5", "full", b"y"), ("none", "zoomed", b"z")]
+    saved = evaluation.evaluate(queries, _settings(tmp_path), groups={})
+    totals = saved["totals"]
+    assert totals["recall_1"] == 1.0  # of the one known artwork
+    assert totals["unknown_queries"] == 2
+    assert totals["false_matches_unknown"] == 2
+    assert totals["false_matches"] == 2
+    assert [q["outcome"] for q in saved["queries"]] == ["hit", "false_match", "false_match"]
+    assert "not in the catalog 2  wrongly matched 2" in report(saved)
+
+
+def test_refusing_or_only_offering_an_unknown_artwork(monkeypatch, tmp_path):
+    _matcher(monkeypatch, Result(status="no_match", confidence=0.0))
+    refused = evaluation.evaluate([("none:aic:5", "full", b"y")], _settings(tmp_path), groups={})
+    assert refused["queries"][0]["outcome"] == "correct_refusal"
+    assert refused["totals"]["false_matches_unknown"] == 0
+    _matcher(monkeypatch, Result(status="candidates", confidence=0.3, candidates=[Candidate("met:1", 15, 0.5)]))
+    offered = evaluation.evaluate([("none:aic:5", "full", b"y")], _settings(tmp_path), groups={})
+    assert offered["queries"][0]["outcome"] == "false_candidate"
+    assert offered["totals"]["false_candidates_unknown"] == 1
+
+
+def _run(*outcomes: tuple[str, str, str]) -> dict:
+    return {"queries": [{"expected": e, "view": v, "outcome": o} for e, v, o in outcomes]}
+
+
+def test_comparing_two_runs_lists_what_was_gained_and_lost():
+    before = _run(
+        ("met:1", "zoomed", "missed"),
+        ("met:2", "zoomed", "hit"),
+        ("met:3", "full", "hit"),
+        ("met:4", "partial", "missed"),
+        ("none:aic:5", "full", "correct_refusal"),
+        ("met:6", "full", "hit"),
+    )
+    after = _run(
+        ("met:1", "zoomed", "hit"),
+        ("met:2", "zoomed", "candidate"),
+        ("met:3", "full", "hit"),
+        ("met:4", "partial", "candidate"),  # wrong before and after: not a change
+        ("none:aic:5", "full", "false_match"),
+        ("met:7", "full", "hit"),
+    )
+    result = evaluation.compare(before, after)
+    assert result["shared"] == 5
+    assert result["only_in_one"] == 2
+    assert result["gained"] == [{"expected": "met:1", "view": "zoomed", "before": "missed", "after": "hit"}]
+    assert [(c["expected"], c["after"]) for c in result["lost"]] == [
+        ("met:2", "candidate"),
+        ("none:aic:5", "false_match"),
+    ]
+    assert result["by_view"] == {"full": {"gained": 0, "lost": 1}, "zoomed": {"gained": 1, "lost": 1}}
+    text = evaluation.compare_report(result)
+    assert "gained 1  lost 2" in text
+    assert "none:aic:5: correct_refusal -> false_match" in text
+
+
+def test_runs_without_shared_photos_cannot_be_compared():
+    with pytest.raises(SystemExit):
+        evaluation.compare({"totals": {}}, _run(("met:1", "full", "hit")))
+
+
+def test_the_kpi_row_records_unknown_artworks():
+    result = _result()
+    result["totals"] |= {"unknown_queries": 200, "false_matches_unknown": 0}
+    row = evaluation.kpi_row(result, "stage", "", 1)
+    assert (row["unknown_queries"], row["false_matches_unknown"]) == (200, 0)
+    # A run without unknown artworks leaves both empty, not a misleading zero.
+    row = evaluation.kpi_row(_result(), "stage", "", 1)
+    assert (row["unknown_queries"], row["false_matches_unknown"]) == ("", "")
+
+
+class _Connection:
+    def __init__(self, ids):
+        self.ids = ids
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def execute(self, _query):
+        return [(artwork_id,) for artwork_id in self.ids]
+
+
+def _jpeg(path, shade: int) -> None:
+    import cv2
+    import numpy as np
+
+    rng = np.random.default_rng(shade)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(path), rng.integers(0, 255, (240, 320, 3), dtype=np.uint8))
+
+
+def test_fetching_unknown_artworks_skips_the_catalog_and_stores_nothing_else(monkeypatch, tmp_path):
+    from artlens_ai.catalog import Artwork
+    from artlens_ai.images import DownloadError
+
+    seen = {}
+
+    def loader(client, settings, limit, skip_ids):
+        seen["skip"], seen["limit"] = skip_ids, limit
+        for number in (1, 2, 3):
+            yield Artwork("aic", str(number), "t", "https://x/a", f"https://x/{number}.jpg", "CC0")
+
+    def download(client, url, destination):
+        if url.endswith("2.jpg"):
+            raise DownloadError("not a valid JPEG")
+        _jpeg(destination, 1)
+        return True
+
+    monkeypatch.setattr(evaluation, "connect", lambda settings: _Connection(["aic:7", "met:8"]))
+    monkeypatch.setattr(evaluation, "LOADERS", {"aic": loader})
+    monkeypatch.setattr(evaluation, "download_image", download)
+    monkeypatch.setattr(evaluation.time, "sleep", lambda _: None)
+    counts = evaluation.fetch_unknown(_settings(tmp_path), client=None, count=3)
+    assert counts == {"stored": 2, "failed": 1}
+    assert seen == {"skip": {"aic:7", "met:8"}, "limit": 3}
+    assert sorted(p.name for p in (tmp_path / "eval" / "unknown").iterdir()) == ["aic-1.jpg", "aic-3.jpg"]
+
+
+def test_unknown_views_leave_out_an_artwork_that_has_since_been_added(tmp_path):
+    settings = _settings(tmp_path)
+    for number in (1, 2, 3):
+        _jpeg(evaluation.unknown_dir(settings) / f"met-{number}.jpg", number)
+    queries = evaluation.unknown_queries(settings, 2, seed=7, held={"met:2"})
+    assert sorted(expected for expected, _, _ in queries) == ["none:met:1", "none:met:3"]
+    assert all(not evaluation.is_known(expected) and data[:2] == b"\xff\xd8" for expected, _, data in queries)
+    # Repeatable for a seed.
+    assert queries == evaluation.unknown_queries(settings, 2, seed=7, held={"met:2"})
+    with pytest.raises(SystemExit):
+        evaluation.unknown_queries(settings, 3, seed=7, held={"met:2"})
+
+
+def test_known_and_unknown_ids_are_told_apart():
+    assert evaluation.is_known("met:1")
+    assert not evaluation.is_known("none")
+    assert not evaluation.is_known("none:met:1")
+    assert evaluation.is_known("nonesuch:1")
+
+
+def test_the_eval_command_compares_two_saved_runs(monkeypatch, tmp_path, capsys):
+    import json
+
+    (tmp_path / "a.json").write_text(json.dumps(_run(("met:1", "full", "missed"))))
+    (tmp_path / "b.json").write_text(json.dumps(_run(("met:1", "full", "hit"))))
+    assert _run_main(monkeypatch, tmp_path, ["--compare", str(tmp_path / "a.json"), str(tmp_path / "b.json")]) == []
+    assert "gained 1  lost 0" in capsys.readouterr().out
+
+
+def test_the_eval_command_adds_unknown_views(monkeypatch, tmp_path):
+    asked = {}
+
+    def unknown(settings, count, seed, held):
+        asked.update(count=count, held=held)
+        return [("none:met:5", "full", b"y")]
+
+    monkeypatch.setattr(evaluation, "connect", lambda settings: _Connection(["met:1"]))
+    monkeypatch.setattr(evaluation, "unknown_queries", unknown)
+    _run_main(monkeypatch, tmp_path, ["--synthetic", "1", "--unknown", "1"])
+    assert asked == {"count": 1, "held": {"met:1"}}
+    assert len(list((tmp_path / "eval").glob("*-synthetic-1-unknown-1.json"))) == 1
+
+
+def test_the_eval_command_fetches_unknown_artworks_and_stops(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(evaluation, "fetch_unknown", lambda settings, client, count: {"stored": count, "failed": 0})
+    assert _run_main(monkeypatch, tmp_path, ["--fetch-unknown", "4"]) == []
+    assert "'stored': 4" in capsys.readouterr().out
+    assert not list((tmp_path / "eval").glob("*.json"))

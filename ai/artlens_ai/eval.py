@@ -3,12 +3,21 @@
 Queries are views generated from the indexed images (--synthetic N): full, partial,
 angled, cluttered and old-camera views. They are optimistic, so matcher changes are also
 spot-checked on a real phone before they are decided.
+
+    uv run python -m artlens_ai.eval --fetch-unknown 200         # once: artworks we do not hold
+    uv run python -m artlens_ai.eval --synthetic 1400 --unknown 200
+    uv run python -m artlens_ai.eval --compare before.json after.json
+
+Views of artworks that are not in the catalog (--unknown N) measure wrong matches the way a
+gallery visitor meets them: any match on one is a mistake. Every scan's outcome is saved, so
+two runs can be compared photo by photo.
 """
 
 import argparse
 import csv
 import json
 import logging
+import math
 import random
 import time
 from collections import defaultdict
@@ -16,9 +25,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import cv2
+import httpx
 
 from artlens_ai import duplicates, index, search, views
 from artlens_ai.db import connect
+from artlens_ai.images import DownloadError, download_image
+from artlens_ai.ingest import IMAGE_DELAY_SECONDS, LOADERS
 from artlens_ai.settings import Settings
 
 logger = logging.getLogger(__name__)
@@ -28,8 +40,20 @@ KPI_FILE = Path(__file__).resolve().parents[2] / "docs" / "kpi" / "recognition.c
 KPI_FIELDS = [
     "at", "date", "stage", "what_changed", "indexed_artworks", "queries", "match_inliers", "recall_overall",
     "recall_full", "recall_angled", "recall_screen", "recall_partial", "recall_zoomed",
-    "recall_cluttered", "recall_oldcam", "not_sure_rate", "false_matches", "p50_ms", "p95_ms", "evidence",
+    "recall_cluttered", "recall_oldcam", "not_sure_rate", "false_matches", "unknown_queries",
+    "false_matches_unknown", "p50_ms", "p95_ms", "evidence",
 ]  # fmt: skip
+# Outcomes that count as the right answer when two runs are compared.
+RIGHT_OUTCOMES = frozenset({"hit", "correct_refusal"})
+
+
+def is_known(expected_id: str) -> bool:
+    """False for a view of an artwork we do not hold: "none", or "none:<its museum id>"."""
+    return expected_id != UNKNOWN and not expected_id.startswith(f"{UNKNOWN}:")
+
+
+def unknown_dir(settings: Settings) -> Path:
+    return settings.data_dir / "eval" / "unknown"
 
 
 def _percentile(values: list[float], fraction: float) -> float:
@@ -67,6 +91,52 @@ def synthetic_queries(settings: Settings, count: int, seed: int) -> list[tuple[s
     return queries
 
 
+def fetch_unknown(settings: Settings, client: httpx.Client, count: int) -> dict[str, int]:
+    """Download `count` museum artworks that are not in the catalog, for --unknown.
+
+    They go to data/eval/unknown only: nothing is added to the database or the index.
+    """
+    folder = unknown_dir(settings)
+    with connect(settings) as connection:
+        held = {row[0] for row in connection.execute("SELECT id FROM artworks")}
+    counts = {"stored": 0, "failed": 0}
+    share = math.ceil(count / len(LOADERS))
+    for _, load in sorted(LOADERS.items()):
+        for artwork in load(client, settings, share, held):
+            if counts["stored"] >= count:
+                break
+            try:
+                if download_image(client, artwork.image_url, folder / f"{artwork.source}-{artwork.source_id}.jpg"):
+                    time.sleep(IMAGE_DELAY_SECONDS)
+                counts["stored"] += 1
+            except (httpx.HTTPError, DownloadError) as exc:
+                logger.warning("image for %s failed: %s", artwork.id, exc)
+                counts["failed"] += 1
+    return counts
+
+
+def unknown_queries(settings: Settings, count: int, seed: int, held: set[str]) -> list[tuple[str, str, bytes]]:
+    """Views of artworks that are not in the catalog, as ("none:<id>", view type, jpeg bytes).
+
+    `held` is every id in the catalog: an image that has since been added is left out.
+    """
+    files = [path for path in sorted(unknown_dir(settings).glob("*.jpg")) if path.stem.replace("-", ":", 1) not in held]
+    if len(files) < count:
+        raise SystemExit(f"only {len(files)} unknown artworks in {unknown_dir(settings)}; run --fetch-unknown first")
+    # Reproducible sampling for evaluation; nothing here is a security decision.
+    rng = random.Random(seed)  # noqa: S311  # nosec B311
+    queries = []
+    for number, path in enumerate(rng.sample(files, count)):
+        image = cv2.imread(str(path), cv2.IMREAD_COLOR)
+        if image is None:
+            continue
+        view_type = views.VIEW_TYPES[number % len(views.VIEW_TYPES)]
+        ok, encoded = cv2.imencode(".jpg", views.make(image, view_type, seed + number), [cv2.IMWRITE_JPEG_QUALITY, 90])
+        if ok:
+            queries.append((f"{UNKNOWN}:{path.stem.replace('-', ':', 1)}", view_type, encoded.tobytes()))
+    return queries
+
+
 def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings, groups: dict[str, str] | None = None) -> dict:
     """Run every query and summarise by view type.
 
@@ -85,6 +155,7 @@ def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings, groups: 
     by_view: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     latencies: dict[str, list[float]] = defaultdict(list)
     wrong_matches = []
+    records = []
 
     for expected_id, view_type, image_bytes in queries:
         started = time.perf_counter()
@@ -93,22 +164,38 @@ def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings, groups: 
         except Exception as exc:  # noqa: BLE001 - a failed query is a result, not a crash
             logger.warning("query for %s failed: %s", expected_id, type(exc).__name__)
             by_view[view_type]["error"] += 1
+            records.append({"expected": expected_id, "view": view_type, "outcome": "error"})
             continue
-        latencies[view_type].append((time.perf_counter() - started) * 1000)
+        elapsed = (time.perf_counter() - started) * 1000
+        latencies[view_type].append(elapsed)
         bucket = by_view[view_type]
         bucket["queries"] += 1
-        known = expected_id != UNKNOWN
+        known = is_known(expected_id)
+        record = {
+            "expected": expected_id,
+            "view": view_type,
+            "status": result.status,
+            "got": result.artwork_id,
+            "inliers": max((candidate.inliers for candidate in result.candidates), default=None),
+            "route": result.route,
+            "ms": round(elapsed, 1),
+        }
+        records.append(record)
 
         if not known:
             # For an artwork that is not indexed, anything other than no_match is a mistake.
             bucket["unknown"] += 1
             if result.status == "match":
                 bucket["false_match"] += 1
+                bucket["false_match_unknown"] += 1
+                record["outcome"] = "false_match"
                 wrong_matches.append({"expected": expected_id, "got": result.artwork_id, "view": view_type})
             elif result.status == "candidates":
                 bucket["false_candidates"] += 1
+                record["outcome"] = "false_candidate"
             else:
                 bucket["correct_refusal"] += 1
+                record["outcome"] = "correct_refusal"
             continue
 
         shortlist = [candidate.artwork_id for candidate in result.candidates]
@@ -116,10 +203,12 @@ def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings, groups: 
             if same_artwork(result.artwork_id, expected_id):
                 bucket["hit_1"] += 1
                 bucket["hit_5"] += 1
+                record["outcome"] = "hit"
                 if result.artwork_id != expected_id:
                     bucket["duplicate_record"] += 1
             else:
                 bucket["false_match"] += 1
+                record["outcome"] = "false_match"
                 wrong_matches.append({"expected": expected_id, "got": result.artwork_id, "view": view_type})
         elif result.status == "candidates":
             if any(same_artwork(found, expected_id) for found in shortlist[:1]):
@@ -127,10 +216,13 @@ def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings, groups: 
             if any(same_artwork(found, expected_id) for found in shortlist):
                 bucket["hit_5"] += 1
                 bucket["as_candidate"] += 1
+                record["outcome"] = "candidate"
             else:
                 bucket["missed"] += 1
+                record["outcome"] = "missed"
         else:
             bucket["missed"] += 1
+            record["outcome"] = "missed"
 
     summary = {}
     for view_type, bucket in sorted(by_view.items()):
@@ -159,7 +251,7 @@ def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings, groups: 
         summary[view_type] = row
 
     all_latencies = [value for values in latencies.values() for value in values]
-    known_queries = sum(1 for expected, _, _ in queries if expected != UNKNOWN)
+    known_queries = sum(1 for expected, _, _ in queries if is_known(expected))
     hits = sum(bucket["hit_1"] for bucket in by_view.values())
     false_matches = sum(bucket["hit_1"] * 0 + bucket["false_match"] for bucket in by_view.values())
     return {
@@ -169,13 +261,56 @@ def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings, groups: 
             "queries": len(queries),
             "recall_1": round(hits / known_queries, 3) if known_queries else None,
             "false_matches": false_matches,
+            "unknown_queries": len(queries) - known_queries,
+            "false_matches_unknown": sum(bucket["false_match_unknown"] for bucket in by_view.values()),
+            "false_candidates_unknown": sum(bucket["false_candidates"] for bucket in by_view.values()),
             "duplicate_records": sum(bucket["duplicate_record"] for bucket in by_view.values()),
             "p50_ms": _percentile(all_latencies, 0.5),
             "p95_ms": _percentile(all_latencies, 0.95),
         },
         "by_view": summary,
         "wrong_matches": wrong_matches[:20],
+        "queries": records,
     }
+
+
+def compare(before: dict, after: dict) -> dict:
+    """The photos whose outcome changed between two saved runs of the same queries."""
+    first = {(q["expected"], q["view"]): q for q in before.get("queries", [])}
+    second = {(q["expected"], q["view"]): q for q in after.get("queries", [])}
+    shared = sorted(first.keys() & second.keys())
+    if not shared:
+        raise SystemExit("the two runs share no photos (or were saved before per-photo results existed)")
+    changes: dict[str, list[dict]] = {"gained": [], "lost": []}
+    by_view: dict[str, dict[str, int]] = defaultdict(lambda: {"gained": 0, "lost": 0})
+    for key in shared:
+        was, now = first[key]["outcome"], second[key]["outcome"]
+        if (was in RIGHT_OUTCOMES) == (now in RIGHT_OUTCOMES):
+            continue
+        kind = "gained" if now in RIGHT_OUTCOMES else "lost"
+        changes[kind].append({"expected": key[0], "view": key[1], "before": was, "after": now})
+        by_view[key[1]][kind] += 1
+    return {
+        "shared": len(shared),
+        "only_in_one": len(first.keys() ^ second.keys()),
+        "by_view": dict(sorted(by_view.items())),
+        **changes,
+    }
+
+
+def compare_report(result: dict) -> str:
+    lines = [
+        f"photos in both runs {result['shared']}  gained {len(result['gained'])}  lost {len(result['lost'])}"
+        + (f"  (in one run only: {result['only_in_one']})" if result["only_in_one"] else ""),
+        "",
+    ]
+    lines += [f"{view:10s} gained {row['gained']:3d}  lost {row['lost']:3d}" for view, row in result["by_view"].items()]
+    for kind in ("lost", "gained"):
+        lines += [""] + [
+            f"{kind:6s} {change['view']:10s} {change['expected']}: {change['before']} -> {change['after']}"
+            for change in result[kind]
+        ]
+    return "\n".join(lines)
 
 
 def report(result: dict) -> str:
@@ -185,6 +320,11 @@ def report(result: dict) -> str:
         f"false matches {totals['false_matches']}  "
         f"p50 {totals['p50_ms']} ms  p95 {totals['p95_ms']} ms"
     )
+    if totals.get("unknown_queries"):
+        headline += (
+            f"\nnot in the catalog {totals['unknown_queries']}  wrongly matched {totals['false_matches_unknown']}"
+            f"  wrongly offered {totals.get('false_candidates_unknown', 0)}"
+        )
     lines = [
         headline,
         "",
@@ -220,6 +360,8 @@ def kpi_row(result: dict, stage: str, what_changed: str, indexed: int) -> dict:
         },
         "not_sure_rate": round(not_sure / known, 3) if known else "",
         "false_matches": totals["false_matches"],
+        "unknown_queries": totals.get("unknown_queries", 0) or "",
+        "false_matches_unknown": totals["false_matches_unknown"] if totals.get("unknown_queries") else "",
         "p50_ms": totals["p50_ms"],
         "p95_ms": totals["p95_ms"],
         "evidence": f"saved eval run ({result.get('source', 'unknown')})",
@@ -250,17 +392,37 @@ def append_kpi(row: dict, path: Path = KPI_FILE) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--synthetic", type=int, metavar="N", required=True, help="generate N synthetic views")
+    parser.add_argument("--synthetic", type=int, metavar="N", help="generate N synthetic views")
+    parser.add_argument("--unknown", type=int, metavar="N", default=0, help="add N views of artworks we do not hold")
+    parser.add_argument("--fetch-unknown", type=int, metavar="N", help="download N artworks we do not hold, then stop")
+    parser.add_argument("--compare", nargs=2, type=Path, metavar="RUN", help="list what changed between two saved runs")
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--kpi", metavar="STAGE", help="also add this run to docs/kpi/recognition.csv under this name")
     parser.add_argument("--kpi-note", default="", help="one line on what changed, for the KPI report")
     arguments = parser.parse_args()
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    if arguments.compare:
+        before, after = (json.loads(path.read_text()) for path in arguments.compare)
+        print(compare_report(compare(before, after)))
+        return
     settings = Settings()
+    if arguments.fetch_unknown:
+        headers = {"User-Agent": settings.ingest_user_agent, "AIC-User-Agent": settings.ingest_user_agent}
+        transport = httpx.HTTPTransport(retries=3)
+        with httpx.Client(headers=headers, timeout=60, follow_redirects=False, transport=transport) as client:
+            print(f"{fetch_unknown(settings, client, arguments.fetch_unknown)} in {unknown_dir(settings)}")
+        return
+    if not arguments.synthetic:
+        parser.error("one of --synthetic, --fetch-unknown or --compare is needed")
 
     queries = synthetic_queries(settings, arguments.synthetic, arguments.seed)
     label = f"synthetic-{arguments.synthetic}"
+    if arguments.unknown:
+        with connect(settings) as connection:
+            held = {row[0] for row in connection.execute("SELECT id FROM artworks")}
+        queries += unknown_queries(settings, arguments.unknown, arguments.seed, held)
+        label += f"-unknown-{arguments.unknown}"
 
     result = evaluate(queries, settings) | {"source": label}
     print(report(result))

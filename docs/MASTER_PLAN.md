@@ -33,7 +33,7 @@ Point a phone at an artwork (full, angled, zoomed, partial or on a screen) and s
 | 5 | Aiming for 600k works while zoomed recall halved from 2k to 10k | Cap at 50k curated works until the gates pass |
 | 6 | Targets nobody could hit (zoomed 80% from any crop) | The targets below, plus a "step back a little" hint in the app |
 | 7 | Keypoints indexed at 512 px, so fine detail is missing | Higher-resolution keypoints (measured +22 points on zoomed) |
-| 8 | A 4 096-word vocabulary that won't scale | 64k+ words before growing past 10k works |
+| 8 | A 4 096-word vocabulary that won't scale | Done: 32 768 words (measured: overall 82.4% to 86.9%, close-ups 33% to 45%). 64k is re-checked before growing well past 10k works |
 | 9 | Descriptors stored as float32 though they are whole numbers | Store as uint8, about 4x smaller |
 | 10 | Different artworks can "match" through a shared mount or frame | Reject matches that cover almost nothing; group duplicate records |
 | 11 | Planned text-generation and on-device models | Cut. Show the museum's own text |
