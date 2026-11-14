@@ -85,7 +85,7 @@ def test_aic_public_domain_painting_is_mapped():
     artwork = aic.parse(AIC_RECORD)
     assert artwork.id == "aic:4"
     assert artwork.licence == "CC0"
-    assert artwork.image_url == "https://www.artic.edu/iiif/2/1753b638-d4fb/full/843,/0/default.jpg"
+    assert artwork.image_url == "https://www.artic.edu/iiif/2/1753b638-d4fb/full/1686,/0/default.jpg"
     assert artwork.source_url == "https://www.artic.edu/artworks/4"
     assert artwork.artist.name == "Lawrence Carmichael Earle"
     assert (artwork.artist.birth_year, artwork.artist.death_year) == (1845, 1921)
@@ -96,7 +96,7 @@ def test_aic_public_domain_painting_is_mapped():
 
 @pytest.mark.parametrize(
     ("thumbnail", "width"),
-    [({"width": 791, "height": 2725}, 791), ({"width": 3000}, 843), (None, 843), ({"width": None}, 843)],
+    [({"width": 791, "height": 2725}, 791), ({"width": 3000}, 1686), (None, 1686), ({"width": None}, 1686)],
 )
 def test_aic_image_is_never_requested_wider_than_the_original(thumbnail, width):
     artwork = aic.parse(AIC_RECORD | {"thumbnail": thumbnail})
@@ -148,6 +148,7 @@ def test_met_public_domain_painting_is_mapped():
     artwork = met.parse(MET_RECORD)
     assert artwork.id == "met:2"
     assert artwork.licence == "CC0"
+    # No full image in this record, so the small one is used.
     assert artwork.image_url == MET_RECORD["primaryImageSmall"]
     assert artwork.artist.name == "Vincent van Gogh"
     assert (artwork.artist.birth_year, artwork.artist.death_year) == (1853, 1890)
@@ -192,3 +193,10 @@ def test_met_load_rechecks_public_domain_and_skips_failures(tmp_path, monkeypatc
 def test_source_id_that_could_leave_the_image_folder_is_refused(source_id):
     with pytest.raises(ValueError):
         Artwork(source="aic", source_id=source_id, title="t", source_url="u", image_url="u", licence="CC0")
+
+
+def test_the_met_full_image_is_preferred_when_there_is_one():
+    from artlens_ai.loaders import met
+
+    full = "https://images.metmuseum.org/CRDImages/ep/original/DP-1.jpg"
+    assert met.parse(MET_RECORD | {"primaryImage": full}).image_url == full

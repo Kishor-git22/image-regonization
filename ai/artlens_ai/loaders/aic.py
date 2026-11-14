@@ -18,8 +18,9 @@ MAX_DUMP_BYTES = 1024**3
 MAX_RECORD_BYTES = 1024 * 1024
 # Flat works only, most recognisable first.
 FLAT_TYPES = ["Painting", "Drawing and Watercolor", "Print", "Photograph"]
-# The width the museum asks API users to request.
-IMAGE_WIDTH = 843
+# The largest width the museum's image server gives for public-domain works (it refuses 2000).
+# 843 is its everyday size, but at 843 px a close-up of a detail has too few pixels to match.
+IMAGE_WIDTH = 1686
 LIFE_YEARS = re.compile(r"(\d{4})\s*[-–]\s*(\d{4})")
 
 
