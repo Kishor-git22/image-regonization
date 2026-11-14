@@ -6,6 +6,9 @@ from PIL import Image
 
 IMAGE_HOSTS = frozenset({"images.metmuseum.org", "www.artic.edu"})
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
+# Stored images are kept at most this many pixels on the long side: enough detail for a
+# close-up to match (a 15% detail still has ~250 px), small enough to keep the catalog modest.
+MAX_STORED_SIDE = 2000
 
 
 class DownloadError(Exception):
@@ -49,6 +52,9 @@ def download_image(client: httpx.Client, url: str, destination: Path) -> bool:
     try:
         with Image.open(destination, formats=("JPEG",)) as image:
             image.load()
+            if max(image.size) > MAX_STORED_SIDE:
+                image.thumbnail((MAX_STORED_SIDE, MAX_STORED_SIDE), Image.Resampling.LANCZOS)
+                image.convert("RGB").save(destination, "JPEG", quality=92)
     except Exception as exc:  # decoders raise many types on bad data; all mean "not an image"
         destination.unlink(missing_ok=True)
         raise DownloadError(f"not a valid JPEG: {url}") from exc

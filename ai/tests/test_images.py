@@ -84,3 +84,20 @@ def test_redirect_or_error_status_is_not_followed_or_saved(tmp_path, response):
     with client_returning(response) as client, pytest.raises(httpx.HTTPStatusError):
         download_image(client, URL, tmp_path / "1.jpg")
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_very_large_image_is_stored_at_most_2000_pixels(tmp_path):
+    buffer = io.BytesIO()
+    Image.new("RGB", (4000, 3000), "teal").save(buffer, "JPEG")
+    destination = tmp_path / "big.jpg"
+    with client_returning(httpx.Response(200, content=buffer.getvalue())) as client:
+        assert download_image(client, URL, destination) is True
+    with Image.open(destination) as stored:
+        assert stored.size == (2000, 1500)
+
+
+def test_an_image_within_the_limit_is_stored_unchanged(tmp_path):
+    destination = tmp_path / "small.jpg"
+    with client_returning(httpx.Response(200, content=jpeg())) as client:
+        download_image(client, URL, destination)
+    assert destination.read_bytes() == jpeg()

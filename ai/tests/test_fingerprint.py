@@ -139,3 +139,25 @@ def test_descriptors_are_stored_as_uint8_without_losing_anything():
 
 def test_a_featureless_image_gives_empty_uint8_descriptors():
     assert fingerprint(np.full((200, 200, 3), 128, np.uint8)).descriptors.dtype == np.uint8
+
+
+def test_the_keypoint_limit_is_respected():
+    image = np.ascontiguousarray(rng.integers(0, 255, (900, 1200, 3), dtype=np.uint8))
+    assert len(fingerprint(image, keypoint_limit=200).keypoints) <= 200
+    assert len(fingerprint(image).keypoints) > 200
+
+
+def test_photos_are_worked_on_at_1024_pixels():
+    from artlens_ai.fingerprint import WORK_SIZE
+
+    image = np.ascontiguousarray(rng.integers(0, 255, (1500, 2000, 3), dtype=np.uint8))
+    assert WORK_SIZE == 1024
+    assert fingerprint(image, keypoint_limit=10).size == (1024, 768)
+
+
+def test_photos_use_fewer_points_than_stored_artworks():
+    from artlens_ai.fingerprint import MAX_KEYPOINTS, QUERY_KEYPOINTS
+
+    # More query points made scans about 4x slower (p95 1.8 s) for no extra recall.
+    assert QUERY_KEYPOINTS < MAX_KEYPOINTS
+    assert QUERY_KEYPOINTS <= 1000

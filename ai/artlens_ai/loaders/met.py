@@ -61,7 +61,8 @@ def parse(record: dict) -> Artwork | None:
         source_id=str(record["objectID"]),
         title=record.get("title") or "Untitled",
         source_url=record.get("objectURL") or f"https://www.metmuseum.org/art/collection/search/{record['objectID']}",
-        image_url=record["primaryImageSmall"],
+        # The full image when there is one: close-ups need the detail. Stored at most 2000 px.
+        image_url=record.get("primaryImage") or record["primaryImageSmall"],
         licence=LICENCE_CC0,
         artist=artist,
         date_display=record.get("objectDate") or None,

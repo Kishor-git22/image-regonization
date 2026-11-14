@@ -25,7 +25,7 @@ import redis
 from qdrant_client import QdrantClient
 
 from artlens_ai import index, vocabulary
-from artlens_ai.fingerprint import Fingerprint, decode, fingerprint, keypoints, normalise
+from artlens_ai.fingerprint import QUERY_KEYPOINTS, Fingerprint, decode, fingerprint, keypoints, normalise
 from artlens_ai.settings import Settings
 from artlens_ai.verify import coverage, verify
 
@@ -188,7 +188,7 @@ def search(
 
 
 def _search(image: np.ndarray, settings: Settings, client: QdrantClient, cache: redis.Redis) -> Result:
-    print_ = fingerprint(image)
+    print_ = fingerprint(image, QUERY_KEYPOINTS)
 
     # Fast path: a screenshot or a saved copy hashes to the same value as the stored image.
     exact = index.phash_lookup(cache, print_.phash)
@@ -235,7 +235,7 @@ def _centre_descriptors(image: np.ndarray) -> list[np.ndarray]:
     for share in CENTRE_CROPS:
         crop_height, crop_width = int(height * share), int(width * share)
         top, left = (height - crop_height) // 2, (width - crop_width) // 2
-        _, descriptors = keypoints(normalise(image[top : top + crop_height, left : left + crop_width]))
+        _, descriptors = keypoints(normalise(image[top : top + crop_height, left : left + crop_width]), QUERY_KEYPOINTS)
         if len(descriptors):
             found.append(descriptors)
     return found
