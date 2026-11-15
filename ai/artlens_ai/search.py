@@ -41,11 +41,15 @@ VERIFY_TOP = 50
 # artwork ranked 9th in the 50% crop and was absent from every larger one, so 10 per crop.
 CENTRE_CROPS = (0.7, 0.5)
 CROP_VERIFY = 10
-# Tuned on a 120-query sample at an index of ~2100 artworks (seed 11, separate from the
-# evaluation sample). False matches clustered at 19 inliers or fewer, true matches at 40 or
-# more, so 40 removed every false match but one without costing any true match. Re-tune as
-# the index grows: the two distributions move closer together with more artworks.
-MATCH_INLIERS = 40
+# 15 Nov 2026, 10,046 artworks, after the museum-captioned images were withdrawn: on 576
+# artworks we do not hold, the highest score for a wrong artwork was 14 inliers (it had been
+# 25-27, all from the shared caption). 30 keeps a margin of 16 above that and turns many
+# "did you mean" answers for partial and poor-camera photos into definite ones. Was 40.
+# Re-tune as the index grows: the two distributions move closer together with more artworks.
+MATCH_INLIERS = 30
+# Inliers at which a match is shown as fully certain. Fixed, so lowering MATCH_INLIERS does
+# not make every match look more certain than before (it was MATCH_INLIERS * 2 = 80).
+FULL_CONFIDENCE_INLIERS = 80
 # Candidates are offered as a question, not an answer, so this stays low: surfacing the
 # right artwork for the user to pick matters more here than the odd wrong suggestion.
 CANDIDATE_INLIERS = 12
@@ -86,8 +90,8 @@ class Result:
 
 
 def _confidence(inliers: int) -> float:
-    """Map inlier count onto 0–1. Full confidence at roughly twice the match threshold."""
-    return round(min(1.0, inliers / (MATCH_INLIERS * 2)), 3)
+    """Map inlier count onto 0–1, fully certain at FULL_CONFIDENCE_INLIERS."""
+    return round(min(1.0, inliers / FULL_CONFIDENCE_INLIERS), 3)
 
 
 def as_fractions(region: list[list[float]] | None, size: tuple[int, int]) -> list[list[float]] | None:

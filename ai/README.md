@@ -13,7 +13,7 @@ photo ─► fingerprint (resize to 512 px; pHash; SIFT keypoints)
    ▼
  SIFT + RANSAC against that shortlist (up to 30) ─► inlier count + where the photo sits on the original
    ▼
- ≥ 40 inliers ─► match      12–39 ─► candidates      < 12 ─► no_match
+ ≥ 30 inliers ─► match      12–29 ─► candidates      < 12 ─► no_match
 ```
 
 - **pHash** catches screenshots and re-saved copies in milliseconds.
@@ -63,7 +63,8 @@ Run from the repository root, with the data services up (`make up`).
 
 | Value | Setting | Why |
 |---|---|---|
-| `MATCH_INLIERS` | 40 | Wrong matches sat at ≤ 19 inliers, right ones at ≥ 40 |
+| `MATCH_INLIERS` | 30 | Was 40. On 576 artworks we do not hold, the highest wrong score was 14 inliers (15 Nov 2026, after the captioned images were withdrawn) |
+| `FULL_CONFIDENCE_INLIERS` | 80 | A match shows as fully certain from here; fixed, so the shown confidence did not change with the threshold |
 | `CANDIDATE_INLIERS` | 12 | Low on purpose: candidates are a question to the user |
 | Vocabulary | 32 768 words | 4 096 words gave 82.4% overall and 33% on close-ups; 16 384 gave 85.2% and 43%; 32 768 gave 86.9% and 45% |
 | pHash distance | ≤ 6 of 64 bits | Matches a re-saved copy, not an ordinary photo |
