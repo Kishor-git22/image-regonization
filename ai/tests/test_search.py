@@ -153,6 +153,21 @@ def test_at_most_three_candidates_are_offered():
     assert len(_decide(checked, "vector").candidates) == search.MAX_CANDIDATES
 
 
+def test_a_match_needs_30_inliers_and_29_is_only_a_candidate():
+    assert search.MATCH_INLIERS == 30
+    assert _decide([candidate("a", 30)], "vector").status == "match"
+    below = _decide([candidate("a", 29)], "vector")
+    assert below.status == "candidates"
+    assert below.artwork_id is None
+
+
+def test_confidence_keeps_its_scale_when_the_threshold_moves():
+    # The same inliers show the same confidence as before the threshold was lowered from 40.
+    assert _decide([candidate("a", 30)], "vector").confidence == 0.375
+    assert _decide([candidate("a", 40)], "vector").confidence == 0.5
+    assert _decide([candidate("a", 80)], "vector").confidence == 1.0
+
+
 def test_confidence_rises_with_inliers_and_is_capped():
     low = _decide([candidate("a", search.MATCH_INLIERS)], "vector").confidence
     high = _decide([candidate("a", search.MATCH_INLIERS * 10)], "vector").confidence

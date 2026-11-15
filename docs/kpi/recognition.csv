@@ -15,3 +15,4 @@ at,date,stage,what_changed,indexed_artworks,queries,match_inliers,recall_overall
 2026-11-14T11:29:01Z,2026-11-14,"Larger reference images, 1024 px",,10087,420,40,0.824,0.967,1.0,0.967,0.8,0.333,0.95,0.75,0.026,0,,,511.4,1049.6,saved eval run (synthetic-420)
 2026-11-14T12:32:00Z,2026-11-14,32k visual words,,10087,420,40,0.869,1.0,1.0,0.983,0.85,0.45,1.0,0.8,0.033,0,,,502.6,1017.0,saved eval run (synthetic-420)
 2026-11-14T13:14:10Z,2026-11-14,Larger test with unknown artworks,"New baseline: 200 photos per view, plus views of artworks not in the catalog",10087,1589,40,0.861,1.0,1.0,0.975,0.795,0.53,0.975,0.75,0.049,0,189,0,609.5,1361.3,saved eval run (synthetic-1400-unknown-189)
+2026-11-15T07:14:28Z,2026-11-15,Match threshold 30,Captioned museum images withdrawn; a match needs 30 inliers instead of 40,10046,1976,30,0.862,0.99,0.98,0.985,0.84,0.555,0.96,0.725,0.036,1,576,0,634.3,1385.3,saved eval run (synthetic-1400-unknown-576)
