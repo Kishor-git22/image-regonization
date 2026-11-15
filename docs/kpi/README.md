@@ -1,6 +1,6 @@
 # ArtLens KPI report
 
-Updated 15 Nov 2026, 07:42 UTC by the daily KPI job · covering 09 Nov 2026 to 15 Nov 2026.
+Updated 15 Nov 2026, 13:15 UTC by the daily KPI job · covering 09 Nov 2026 to 15 Nov 2026.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed |
@@ -113,7 +113,7 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Sun 15 Nov | 5 | 6 min | 6 | 100% | 3.1 min | 3 | 2 | 384 |
+| Sun 15 Nov | 5 | 6 min | 7 | 100% | 3.1 min | 3 | 2 | 384 |
 | Sat 14 Nov | 5 | 4 min | 8 | 100% | 2.8 min | 2 | 2 | 364 |
 | Fri 13 Nov | 37 | 3 min | 41 | 95% | 2.8 min | 20 | 18 | 334 |
 | Thu 12 Nov | 5 | 7 min | 8 | 88% | 2.9 min | 2 | 3 | 231 |
@@ -124,19 +124,19 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 09 Nov – 15 Nov | 66 | 3 min | 85 | 94% | 2.8 min | 30 | 29 | 384 |
+| 09 Nov – 15 Nov | 66 | 3 min | 86 | 94% | 2.8 min | 30 | 29 | 384 |
 
 ## Bi-weekly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 09 Nov – 22 Nov | 66 | 3 min | 85 | 94% | 2.8 min | 30 | 29 | 384 |
+| 09 Nov – 22 Nov | 66 | 3 min | 86 | 94% | 2.8 min | 30 | 29 | 384 |
 
 ## Monthly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Nov 2026 | 66 | 3 min | 85 | 94% | 2.8 min | 30 | 29 | 384 |
+| Nov 2026 | 66 | 3 min | 86 | 94% | 2.8 min | 30 | 29 | 384 |
 
 ## Definitions
 
