@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.20.0](https://github.com/Kishor-git22/image-regonization/compare/v1.19.1...v1.20.0) (2026-11-15)
+
+
+### Features
+
+* **ai:** lower the match threshold from 40 to 30 inliers ([6ca4ae7](https://github.com/Kishor-git22/image-regonization/commit/6ca4ae79c2411dce65d163a1eeb5289a488a7b7a))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([6000ad5](https://github.com/Kishor-git22/image-regonization/commit/6000ad5784bba61948328b640443d9a0ee7f8484))
+
 ## [1.19.1](https://github.com/Kishor-git22/image-regonization/compare/v1.19.0...v1.19.1) (2026-11-15)
 
 
