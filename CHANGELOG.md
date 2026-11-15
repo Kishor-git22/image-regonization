@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.19.1](https://github.com/Kishor-git22/image-regonization/compare/v1.19.0...v1.19.1) (2026-11-15)
+
+
+### Bug Fixes
+
+* **ai:** withdraw museum images stamped 'Not for publication' ([e8528dd](https://github.com/Kishor-git22/image-regonization/commit/e8528ddf4e5220275bb65d9164100b0ced77caff))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([8ecb80a](https://github.com/Kishor-git22/image-regonization/commit/8ecb80a43a9dfe49cc12fe2d750ddc5b747820ca))
+
 ## [1.19.0](https://github.com/Kishor-git22/image-regonization/compare/v1.18.0...v1.19.0) (2026-11-14)
 
 
