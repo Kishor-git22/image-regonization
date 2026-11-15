@@ -112,6 +112,21 @@ def store(
     np.savez_compressed(path, points=print_.keypoints, descriptors=print_.descriptors, size=np.array(print_.size))
 
 
+def remove(client: QdrantClient, cache: redis.Redis, settings: Settings, artwork_id: str) -> None:
+    """Take one artwork out of every store. Safe to repeat, and for an artwork never indexed."""
+    for collection in (COLLECTION, WORDS_COLLECTION):
+        if client.collection_exists(collection):
+            client.delete(collection, points_selector=models.PointIdsList(points=[point_id(artwork_id)]), wait=True)
+    stored = cache.hget(phash_values_key(), artwork_id)
+    pipeline = cache.pipeline()
+    if stored is not None:
+        for key in bands(int(stored)):
+            pipeline.srem(key, artwork_id)
+    pipeline.hdel(phash_values_key(), artwork_id)
+    pipeline.execute()
+    keypoint_path(settings, artwork_id).unlink(missing_ok=True)
+
+
 class Keypoints(NamedTuple):
     points: np.ndarray
     descriptors: np.ndarray

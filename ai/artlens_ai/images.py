@@ -2,7 +2,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
+import numpy as np
 from PIL import Image
+
+from artlens_ai.stamp import has_publication_stamp
 
 IMAGE_HOSTS = frozenset({"images.metmuseum.org", "www.artic.edu"})
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
@@ -46,16 +49,20 @@ def fetch(client: httpx.Client, url: str, destination: Path, allowed_hosts: froz
 
 
 def download_image(client: httpx.Client, url: str, destination: Path) -> bool:
-    """Fetch a museum image and keep it only if it decodes as a JPEG."""
+    """Fetch a museum image and keep it only if it decodes as a JPEG we may show."""
     if not fetch(client, url, destination, IMAGE_HOSTS, MAX_IMAGE_BYTES):
         return False
     try:
         with Image.open(destination, formats=("JPEG",)) as image:
             image.load()
-            if max(image.size) > MAX_STORED_SIDE:
+            stamped = has_publication_stamp(np.asarray(image.convert("L")))
+            if not stamped and max(image.size) > MAX_STORED_SIDE:
                 image.thumbnail((MAX_STORED_SIDE, MAX_STORED_SIDE), Image.Resampling.LANCZOS)
                 image.convert("RGB").save(destination, "JPEG", quality=92)
     except Exception as exc:  # decoders raise many types on bad data; all mean "not an image"
         destination.unlink(missing_ok=True)
         raise DownloadError(f"not a valid JPEG: {url}") from exc
+    if stamped:
+        destination.unlink(missing_ok=True)
+        raise DownloadError(f"the image is stamped 'Not for publication': {url}")
     return True

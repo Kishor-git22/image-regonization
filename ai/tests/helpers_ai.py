@@ -34,3 +34,13 @@ def artwork(seed: int = 0, size: tuple[int, int] = (400, 300)) -> np.ndarray:
 
 def jpeg(image: np.ndarray) -> bytes:
     return cv2.imencode(".jpg", image)[1].tobytes()
+
+
+def stamped(image: np.ndarray) -> np.ndarray:
+    """The same image with the museum's "Not for publication" caption along its top edge."""
+    from artlens_ai.stamp import REFERENCE
+
+    caption = cv2.imread(str(REFERENCE), cv2.IMREAD_COLOR)
+    marked = image.copy()
+    marked[: caption.shape[0], : caption.shape[1]] = caption
+    return marked
