@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.21.0](https://github.com/Kishor-git22/image-regonization/compare/v1.20.0...v1.21.0) (2026-11-15)
+
+
+### Features
+
+* **ai:** check 200 candidates with a cheap first pass ([2978bcd](https://github.com/Kishor-git22/image-regonization/commit/2978bcd80ea484048d636c2a923d39e65754c03a))
+* **ai:** check 200 candidates with a cheap first pass ([93ad500](https://github.com/Kishor-git22/image-regonization/commit/93ad5005020bfbd37be785995cb34715d3c67b30))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([fd8047d](https://github.com/Kishor-git22/image-regonization/commit/fd8047d399f89f3b83a48965ec4a1e583bc5c1f8))
+* **kpi:** update the KPI report ([a26da12](https://github.com/Kishor-git22/image-regonization/commit/a26da12965b55f494588aa3bd8a4d0ab16a7f7f0))
+
 ## [1.20.0](https://github.com/Kishor-git22/image-regonization/compare/v1.19.1...v1.20.0) (2026-11-15)
 
 
