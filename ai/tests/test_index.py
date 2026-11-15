@@ -274,3 +274,39 @@ def test_an_old_float32_keypoint_file_still_loads(services):
     stored = index.load_keypoints(settings, "met:42")
     assert stored.descriptors.dtype == np.float32
     assert np.array_equal(stored.descriptors, print_.descriptors.astype(np.float32))
+
+
+def test_keypoints_are_saved_uncompressed_and_round_trip(tmp_path):
+    settings = Settings(data_dir=tmp_path)
+    print_ = fingerprint(artwork(43, (600, 500)))
+    path = index.keypoint_path(settings, "met:43")
+    index.save_keypoints(path, print_.keypoints, print_.descriptors, print_.size)
+    with np.load(path) as data:
+        assert all(info.compress_type == 0 for info in data.zip.infolist())
+    stored = index.load_keypoints(settings, "met:43")
+    assert np.array_equal(stored.points, print_.keypoints)
+    assert np.array_equal(stored.descriptors, print_.descriptors)
+    assert stored.size == print_.size
+    assert list(path.parent.iterdir()) == [path]  # no partial file left behind
+
+
+def test_older_compressed_files_are_rewritten_uncompressed_with_the_same_content(tmp_path):
+    settings = Settings(data_dir=tmp_path)
+    old = fingerprint(artwork(44, (600, 500)))
+    new = fingerprint(artwork(45, (600, 500)))
+    old_path, new_path = index.keypoint_path(settings, "met:44"), index.keypoint_path(settings, "aic:45")
+    old_path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(old_path, points=old.keypoints, descriptors=old.descriptors, size=np.array(old.size))
+    index.save_keypoints(new_path, new.keypoints, new.descriptors, new.size)
+
+    assert index.uncompress_keypoints(settings) == 1
+    assert index.uncompress_keypoints(settings) == 0  # nothing left to do
+    with np.load(old_path) as data:
+        assert all(info.compress_type == 0 for info in data.zip.infolist())
+    stored = index.load_keypoints(settings, "met:44")
+    assert np.array_equal(stored.descriptors, old.descriptors)
+    assert stored.size == old.size
+
+
+def test_uncompressing_an_empty_data_folder_does_nothing(tmp_path):
+    assert index.uncompress_keypoints(Settings(data_dir=tmp_path)) == 0

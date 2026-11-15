@@ -414,3 +414,68 @@ def test_an_artwork_ranked_last_on_the_shortlist_is_still_checked_and_found(with
 
 def test_the_whole_shortlist_is_verified():
     assert search.VERIFY_TOP >= search.SHORTLIST
+
+
+# The cheap first pass and the deeper first search.
+
+
+def test_the_first_pass_skips_a_different_artwork_without_the_full_proof(wiring, monkeypatch):
+    register(wiring, "met:other", artwork(21, (600, 500)))
+    proofs = []
+    monkeypatch.setattr(search, "verify", lambda *args: proofs.append(args) or pytest.fail("full proof ran"))
+    assert search._verified(None, fingerprint(artwork(22, (600, 500))), ["met:other"], {}) == []
+    assert proofs == []
+
+
+def test_the_first_pass_lets_the_right_artwork_through_to_the_full_proof(wiring):
+    image = artwork(23, (600, 500))
+    register(wiring, "met:right", image)
+    checked = search._verified(None, fingerprint(image), ["met:right"], {})
+    assert [candidate.artwork_id for candidate in checked] == ["met:right"]
+    assert checked[0].inliers >= search.MATCH_INLIERS
+
+
+def test_a_close_up_of_the_artwork_still_passes_the_first_pass(wiring):
+    from artlens_ai import views
+
+    image = artwork(24, (900, 1200))
+    register(wiring, "met:right", image)
+    # A close-up the full proof can match (46 inliers): the first pass must not hide it.
+    close_up = views.make(image, "zoomed", 7)
+    checked = search._verified(None, fingerprint(close_up, search.QUERY_KEYPOINTS), ["met:right"], {})
+    assert [candidate.artwork_id for candidate in checked] == ["met:right"]
+    assert checked[0].inliers >= search.MATCH_INLIERS
+
+
+def test_the_first_search_checks_200_candidates_and_the_even_light_retry_50(monkeypatch):
+    depths = []
+    monkeypatch.setattr(search, "decode", lambda data: np.zeros((10, 10, 3), np.uint8))
+    monkeypatch.setattr(search, "even_out_light", lambda image: image)
+
+    def fake(image, settings, client, cache, verify_top):
+        depths.append(verify_top)
+        return NOTHING
+
+    monkeypatch.setattr(search, "_search", fake)
+    search.search(b"x", None, None, None)
+    assert depths == [200, 50] == [search.VERIFY_TOP, search.RETRY_VERIFY_TOP]
+
+
+def test_only_the_requested_depth_is_asked_for_and_checked(with_words, monkeypatch):
+    image = artwork(25, (600, 500))
+    register(with_words, "met:1", image)
+    decoys = [(f"met:decoy{n}", 0.9 - n / 1000) for n in range(60)]
+    asked = []
+    original = search.index.search_words
+
+    def recording(client, indices, values, limit):
+        asked.append(limit)
+        return original(client, indices, values, limit)
+
+    monkeypatch.setattr(search.index, "search_words", recording)
+    client = FakeQdrant(hits=[], word_hits=[*decoys, ("met:1", 0.1)])
+    shallow = search._search(image, None, client, FakeValkey(), 50)
+    assert shallow.status == "no_match"
+    assert asked[0] == 50
+    deep = search._search(image, None, client, FakeValkey(), 200)
+    assert (deep.status, deep.artwork_id) == ("match", "met:1")

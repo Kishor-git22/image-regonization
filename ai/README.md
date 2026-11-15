@@ -5,13 +5,15 @@ Everything that turns a photo into an answer, plus the commands that fill the ca
 ## How a scan is decided
 
 ```
-photo ─► fingerprint (resize to 512 px; pHash; SIFT keypoints)
+photo ─► fingerprint (resize to 1 024 px; pHash; SIFT keypoints)
    ├─► pHash lookup in Valkey ── near-identical copy? ──► verify ──► match
    ▼
- SIFT keypoints ─► visual words ─► sparse search in Qdrant ─► top 10
+ SIFT keypoints ─► visual words ─► sparse search in Qdrant ─► top 200 (50 on the even-light retry)
    + centre crops (70%, 50%) of the photo ─► visual words ─► top 10 each
    ▼
- SIFT + RANSAC against that shortlist (up to 30) ─► inlier count + where the photo sits on the original
+ cheap first pass per candidate (every 4th photo point; ≥ 5 matches to go on)
+   ▼
+ SIFT + RANSAC against the candidates that passed ─► inlier count + where the photo sits on the original
    ▼
  ≥ 30 inliers ─► match      12–29 ─► candidates      < 12 ─► no_match
 ```
@@ -46,7 +48,7 @@ Run from the repository root, with the data services up (`make up`).
 |---|---|
 | `fingerprint.py` | Decode safely, resize, pHash, skeleton, palette, SIFT keypoints |
 | `vocabulary.py` | RootSIFT, k-means vocabulary, tf-idf weights; saved with `allow_pickle=False` |
-| `index.py` | Qdrant collections (`artworks`, `artwork_words`), pHash buckets in Valkey, keypoints on disk |
+| `index.py` | Qdrant collections (`artworks`, `artwork_words`), pHash buckets in Valkey, keypoints on disk (uncompressed; `build_index --uncompress-keypoints` converts older files) |
 | `verify.py` | SIFT matching, RANSAC homography, inlier count, match region |
 | `search.py` | The match / candidates / no_match decision; a candidate must also cover ≥ 2% of the artwork |
 | `duplicates.py` | Finds and groups records of the same artwork |
@@ -65,6 +67,8 @@ Run from the repository root, with the data services up (`make up`).
 |---|---|---|
 | `MATCH_INLIERS` | 30 | Was 40. On 576 artworks we do not hold, the highest wrong score was 14 inliers (15 Nov 2026, after the captioned images were withdrawn) |
 | `FULL_CONFIDENCE_INLIERS` | 80 | A match shows as fully certain from here; fixed, so the shown confidence did not change with the threshold |
+| `VERIFY_TOP` / `RETRY_VERIFY_TOP` | 200 / 50 | Was 50. Missed close-ups often ranked 51–200 yet were provable with today's points: +25 definite matches on 1,976 photos, none lost, 0 wrong on unknown artworks |
+| `PREFILTER_STEP` / `PREFILTER_MATCHES` | every 4th point / 5 | Full matching is ~7 ms per candidate; the first pass is ~2 ms and drops ~90% of wrong candidates, so 200 candidates cost no more at p95 than 50 did |
 | `CANDIDATE_INLIERS` | 12 | Low on purpose: candidates are a question to the user |
 | Vocabulary | 32 768 words | 4 096 words gave 82.4% overall and 33% on close-ups; 16 384 gave 85.2% and 43%; 32 768 gave 86.9% and 45% |
 | pHash distance | ≤ 6 of 64 bits | Matches a re-saved copy, not an ordinary photo |
