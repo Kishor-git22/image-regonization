@@ -101,3 +101,24 @@ def test_an_image_within_the_limit_is_stored_unchanged(tmp_path):
     with client_returning(httpx.Response(200, content=jpeg())) as client:
         download_image(client, URL, destination)
     assert destination.read_bytes() == jpeg()
+
+
+def test_an_image_stamped_not_for_publication_is_refused_and_not_kept(tmp_path):
+    from helpers_ai import artwork, stamped
+    from helpers_ai import jpeg as encode
+
+    destination = tmp_path / "images" / "aic" / "1.jpg"
+    body = encode(stamped(artwork(1, (600, 843))))
+    with client_returning(httpx.Response(200, content=body)) as client, pytest.raises(DownloadError, match="stamped"):
+        download_image(client, URL, destination)
+    assert list(destination.parent.iterdir()) == []
+
+
+def test_the_same_image_without_the_stamp_is_kept(tmp_path):
+    from helpers_ai import artwork
+    from helpers_ai import jpeg as encode
+
+    destination = tmp_path / "images" / "aic" / "1.jpg"
+    with client_returning(httpx.Response(200, content=encode(artwork(1, (600, 843))))) as client:
+        assert download_image(client, URL, destination) is True
+    assert destination.exists()

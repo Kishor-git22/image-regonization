@@ -96,6 +96,36 @@ def test_phash_lookup_finds_an_identical_image_and_ignores_a_different_one(servi
 
 
 @integration
+def test_a_removed_artwork_is_gone_from_every_store_and_the_others_stay(services):
+    settings, client, cache = services
+    index.ensure_words_collection(client)
+    first, second = fingerprint(artwork(5, (600, 500))), fingerprint(artwork(6, (600, 500)))
+    for artwork_id, print_ in (("aic:5", first), ("aic:6", second)):
+        index.store(client, cache, settings, artwork_id, print_)
+        index.store_words(client, [(artwork_id, np.array([1, 2]), np.array([0.5, 0.5], np.float32))])
+
+    index.remove(client, cache, settings, "aic:5")
+
+    assert index.indexed_ids(client) == {"aic:6"}
+    assert index.indexed_ids(client, index.WORDS_COLLECTION) == {"aic:6"}
+    assert index.phash_lookup(cache, first.phash) == []
+    assert cache.hget(index.phash_values_key(), "aic:5") is None
+    assert index.load_keypoints(settings, "aic:5") is None
+    assert index.phash_lookup(cache, second.phash) == ["aic:6"]
+    assert index.load_keypoints(settings, "aic:6") is not None
+
+
+@integration
+def test_removing_twice_or_removing_an_artwork_never_indexed_is_harmless(services):
+    settings, client, cache = services
+    index.store(client, cache, settings, "aic:7", fingerprint(artwork(7, (600, 500))))
+    index.remove(client, cache, settings, "aic:7")
+    index.remove(client, cache, settings, "aic:7")
+    index.remove(client, cache, settings, "aic:never")
+    assert index.indexed_ids(client) == set()
+
+
+@integration
 def test_missing_keypoints_return_none(services):
     settings, _, _ = services
     assert index.load_keypoints(settings, "met:nothing") is None

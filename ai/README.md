@@ -32,6 +32,7 @@ Run from the repository root, with the data services up (`make up`).
 | `uv run python -m artlens_ai.build_index` | Fingerprints every stored artwork, trains the vocabulary the first time, stores every artwork's words. Resumable. `--rebuild` redoes everything; `--rebuild-vocabulary` retrains the words |
 | `uv run python -m artlens_ai.eval --synthetic 1400 --unknown 200` | Measures recall, wrong matches and speed on generated phone-like views: 200 per view type, plus 200 views of artworks we do not hold, where any match is a mistake (fetch those once with `--fetch-unknown 200`). Every scan's outcome is saved, and `--compare before.json after.json` lists the photos that changed between two runs. Add `--kpi "What changed" --kpi-note "one line"` to record the run in the [KPI report](../docs/kpi/README.md) once it is merged |
 | `uv run python -m artlens_ai.duplicates` | Groups records that show the same artwork (pHash close, ≥ 40 inliers, ≥ 90% coverage). `build_index` also runs it |
+| `uv run python -m artlens_ai.withdraw_stamped` | Lists stored museum images that carry the caption "Not for publication". With `--apply` it withdraws them: out of the index, image file deleted, the record left without an image. Gallery uploads are never looked at |
 | `uv run python -m artlens_ai.migrate` | Applies pending database migrations |
 | `uv run python -m artlens_ai.setup_api_user` | Creates or refreshes the read-only database role the API uses (migrates first) |
 
@@ -53,7 +54,8 @@ Run from the repository root, with the data services up (`make up`).
 | `build_index.py`, `eval.py`, `ingest.py`, `migrate.py`, `setup_api_user.py` | The commands above |
 | `loaders/met.py`, `loaders/aic.py` | Read each museum's published data; keep only flat CC0 works with an image |
 | `catalog.py` | `Artwork` and `Artist` records, and repeat-safe inserts |
-| `images.py` | Downloader: museum hosts only, HTTPS only, size cap, decode check |
+| `images.py` | Downloader: museum hosts only, HTTPS only, size cap, decode check; refuses an image stamped "Not for publication" |
+| `stamp.py`, `aic_caption.png` | Spots that caption in the top-left corner of an image |
 | `db.py`, `migrations/` | Connection helper and numbered SQL migrations |
 | `settings.py` | Settings from the environment |
 
