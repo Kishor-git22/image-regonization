@@ -27,15 +27,27 @@ from qdrant_client import QdrantClient
 from artlens_ai import index, vocabulary
 from artlens_ai.fingerprint import QUERY_KEYPOINTS, Fingerprint, decode, fingerprint, keypoints, normalise
 from artlens_ai.settings import Settings
+from artlens_ai.verify import _pair as ratio_test_pairs
 from artlens_ai.verify import coverage, verify
 
 logger = logging.getLogger(__name__)
 
-SHORTLIST = 50
-# Every shortlisted candidate gets the geometry check. Measured on 800 synthetic views
-# (13 Nov 2026): 10 -> 50 lifted partial 63.5% -> 78% and zoomed 25% -> 34.5%, with no wrong
-# match and p95 248 -> 473 ms. 100 gained ~5 points more at nearly twice the time.
-VERIFY_TOP = 50
+# Candidates checked on the first search. 15 Nov 2026, 10,046 artworks: of 94 zoomed close-ups
+# still missed at 50, 40 could be proven with today's stored points; their artwork simply ranked
+# lower. On 1,976 photos, 200 with the first pass below gave +25 definite matches (zoomed 55.5% ->
+# 64.5%, partial 84% -> 89.5%), none lost, 0 wrong on 576 unknown artworks, and p95 1.54 s against
+# 1.72 s for 50 without it, timed side by side. Was 50.
+SHORTLIST = 200
+VERIFY_TOP = 200
+# The even-light retry checks fewer: it only rescues dim photos, and repeating 200 doubled the
+# cost of every miss.
+RETRY_VERIFY_TOP = 50
+# A cheap first pass before the full proof: ratio-test matches for every PREFILTER_STEP-th photo
+# point. Full matching is ~7 ms per candidate and most candidates are wrong; this costs ~2 ms and
+# drops ~90% of wrong candidates. Every right artwork provable at rank 51-200 had 8 or more (of 22).
+# It cost 4 weak "did you mean" answers (13-14 inliers, poor camera) in the 1,976-photo test.
+PREFILTER_STEP = 4
+PREFILTER_MATCHES = 5
 # Centre crops searched alongside the whole photo (share of each side kept), and how many of
 # each crop's best candidates join the geometry check. On the first real iPhone scan the
 # artwork ranked 9th in the 50% crop and was absent from every larger one, so 10 per crop.
@@ -107,10 +119,13 @@ def _verified(
 ) -> list[Candidate]:
     """Run geometry against each candidate, best first."""
     checked = []
+    sample = print_.descriptors[::PREFILTER_STEP]
     for artwork_id in artwork_ids:
         stored = index.load_keypoints(settings, artwork_id)
         if stored is None:
             logger.warning("no keypoints stored for %s", artwork_id)
+            continue
+        if len(ratio_test_pairs(sample, stored.descriptors)[0]) < PREFILTER_MATCHES:
             continue
         outcome = verify(print_.keypoints, print_.descriptors, stored.points, stored.descriptors, print_.size)
         checked.append(
@@ -182,29 +197,31 @@ def search(
     washed-out one from a poor camera gets a second chance.
     """
     image = decode(image_bytes)
-    first = _search(image, settings, client, cache)
+    first = _search(image, settings, client, cache, VERIFY_TOP)
     if first.status == "match":
         return first
-    second = _search(even_out_light(image), settings, client, cache)
+    second = _search(even_out_light(image), settings, client, cache, RETRY_VERIFY_TOP)
     if second.status == "match" or (first.status == "no_match" and second.status == "candidates"):
         return replace(second, route=f"{second.route}+light")
     return first
 
 
-def _search(image: np.ndarray, settings: Settings, client: QdrantClient, cache: redis.Redis) -> Result:
+def _search(
+    image: np.ndarray, settings: Settings, client: QdrantClient, cache: redis.Redis, verify_top: int = VERIFY_TOP
+) -> Result:
     print_ = fingerprint(image, QUERY_KEYPOINTS)
 
     # Fast path: a screenshot or a saved copy hashes to the same value as the stored image.
     exact = index.phash_lookup(cache, print_.phash)
     if exact:
-        checked = _verified(settings, print_, exact[:VERIFY_TOP], {})
+        checked = _verified(settings, print_, exact[:verify_top], {})
         result = _decide(checked, route="phash")
         if result.status == "match":
             return result
 
     words = _vocabulary(settings)
     if words is not None:
-        ranked = index.search_words(client, *vocabulary.weights(print_.descriptors, words), SHORTLIST)
+        ranked = index.search_words(client, *vocabulary.weights(print_.descriptors, words), verify_top)
         crop_lists = [
             index.search_words(client, *vocabulary.weights(descriptors, words), CROP_VERIFY)
             for descriptors in _centre_descriptors(image)
@@ -215,7 +232,7 @@ def _search(image: np.ndarray, settings: Settings, client: QdrantClient, cache: 
         if not _warned_no_vocabulary:
             logger.warning("no vocabulary yet, so the shortlist uses skeleton vectors; run build_index")
             _warned_no_vocabulary = True
-        hits = index.search_vectors(client, print_, SHORTLIST)
+        hits = index.search_vectors(client, print_, verify_top)
         ranked = sorted(
             (
                 (artwork_id, SKELETON_WEIGHT * skeleton + PALETTE_WEIGHT * palette)
@@ -225,7 +242,7 @@ def _search(image: np.ndarray, settings: Settings, client: QdrantClient, cache: 
         )
         crop_lists = []
         route = "vector"
-    shortlist = _merge([artwork_id for artwork_id, _ in ranked[:VERIFY_TOP]], crop_lists)
+    shortlist = _merge([artwork_id for artwork_id, _ in ranked[:verify_top]], crop_lists)
     if not shortlist:
         return Result(status="no_match", confidence=0.0, route=route)
     checked = _verified(settings, print_, shortlist, dict(ranked))

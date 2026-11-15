@@ -175,10 +175,18 @@ def main() -> None:
         action="store_true",
         help="train a fresh vocabulary and re-index every artwork's words",
     )
+    parser.add_argument(
+        "--uncompress-keypoints",
+        action="store_true",
+        help="rewrite older compressed keypoint files uncompressed (faster scans), then stop",
+    )
     arguments = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     settings = Settings()
+    if arguments.uncompress_keypoints:
+        logger.info("rewrote %d keypoint files uncompressed", index.uncompress_keypoints(settings))
+        return
     started = time.monotonic()
     counts = run(settings, arguments.limit, arguments.rebuild, arguments.rebuild_vocabulary)
     logger.info("finished %s in %.0f s", counts, time.monotonic() - started)

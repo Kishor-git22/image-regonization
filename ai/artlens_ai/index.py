@@ -1,6 +1,7 @@
 """Where each fingerprint is kept: vectors in Qdrant, pHash buckets in Valkey, keypoints on disk."""
 
 import warnings
+from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
@@ -109,7 +110,7 @@ def store(
     pipeline.execute()
     path = keypoint_path(settings, artwork_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(path, points=print_.keypoints, descriptors=print_.descriptors, size=np.array(print_.size))
+    save_keypoints(path, print_.keypoints, print_.descriptors, print_.size)
 
 
 def remove(client: QdrantClient, cache: redis.Redis, settings: Settings, artwork_id: str) -> None:
@@ -125,6 +126,31 @@ def remove(client: QdrantClient, cache: redis.Redis, settings: Settings, artwork
     pipeline.hdel(phash_values_key(), artwork_id)
     pipeline.execute()
     keypoint_path(settings, artwork_id).unlink(missing_ok=True)
+
+
+def save_keypoints(path: Path, points: np.ndarray, descriptors: np.ndarray, size: tuple[int, int]) -> None:
+    """Uncompressed: SIFT descriptors barely compress (2.3 -> 2.6 GB for 10,046 artworks), and an
+    uncompressed file loads in about half the time, which matters when 200 are read per scan."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(path.stem + ".part.npz")
+    np.savez(partial, points=points, descriptors=descriptors, size=np.array(size))
+    partial.replace(path)
+
+
+def uncompress_keypoints(settings: Settings) -> int:
+    """Rewrite older compressed keypoint files uncompressed. Safe to stop and re-run."""
+    rewritten = 0
+    for path in sorted((settings.data_dir / "keypoints").rglob("*.npz")):
+        if path.name.endswith(".part.npz"):
+            continue
+        with np.load(path) as data:
+            compressed = any(info.compress_type != 0 for info in data.zip.infolist())
+            if not compressed:
+                continue
+            points, descriptors, size = data["points"], data["descriptors"], data["size"]
+        save_keypoints(path, points, descriptors, (int(size[0]), int(size[1])))
+        rewritten += 1
+    return rewritten
 
 
 class Keypoints(NamedTuple):
