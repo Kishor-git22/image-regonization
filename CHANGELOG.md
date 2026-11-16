@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.22.0](https://github.com/Kishor-git22/image-regonization/compare/v1.21.0...v1.22.0) (2026-11-16)
+
+
+### Features
+
+* **ai:** small low-resolution reference for poor-camera photos ([41b9096](https://github.com/Kishor-git22/image-regonization/commit/41b9096ecb2b0210034faa46c29ad96fb0317c54))
+* **ai:** small low-resolution reference for poor-camera photos ([4f4670d](https://github.com/Kishor-git22/image-regonization/commit/4f4670df56ef7b83c584faf8a6c1866bcba519f6))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([c552722](https://github.com/Kishor-git22/image-regonization/commit/c5527227d0768ef29212fdc40bc7ef2c186dc26d))
+
 ## [1.21.0](https://github.com/Kishor-git22/image-regonization/compare/v1.20.0...v1.21.0) (2026-11-15)
 
 
