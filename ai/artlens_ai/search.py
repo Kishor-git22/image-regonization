@@ -25,7 +25,16 @@ import redis
 from qdrant_client import QdrantClient
 
 from artlens_ai import index, vocabulary
-from artlens_ai.fingerprint import QUERY_KEYPOINTS, Fingerprint, decode, fingerprint, keypoints, normalise
+from artlens_ai.fingerprint import (
+    LOWRES_KEYPOINTS,
+    LOWRES_SIDE,
+    QUERY_KEYPOINTS,
+    Fingerprint,
+    decode,
+    fingerprint,
+    keypoints,
+    normalise,
+)
 from artlens_ai.settings import Settings
 from artlens_ai.verify import _pair as ratio_test_pairs
 from artlens_ai.verify import coverage, verify
@@ -48,6 +57,16 @@ RETRY_VERIFY_TOP = 50
 # It cost 4 weak "did you mean" answers (13-14 inliers, poor camera) in the 1,976-photo test.
 PREFILTER_STEP = 4
 PREFILTER_MATCHES = 5
+# The low-resolution pass, for poor-camera photos (see fingerprint.LOWRES_SIDE). It runs only
+# when the photo gave fewer than LOWRES_GATE_POINTS SIFT points and neither normal search
+# matched: 33 of the 36 photos it rescued had fewer, against about 12% of unknown artworks, so
+# it adds no time to most scans. 33 of 36 ranked in the top 50 of the small references.
+# Wrong candidates on 576 unknown artworks covered 0% of the artwork; right ones 96-100%, so a
+# match here needs half the artwork in view. 15 Nov 2026, 1,976 photos: poor camera 71% -> 82%
+# (+30 definite matches), none lost, 0 wrong on unknown artworks, p95 unchanged side by side.
+LOWRES_GATE_POINTS = 250
+LOWRES_VERIFY_TOP = 50
+LOWRES_MIN_COVERAGE = 0.5
 # Centre crops searched alongside the whole photo (share of each side kept), and how many of
 # each crop's best candidates join the geometry check. On the first real iPhone scan the
 # artwork ranked 9th in the 50% crop and was absent from every larger one, so 10 per crop.
@@ -197,19 +216,71 @@ def search(
     washed-out one from a poor camera gets a second chance.
     """
     image = decode(image_bytes)
-    first = _search(image, settings, client, cache, VERIFY_TOP)
+    print_ = fingerprint(image, QUERY_KEYPOINTS)
+    first = _search(image, settings, client, cache, VERIFY_TOP, print_)
     if first.status == "match":
         return first
     second = _search(even_out_light(image), settings, client, cache, RETRY_VERIFY_TOP)
-    if second.status == "match" or (first.status == "no_match" and second.status == "candidates"):
+    if second.status == "match":
+        return replace(second, route=f"{second.route}+light")
+    if len(print_.keypoints) < LOWRES_GATE_POINTS:
+        small = _lowres(image, settings, client)
+        if small is not None:
+            return small
+    if first.status == "no_match" and second.status == "candidates":
         return replace(second, route=f"{second.route}+light")
     return first
 
 
+def _lowres(image: np.ndarray, settings: Settings, client: QdrantClient) -> Result | None:
+    """A sure match against the small references, or None. Only ever answers "match"."""
+    words = _vocabulary(settings)
+    if words is None:
+        return None
+    if not client.collection_exists(index.LOWRES_WORDS_COLLECTION):
+        # Code updated but build_index not yet run: answer as before rather than fail the scan.
+        global _warned_no_lowres
+        if not _warned_no_lowres:
+            logger.warning("no small references yet, so poor-camera photos get no second chance; run build_index")
+            _warned_no_lowres = True
+        return None
+    small = normalise(even_out_light(image), LOWRES_SIDE)
+    points, descriptors = keypoints(small, LOWRES_KEYPOINTS)
+    if len(descriptors) == 0:
+        return None
+    ranked = index.search_words(
+        client, *vocabulary.weights(descriptors, words), LOWRES_VERIFY_TOP, index.LOWRES_WORDS_COLLECTION
+    )
+    sample = descriptors[::PREFILTER_STEP]
+    best: Result | None = None
+    for artwork_id, _ in ranked:
+        stored = index.load_lowres_keypoints(settings, artwork_id)
+        if stored is None or len(ratio_test_pairs(sample, stored.descriptors)[0]) < PREFILTER_MATCHES:
+            continue
+        outcome = verify(points, descriptors, stored.points, stored.descriptors, (small.shape[1], small.shape[0]))
+        if outcome.inliers < MATCH_INLIERS or coverage(outcome.region, stored.size) < LOWRES_MIN_COVERAGE:
+            continue
+        if best is None or outcome.inliers > best.candidates[0].inliers:
+            best = Result(
+                status="match",
+                confidence=_confidence(outcome.inliers),
+                artwork_id=artwork_id,
+                area=as_fractions(outcome.region, stored.size),
+                candidates=[Candidate(artwork_id=artwork_id, inliers=outcome.inliers, score=0.0)],
+                route="lowres",
+            )
+    return best
+
+
 def _search(
-    image: np.ndarray, settings: Settings, client: QdrantClient, cache: redis.Redis, verify_top: int = VERIFY_TOP
+    image: np.ndarray,
+    settings: Settings,
+    client: QdrantClient,
+    cache: redis.Redis,
+    verify_top: int = VERIFY_TOP,
+    print_: Fingerprint | None = None,
 ) -> Result:
-    print_ = fingerprint(image, QUERY_KEYPOINTS)
+    print_ = print_ or fingerprint(image, QUERY_KEYPOINTS)
 
     # Fast path: a screenshot or a saved copy hashes to the same value as the stored image.
     exact = index.phash_lookup(cache, print_.phash)
@@ -271,6 +342,7 @@ def _merge(first: list[str], others: list[list[tuple[str, float]]]) -> list[str]
 
 
 _warned_no_vocabulary = False
+_warned_no_lowres = False
 
 
 def _vocabulary(settings: Settings) -> vocabulary.Vocabulary | None:

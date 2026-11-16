@@ -42,10 +42,11 @@ def services(tmp_path, monkeypatch):
     cache = index.valkey(settings)
     monkeypatch.setattr(index, "COLLECTION", "artworks_test")
     monkeypatch.setattr(index, "WORDS_COLLECTION", "artwork_words_test")
+    monkeypatch.setattr(index, "LOWRES_WORDS_COLLECTION", "artwork_words_lowres_test")
     monkeypatch.setattr(index, "PHASH_PREFIX", "phash-test")
 
     def clean() -> None:
-        for collection in (index.COLLECTION, index.WORDS_COLLECTION):
+        for collection in (index.COLLECTION, index.WORDS_COLLECTION, index.LOWRES_WORDS_COLLECTION):
             if client.collection_exists(collection):
                 client.delete_collection(collection)
         for key in cache.scan_iter("phash-test:*", count=1000):
@@ -188,12 +189,21 @@ def test_build_index_is_resumable(services, catalog):
     catalog([5, 6, 7])
     first = build_index.run(settings, words=64)
     no_duplicates = {"duplicate_groups": 0, "duplicate_artworks": 0}
-    assert first == {"indexed": 3, "skipped": 0, "failed": 0, "words_indexed": 3, "words_empty": 0} | no_duplicates
-    # Second pass: fingerprints and words are both already there, so nothing is rewritten.
+    small = {"lowres_indexed": 3, "lowres_failed": 0}
+    assert (
+        first == {"indexed": 3, "skipped": 0, "failed": 0, "words_indexed": 3, "words_empty": 0} | small | no_duplicates
+    )
+    # Second pass: fingerprints, words and small references are all there, so nothing is rewritten.
     second = build_index.run(settings, words=64)
-    assert second == {"indexed": 0, "skipped": 3, "failed": 0, "words_indexed": 0, "words_empty": 0} | no_duplicates
+    small = {"lowres_indexed": 0, "lowres_failed": 0}
+    assert (
+        second
+        == {"indexed": 0, "skipped": 3, "failed": 0, "words_indexed": 0, "words_empty": 0} | small | no_duplicates
+    )
     assert client.count(index.COLLECTION).count == 3
     assert client.count(index.WORDS_COLLECTION).count == 3
+    assert client.count(index.LOWRES_WORDS_COLLECTION).count == 3
+    assert all(index.load_lowres_keypoints(settings, f"met:{n}") is not None for n in (5, 6, 7))
 
 
 @integration
@@ -206,6 +216,8 @@ def test_build_index_counts_an_unreadable_file_as_failed_and_carries_on(services
         "failed": 1,
         "words_indexed": 0,
         "words_empty": 0,
+        "lowres_indexed": 0,
+        "lowres_failed": 0,
         "duplicate_groups": 0,
         "duplicate_artworks": 0,
     }
@@ -310,3 +322,50 @@ def test_older_compressed_files_are_rewritten_uncompressed_with_the_same_content
 
 def test_uncompressing_an_empty_data_folder_does_nothing(tmp_path):
     assert index.uncompress_keypoints(Settings(data_dir=tmp_path)) == 0
+
+
+def test_a_small_reference_is_saved_at_384_px_and_loads_back(tmp_path):
+    settings = Settings(data_dir=tmp_path)
+    descriptors = index.store_lowres(settings, "met:46", artwork(46, (900, 1200)))
+    stored = index.load_lowres_keypoints(settings, "met:46")
+    assert max(stored.size) == 384
+    assert 0 < len(stored.points) <= 1000
+    assert np.array_equal(stored.descriptors, descriptors)
+    assert index.lowres_keypoint_path(settings, "met:46").parent.name == "met"
+    assert index.load_keypoints(settings, "met:46") is None  # kept apart from the main keypoints
+
+
+def test_a_missing_small_reference_loads_as_none(tmp_path):
+    assert index.load_lowres_keypoints(Settings(data_dir=tmp_path), "met:none") is None
+
+
+@integration
+def test_small_reference_words_live_in_their_own_collection_and_are_removed_with_the_artwork(services):
+    settings, client, cache = services
+    index.ensure_words_collection(client)
+    index.ensure_words_collection(client, collection=index.LOWRES_WORDS_COLLECTION)
+    index.store(client, cache, settings, "aic:8", fingerprint(artwork(8, (600, 500))))
+    index.store_lowres(settings, "aic:8", artwork(8, (600, 500)))
+    words = (np.array([3, 4]), np.array([0.5, 0.5], np.float32))
+    index.store_words(client, [("aic:8", *words)], index.LOWRES_WORDS_COLLECTION)
+    assert index.indexed_ids(client, index.LOWRES_WORDS_COLLECTION) == {"aic:8"}
+    assert index.indexed_ids(client, index.WORDS_COLLECTION) == set()
+    assert [a for a, _ in index.search_words(client, *words, 5, index.LOWRES_WORDS_COLLECTION)] == ["aic:8"]
+
+    index.remove(client, cache, settings, "aic:8")
+
+    assert index.indexed_ids(client, index.LOWRES_WORDS_COLLECTION) == set()
+    assert index.load_lowres_keypoints(settings, "aic:8") is None
+
+
+@integration
+def test_recreating_the_small_reference_words_empties_only_that_collection(services):
+    _, client, _ = services
+    index.ensure_words_collection(client)
+    index.ensure_words_collection(client, collection=index.LOWRES_WORDS_COLLECTION)
+    item = ("aic:9", np.array([1]), np.array([1.0], np.float32))
+    index.store_words(client, [item])
+    index.store_words(client, [item], index.LOWRES_WORDS_COLLECTION)
+    assert index.ensure_words_collection(client, recreate=True, collection=index.LOWRES_WORDS_COLLECTION) is True
+    assert index.indexed_ids(client, index.LOWRES_WORDS_COLLECTION) == set()
+    assert index.indexed_ids(client, index.WORDS_COLLECTION) == {"aic:9"}

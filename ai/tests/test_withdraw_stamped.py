@@ -59,6 +59,7 @@ def test_applying_withdraws_stamped_museum_works_and_leaves_the_rest(tmp_path, m
     catalog_on_disk(tmp_path)
     monkeypatch.setattr(index, "COLLECTION", "artworks_withdraw_test")
     monkeypatch.setattr(index, "WORDS_COLLECTION", "artwork_words_withdraw_test")
+    monkeypatch.setattr(index, "LOWRES_WORDS_COLLECTION", "artwork_words_lowres_withdraw_test")
     monkeypatch.setattr(index, "PHASH_PREFIX", "phash-withdraw-test")
     real = Settings()
     with connect(real) as admin:
@@ -69,7 +70,7 @@ def test_applying_withdraws_stamped_museum_works_and_leaves_the_rest(tmp_path, m
     client, cache = index.qdrant(settings), index.valkey(settings)
 
     def clean() -> None:
-        for collection in (index.COLLECTION, index.WORDS_COLLECTION):
+        for collection in (index.COLLECTION, index.WORDS_COLLECTION, index.LOWRES_WORDS_COLLECTION):
             if client.collection_exists(collection):
                 client.delete_collection(collection)
         for key in cache.scan_iter("phash-withdraw-test:*", count=1000):

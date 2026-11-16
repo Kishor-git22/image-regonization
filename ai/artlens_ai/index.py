@@ -14,6 +14,7 @@ from artlens_ai.fingerprint import (
     SKELETON_DIM,
     Fingerprint,
     hamming,
+    lowres_keypoints,
 )
 from artlens_ai.settings import Settings
 
@@ -22,6 +23,8 @@ SKELETON = "skeleton"
 PALETTE = "palette"
 # Visual words live in their own collection: one sparse vector per artwork.
 WORDS_COLLECTION = "artwork_words"
+# Words of each artwork's small (low-resolution) reference, for poor-camera photos.
+LOWRES_WORDS_COLLECTION = "artwork_words_lowres"
 WORDS = "words"
 WORDS_BATCH = 256
 # pHash is split into 4 bands of 16 bits. Two near-identical images share at least one band,
@@ -84,6 +87,11 @@ def keypoint_path(settings: Settings, artwork_id: str) -> "object":
     return settings.data_dir / "keypoints" / source / f"{source_id}.npz"
 
 
+def lowres_keypoint_path(settings: Settings, artwork_id: str) -> Path:
+    source, _, source_id = artwork_id.partition(":")
+    return settings.data_dir / "keypoints-lowres" / source / f"{source_id}.npz"
+
+
 def store(
     client: QdrantClient,
     cache: redis.Redis,
@@ -115,7 +123,7 @@ def store(
 
 def remove(client: QdrantClient, cache: redis.Redis, settings: Settings, artwork_id: str) -> None:
     """Take one artwork out of every store. Safe to repeat, and for an artwork never indexed."""
-    for collection in (COLLECTION, WORDS_COLLECTION):
+    for collection in (COLLECTION, WORDS_COLLECTION, LOWRES_WORDS_COLLECTION):
         if client.collection_exists(collection):
             client.delete(collection, points_selector=models.PointIdsList(points=[point_id(artwork_id)]), wait=True)
     stored = cache.hget(phash_values_key(), artwork_id)
@@ -126,6 +134,7 @@ def remove(client: QdrantClient, cache: redis.Redis, settings: Settings, artwork
     pipeline.hdel(phash_values_key(), artwork_id)
     pipeline.execute()
     keypoint_path(settings, artwork_id).unlink(missing_ok=True)
+    lowres_keypoint_path(settings, artwork_id).unlink(missing_ok=True)
 
 
 def save_keypoints(path: Path, points: np.ndarray, descriptors: np.ndarray, size: tuple[int, int]) -> None:
@@ -161,7 +170,14 @@ class Keypoints(NamedTuple):
 
 
 def load_keypoints(settings: Settings, artwork_id: str) -> Keypoints | None:
-    path = keypoint_path(settings, artwork_id)
+    return _load(keypoint_path(settings, artwork_id))
+
+
+def load_lowres_keypoints(settings: Settings, artwork_id: str) -> Keypoints | None:
+    return _load(lowres_keypoint_path(settings, artwork_id))
+
+
+def _load(path: Path) -> Keypoints | None:
     if not path.exists():
         return None
     with np.load(path) as data:
@@ -221,29 +237,32 @@ def indexed_ids(client: QdrantClient, collection: str | None = None) -> set[str]
             return found
 
 
-def ensure_words_collection(client: QdrantClient, recreate: bool = False) -> bool:
-    """Create the visual-words collection. Returns True if it was created now.
+def ensure_words_collection(client: QdrantClient, recreate: bool = False, collection: str | None = None) -> bool:
+    """Create a visual-words collection (the main one by default). Returns True if it was created now.
 
     `recreate` empties it first, which a new vocabulary needs: word ids from an old
     vocabulary mean nothing under a new one.
     """
-    if recreate and client.collection_exists(WORDS_COLLECTION):
-        client.delete_collection(WORDS_COLLECTION)
-    if client.collection_exists(WORDS_COLLECTION):
+    collection = collection or WORDS_COLLECTION
+    if recreate and client.collection_exists(collection):
+        client.delete_collection(collection)
+    if client.collection_exists(collection):
         return False
     client.create_collection(
-        WORDS_COLLECTION,
+        collection,
         vectors_config={},
         sparse_vectors_config={WORDS: models.SparseVectorParams()},
     )
     return True
 
 
-def store_words(client: QdrantClient, items: list[tuple[str, np.ndarray, np.ndarray]]) -> None:
+def store_words(
+    client: QdrantClient, items: list[tuple[str, np.ndarray, np.ndarray]], collection: str | None = None
+) -> None:
     """Save (artwork_id, word indices, weights) for several artworks at once."""
     for start in range(0, len(items), WORDS_BATCH):
         client.upsert(
-            WORDS_COLLECTION,
+            collection or WORDS_COLLECTION,
             points=[
                 models.PointStruct(
                     id=point_id(artwork_id),
@@ -256,14 +275,23 @@ def store_words(client: QdrantClient, items: list[tuple[str, np.ndarray, np.ndar
         )
 
 
-def search_words(client: QdrantClient, indices: np.ndarray, values: np.ndarray, limit: int) -> list[tuple[str, float]]:
+def search_words(
+    client: QdrantClient, indices: np.ndarray, values: np.ndarray, limit: int, collection: str | None = None
+) -> list[tuple[str, float]]:
     """Artworks sharing the most weighted words with the query, best first."""
     if len(indices) == 0:
         return []
     hits = client.query_points(
-        WORDS_COLLECTION,
+        collection or WORDS_COLLECTION,
         query=models.SparseVector(indices=indices.tolist(), values=values.tolist()),
         using=WORDS,
         limit=limit,
     ).points
     return [(hit.payload["artwork_id"], hit.score) for hit in hits]
+
+
+def store_lowres(settings: Settings, artwork_id: str, image: np.ndarray) -> np.ndarray:
+    """Save the artwork's small reference keypoints. Returns its descriptors, for its words."""
+    points, descriptors, size = lowres_keypoints(image)
+    save_keypoints(lowres_keypoint_path(settings, artwork_id), points, descriptors, size)
+    return descriptors

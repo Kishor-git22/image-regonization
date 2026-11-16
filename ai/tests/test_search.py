@@ -357,6 +357,8 @@ def two_tries(monkeypatch):
             return next(answers)
 
         monkeypatch.setattr(search, "_search", fake)
+        # The low-resolution pass has its own tests below; here it never finds anything.
+        monkeypatch.setattr(search, "_lowres", lambda *_: None)
         return tries
 
     return arrange
@@ -452,11 +454,12 @@ def test_the_first_search_checks_200_candidates_and_the_even_light_retry_50(monk
     monkeypatch.setattr(search, "decode", lambda data: np.zeros((10, 10, 3), np.uint8))
     monkeypatch.setattr(search, "even_out_light", lambda image: image)
 
-    def fake(image, settings, client, cache, verify_top):
+    def fake(image, settings, client, cache, verify_top, print_=None):
         depths.append(verify_top)
         return NOTHING
 
     monkeypatch.setattr(search, "_search", fake)
+    monkeypatch.setattr(search, "_lowres", lambda *_: None)
     search.search(b"x", None, None, None)
     assert depths == [200, 50] == [search.VERIFY_TOP, search.RETRY_VERIFY_TOP]
 
@@ -479,3 +482,131 @@ def test_only_the_requested_depth_is_asked_for_and_checked(with_words, monkeypat
     assert asked[0] == 50
     deep = search._search(image, None, client, FakeValkey(), 200)
     assert (deep.status, deep.artwork_id) == ("match", "met:1")
+
+
+# The low-resolution pass, for photos from poor cameras.
+
+
+@pytest.fixture
+def small_references(monkeypatch):
+    """Small references kept in memory; the low-resolution word search returns `client.hits`."""
+    from artlens_ai.fingerprint import lowres_keypoints
+
+    stored: dict[str, search.index.Keypoints] = {}
+    asked = []
+
+    def add(artwork_id: str, image: np.ndarray) -> None:
+        points, descriptors, size = lowres_keypoints(image)
+        stored[artwork_id] = search.index.Keypoints(points, descriptors, size)
+
+    def fake_search_words(client, indices, values, limit, collection=None):
+        asked.append((collection, limit))
+        return client.hits[:limit]
+
+    monkeypatch.setattr(search, "_vocabulary", lambda settings: object())
+    monkeypatch.setattr(search.vocabulary, "weights", lambda descriptors, words: (np.array([1]), np.array([1.0])))
+    monkeypatch.setattr(search.index, "search_words", fake_search_words)
+    monkeypatch.setattr(search.index, "load_lowres_keypoints", lambda settings, artwork_id: stored.get(artwork_id))
+    add.asked = asked
+    return add
+
+
+class WordHits:
+    def __init__(self, hits, collection_ready=True):
+        self.hits = hits
+        self.collection_ready = collection_ready
+
+    def collection_exists(self, name):
+        return self.collection_ready
+
+
+def dim_and_blurred(image: np.ndarray) -> np.ndarray:
+    """A poor camera: shrunk to 320 px, blurred, dark and flat, then enlarged back."""
+    import cv2
+
+    height, width = image.shape[:2]
+    small = cv2.resize(image, (320, round(320 * height / width)), interpolation=cv2.INTER_AREA)
+    small = cv2.GaussianBlur(small, (5, 5), 0).astype(np.float32)
+    small = np.clip((small - 128) * 0.5 + 128, 0, 255) * 0.4
+    return cv2.resize(small.astype(np.uint8), (width, height), interpolation=cv2.INTER_LINEAR)
+
+
+def test_a_poor_camera_photo_is_matched_against_the_small_reference(small_references):
+    image = artwork(31, (900, 1200))
+    small_references("met:1", image)
+    result = search._lowres(dim_and_blurred(image), None, WordHits([("met:1", 0.9)]))
+    assert (result.status, result.artwork_id, result.route) == ("match", "met:1", "lowres")
+    assert result.candidates[0].inliers >= search.MATCH_INLIERS
+    assert result.area is not None
+    assert small_references.asked == [(search.index.LOWRES_WORDS_COLLECTION, search.LOWRES_VERIFY_TOP)]
+
+
+def test_the_small_reference_pass_never_matches_a_different_artwork(small_references):
+    small_references("met:other", artwork(32, (900, 1200)))
+    assert search._lowres(dim_and_blurred(artwork(33, (900, 1200))), None, WordHits([("met:other", 0.9)])) is None
+
+
+def test_the_small_reference_pass_needs_half_the_artwork_in_view(small_references):
+    image = artwork(34, (900, 1200))
+    small_references("met:1", image)
+    corner = np.ascontiguousarray(image[:450, :600])  # a quarter of the artwork
+    assert search._lowres(corner, None, WordHits([("met:1", 0.9)])) is None
+
+
+def test_the_small_reference_pass_does_nothing_without_a_vocabulary(monkeypatch):
+    monkeypatch.setattr(search, "_vocabulary", lambda settings: None)
+    assert search._lowres(artwork(35, (600, 500)), None, None) is None
+
+
+@pytest.fixture
+def lowres_calls(monkeypatch):
+    """Normal searches give `first` then `second`; record whether the low-resolution pass ran."""
+    calls = []
+
+    def arrange(first: Result, second: Result, small: Result | None, gate: int):
+        answers = iter([first, second])
+        monkeypatch.setattr(search, "decode", lambda data: artwork(36, (600, 500)))
+        monkeypatch.setattr(search, "_search", lambda *args: next(answers))
+        monkeypatch.setattr(search, "LOWRES_GATE_POINTS", gate)
+        monkeypatch.setattr(search, "_lowres", lambda *args: calls.append("lowres") or small)
+        return calls
+
+    return arrange
+
+
+LOWRES_MATCH = Result(status="match", confidence=0.5, artwork_id="small", route="lowres")
+
+
+def test_a_low_detail_photo_that_misses_gets_the_small_reference_pass(lowres_calls):
+    calls = lowres_calls(NOTHING, NOTHING, LOWRES_MATCH, gate=100_000)
+    assert search.search(b"x", None, None, None) == LOWRES_MATCH
+    assert calls == ["lowres"]
+
+
+def test_a_detailed_photo_never_gets_the_small_reference_pass(lowres_calls):
+    calls = lowres_calls(NOTHING, NOTHING, LOWRES_MATCH, gate=0)
+    assert search.search(b"x", None, None, None) == NOTHING
+    assert calls == []
+
+
+def test_the_small_reference_pass_never_runs_after_a_match(lowres_calls):
+    calls = lowres_calls(MATCH, NOTHING, LOWRES_MATCH, gate=100_000)
+    assert search.search(b"x", None, None, None) == MATCH
+    calls = lowres_calls(NOTHING, MATCH, LOWRES_MATCH, gate=100_000)
+    assert search.search(b"x", None, None, None).route == "words+light"
+    assert calls == []
+
+
+def test_when_the_small_reference_pass_finds_nothing_the_earlier_answer_stands(lowres_calls):
+    lowres_calls(UNSURE, NOTHING, None, gate=100_000)
+    assert search.search(b"x", None, None, None) == UNSURE
+    lowres_calls(NOTHING, UNSURE, None, gate=100_000)
+    assert search.search(b"x", None, None, None).route == "words+light"
+
+
+def test_before_build_index_has_made_the_small_references_the_scan_answers_as_before(small_references):
+    image = artwork(37, (900, 1200))
+    small_references("met:1", image)
+    client = WordHits([("met:1", 0.9)], collection_ready=False)
+    assert search._lowres(dim_and_blurred(image), None, client) is None
+    assert small_references.asked == []  # the missing collection is never queried
