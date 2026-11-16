@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.22.2](https://github.com/Kishor-git22/image-regonization/compare/v1.22.1...v1.22.2) (2026-11-16)
+
+
+### Bug Fixes
+
+* **ai:** pause and retry when the Met refuses requests ([6b4e232](https://github.com/Kishor-git22/image-regonization/commit/6b4e2329d6edc6124b98c4a50d092d463c558e84))
+* **ai:** pause and retry when the Met refuses requests ([d914a56](https://github.com/Kishor-git22/image-regonization/commit/d914a563693133963b2eccd5a5e6a9d152737f32))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([581460f](https://github.com/Kishor-git22/image-regonization/commit/581460f5c74a0933664aba9082c27aff77053e60))
+* **kpi:** update the KPI report ([b78c356](https://github.com/Kishor-git22/image-regonization/commit/b78c356f824826e03c90afd79ee9fccb17714138))
+* **kpi:** update the KPI report ([e2c5172](https://github.com/Kishor-git22/image-regonization/commit/e2c5172f051540ea4ac7800b38a3c7620ae72618))
+
 ## [1.22.1](https://github.com/Kishor-git22/image-regonization/compare/v1.22.0...v1.22.1) (2026-11-16)
 
 
