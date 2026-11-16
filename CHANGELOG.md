@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.22.1](https://github.com/Kishor-git22/image-regonization/compare/v1.22.0...v1.22.1) (2026-11-16)
+
+
+### Bug Fixes
+
+* **ai:** stop image downloads that run past two minutes ([133014a](https://github.com/Kishor-git22/image-regonization/commit/133014abc1d6b2927cb645905cf8506980799c7e))
+* **ai:** stop image downloads that run past two minutes ([173170c](https://github.com/Kishor-git22/image-regonization/commit/173170c5562c82fed743cd92bca4c595a0671d17))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([2fe5045](https://github.com/Kishor-git22/image-regonization/commit/2fe5045a4b9b653f30c8c0fa23d35a7ebd961b83))
+
 ## [1.22.0](https://github.com/Kishor-git22/image-regonization/compare/v1.21.0...v1.22.0) (2026-11-16)
 
 
