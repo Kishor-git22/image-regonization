@@ -4,13 +4,13 @@
 <line x1="48" x2="624" y1="220.0" y2="220.0" stroke="#e5e5e5"/>
 <text x="42" y="224.0" text-anchor="end" fill="#555">0</text>
 <line x1="48" x2="624" y1="173.5" y2="173.5" stroke="#e5e5e5"/>
-<text x="42" y="177.5" text-anchor="end" fill="#555">111</text>
+<text x="42" y="177.5" text-anchor="end" fill="#555">112</text>
 <line x1="48" x2="624" y1="127.0" y2="127.0" stroke="#e5e5e5"/>
-<text x="42" y="131.0" text-anchor="end" fill="#555">223</text>
+<text x="42" y="131.0" text-anchor="end" fill="#555">225</text>
 <line x1="48" x2="624" y1="80.5" y2="80.5" stroke="#e5e5e5"/>
-<text x="42" y="84.5" text-anchor="end" fill="#555">334</text>
+<text x="42" y="84.5" text-anchor="end" fill="#555">337</text>
 <line x1="48" x2="624" y1="34.0" y2="34.0" stroke="#e5e5e5"/>
-<text x="42" y="38.0" text-anchor="end" fill="#555">446</text>
+<text x="42" y="38.0" text-anchor="end" fill="#555">450</text>
 <text x="48.0" y="236" text-anchor="middle" fill="#555">11-10</text>
 <text x="144.0" y="236" text-anchor="middle" fill="#555">11-11</text>
 <text x="240.0" y="236" text-anchor="middle" fill="#555">11-12</text>
@@ -18,13 +18,13 @@
 <text x="432.0" y="236" text-anchor="middle" fill="#555">11-14</text>
 <text x="528.0" y="236" text-anchor="middle" fill="#555">11-15</text>
 <text x="624.0" y="236" text-anchor="middle" fill="#555">11-16</text>
-<path d="M48.0,160.7 L144.0,145.3 L240.0,123.6 L336.0,80.6 L432.0,68.0 L528.0,56.3 L624.0,50.9" fill="none" stroke="#2f6fdf" stroke-width="2"/>
-<circle cx="48.0" cy="160.7" r="3" fill="#2f6fdf"/>
-<circle cx="144.0" cy="145.3" r="3" fill="#2f6fdf"/>
-<circle cx="240.0" cy="123.6" r="3" fill="#2f6fdf"/>
-<circle cx="336.0" cy="80.6" r="3" fill="#2f6fdf"/>
-<circle cx="432.0" cy="68.0" r="3" fill="#2f6fdf"/>
-<circle cx="528.0" cy="56.3" r="3" fill="#2f6fdf"/>
+<path d="M48.0,161.3 L144.0,146.0 L240.0,124.5 L336.0,81.9 L432.0,69.5 L528.0,57.9 L624.0,50.9" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+<circle cx="48.0" cy="161.3" r="3" fill="#2f6fdf"/>
+<circle cx="144.0" cy="146.0" r="3" fill="#2f6fdf"/>
+<circle cx="240.0" cy="124.5" r="3" fill="#2f6fdf"/>
+<circle cx="336.0" cy="81.9" r="3" fill="#2f6fdf"/>
+<circle cx="432.0" cy="69.5" r="3" fill="#2f6fdf"/>
+<circle cx="528.0" cy="57.9" r="3" fill="#2f6fdf"/>
 <circle cx="624.0" cy="50.9" r="3" fill="#2f6fdf"/>
 <rect x="48" y="246" width="10" height="10" fill="#2f6fdf"/>
 <text x="62" y="255" fill="#333">Test functions</text>
