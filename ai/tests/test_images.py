@@ -1,4 +1,5 @@
 import io
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -122,3 +123,65 @@ def test_the_same_image_without_the_stamp_is_kept(tmp_path):
     with client_returning(httpx.Response(200, content=encode(artwork(1, (600, 843))))) as client:
         assert download_image(client, URL, destination) is True
     assert destination.exists()
+
+
+class FakeClock:
+    """Each read of the clock moves time on by `step` seconds, so no test really waits."""
+
+    def __init__(self, step: float):
+        self.now = 0.0
+        self.step = step
+
+    def __call__(self) -> float:
+        self.now += self.step
+        return self.now
+
+
+def trickle(body: bytes, pieces: int = 10) -> httpx.Response:
+    size = max(1, len(body) // pieces)
+    return httpx.Response(200, content=iter([body[i : i + size] for i in range(0, len(body), size)]))
+
+
+def test_a_download_that_runs_past_the_time_limit_is_stopped_and_leaves_no_file(tmp_path, monkeypatch):
+    # 10 pieces, 30 s apart: past the 120 s limit long before the end.
+    monkeypatch.setattr(images, "time", SimpleNamespace(monotonic=FakeClock(30)))
+    destination = tmp_path / "images" / "met" / "1.jpg"
+    with client_returning(trickle(jpeg())) as client, pytest.raises(DownloadError, match="took longer"):
+        download_image(client, URL, destination)
+    assert list(destination.parent.iterdir()) == []
+
+
+def test_a_slow_download_that_finishes_within_the_limit_is_kept(tmp_path, monkeypatch):
+    # 10 pieces, 5 s apart: about 55 s in all.
+    monkeypatch.setattr(images, "time", SimpleNamespace(monotonic=FakeClock(5)))
+    destination = tmp_path / "1.jpg"
+    with client_returning(trickle(jpeg())) as client:
+        assert download_image(client, URL, destination) is True
+    assert destination.read_bytes() == jpeg()
+
+
+def test_the_image_upgrade_keeps_the_old_image_when_the_larger_one_is_too_slow(tmp_path, monkeypatch):
+    from artlens_ai import upgrade_images
+
+    small = "https://www.artic.edu/iiif/2/abc/full/843,/0/default.jpg"
+    target = tmp_path / "images" / "aic" / "1.jpg"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"the old image")
+    monkeypatch.setattr(images, "time", SimpleNamespace(monotonic=FakeClock(60)))
+    with client_returning(trickle(jpeg())) as client:
+        kept = upgrade_images.upgrade_one(
+            client, SimpleNamespace(data_dir=tmp_path), "aic:1", small, "images/aic/1.jpg"
+        )
+    assert kept is None
+    assert target.read_bytes() == b"the old image"
+    assert list(target.parent.iterdir()) == [target]
+
+
+def test_a_large_data_dump_is_not_cut_off_by_the_image_time_limit(tmp_path, monkeypatch):
+    # The museum data dumps download through the same fetch, and take minutes: no total limit there.
+    monkeypatch.setattr(images, "time", SimpleNamespace(monotonic=FakeClock(60)))
+    destination = tmp_path / "MetObjects.csv"
+    body = b"id,title\n" * 1000
+    with client_returning(trickle(body)) as client:
+        assert images.fetch(client, URL, destination, images.IMAGE_HOSTS, len(body) + 1) is True
+    assert destination.read_bytes() == body
