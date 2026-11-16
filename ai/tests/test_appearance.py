@@ -65,15 +65,18 @@ def test_big_pictures_are_drawn_at_most_1024_pixels():
 
 @pytest.fixture
 def calls(monkeypatch):
-    seen = {"store": [], "words": []}
+    seen = {"store": [], "words": [], "lowres_words": []}
     monkeypatch.setattr(build_index.index, "ensure_collection", lambda client: None)
-    monkeypatch.setattr(build_index.index, "ensure_words_collection", lambda client: None)
+    monkeypatch.setattr(build_index.index, "ensure_words_collection", lambda client, collection=None: None)
     monkeypatch.setattr(
         build_index.index, "store", lambda client, cache, settings, artwork_id, print_: seen["store"].append(artwork_id)
     )
-    monkeypatch.setattr(
-        build_index.index, "store_words", lambda client, items: seen["words"].extend(i[0] for i in items)
-    )
+
+    def store_words(client, items, collection=None):
+        key = "lowres_words" if collection == build_index.index.LOWRES_WORDS_COLLECTION else "words"
+        seen[key].extend(item[0] for item in items)
+
+    monkeypatch.setattr(build_index.index, "store_words", store_words)
     return seen
 
 
@@ -95,14 +98,16 @@ def test_a_new_artwork_gets_its_fingerprint_and_words(monkeypatch, calls, photo,
     )
     settings = type("S", (), {"data_dir": tmp_path})()
     assert build_index.index_one(settings, object(), object(), "gallery:abc", photo) is True
-    assert calls == {"store": ["gallery:abc"], "words": ["gallery:abc"]}
+    assert calls == {"store": ["gallery:abc"], "words": ["gallery:abc"], "lowres_words": ["gallery:abc"]}
+    # A gallery upload gets its small reference too, so poor-camera photos of it can match.
+    assert build_index.index.load_lowres_keypoints(settings, "gallery:abc") is not None
 
 
 def test_without_a_vocabulary_only_the_fingerprint_is_stored(monkeypatch, calls, photo, tmp_path):
     monkeypatch.setattr(build_index.vocabulary, "load", lambda source: None)
     settings = type("S", (), {"data_dir": tmp_path})()
     assert build_index.index_one(settings, object(), object(), "gallery:abc", photo) is False
-    assert calls == {"store": ["gallery:abc"], "words": []}
+    assert calls == {"store": ["gallery:abc"], "words": [], "lowres_words": []}
 
 
 def test_an_artwork_with_no_keypoints_stores_no_words(monkeypatch, calls, photo, tmp_path):

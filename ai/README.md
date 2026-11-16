@@ -16,6 +16,9 @@ photo ─► fingerprint (resize to 1 024 px; pHash; SIFT keypoints)
  SIFT + RANSAC against the candidates that passed ─► inlier count + where the photo sits on the original
    ▼
  ≥ 30 inliers ─► match      12–29 ─► candidates      < 12 ─► no_match
+   ▼ no match, and the photo gave < 250 SIFT points (a poor camera)
+ even light, 384 px ─► words of each artwork's 384 px reference ─► top 50 ─► same proof
+   ─► ≥ 30 inliers and ≥ 50% of the artwork in view ─► match
 ```
 
 - **pHash** catches screenshots and re-saved copies in milliseconds.
@@ -48,7 +51,7 @@ Run from the repository root, with the data services up (`make up`).
 |---|---|
 | `fingerprint.py` | Decode safely, resize, pHash, skeleton, palette, SIFT keypoints |
 | `vocabulary.py` | RootSIFT, k-means vocabulary, tf-idf weights; saved with `allow_pickle=False` |
-| `index.py` | Qdrant collections (`artworks`, `artwork_words`), pHash buckets in Valkey, keypoints on disk (uncompressed; `build_index --uncompress-keypoints` converts older files) |
+| `index.py` | Qdrant collections (`artworks`, `artwork_words`, `artwork_words_lowres`), pHash buckets in Valkey, keypoints on disk (uncompressed; `build_index --uncompress-keypoints` converts older files) |
 | `verify.py` | SIFT matching, RANSAC homography, inlier count, match region |
 | `search.py` | The match / candidates / no_match decision; a candidate must also cover ≥ 2% of the artwork |
 | `duplicates.py` | Finds and groups records of the same artwork |
@@ -69,6 +72,8 @@ Run from the repository root, with the data services up (`make up`).
 | `FULL_CONFIDENCE_INLIERS` | 80 | A match shows as fully certain from here; fixed, so the shown confidence did not change with the threshold |
 | `VERIFY_TOP` / `RETRY_VERIFY_TOP` | 200 / 50 | Was 50. Missed close-ups often ranked 51–200 yet were provable with today's points: +25 definite matches on 1,976 photos, none lost, 0 wrong on unknown artworks |
 | `PREFILTER_STEP` / `PREFILTER_MATCHES` | every 4th point / 5 | Full matching is ~7 ms per candidate; the first pass is ~2 ms and drops ~90% of wrong candidates, so 200 candidates cost no more at p95 than 50 did |
+| `LOWRES_SIDE` / `LOWRES_GATE_POINTS` | 384 px / 250 | Poor-camera photos that failed had a median of 28 SIFT points at 1,024 px. At 384 px against a 384 px reference: poor camera 71% → 82%, none lost, 0 wrong on unknown artworks, p95 unchanged |
+| `LOWRES_MIN_COVERAGE` | 50% | Wrong small-reference candidates covered 0% of the artwork, right ones 96–100% |
 | `CANDIDATE_INLIERS` | 12 | Low on purpose: candidates are a question to the user |
 | Vocabulary | 32 768 words | 4 096 words gave 82.4% overall and 33% on close-ups; 16 384 gave 85.2% and 43%; 32 768 gave 86.9% and 45% |
 | pHash distance | ≤ 6 of 64 bits | Matches a re-saved copy, not an ordinary photo |
@@ -77,7 +82,7 @@ Run from the repository root, with the data services up (`make up`).
 
 ## Where data lives
 
-All under the git-ignored `data/` folder: `sources/` (museum data files), `images/` (originals, about 230 MB per 1 000 works), `keypoints/`, `vocabulary/`, `eval/` (results).
+All under the git-ignored `data/` folder: `sources/` (museum data files), `images/` (originals, about 230 MB per 1 000 works), `keypoints/`, `keypoints-lowres/` (the 384 px references, about 66 MB per 1 000 works), `vocabulary/`, `eval/` (results).
 
 ## Tests
 

@@ -29,6 +29,12 @@ PALETTE_DIM = PALETTE_COLOURS * 4
 # the same overall recall (82.4% vs 82.6%) and no wrong matches.
 MAX_KEYPOINTS = 3000
 QUERY_KEYPOINTS = 1000
+# A second, small reference per artwork, for photos from poor cameras. Such a photo is shrunk,
+# blurred and dim: at 1024 px SIFT finds a median of 28 points in the ones that failed, and the
+# stored points are fine detail the photo no longer has. Compared at 384 px with even light,
+# 49 of 68 failed poor-camera photos were provable instead of 18 (15 Nov 2026; 256 px: 44, 512: 43).
+LOWRES_SIDE = 384
+LOWRES_KEYPOINTS = 1000
 
 
 class ImageError(Exception):
@@ -173,3 +179,10 @@ def fingerprint(image: np.ndarray, keypoint_limit: int = MAX_KEYPOINTS) -> Finge
         descriptors=descriptors,
         size=(work.shape[1], work.shape[0]),
     )
+
+
+def lowres_keypoints(image: np.ndarray) -> tuple[np.ndarray, np.ndarray, tuple[int, int]]:
+    """Keypoints of the image at LOWRES_SIDE, with that working size as (width, height)."""
+    small = normalise(image, LOWRES_SIDE)
+    points, descriptors = keypoints(small, LOWRES_KEYPOINTS)
+    return points, descriptors, (small.shape[1], small.shape[0])

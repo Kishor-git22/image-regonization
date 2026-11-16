@@ -2,10 +2,11 @@
 
     uv run python -m artlens_ai.build_index
 
-Three steps. First every artwork is fingerprinted. Then its SIFT keypoints become visual
+Four steps. First every artwork is fingerprinted. Then its SIFT keypoints become visual
 words: a vocabulary is trained from our own artworks' keypoints the first time (or with
 --rebuild-vocabulary), and each artwork's word weights are stored for the shortlist.
-Last, records that show the same artwork are grouped (see duplicates.py).
+Then each artwork gets a small (low-resolution) reference with its own words, for photos
+from poor cameras. Last, records that show the same artwork are grouped (see duplicates.py).
 
 Safe to stop and re-run: artworks already in the index are skipped unless --rebuild.
 """
@@ -15,6 +16,7 @@ import logging
 import math
 import time
 
+import cv2
 import numpy as np
 
 from artlens_ai import duplicates, index, vocabulary
@@ -59,6 +61,7 @@ def run(
             rate = counts["indexed"] / (time.monotonic() - started)
             logger.info("%s, %.1f artworks/s", counts, rate)
     counts |= index_words(settings, client, rebuild_vocabulary or rebuild, words)
+    counts |= index_lowres(settings, client, recreate=rebuild_vocabulary or rebuild, refresh=rebuild)
     groups = duplicates.find(settings, cache)
     save_duplicates(settings, groups)
     return counts | duplicates.summary(groups)
@@ -145,6 +148,59 @@ def index_words(settings: Settings, client, rebuild_vocabulary: bool, words: int
     return result
 
 
+def _read(path) -> np.ndarray:
+    image = cv2.imread(str(path), cv2.IMREAD_COLOR)
+    if image is None:
+        raise ValueError(f"could not read {path}")
+    return image
+
+
+def index_lowres(settings: Settings, client, recreate: bool = False, refresh: bool = False) -> dict[str, int]:
+    """Give every indexed artwork its small reference and that reference's words.
+
+    Needs the vocabulary, so it runs after index_words. `recreate` empties the low-resolution
+    words (a new vocabulary); `refresh` also redoes the small reference files.
+    """
+    result = {"lowres_indexed": 0, "lowres_failed": 0}
+    model = vocabulary.load(vocabulary.path(settings.data_dir))
+    indexed = index.indexed_ids(client)
+    if model is None or not indexed:
+        return result
+    index.ensure_words_collection(client, recreate=recreate, collection=index.LOWRES_WORDS_COLLECTION)
+    done = index.indexed_ids(client, index.LOWRES_WORDS_COLLECTION)
+    with connect(settings) as connection:
+        rows = connection.execute(
+            "SELECT id, image_path FROM artworks WHERE image_path IS NOT NULL ORDER BY id"
+        ).fetchall()
+    batch = []
+    for artwork_id, image_path in rows:
+        if artwork_id not in indexed or artwork_id in done:
+            continue
+        try:
+            stored = None if refresh else index.load_lowres_keypoints(settings, artwork_id)
+            if stored is None:
+                descriptors = index.store_lowres(settings, artwork_id, _read(settings.data_dir / image_path))
+            else:
+                descriptors = stored.descriptors
+        except Exception as exc:  # noqa: BLE001 - one unreadable file must not stop a long build
+            logger.warning("%s small reference failed: %s: %s", artwork_id, type(exc).__name__, exc)
+            result["lowres_failed"] += 1
+            continue
+        indices, values = vocabulary.weights(descriptors, model)
+        if len(indices) == 0:
+            continue
+        batch.append((artwork_id, indices, values))
+        if len(batch) >= index.WORDS_BATCH:
+            index.store_words(client, batch, index.LOWRES_WORDS_COLLECTION)
+            result["lowres_indexed"] += len(batch)
+            batch = []
+    if batch:
+        index.store_words(client, batch, index.LOWRES_WORDS_COLLECTION)
+        result["lowres_indexed"] += len(batch)
+    logger.info("small references: %s", result)
+    return result
+
+
 def index_one(settings: Settings, client, cache, artwork_id: str, image_path) -> bool:
     """Make one newly stored artwork findable straight away, without a full rebuild.
 
@@ -163,6 +219,11 @@ def index_one(settings: Settings, client, cache, artwork_id: str, image_path) ->
         return False
     index.ensure_words_collection(client)
     index.store_words(client, [(artwork_id, indices, values)])
+    small = index.store_lowres(settings, artwork_id, _read(image_path))
+    small_indices, small_values = vocabulary.weights(small, model)
+    if len(small_indices):
+        index.ensure_words_collection(client, collection=index.LOWRES_WORDS_COLLECTION)
+        index.store_words(client, [(artwork_id, small_indices, small_values)], index.LOWRES_WORDS_COLLECTION)
     return True
 
 
