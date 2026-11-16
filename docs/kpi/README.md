@@ -1,18 +1,18 @@
 # ArtLens KPI report
 
-Updated 16 Nov 2026, 11:34 UTC by the daily KPI job · covering 09 Nov 2026 to 16 Nov 2026.
+Updated 16 Nov 2026, 11:36 UTC by the daily KPI job · covering 09 Nov 2026 to 16 Nov 2026.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **90%** 🟢 | **1** 🔴 | **3,496 ms** 🔴 | **10,045** | **419** | **95%** 🟢 | **3 min** 🟢 | **76** | **34** | **0%** | **—** | **33** |
+| **90%** 🟢 | **1** 🔴 | **3,496 ms** 🔴 | **10,045** | **419** | **95%** 🟢 | **3 min** 🟢 | **77** | **34** | **0%** | **—** | **33** |
 
 ## For the CEO
 
 - **Running cost:** $0 a month. Everything is free and runs locally.
 - **Catalog:** 10,045 artworks indexed, 20% of the 50,000 cap.
 - **Recognition:** 90% of test photos recognised, 1 wrong answers.
-- **Delivery:** 76 changes merged, 34 releases.
+- **Delivery:** 77 changes merged, 34 releases.
 
 **Top risks**
 
@@ -115,7 +115,7 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Mon 16 Nov | 8 | 3 min | 9 | 100% | 3.1 min | 3 | 3 | 419 |
+| Mon 16 Nov | 9 | 4 min | 10 | 100% | 3.1 min | 3 | 3 | 419 |
 | Sun 15 Nov | 7 | 6 min | 10 | 100% | 3.1 min | 4 | 3 | 392 |
 | Sat 14 Nov | 5 | 4 min | 8 | 100% | 2.8 min | 2 | 2 | 364 |
 | Fri 13 Nov | 37 | 3 min | 41 | 95% | 2.8 min | 20 | 18 | 334 |
@@ -127,20 +127,20 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 16 Nov – 22 Nov | 8 | 3 min | 9 | 100% | 3.1 min | 3 | 3 | 419 |
+| 16 Nov – 22 Nov | 9 | 4 min | 10 | 100% | 3.1 min | 3 | 3 | 419 |
 | 09 Nov – 15 Nov | 68 | 3 min | 89 | 94% | 2.8 min | 31 | 30 | 392 |
 
 ## Bi-weekly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 09 Nov – 22 Nov | 76 | 3 min | 98 | 95% | 2.8 min | 34 | 33 | 419 |
+| 09 Nov – 22 Nov | 77 | 3 min | 99 | 95% | 2.8 min | 34 | 33 | 419 |
 
 ## Monthly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Nov 2026 | 76 | 3 min | 98 | 95% | 2.8 min | 34 | 33 | 419 |
+| Nov 2026 | 77 | 3 min | 99 | 95% | 2.8 min | 34 | 33 | 419 |
 
 ## Definitions
 
