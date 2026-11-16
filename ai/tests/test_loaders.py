@@ -200,3 +200,142 @@ def test_the_met_full_image_is_preferred_when_there_is_one():
 
     full = "https://images.metmuseum.org/CRDImages/ep/original/DP-1.jpg"
     assert met.parse(MET_RECORD | {"primaryImage": full}).image_url == full
+
+
+def no_waiting(monkeypatch) -> list[float]:
+    """Record every sleep instead of waiting."""
+    slept: list[float] = []
+    monkeypatch.setattr(met.time, "sleep", slept.append)
+    return slept
+
+
+def test_met_load_logs_the_status_code_of_a_skipped_object(tmp_path, monkeypatch, caplog):
+    no_waiting(monkeypatch)
+    # The highlight painting is requested first: it fails, and the print after it still loads.
+    write_met_csv(tmp_path, [("1", "True", "True", "Paintings"), ("2", "True", "False", "Prints")])
+    answers = {"1": httpx.Response(503), "2": httpx.Response(200, json=MET_RECORD)}
+    with httpx.Client(transport=httpx.MockTransport(lambda r: answers[r.url.path.rsplit("/", 1)[-1]])) as client:
+        assert [a.id for a in met.load(client, make_settings(tmp_path), 10, set())] == ["met:2"]
+    assert "met object 1 skipped: HTTP 503" in caplog.text
+
+
+def test_a_refusal_pauses_then_retries_the_same_object(tmp_path, monkeypatch, caplog):
+    slept = no_waiting(monkeypatch)
+    write_met_csv(tmp_path, [("2", "True", "True", "Paintings")])
+    answers = iter([httpx.Response(403), httpx.Response(200, json=MET_RECORD)])
+    with httpx.Client(transport=httpx.MockTransport(lambda r: next(answers))) as client:
+        assert [a.id for a in met.load(client, make_settings(tmp_path), 10, set())] == ["met:2"]
+    assert met.REFUSAL_PAUSE_SECONDS in slept
+    assert "pausing" in caplog.text and "HTTP 403" in caplog.text
+
+
+def test_the_run_stops_when_the_met_keeps_refusing_after_three_pauses(tmp_path, monkeypatch, caplog):
+    slept = no_waiting(monkeypatch)
+    write_met_csv(tmp_path, [(str(n), "True", "False", "Prints") for n in range(1, 6)])
+    requested = []
+
+    def refusing(request: httpx.Request) -> httpx.Response:
+        requested.append(request)
+        return httpx.Response(429)
+
+    with httpx.Client(transport=httpx.MockTransport(refusing)) as client:
+        assert list(met.load(client, make_settings(tmp_path), 10, set())) == []
+    assert slept.count(met.REFUSAL_PAUSE_SECONDS) == met.MAX_PAUSES_IN_A_ROW
+    assert len(requested) == met.MAX_PAUSES_IN_A_ROW + 1  # the same object, asked again after each pause
+    assert "still refusing" in caplog.text
+
+
+def test_missing_objects_are_skipped_and_never_stop_the_run(tmp_path, monkeypatch):
+    slept = no_waiting(monkeypatch)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        object_id = request.url.path.rsplit("/", 1)[-1]
+        return httpx.Response(200, json=MET_RECORD | {"objectID": 99}) if object_id == "99" else httpx.Response(404)
+
+    # 25 missing prints, then a 26th that exists (ids sort as text, so "99" comes last).
+    write_met_csv(tmp_path, [(str(n), "True", "False", "Prints") for n in [*range(1, 26), 99]])
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        assert [a.id for a in met.load(client, make_settings(tmp_path), 10, set())] == ["met:99"]
+    assert met.REFUSAL_PAUSE_SECONDS not in slept
+
+
+def test_met_load_stops_after_too_many_other_failures_in_a_row(tmp_path, monkeypatch, caplog):
+    no_waiting(monkeypatch)
+    write_met_csv(tmp_path, [(str(n), "True", "False", "Prints") for n in range(1, 41)])
+    requested = []
+
+    def failing(request: httpx.Request) -> httpx.Response:
+        requested.append(request)
+        return httpx.Response(503)
+
+    with httpx.Client(transport=httpx.MockTransport(failing)) as client:
+        assert list(met.load(client, make_settings(tmp_path), 10, set())) == []
+    assert len(requested) == met.MAX_FAILURES_IN_A_ROW  # not all 40
+    assert "failed 20 requests in a row" in caplog.text
+
+
+def test_a_success_resets_the_count_of_failures_in_a_row(tmp_path, monkeypatch):
+    no_waiting(monkeypatch)
+    monkeypatch.setattr(met, "MAX_FAILURES_IN_A_ROW", 3)
+    # Ids 1-5 are all non-highlight prints, so they are asked in order; 3 succeeds between failures.
+    write_met_csv(tmp_path, [(str(n), "True", "False", "Prints") for n in range(1, 6)])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        object_id = request.url.path.rsplit("/", 1)[-1]
+        return httpx.Response(200, json=MET_RECORD | {"objectID": 3}) if object_id == "3" else httpx.Response(503)
+
+    requested = []
+    with httpx.Client(transport=httpx.MockTransport(lambda r: requested.append(r) or handler(r))) as client:
+        assert [a.id for a in met.load(client, make_settings(tmp_path), 10, set())] == ["met:3"]
+    assert len(requested) == 5
+
+
+def test_a_refusal_page_instead_of_json_is_treated_as_a_refusal_not_a_crash(tmp_path, monkeypatch, caplog):
+    slept = no_waiting(monkeypatch)
+    write_met_csv(tmp_path, [("2", "True", "True", "Paintings")])
+    page = httpx.Response(200, text="<html>Request blocked</html>", headers={"content-type": "text/html"})
+    answers = iter([page, httpx.Response(200, json=MET_RECORD)])
+    with httpx.Client(transport=httpx.MockTransport(lambda r: next(answers))) as client:
+        assert [a.id for a in met.load(client, make_settings(tmp_path), 10, set())] == ["met:2"]
+    assert met.REFUSAL_PAUSE_SECONDS in slept
+    assert "an answer that is not JSON" in caplog.text
+
+
+def test_a_broken_record_that_is_not_a_web_page_is_skipped_not_paused_for(tmp_path, monkeypatch):
+    slept = no_waiting(monkeypatch)
+    write_met_csv(tmp_path, [("1", "True", "True", "Paintings"), ("2", "True", "False", "Prints")])
+    answers = {
+        "1": httpx.Response(200, text="{truncated", headers={"content-type": "application/json"}),
+        "2": httpx.Response(200, json=MET_RECORD),
+    }
+    with httpx.Client(transport=httpx.MockTransport(lambda r: answers[r.url.path.rsplit("/", 1)[-1]])) as client:
+        assert [a.id for a in met.load(client, make_settings(tmp_path), 10, set())] == ["met:2"]
+    assert met.REFUSAL_PAUSE_SECONDS not in slept
+
+
+def test_an_answer_between_refusals_gives_the_run_its_pauses_back(tmp_path, monkeypatch):
+    slept = no_waiting(monkeypatch)
+    write_met_csv(tmp_path, [("2", "True", "True", "Paintings"), ("5", "True", "False", "Prints")])
+    # Object 2: refused, then found. Object 5: refused three times, then found. Without the reset
+    # after object 2 the run would stop on object 5's third refusal.
+    answers = iter([httpx.Response(403), httpx.Response(200, json=MET_RECORD)] + [httpx.Response(403)] * 3
+                   + [httpx.Response(200, json=MET_RECORD | {"objectID": 5})])  # fmt: skip
+    with httpx.Client(transport=httpx.MockTransport(lambda r: next(answers))) as client:
+        assert [a.id for a in met.load(client, make_settings(tmp_path), 10, set())] == ["met:2", "met:5"]
+    assert slept.count(met.REFUSAL_PAUSE_SECONDS) == 4
+
+
+def test_a_missing_object_ends_a_run_of_failures(tmp_path, monkeypatch):
+    no_waiting(monkeypatch)
+    monkeypatch.setattr(met, "MAX_FAILURES_IN_A_ROW", 3)
+    write_met_csv(tmp_path, [(str(n), "True", "False", "Prints") for n in range(1, 6)])
+    statuses = {"1": 503, "2": 503, "3": 404, "4": 503, "5": 503}
+    requested = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested.append(request)
+        return httpx.Response(statuses[request.url.path.rsplit("/", 1)[-1]])
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        assert list(met.load(client, make_settings(tmp_path), 10, set())) == []
+    assert len(requested) == 5  # the 404 answered, so the two failures either side never reach 3
