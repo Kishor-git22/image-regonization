@@ -62,7 +62,7 @@ def run(
             logger.info("%s, %.1f artworks/s", counts, rate)
     counts |= index_words(settings, client, rebuild_vocabulary or rebuild, words)
     counts |= index_lowres(settings, client, recreate=rebuild_vocabulary or rebuild, refresh=rebuild)
-    groups = duplicates.find(settings, cache)
+    groups = duplicates.find(settings, cache, dict(rows))
     save_duplicates(settings, groups)
     return counts | duplicates.summary(groups)
 
