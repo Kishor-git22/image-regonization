@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.22.5](https://github.com/Kishor-git22/image-regonization/compare/v1.22.4...v1.22.5) (2026-11-17)
+
+
+### Bug Fixes
+
+* **ai:** follow a same-host redirect to the museum's smaller image ([0b3b2e4](https://github.com/Kishor-git22/image-regonization/commit/0b3b2e42ffd7dff6f274495ab45bd52b53c9bda2))
+* **ai:** follow a same-host redirect to the museum's smaller image ([cd7542b](https://github.com/Kishor-git22/image-regonization/commit/cd7542bd4ffe1e7efb1a5e94a0041653f2fd808a))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([98e1640](https://github.com/Kishor-git22/image-regonization/commit/98e1640c138aeb944d54f8d7145f5ec6792b04f5))
+
 ## [1.22.4](https://github.com/Kishor-git22/image-regonization/compare/v1.22.3...v1.22.4) (2026-11-17)
 
 
