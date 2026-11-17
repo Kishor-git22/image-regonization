@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.22.4](https://github.com/Kishor-git22/image-regonization/compare/v1.22.3...v1.22.4) (2026-11-17)
+
+
+### Bug Fixes
+
+* **ai:** stop shared mounts, borders and colour strips joining different artworks ([09bbd55](https://github.com/Kishor-git22/image-regonization/commit/09bbd55214ae22583ef3be8aec99c2efbf423c41))
+* **ai:** stop shared mounts, borders and colour strips joining different artworks ([f6fc815](https://github.com/Kishor-git22/image-regonization/commit/f6fc815eb842958560b243447bba688ca0140ee1))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([1e0f558](https://github.com/Kishor-git22/image-regonization/commit/1e0f5589911e6a864d7593848976a11f4b6ed29c))
+* **kpi:** update the KPI report ([ec71bdb](https://github.com/Kishor-git22/image-regonization/commit/ec71bdbf27e9b564a84ca8432e1c322134737e78))
+
 ## [1.22.3](https://github.com/Kishor-git22/image-regonization/compare/v1.22.2...v1.22.3) (2026-11-16)
 
 
