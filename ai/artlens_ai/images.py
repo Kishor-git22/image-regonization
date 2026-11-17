@@ -1,4 +1,6 @@
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -13,8 +15,8 @@ MAX_IMAGE_BYTES = 20 * 1024 * 1024
 # The client's timeout is per read, so a server sending a trickle of bytes could hold a download
 # open forever (one held the image upgrade for 50 minutes on 14 Nov 2026). Images only: a museum image of up
 # to 20 MB arrives in well under this on an ordinary connection. It is checked as each piece of
-# the body arrives, so the worst case is this plus one read timeout (about 3 minutes); a server
-# trickling its headers is still bounded only by the read timeout.
+# the body arrives, so the worst case is this plus one read timeout per request (about 3 minutes,
+# 4 after a redirect); a server trickling its headers is still bounded only by the read timeout.
 MAX_DOWNLOAD_SECONDS = 120
 # Stored images are kept at most this many pixels on the long side: enough detail for a
 # close-up to match (a 15% detail still has ~250 px), small enough to keep the catalog modest.
@@ -36,20 +38,19 @@ def fetch(
     """Download url to destination. Returns False, without a request, if the file is already there.
 
     The client must be created with follow_redirects=False, so a museum server cannot
-    bounce the request to a host outside allowed_hosts.
+    bounce the request to a host outside allowed_hosts. One redirect is followed here only
+    when it stays on the same host over HTTPS: the Art Institute answers some 1,686 px
+    requests with a 307 to the 843 px image of the same work. Any other redirect is refused.
     """
     if destination.exists():
         return False
-    parts = urlsplit(url)
-    if parts.scheme != "https" or parts.hostname not in allowed_hosts:
-        raise DownloadError(f"refused URL outside the allowed hosts: {url}")
+    _check_allowed(url, allowed_hosts)
     destination.parent.mkdir(parents=True, exist_ok=True)
     partial = destination.with_name(destination.name + ".part")
     try:
         # No total limit unless asked: the museum data dumps (hundreds of MB) take longer than any image.
         deadline = time.monotonic() + max_seconds if max_seconds is not None else None
-        with client.stream("GET", url) as response:
-            response.raise_for_status()
+        with _open(client, url, allowed_hosts) as response:
             written = 0
             with partial.open("wb") as file:
                 for chunk in response.iter_bytes():
@@ -64,6 +65,56 @@ def fetch(
     finally:
         partial.unlink(missing_ok=True)
     return True
+
+
+MAX_REDIRECTS = 1
+
+
+def _check_allowed(url: str, allowed_hosts: frozenset[str]) -> None:
+    parts = urlsplit(url)
+    if parts.scheme != "https" or parts.hostname not in allowed_hosts:
+        raise DownloadError(f"refused URL outside the allowed hosts: {url}")
+
+
+def _redirect_allowed(response: httpx.Response, from_url: httpx.URL) -> bool:
+    """A redirect we follow: HTTPS, the same host, the default port, and no user name or password.
+
+    Checked on httpx's own parse of the next request (not a second parser), so the check and
+    the request cannot disagree about where it goes. Same host only: the Art Institute's 307
+    stays on its own server, and a record must never end up holding another museum's image.
+    """
+    target = response.next_request.url if response.next_request is not None else None
+    return (
+        target is not None
+        and target.scheme == "https"
+        and target.host == from_url.host
+        and target.port in (None, 443)
+        and not target.userinfo
+    )
+
+
+@contextmanager
+def _open(client: httpx.Client, url: str, allowed_hosts: frozenset[str]) -> Iterator[httpx.Response]:
+    """Stream url, following at most MAX_REDIRECTS redirects that stay on the same allowed host."""
+    for hop in range(MAX_REDIRECTS + 1):
+        try:
+            stream = client.stream("GET", url)
+            response = stream.__enter__()
+        except httpx.InvalidURL as exc:
+            # A malformed address must fail this one download, not abort the whole run.
+            raise DownloadError(f"invalid URL: {exc}") from exc
+        try:
+            follow = response.is_redirect and hop < MAX_REDIRECTS and _redirect_allowed(response, response.url)
+            if not follow:
+                # Any redirect we do not follow is an HTTP error, as before; other errors too.
+                response.raise_for_status()
+                yield response
+                return
+            next_url = str(response.next_request.url)
+        finally:
+            stream.__exit__(None, None, None)
+        _check_allowed(next_url, allowed_hosts)
+        url = next_url
 
 
 def download_image(client: httpx.Client, url: str, destination: Path) -> bool:

@@ -185,3 +185,131 @@ def test_a_large_data_dump_is_not_cut_off_by_the_image_time_limit(tmp_path, monk
     with client_returning(trickle(body)) as client:
         assert images.fetch(client, URL, destination, images.IMAGE_HOSTS, len(body) + 1) is True
     assert destination.read_bytes() == body
+
+
+AIC_LARGE = "https://www.artic.edu/iiif/2/abc/full/1686,/0/default.jpg"
+AIC_SMALL = "https://www.artic.edu/iiif/2/abc/full/843,/0/default.jpg"
+
+
+def routed(routes: dict[str, httpx.Response]) -> tuple[httpx.Client, list[str]]:
+    asked: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        asked.append(str(request.url))
+        if str(request.url) not in routes:
+            raise AssertionError(f"unexpected request: {request.url}")
+        return routes[str(request.url)]
+
+    return httpx.Client(transport=httpx.MockTransport(handle)), asked
+
+
+def test_a_redirect_to_the_smaller_image_on_the_same_host_is_followed(tmp_path):
+    client, asked = routed({
+        AIC_LARGE: httpx.Response(307, headers={"Location": AIC_SMALL}),
+        AIC_SMALL: httpx.Response(200, content=jpeg()),
+    })  # fmt: skip
+    with client:
+        assert download_image(client, AIC_LARGE, tmp_path / "1.jpg") is True
+    assert asked == [AIC_LARGE, AIC_SMALL]
+    assert (tmp_path / "1.jpg").read_bytes() == jpeg()
+
+
+def test_a_relative_redirect_on_the_same_host_is_followed(tmp_path):
+    client, asked = routed({
+        AIC_LARGE: httpx.Response(307, headers={"Location": "/iiif/2/abc/full/843,/0/default.jpg"}),
+        AIC_SMALL: httpx.Response(200, content=jpeg()),
+    })  # fmt: skip
+    with client:
+        assert download_image(client, AIC_LARGE, tmp_path / "1.jpg") is True
+    assert asked == [AIC_LARGE, AIC_SMALL]
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "https://evil.example/a.jpg",  # another host
+        "http://www.artic.edu/iiif/2/abc/full/843,/0/default.jpg",  # not HTTPS
+        "https://images.metmuseum.org.evil.example/a.jpg",  # a look-alike host
+        "https://user@evil.example/a.jpg",
+        "https://images.metmuseum.org/a.jpg",  # another allowed host: never another museum's image
+        "https://www.artic.edu:8443/a.jpg",  # another port
+        "https://u:p@www.artic.edu/a.jpg",  # a user name and password on the allowed host
+        "//evil.example/a.jpg",  # protocol-relative
+        "https://169.254.169.254/latest/meta-data/",  # an IP address
+        "https://www.artic.edu./a.jpg",  # a trailing dot
+        "https://evil.example\\@www.artic.edu/a.jpg",
+    ],
+)
+def test_a_redirect_off_the_allowed_hosts_is_refused_without_following_it(tmp_path, location):
+    client, asked = routed({AIC_LARGE: httpx.Response(307, headers={"Location": location})})
+    with client, pytest.raises(httpx.HTTPStatusError):
+        download_image(client, AIC_LARGE, tmp_path / "1.jpg")
+    assert asked == [AIC_LARGE]
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_second_redirect_is_refused(tmp_path):
+    third = "https://www.artic.edu/iiif/2/abc/full/400,/0/default.jpg"
+    client, asked = routed({
+        AIC_LARGE: httpx.Response(307, headers={"Location": AIC_SMALL}),
+        AIC_SMALL: httpx.Response(307, headers={"Location": third}),
+    })  # fmt: skip
+    with client, pytest.raises(httpx.HTTPStatusError):
+        download_image(client, AIC_LARGE, tmp_path / "1.jpg")
+    assert asked == [AIC_LARGE, AIC_SMALL]
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_every_check_still_applies_after_a_redirect(tmp_path, monkeypatch):
+    from helpers_ai import artwork, stamped
+    from helpers_ai import jpeg as encode
+
+    stamped_image = encode(stamped(artwork(1, (600, 843))))
+    client, _ = routed({
+        AIC_LARGE: httpx.Response(307, headers={"Location": AIC_SMALL}),
+        AIC_SMALL: httpx.Response(200, content=stamped_image),
+    })  # fmt: skip
+    with client, pytest.raises(DownloadError, match="stamped"):
+        download_image(client, AIC_LARGE, tmp_path / "1.jpg")
+    monkeypatch.setattr(images, "MAX_IMAGE_BYTES", 100)
+    client, _ = routed({
+        AIC_LARGE: httpx.Response(307, headers={"Location": AIC_SMALL}),
+        AIC_SMALL: httpx.Response(200, content=jpeg()),
+    })  # fmt: skip
+    with client, pytest.raises(DownloadError, match="larger than"):
+        download_image(client, AIC_LARGE, tmp_path / "2.jpg")
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+def test_every_kind_of_same_host_redirect_is_followed_once(tmp_path, status):
+    client, asked = routed({
+        AIC_LARGE: httpx.Response(status, headers={"Location": AIC_SMALL}),
+        AIC_SMALL: httpx.Response(200, content=jpeg()),
+    })  # fmt: skip
+    with client:
+        assert download_image(client, AIC_LARGE, tmp_path / "1.jpg") is True
+    assert asked == [AIC_LARGE, AIC_SMALL]
+
+
+def test_a_malformed_redirect_fails_this_download_only(tmp_path):
+    # httpx cannot even build the next request; that becomes a DownloadError the callers handle.
+    client, _ = routed({AIC_LARGE: httpx.Response(307, headers={"Location": "javascript:alert(1)"})})
+    with client, pytest.raises(DownloadError, match="invalid URL"):
+        download_image(client, AIC_LARGE, tmp_path / "1.jpg")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_broken_redirect_address_is_refused_as_an_http_error(tmp_path):
+    client, _ = routed({AIC_LARGE: httpx.Response(307, headers={"Location": "http://[bad/"})})
+    with client, pytest.raises(httpx.HTTPStatusError):
+        download_image(client, AIC_LARGE, tmp_path / "1.jpg")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_data_dump_cannot_be_redirected_to_an_image_host(tmp_path):
+    dump = "https://artic-api-data.s3.amazonaws.com/artic-api-data.tar.bz2"
+    client, asked = routed({dump: httpx.Response(307, headers={"Location": AIC_SMALL})})
+    with client, pytest.raises(httpx.HTTPStatusError):
+        images.fetch(client, dump, tmp_path / "dump.tar.bz2", frozenset({"artic-api-data.s3.amazonaws.com"}), 10**6)
+    assert asked == [dump]
