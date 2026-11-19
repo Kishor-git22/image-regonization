@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.23.0](https://github.com/Kishor-git22/image-regonization/compare/v1.22.5...v1.23.0) (2026-11-19)
+
+
+### Features
+
+* **app:** keep the auto frame still while the phone is held still ([e7b8a00](https://github.com/Kishor-git22/image-regonization/commit/e7b8a00aaa5271a06e1cc7e80538e456f70c4a97))
+* **app:** keep the auto frame still while the phone is held still ([c3db4a8](https://github.com/Kishor-git22/image-regonization/commit/c3db4a85b86acf9ea8dbf7e0892cf7786fd8b597))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([b4012cd](https://github.com/Kishor-git22/image-regonization/commit/b4012cd403c024146b7948dd81a9213e052e4645))
+
 ## [1.22.5](https://github.com/Kishor-git22/image-regonization/compare/v1.22.4...v1.22.5) (2026-11-17)
 
 
