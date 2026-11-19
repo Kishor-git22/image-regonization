@@ -1,6 +1,6 @@
 # ArtLens KPI report
 
-Updated 19 Nov 2026, 10:06 UTC by the daily KPI job · covering 09 Nov 2026 to 19 Nov 2026.
+Updated 19 Nov 2026, 15:00 UTC by the daily KPI job · covering 09 Nov 2026 to 19 Nov 2026.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed |
@@ -115,7 +115,7 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Thu 19 Nov | 5 | 6 min | 6 | 100% | 3.4 min | 3 | 2 | 438 |
+| Thu 19 Nov | 5 | 6 min | 7 | 100% | 3.5 min | 3 | 2 | 438 |
 | Wed 18 Nov | 0 | — | 0 | — | — | 0 | 0 | 438 |
 | Tue 17 Nov | 3 | 5 min | 5 | 100% | 3.2 min | 1 | 2 | 438 |
 | Mon 16 Nov | 10 | 4 min | 12 | 100% | 3.1 min | 4 | 3 | 419 |
@@ -130,20 +130,20 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 16 Nov – 22 Nov | 18 | 4 min | 23 | 100% | 3.2 min | 8 | 7 | 438 |
+| 16 Nov – 22 Nov | 18 | 4 min | 24 | 100% | 3.2 min | 8 | 7 | 438 |
 | 09 Nov – 15 Nov | 68 | 3 min | 89 | 94% | 2.8 min | 31 | 30 | 392 |
 
 ## Bi-weekly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 09 Nov – 22 Nov | 86 | 4 min | 112 | 96% | 2.9 min | 39 | 37 | 438 |
+| 09 Nov – 22 Nov | 86 | 4 min | 113 | 96% | 2.9 min | 39 | 37 | 438 |
 
 ## Monthly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Nov 2026 | 86 | 4 min | 112 | 96% | 2.9 min | 39 | 37 | 438 |
+| Nov 2026 | 86 | 4 min | 113 | 96% | 2.9 min | 39 | 37 | 438 |
 
 ## Definitions
 
