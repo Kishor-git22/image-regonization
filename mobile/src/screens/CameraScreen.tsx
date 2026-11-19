@@ -31,6 +31,7 @@ interface CameraScreenProps {
 export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, banner }: CameraScreenProps) {
   const { hasPermission, requestPermission } = useCameraPermission();
   const device = useCameraDevice('back');
+  const hasTorch = device?.hasTorch === true;
   const photoOutput = usePhotoOutput({});
   const auto = useAutoFrame();
   const [torch, setTorch] = useState(false);
@@ -109,7 +110,8 @@ export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, 
           device={device}
           isActive
           outputs={autoOn ? [photoOutput, auto.output] : [photoOutput]}
-          torchMode={torch ? 'on' : 'off'}
+          // A camera without a flash refuses any torch setting, even 'off' (the emulator, some phones).
+          torchMode={hasTorch ? (torch ? 'on' : 'off') : undefined}
         />
         {view && frame ? <FrameOverlay view={view} frame={frame} hint={hint} ready={perfect} /> : null}
         {banner ? <View style={styles.banner}>{banner}</View> : null}
@@ -131,16 +133,20 @@ export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, 
       </View>
 
       <View style={styles.bottomBar}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={torch ? 'Light off' : 'Light on'}
-          accessibilityState={{ selected: torch }}
-          onPress={() => setTorch((on) => !on)}
-          style={[styles.sideButton, torch && styles.sideButtonOn]}
-          hitSlop={8}
-        >
-          <Ionicons name={torch ? 'flashlight' : 'flashlight-outline'} size={24} color={torch ? colors.chrome : colors.onChrome} />
-        </Pressable>
+        {hasTorch ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={torch ? 'Light off' : 'Light on'}
+            accessibilityState={{ selected: torch }}
+            onPress={() => setTorch((on) => !on)}
+            style={[styles.sideButton, torch && styles.sideButtonOn]}
+            hitSlop={8}
+          >
+            <Ionicons name={torch ? 'flashlight' : 'flashlight-outline'} size={24} color={torch ? colors.chrome : colors.onChrome} />
+          </Pressable>
+        ) : (
+          <View style={styles.sideButton} />
+        )}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Scan"

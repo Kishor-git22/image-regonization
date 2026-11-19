@@ -37,7 +37,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Choose photos of artworks to add them to a gallery event. Only the photos you pick are sent.",
-          "cameraPermission": false,
+          "cameraPermission": "ArtLens uses the camera to recognise the artwork in front of you. Photos are not stored.",
           "microphonePermission": false
         }
       ]

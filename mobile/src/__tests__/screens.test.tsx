@@ -61,7 +61,7 @@ const artwork = {
 beforeEach(() => {
   jest.clearAllMocks();
   mockCamera.hasPermission = true;
-  mockCamera.device = { id: 'back' };
+  mockCamera.device = { id: 'back', hasTorch: true };
   mockCamera.props = null;
   mockAuto.state = 'searching';
   mockAuto.detection = null;
@@ -179,6 +179,14 @@ describe('CameraScreen', () => {
     expect(screen.getByText('Sending to ArtLens…')).toBeTruthy();
     expect(screen.getByLabelText('Scan')).toBeDisabled();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('sets no torch and shows no light button on a camera without a flash', async () => {
+    // A torch setting, even 'off', throws "No flash unit" on such a camera.
+    mockCamera.device = { id: 'back', hasTorch: false };
+    await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    expect(mockCamera.props?.torchMode).toBeUndefined();
+    expect(screen.queryByLabelText('Light on')).toBeNull();
   });
 
   it('shows the last error, and has a light and settings', async () => {
