@@ -4,7 +4,7 @@ import { createSynchronizable, scheduleOnRN } from 'react-native-worklets';
 
 import type { Size } from '../photo';
 import { type Detection, detectArtwork, sampleLuma } from './detect';
-import { type AutoState, LOCK_RELEASE, judge, moved, stabilise, steadyEstimate } from './judge';
+import { type AutoState, type Hold, LOCK_RELEASE, NO_HOLD, hold, judge, moved, steadyEstimate } from './judge';
 
 /** Analyse one camera frame in this many (about 10 a second at 30 fps). */
 export const ANALYSE_EVERY = 3;
@@ -31,7 +31,7 @@ export function useAutoFrame(): AutoFrame {
   const [detection, setDetection] = useState<Detection | null>(null);
   const [frameSize, setFrameSize] = useState<Size | null>(null);
   const history = useRef<Detection[]>([]);
-  const smoothed = useRef<Detection | null>(null);
+  const shown = useRef<Hold>(NO_HOLD);
   const missed = useRef(0);
   const locked = useRef(false);
 
@@ -42,7 +42,7 @@ export function useAutoFrame(): AutoFrame {
       // A missed reading or two is normal; only a real loss (about 2 s) resets everything.
       if (missed.current >= LOST_AFTER) {
         history.current = [];
-        smoothed.current = null;
+        shown.current = NO_HOLD;
         locked.current = false;
         setDetection(null);
         setState('searching');
@@ -52,12 +52,15 @@ export function useAutoFrame(): AutoFrame {
     missed.current = 0;
     history.current = [...history.current, found].slice(-HISTORY);
     const estimate = steadyEstimate(history.current) ?? found;
-    const next = stabilise(smoothed.current, estimate, locked.current);
-    if (next !== smoothed.current) setDetection(next);
-    smoothed.current = next;
+    const before = shown.current.frame;
+    shown.current = hold(shown.current, estimate);
+    const next = shown.current.frame ?? estimate;
+    if (!before || moved(before, next) > 0) setDetection(next);
     // Hysteresis: once locked, stay locked until the artwork clearly moves.
     const stillThere = locked.current && moved(next, estimate) < LOCK_RELEASE;
-    const verdict = stillThere ? 'perfect' : judge(history.current);
+    // "Perfect" only while the drawn frame is actually on the artwork.
+    const onArtwork = moved(next, estimate) < LOCK_RELEASE;
+    const verdict = stillThere ? 'perfect' : onArtwork ? judge(history.current) : 'adjusting';
     locked.current = verdict === 'perfect';
     setState(verdict);
   }, []);

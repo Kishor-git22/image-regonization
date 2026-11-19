@@ -111,7 +111,9 @@ it('lets go of the lock when the artwork really moves', async () => {
     for (let n = 0; n < STEADY_COUNT; n += 1) result.current.receive(art, 480, 640);
   });
   await act(async () => {
-    for (let n = 0; n < 6; n += 1) result.current.receive({ ...art, x: 0.05, width: 0.5 }, 480, 640);
+    // About 1.2 s: the median has to shift, then the move has to last before the frame follows.
+    for (let n = 0; n < 12; n += 1) result.current.receive({ ...art, x: 0.05, width: 0.5 }, 480, 640);
   });
   expect(result.current.detection!.x).toBeLessThan(art.x);
+  expect(result.current.state).not.toBe('searching');
 });

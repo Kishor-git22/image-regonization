@@ -1,5 +1,21 @@
 import type { Detection } from '../autoFrame/detect';
-import { DEADBAND, LOCK_RELEASE, STEADY_COUNT, hintForAuto, isSteady, judge, smooth, stabilise, steadyEstimate, toPreview } from '../autoFrame/judge';
+import {
+  type Hold,
+  EDGE_CONFIRM,
+  EDGE_THRESHOLD,
+  MOVE_CONFIRM,
+  MOVE_THRESHOLD,
+  NO_HOLD,
+  SETTLE_WITHIN,
+  STEADY_COUNT,
+  hintForAuto,
+  hold,
+  isSteady,
+  judge,
+  moved,
+  steadyEstimate,
+  toPreview,
+} from '../autoFrame/judge';
 
 const art: Detection = { x: 0.2, y: 0.2, width: 0.6, height: 0.6, score: 0.8 };
 const shifted = (dx: number): Detection => ({ ...art, x: art.x + dx });
@@ -45,28 +61,102 @@ describe('judging the shot', () => {
   });
 });
 
-describe('smoothing', () => {
-  it('starts at the first detection', () => {
-    expect(smooth(null, art)).toEqual(art);
+/** Feed readings through the hold, returning every frame shown. */
+function run(readings: Detection[], start: Hold = NO_HOLD): Detection[] {
+  let state = start;
+  return readings.map((reading) => {
+    state = hold(state, reading);
+    return state.frame!;
+  });
+}
+
+/** Repeatable noise, so the measurements below are the same on every run. */
+function noise(seed: number, size: number) {
+  let value = seed;
+  const uniform = () => {
+    value = (value * 1664525 + 1013904223) % 4294967296;
+    return value / 4294967296;
+  };
+  return () => {
+    let sum = 0;
+    for (let n = 0; n < 6; n += 1) sum += uniform();
+    return ((sum - 3) / Math.sqrt(0.5)) * size;
+  };
+}
+
+describe('holding the frame still', () => {
+  it('starts at the first reading', () => {
+    expect(hold(NO_HOLD, art)).toEqual({ frame: art, away: 0, edgeAway: 0, following: false });
   });
 
-  it('ignores jitter smaller than the dead band, so the frame stays still', () => {
-    const wobble = shifted(DEADBAND / 2);
-    expect(smooth(art, wobble)).toEqual({ ...art, score: wobble.score });
+  it('does not move for wobble below the threshold, however long it lasts', () => {
+    // Below both gates: the average edge shift and the largest edge shift.
+    const wobble = Math.min(MOVE_THRESHOLD * 1.8, EDGE_THRESHOLD * 0.9);
+    const frames = run([art, ...Array(20).fill(shifted(wobble))]);
+    for (const frame of frames) expect(frame.x).toBe(art.x);
   });
 
-  it('follows a real move, but only part of the way at a time', () => {
-    const once = smooth(art, shifted(0.2));
-    expect(once.x - art.x).toBeLessThan(0.1); // well under half the move per detection
-    let frame = art;
-    for (let n = 0; n < 15; n += 1) frame = smooth(frame, shifted(0.2));
-    expect(frame.x).toBeCloseTo(art.x + 0.2, 1); // but it does get there
+  it('does not move for a brief jump that comes straight back', () => {
+    const blip = Array(MOVE_CONFIRM - 1).fill(shifted(0.2));
+    for (const frame of run([art, ...blip, art, art])) expect(frame.x).toBe(art.x);
   });
 
-  it('glides part of the way towards the next one', () => {
-    const next = smooth(art, shifted(0.2));
-    expect(next.x).toBeGreaterThan(art.x);
-    expect(next.x).toBeLessThan(art.x + 0.2);
+  it('follows a real move once it has lasted, and catches up fully', () => {
+    const frames = run([art, ...Array(40).fill(shifted(0.2))]);
+    expect(frames[MOVE_CONFIRM - 1].x).toBe(art.x); // not yet confirmed
+    expect(frames[MOVE_CONFIRM].x).toBeGreaterThan(art.x); // confirmed: starts gliding
+    expect(Math.abs(frames[frames.length - 1].x - (art.x + 0.2))).toBeLessThanOrEqual(SETTLE_WITHIN); // never stops short
+  });
+
+  it('reaches a moved artwork within about half a second (10 readings a second)', () => {
+    const frames = run([art, ...Array(30).fill(shifted(0.2))]);
+    const caughtUp = frames.findIndex((frame) => Math.abs(frame.x - (art.x + 0.2)) < 0.05);
+    expect(caughtUp).toBeGreaterThan(0);
+    expect(caughtUp).toBeLessThanOrEqual(10);
+  });
+
+  it.each([7, 11, 23, 42, 99, 123, 5, 77, 201, 314])(
+    'measured: a still artwork with 3%% detector noise never moves the frame (noise pattern %i, 30 s)',
+    (seed) => {
+      // 19 Nov 2026. With the same noise the old smoothing drifted up to 3.9% of the screen.
+      const wobble = noise(seed, 0.03);
+      const still: Detection = {
+        x: 0.3,
+        y: 0.3,
+        width: 0.25,
+        height: 0.25,
+        score: 0.8,
+      };
+      let history: Detection[] = [];
+      const readings = Array.from({ length: 300 }, () => {
+        history = [
+          ...history,
+          {
+            x: still.x + wobble(),
+            y: still.y + wobble(),
+            width: still.width + wobble(),
+            height: still.height + wobble(),
+            score: 0.8,
+          },
+        ].slice(-12);
+        return steadyEstimate(history)!;
+      });
+      const frames = run(readings);
+      // After the first two seconds, while the median fills and the first placement settles.
+      const settled = frames[20];
+      expect(Math.max(...frames.slice(20).map((frame) => moved(settled, frame)))).toBe(0);
+    },
+  );
+
+  it('follows a small move along one side (7%), which the average alone would miss', () => {
+    const frames = run([art, ...Array(30).fill(shifted(0.07))]);
+    expect(frames[EDGE_CONFIRM - 1].x).toBe(art.x); // not before it has lasted
+    expect(Math.abs(frames[frames.length - 1].x - (art.x + 0.07))).toBeLessThanOrEqual(SETTLE_WITHIN);
+  });
+
+  it('follows a smaller real move (10%) too', () => {
+    const frames = run([art, ...Array(30).fill(shifted(0.1))]);
+    expect(Math.abs(frames[frames.length - 1].x - (art.x + 0.1))).toBeLessThanOrEqual(SETTLE_WITHIN);
   });
 });
 
@@ -99,13 +189,4 @@ describe('stabilising like video', () => {
     expect(steadyEstimate([])).toBeNull();
   });
 
-  it('holds still while locked, unless the artwork moves clearly', () => {
-    expect(stabilise(art, shifted(LOCK_RELEASE / 2), true)).toEqual({ ...art, score: art.score });
-    expect(stabilise(art, shifted(LOCK_RELEASE * 2), true).x).toBeGreaterThan(art.x);
-  });
-
-  it('glides normally when not locked', () => {
-    expect(stabilise(art, shifted(0.2), false).x).toBeGreaterThan(art.x);
-    expect(stabilise(null, art, false)).toEqual(art);
-  });
 });
