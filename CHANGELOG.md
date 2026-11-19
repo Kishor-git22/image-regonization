@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.23.1](https://github.com/Kishor-git22/image-regonization/compare/v1.23.0...v1.23.1) (2026-11-19)
+
+
+### Bug Fixes
+
+* **app:** restore the camera on Android and skip the torch without a flash ([3eb0341](https://github.com/Kishor-git22/image-regonization/commit/3eb0341f161e6bd84879f16526970563b24dbfc1))
+* **app:** restore the camera on Android and skip the torch without a flash ([218f2fd](https://github.com/Kishor-git22/image-regonization/commit/218f2fd52214daa4e545a7c8e6a35576808a7672))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([394d98f](https://github.com/Kishor-git22/image-regonization/commit/394d98fc7479d5d4765062ad8f66020d64f07752))
+
 ## [1.23.0](https://github.com/Kishor-git22/image-regonization/compare/v1.22.5...v1.23.0) (2026-11-19)
 
 
