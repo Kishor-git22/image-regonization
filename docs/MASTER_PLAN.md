@@ -87,6 +87,12 @@ Many art visitors don't like taking photos, so the app guides the framing instea
 - **Auto:** the frame finds the artwork in the camera view and fits itself to it, then says *"The frame is perfect, please scan"*. A later step can take the photo by itself (#17, auto-capture).
 - Auto has to look at the live camera view many times a second. That needs a development build with a frame-processing camera (react-native-vision-camera), because Expo Go cannot analyse the preview. Portrait and Landscape work in Expo Go now.
 
+### Next app steps (owner's requests, 17 Nov 2026; under #27)
+
+1. **Steadier frame (#126):** in Auto and hands-free, the frame stays still while the phone is held still and moves only when the artwork really moves (a lasting shift, not the detector's wobble).
+2. **Zoom (#127):** pinch to zoom in Portrait and Landscape; automatic zoom in Auto and hands-free so the artwork fills the frame; the zoom level shown in every mode (0.5×, 1.0×, 1.1×, 1.5×, 2.0×).
+3. **Nearest match (#128):** when nothing matches, say so and show the closest artwork we have, clearly marked "it may not be the same", never as a match.
+
 ## Gallery events
 
 Galleries across India hold shows, usually over a weekend (Friday to Sunday). ArtLens lets visitors find them, and lets galleries put their own artworks into the app.
