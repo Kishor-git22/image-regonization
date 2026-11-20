@@ -3,8 +3,9 @@ import { type CameraFrameOutput, useFrameOutput } from 'react-native-vision-came
 import { createSynchronizable, scheduleOnRN } from 'react-native-worklets';
 
 import type { Size } from '../photo';
-import { type Detection, detectArtwork, sampleLuma } from './detect';
+import { type Detection, detectArtwork, pickArtwork, sampleLuma } from './detect';
 import { type AutoState, type Hold, LOCK_RELEASE, NO_HOLD, hold, judge, moved, steadyEstimate } from './judge';
+import { createNativeFinder, fromVision } from './nativeFinder';
 import { NO_SMOOTHING, type Smoother, smooth } from './smooth';
 import { scaleAboutCentre } from './zoom';
 
@@ -13,6 +14,8 @@ export const ANALYSE_EVERY = 3;
 /** Frames analysed with nothing found before the frame falls back (about 2 s). */
 export const LOST_AFTER = 20;
 const HISTORY = 12;
+/** The phone's own rectangle finder (Apple Vision on iOS), made once; null on builds without it. */
+const nativeFinder = createNativeFinder();
 /** Frames analysed with nothing found before the artwork counts as missing (about half a second). */
 export const MISSING_AFTER = 5;
 
@@ -109,8 +112,24 @@ export function useAutoFrame(): AutoFrame {
       const gray = sampleLuma(new Uint8Array(plane.getPixelBuffer()), plane.width, plane.height, plane.bytesPerRow);
       const width = frame.width;
       const height = frame.height;
+      // The phone's finder suggests rectangles; our checks pick the artwork among them. Without it, or
+      // when none of its suggestions looks like an artwork, our own finder looks instead.
+      let suggested: { x: number; y: number; width: number; height: number; confidence: number }[] = [];
+      if (nativeFinder) {
+        const buffer = frame.getNativeBuffer();
+        try {
+          // 'up': read the buffer as it is, like the grey copy above, so both see the same picture.
+          suggested = nativeFinder.findRectangles(buffer.pointer, 'up');
+        } catch {
+          suggested = []; // the phone's finder failed on this frame: our own finder looks instead
+        } finally {
+          buffer.release();
+        }
+      }
+      // Released before any checks run: they work on the grey copy, so the camera is never held up.
       frame.dispose();
-      scheduleOnRN(receive, detectArtwork(gray), width, height);
+      const picked = suggested.length > 0 ? pickArtwork(gray, suggested.map(fromVision)) : null;
+      scheduleOnRN(receive, picked ?? detectArtwork(gray), width, height);
     },
   });
 

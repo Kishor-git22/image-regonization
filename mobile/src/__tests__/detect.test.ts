@@ -3,6 +3,9 @@ import {
   type Gray,
   MAX_INNER_LINES,
   MIN_BAND_SHARE,
+  RING_SHARE,
+  SAME_DETAIL,
+  SAME_MEAN,
   MAX_LINES,
   MIN_INNER_AREA,
   MIN_INNER_SIDE,
@@ -12,7 +15,10 @@ import {
   MIN_SCORE,
   MIN_SPAN,
   WORK_WIDTH,
+  chooseArtwork,
+  continuesOutside,
   detectArtwork,
+  pickArtwork,
   sampleLuma,
 } from '../autoFrame/detect';
 
@@ -217,6 +223,69 @@ describe('things that are not artworks', () => {
   });
 });
 
+describe("choosing among the phone's suggestions", () => {
+  it('picks the painting, not the keyboard or the whole laptop', () => {
+    const painting = { x: 0.3, y: 0.24, width: 0.4, height: 0.26 };
+    const gray = scene(96, 128, painting);
+    // The laptop body with keyboard rows below the painting.
+    block(gray, { x: 0.15, y: 0.6, width: 0.7, height: 0.3 }, 200, 120);
+    for (let row = 0; row < 6; row += 1) block(gray, { x: 0.18, y: 0.63 + row * 0.04, width: 0.64, height: 0.012 }, 40, 40);
+    const keyboard = { x: 0.15, y: 0.6, width: 0.7, height: 0.3, score: 0.9 };
+    const found = pickArtwork(gray, [keyboard, { ...painting, score: 0.8 }]);
+    expect(found).not.toBeNull();
+    expectNear(found!, painting);
+  });
+
+  it('steps inside a plain screen border to the picture shown on it', () => {
+    const painting = { x: 0.3, y: 0.24, width: 0.4, height: 0.26 };
+    const art = scene(96, 128, painting, { seed: 4 });
+    const gray = scene(96, 128, null, { seed: 4 });
+    const screen = { x: 0.16, y: 0.16, width: 0.68, height: 0.42 };
+    block(gray, screen, 15, 5);
+    for (let y = 0; y < gray.height; y += 1) {
+      for (let x = 0; x < gray.width; x += 1) {
+        const fx = x / gray.width;
+        const fy = y / gray.height;
+        if (fx >= painting.x && fx < painting.x + painting.width && fy >= painting.y && fy < painting.y + painting.height) {
+          gray.data[y * gray.width + x] = art.data[y * gray.width + x];
+        }
+      }
+    }
+    const found = pickArtwork(gray, [
+      { ...screen, score: 0.95 },
+      { ...painting, score: 0.9 },
+    ]);
+    expectNear(found!, painting);
+  });
+
+  it('gives nothing when no suggestion looks like an artwork, or there are none', () => {
+    const gray = scene(96, 128, null);
+    expect(pickArtwork(gray, [{ x: 0.2, y: 0.2, width: 0.5, height: 0.5, score: 0.9 }])).toBeNull();
+    expect(pickArtwork(gray, [])).toBeNull();
+  });
+});
+
+describe('an artwork held close (it overflows the picture)', () => {
+  it('does not take an arch or window inside the painting for the artwork', () => {
+    // The whole picture is painting: no wall, frame or border in view.
+    const gray = scene(96, 128, { x: -0.1, y: -0.1, width: 1.2, height: 1.2 });
+    const arch = { x: 0.35, y: 0.3, width: 0.3, height: 0.35, score: 0.95 };
+    expect(pickArtwork(gray, [arch])).toBeNull();
+  });
+
+  it('still takes the whole painting once it fits, with the wall around it', () => {
+    const painting = { x: 0.1, y: 0.15, width: 0.8, height: 0.7 };
+    const gray = scene(96, 128, painting);
+    expectNear(pickArtwork(gray, [{ ...painting, score: 0.95 }])!, painting);
+  });
+
+  it('accepts a painting that fills the frame exactly (nothing outside to compare with)', () => {
+    const all = { x: 0.0, y: 0.0, width: 0.99, height: 0.99 };
+    const gray = scene(96, 128, { x: 0, y: 0, width: 1, height: 1 });
+    expect(pickArtwork(gray, [{ ...all, score: 0.9 }])).not.toBeNull();
+  });
+});
+
 describe('reading a camera frame', () => {
   it('shrinks the brightness plane to the working width, skipping row padding', () => {
     const width = 640;
@@ -252,7 +321,10 @@ describe('reading a camera frame', () => {
 describe('values repeated inside the camera-thread functions', () => {
   // The camera thread cannot see this module's constants, so each worklet repeats them.
   it('match the exported constants', () => {
-    const detectSource = detectArtwork.toString();
+    // The finder and the shared chooser together hold every value.
+    const detectSource = detectArtwork.toString() + chooseArtwork.toString() + String(pickArtwork);
+    const ringSource = continuesOutside.toString();
+    for (const value of [RING_SHARE, SAME_MEAN, SAME_DETAIL]) expect(ringSource).toContain(String(value));
     for (const value of [
       MIN_SPAN,
       MIN_SCORE,
