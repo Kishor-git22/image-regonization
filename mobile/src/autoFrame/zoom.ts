@@ -62,15 +62,17 @@ function touchesEdge(detection: Detection): boolean {
 
 /**
  * The zoom Auto should move to, or the current zoom when no change is needed.
- * Between the two thresholds it holds still, so the zoom does not pump in and out.
+ * Between the two thresholds it holds still, so the zoom does not pump in and out. With `limit`, it never
+ * zooms in past it.
  */
-export function autoZoomTarget(current: number, detection: Detection, range: ZoomRange): number {
+export function autoZoomTarget(current: number, detection: Detection, range: ZoomRange, limit?: number): number {
   const fill = fillOf(detection);
   if (!(fill > 0)) return current;
   const tooSmall = fill < ZOOM_IN_BELOW;
   const tooLarge = fill > ZOOM_OUT_ABOVE || touchesEdge(detection);
   if (!tooSmall && !tooLarge) return current;
-  const ceiling = Math.min(range.max, range.neutral * AUTO_ZOOM_LIMIT);
+  // `limit`: a zoom the artwork recently overflowed at, so zooming back in stays clear of it (no in-out loop).
+  const ceiling = Math.max(range.min, Math.min(range.max, range.neutral * AUTO_ZOOM_LIMIT, limit ?? Infinity));
   // Down to the widest lens (0.5× on a multi-lens phone), for an artwork held close or a very large one.
   const floor = Math.min(ceiling, range.min);
   // At most double (or halve) the zoom in one decision, then look again: no overshoot on a rough reading.

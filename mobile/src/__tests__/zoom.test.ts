@@ -75,6 +75,20 @@ describe('autoZoomTarget', () => {
   });
 });
 
+describe('autoZoomTarget with a limit (the artwork overflowed there)', () => {
+  it('zooms in only up to the limit', () => {
+    expect(autoZoomTarget(1, centred(0.2), single, 1.6)).toBe(1.6);
+  });
+
+  it('does not zoom in at all when already at the limit', () => {
+    expect(autoZoomTarget(1.6, centred(0.2), single, 1.6)).toBe(1.6);
+  });
+
+  it('still zooms out freely', () => {
+    expect(autoZoomTarget(1.6, centred(0.95), single, 1.6)).toBeLessThan(1.6);
+  });
+});
+
 describe('glideZoom', () => {
   it('moves part of the way each step', () => {
     expect(glideZoom(1, 3)).toBeCloseTo(1.7);

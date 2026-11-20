@@ -113,6 +113,12 @@ export const MIN_DETAIL = 12;
 export const MAX_INNER_LINES = 3;
 /** The band between a rectangle and one inside it is plain (a screen border, a mat) when one shade covers this share of it. */
 export const MIN_BAND_SHARE = 0.75;
+/** The band checked just outside a rectangle, as a share of its longer side. */
+export const RING_SHARE = 0.1;
+/** Inside and outside count as the same picture when their mean brightness is this close (0–255)... */
+export const SAME_MEAN = 25;
+/** ...and the outside has at least this share of the inside's detail. */
+export const SAME_DETAIL = 0.7;
 /** A rectangle inside a plain border must cover at least this share of it to be stepped into (not a detail of a painting). */
 export const MIN_INNER_AREA = 0.25;
 /** At most this many rectangles are judged for artwork-likeness per frame (keeps a cluttered scene cheap). */
@@ -277,15 +283,66 @@ function spread(gray: Gray, box: [number, number, number, number], hole: [number
   return Math.sqrt(Math.max(0, squares / count - mean * mean));
 }
 
+/** Mean brightness and its spread (standard deviation) in a box, skipping an optional hole: [mean, spread, count]. */
+function boxStats(gray: Gray, box: [number, number, number, number], hole: [number, number, number, number] | null): [number, number, number] {
+  'worklet';
+  const { data, width } = gray;
+  const [left, top, right, bottom] = box;
+  let sum = 0;
+  let squares = 0;
+  let count = 0;
+  for (let y = top; y <= bottom; y += 1) {
+    for (let x = left; x <= right; x += 1) {
+      if (hole && x >= hole[0] && x <= hole[2] && y >= hole[1] && y <= hole[3]) continue;
+      const v = data[y * width + x];
+      sum += v;
+      squares += v * v;
+      count += 1;
+    }
+  }
+  if (count === 0) return [0, 0, 0];
+  const mean = sum / count;
+  return [mean, Math.sqrt(Math.max(0, squares / count - mean * mean)), count];
+}
+
+/**
+ * Whether the picture carries on outside a rectangle: an arch, a window or a doorway painted inside a larger
+ * picture, rather than the picture itself. A real artwork ends at its edge (a wall, a frame, a mat, a screen
+ * border), so the band just outside differs from the inside in brightness or in detail; inside a painting
+ * held close, the band looks like the inside.
+ */
+export function continuesOutside(gray: Gray, box: [number, number, number, number]): boolean {
+  'worklet';
+  const ringShare = 0.1; // RING_SHARE
+  const sameMean = 25; // SAME_MEAN
+  const sameDetail = 0.7; // SAME_DETAIL
+  const { width, height } = gray;
+  const [left, top, right, bottom] = box;
+  const margin = Math.max(3, Math.round(Math.max(right - left, bottom - top) * ringShare));
+  const ring: [number, number, number, number] = [
+    Math.max(0, left - margin),
+    Math.max(0, top - margin),
+    Math.min(width - 1, right + margin),
+    Math.min(height - 1, bottom + margin),
+  ];
+  const [outMean, outSpread, outCount] = boxStats(gray, ring, box);
+  // Nothing outside to compare with (the rectangle fills the frame): no sign that it carries on.
+  if (outCount < 20) return false;
+  const [inMean, inSpread] = boxStats(gray, [left + 2, top + 2, right - 2, bottom - 2], null);
+  return Math.abs(outMean - inMean) < sameMean && outSpread >= inSpread * sameDetail;
+}
+
 /**
  * Whether a rectangle looks like an artwork: detailed inside (not a plain wall or a black border),
- * and not crossed by several long horizontal lines (a keyboard's rows, a browser's bars, blinds).
+ * not a detail of a larger picture (it carries on outside), and not crossed by several long horizontal lines (a keyboard's rows, a browser's bars, blinds).
  */
 function looksLikeArt(gray: Gray, edges: Uint8Array, box: [number, number, number, number]): boolean {
   'worklet';
   const minDetail = 12; // MIN_DETAIL
   const maxLines = 3; // MAX_INNER_LINES
   if (spread(gray, box, null) < minDetail) return false;
+  // A detail of a larger picture (the picture carries on around it) is not the artwork.
+  if (continuesOutside(gray, box)) return false;
   const [left, top, right, bottom] = box;
   let lines = 0;
   for (let y = top + 3; y < bottom - 2; y += 1) {
@@ -298,62 +355,18 @@ function looksLikeArt(gray: Gray, edges: Uint8Array, box: [number, number, numbe
 }
 
 /**
- * Find the artwork's rectangle in a grey image, or null when there is no clear one.
- *
- * Every rectangle formed by the strongest vertical and horizontal lines is scored. Of those whose four
- * sides are clear and that look like an artwork (not a keyboard, a browser or a plain wall), the largest
- * wins (when none does, there is no frame); when it is only a plain border around another such rectangle (a screen around a picture, a mat
- * around a print), the inner one wins instead. A painted window inside a painting is not set apart by a
- * plain band, so the painting is kept.
+ * Of candidate rectangles ([left, top, right, bottom, score, 0] in pixels of `gray`), the artwork: the largest
+ * that looks like one, stepping inside a plain border (a screen bezel, a mat) to a large artwork-like one.
+ * Null when none looks like an artwork. Shared by our own finder and the phone's (Apple Vision).
  */
-export function detectArtwork(gray: Gray): Detection | null {
+export function chooseArtwork(gray: Gray, edges: Uint8Array, found: number[][]): Detection | null {
   'worklet';
   const { width, height } = gray;
-  if (width < 16 || height < 16) return null;
-  const border = 0.03; // BORDER
-  const minSpan = 0.15; // MIN_SPAN
   const minScore = 0.32; // MIN_SCORE
-  const maxLines = 12; // MAX_LINES
-  const minSide = 0.6; // MIN_SIDE
   const minBandShare = 0.75; // MIN_BAND_SHARE
   const minInnerSide = 0.75; // MIN_INNER_SIDE
   const minInnerArea = 0.25; // MIN_INNER_AREA
   const maxJudged = 40; // MAX_JUDGED
-  const edges = edgeMap(gray);
-  const marginX = Math.max(1, Math.round(width * border));
-  const marginY = Math.max(1, Math.round(height * border));
-  const minW = Math.round(width * minSpan);
-  const minH = Math.round(height * minSpan);
-  const columns = candidateLines(edges, width, height, true, marginX, width - 1 - marginX, Math.round(minH * minSide), maxLines);
-  const rows = candidateLines(edges, width, height, false, marginY, height - 1 - marginY, Math.round(minW * minSide), maxLines);
-  columns.sort((a, b) => a - b);
-  rows.sort((a, b) => a - b);
-
-  // Every rectangle with four clear sides: [left, top, right, bottom, side score, artwork-like (1/0)].
-  const found: number[][] = [];
-  for (let a = 0; a < columns.length; a += 1) {
-    for (let b = a + 1; b < columns.length; b += 1) {
-      const left = columns[a];
-      const right = columns[b];
-      if (right - left < minW) continue;
-      for (let c = 0; c < rows.length; c += 1) {
-        for (let d = c + 1; d < rows.length; d += 1) {
-          const top = rows[c];
-          const bottom = rows[d];
-          if (bottom - top < minH) continue;
-          const score = Math.min(
-            sideCover(edges, width, height, true, left, top, bottom),
-            sideCover(edges, width, height, true, right, top, bottom),
-            sideCover(edges, width, height, false, top, left, right),
-            sideCover(edges, width, height, false, bottom, left, right),
-          );
-          if (score < minSide) continue;
-          if (openSides(edges, width, height, left, top, right, bottom) >= 2) continue;
-          found.push([left, top, right, bottom, score, 0]);
-        }
-      }
-    }
-  }
   if (found.length === 0) return null;
   // Largest first, so the search can stop at the first artwork-like rectangle; each is judged at most once.
   const area = (r: number[]) => (r[2] - r[0]) * (r[3] - r[1]);
@@ -400,4 +413,82 @@ export function detectArtwork(gray: Gray): Detection | null {
     height: (best[3] - best[1]) / height,
     score: Math.min(1, best[4]),
   };
+}
+
+/**
+ * Find the artwork's rectangle in a grey image, or null when there is no clear one.
+ *
+ * Every rectangle formed by the strongest vertical and horizontal lines is scored. Of those whose four
+ * sides are clear and that look like an artwork (not a keyboard, a browser or a plain wall), the largest
+ * wins (when none does, there is no frame); when it is only a plain border around another such rectangle (a screen around a picture, a mat
+ * around a print), the inner one wins instead. A painted window inside a painting is not set apart by a
+ * plain band, so the painting is kept.
+ */
+export function detectArtwork(gray: Gray): Detection | null {
+  'worklet';
+  const { width, height } = gray;
+  if (width < 16 || height < 16) return null;
+  const border = 0.03; // BORDER
+  const minSpan = 0.15; // MIN_SPAN
+  const maxLines = 12; // MAX_LINES
+  const minSide = 0.6; // MIN_SIDE
+  const edges = edgeMap(gray);
+  const marginX = Math.max(1, Math.round(width * border));
+  const marginY = Math.max(1, Math.round(height * border));
+  const minW = Math.round(width * minSpan);
+  const minH = Math.round(height * minSpan);
+  const columns = candidateLines(edges, width, height, true, marginX, width - 1 - marginX, Math.round(minH * minSide), maxLines);
+  const rows = candidateLines(edges, width, height, false, marginY, height - 1 - marginY, Math.round(minW * minSide), maxLines);
+  columns.sort((a, b) => a - b);
+  rows.sort((a, b) => a - b);
+
+  // Every rectangle with four clear sides: [left, top, right, bottom, side score, artwork-like (1/0)].
+  const found: number[][] = [];
+  for (let a = 0; a < columns.length; a += 1) {
+    for (let b = a + 1; b < columns.length; b += 1) {
+      const left = columns[a];
+      const right = columns[b];
+      if (right - left < minW) continue;
+      for (let c = 0; c < rows.length; c += 1) {
+        for (let d = c + 1; d < rows.length; d += 1) {
+          const top = rows[c];
+          const bottom = rows[d];
+          if (bottom - top < minH) continue;
+          const score = Math.min(
+            sideCover(edges, width, height, true, left, top, bottom),
+            sideCover(edges, width, height, true, right, top, bottom),
+            sideCover(edges, width, height, false, top, left, right),
+            sideCover(edges, width, height, false, bottom, left, right),
+          );
+          if (score < minSide) continue;
+          if (openSides(edges, width, height, left, top, right, bottom) >= 2) continue;
+          found.push([left, top, right, bottom, score, 0]);
+        }
+      }
+    }
+  }
+  return chooseArtwork(gray, edges, found);
+}
+
+/**
+ * The artwork among rectangles the phone's own finder suggested (shares 0–1 of the frame, origin top-left),
+ * judged with the same checks as our finder. Null when none looks like an artwork.
+ */
+export function pickArtwork(gray: Gray, candidates: Detection[]): Detection | null {
+  'worklet';
+  const { width, height } = gray;
+  if (width < 16 || height < 16 || candidates.length === 0) return null;
+  const edges = edgeMap(gray);
+  const found: number[][] = [];
+  for (let n = 0; n < candidates.length; n += 1) {
+    const c = candidates[n];
+    const left = Math.max(0, Math.round(c.x * width));
+    const top = Math.max(0, Math.round(c.y * height));
+    const right = Math.min(width - 1, Math.round((c.x + c.width) * width));
+    const bottom = Math.min(height - 1, Math.round((c.y + c.height) * height));
+    if (right - left < 8 || bottom - top < 8) continue;
+    found.push([left, top, right, bottom, c.score, 0]);
+  }
+  if (found.length === 0) return null;
+  return chooseArtwork(gray, edges, found);
 }

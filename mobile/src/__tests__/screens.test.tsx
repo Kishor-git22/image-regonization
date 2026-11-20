@@ -279,6 +279,29 @@ describe('CameraScreen', () => {
     expect(screen.getByTestId('zoom-level')).toHaveTextContent('0.5×');
   }, 15_000);
 
+  it('does not loop in and out on an artwork held close: after an overflow it stays below that zoom', async () => {
+    mockAuto.state = 'adjusting';
+    mockAuto.frameSize = { width: 480, height: 640 };
+    mockAuto.detection = { x: 0.4, y: 0.4, width: 0.2, height: 0.2, score: 1 };
+    const view = await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Auto' }));
+    await waitFor(() => expect(mockCamera.props?.zoom).toBe(2), { timeout: 3000 });
+    // Too close at 2×: nothing found, so it steps out.
+    mockAuto.missing = true;
+    await view.rerender(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    await waitFor(() => expect(mockCamera.props?.zoom).toBeLessThan(1.5), { timeout: 3000 });
+    // Found again, looking small: it may zoom in, but only to 80% of the 2× it overflowed at.
+    mockAuto.missing = false;
+    mockAuto.detection = { x: 0.41, y: 0.41, width: 0.18, height: 0.18, score: 1 };
+    await view.rerender(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    for (let n = 0; n < 4; n += 1) {
+      mockAuto.detection = { ...mockAuto.detection, x: 0.41 + n * 0.001 };
+      await view.rerender(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    expect(mockCamera.props?.zoom).toBeLessThanOrEqual(1.6 + 1e-9);
+  }, 15_000);
+
   it('in Auto, goes back to 1× when the artwork is lost', async () => {
     mockAuto.state = 'adjusting';
     mockAuto.frameSize = { width: 1000, height: 1000 };

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "cxxNamespace": [
+    "framefinder"
+  ],
+  "ios": {
+    "iosModuleName": "ArtLensFrameFinder"
+  },
+  "android": {
+    "androidNamespace": [
+      "framefinder"
+    ],
+    "androidCxxLibName": "ArtLensFrameFinder"
+  },
+  "autolinking": {
+    "FrameFinder": {
+      "ios": {
+        "language": "swift",
+        "implementationClassName": "HybridFrameFinder"
+      },
+      "android": {
+        "language": "kotlin",
+        "implementationClassName": "HybridFrameFinder"
+      }
+    }
+  },
+  "ignorePaths": [
+    "**/node_modules"
+  ]
+}

@@ -66,30 +66,46 @@ export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, 
   const autoDetection = autoOn ? auto.detection : null;
   const [seenDetection, setSeenDetection] = useState(autoDetection);
   const [settling, setSettling] = useState(0);
+  // The zoom the artwork last overflowed at (too close): zooming back in stays below it for a while,
+  // so a close-up does not loop in and out.
+  const [overflowAt, setOverflowAt] = useState<number | null>(null);
+  const zoomLimit = overflowAt === null ? undefined : overflowAt * OVERFLOW_BACKOFF;
   if (autoDetection !== seenDetection) {
     setSeenDetection(autoDetection);
     if (autoOn && range && !auto.detection) {
-      // The artwork is lost: back to the normal lens, to find it again.
+      // The artwork is lost: back to the normal lens, to find it again, and forget the overflow.
       setZoomTarget(range.neutral);
+      setOverflowAt(null);
     } else if (range && auto.detection && !gliding) {
       if (settling > 0) {
         setSettling(settling - 1);
       } else {
-        const target = autoZoomTarget(shownZoom, auto.detection, range);
+        const target = autoZoomTarget(shownZoom, auto.detection, range, zoomLimit);
         if (target !== shownZoom) {
           setZoomTarget(target);
           setSettling(ZOOM_SETTLE_READINGS);
+          if (target < shownZoom) setOverflowAt(shownZoom);
         }
       }
     }
   }
+
+  // The overflow memory fades, so walking back later can zoom in fully again.
+  useEffect(() => {
+    if (overflowAt === null) return undefined;
+    const fade = setTimeout(() => setOverflowAt(null), OVERFLOW_MEMORY_MS);
+    return () => clearTimeout(fade);
+  }, [overflowAt]);
 
   // Too close: the artwork overflows the picture, so no four sides are found. Step out, down to the widest lens (0.5×),
   // until it fits again (each step waits for the glide and a fresh look).
   const canWiden = !!range && shownZoom > range.min * 1.01;
   useEffect(() => {
     if (!autoOn || !range || !auto.missing || !canWiden || gliding) return undefined;
-    const step = setTimeout(() => setZoomTarget(Math.max(range.min, shownZoom * ZOOM_OUT_STEP)), ZOOM_OUT_WAIT_MS);
+    const step = setTimeout(() => {
+      setOverflowAt(shownZoom);
+      setZoomTarget(Math.max(range.min, shownZoom * ZOOM_OUT_STEP));
+    }, ZOOM_OUT_WAIT_MS);
     return () => clearTimeout(step);
   }, [autoOn, range, auto.missing, canWiden, gliding, shownZoom]);
 
@@ -164,7 +180,8 @@ export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, 
   const autoCapture = useAutoCapture({
     enabled: features.autoCapture && autoOn && mode === 'hands-free',
     state: auto.state,
-    busy: !!busy,
+    // Never while the zoom moves: the frame is from before the zoom, and the shot is not settled.
+    busy: !!busy || gliding,
     onCapture: () => void capture(),
   });
 
@@ -324,6 +341,10 @@ const WIDEN_BY = 0.35;
 const CORNER = 28;
 /** Time between two zoom glide steps. */
 const ZOOM_STEP_MS = 60;
+/** After the artwork overflows at a zoom, auto zoom stays below this share of it. */
+const OVERFLOW_BACKOFF = 0.8;
+/** How long that limit lasts. */
+const OVERFLOW_MEMORY_MS = 6000;
 /** Each step out when the artwork is missing keeps this share of the zoom. */
 const ZOOM_OUT_STEP = 0.7;
 /** Wait this long after a step before the next, so the finder can look again. */

@@ -1,0 +1,20 @@
+{
+  "name": "artlens-frame-finder",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Finds candidate artwork rectangles in camera frames with the phone's own vision tools (Apple Vision on iOS).",
+  "license": "MIT",
+  "author": "ArtLens",
+  "homepage": "https://github.com/Kishor-git22/image-regonization",
+  "main": "src/index.ts",
+  "react-native": "src/index.ts",
+  "source": "src/index.ts",
+  "files": ["src", "ios", "android", "nitrogen", "nitro.json", "*.podspec", "react-native.config.js"],
+  "peerDependencies": {
+    "react-native": "*",
+    "react-native-nitro-modules": "*"
+  },
+  "peerDependenciesMeta": {
+    "react-native-nitro-modules": { "optional": true }
+  }
+}
