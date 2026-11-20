@@ -17,7 +17,10 @@ export interface ScanQueue {
   dismiss: (id: string) => void;
 }
 
-/** Sends waiting scans when the phone comes back online or the app is reopened. */
+/** While scans wait, try them again this often: a hotspot or a changed server address raises no network event. */
+export const RETRY_EVERY_MS = 30_000;
+
+/** Sends waiting scans when the phone comes back online, the app is reopened, and every so often while any wait. */
 export function useScanQueue(settings: Settings | null, device: Record<string, string>): ScanQueue {
   const enabled = features.offlineQueue;
   const [waiting, setWaiting] = useState(0);
@@ -52,6 +55,14 @@ export function useScanQueue(settings: Settings | null, device: Record<string, s
       app.remove();
     };
   }, [enabled, sendWaiting, settings]);
+
+  useEffect(() => {
+    if (!enabled || waiting === 0) return undefined;
+    const timer = setInterval(() => {
+      sendWaiting().catch(() => undefined);
+    }, RETRY_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [enabled, waiting, sendWaiting]);
 
   const keep = useCallback(async (photo: Photo) => {
     setWaiting(await enqueue(photo));

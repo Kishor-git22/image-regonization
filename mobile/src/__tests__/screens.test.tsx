@@ -5,7 +5,7 @@ import type { ScanResult } from '../api';
 import { toPreview } from '../autoFrame/judge';
 import { frameFor } from '../frameModes';
 import { cropForFrame } from '../photo';
-import { CameraScreen } from '../screens/CameraScreen';
+import { CameraScreen, widen } from '../screens/CameraScreen';
 import { QueueBanner } from '../screens/QueueBanner';
 import { ResultScreen } from '../screens/ResultScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
@@ -15,13 +15,16 @@ const mockCamera = {
   hasPermission: true,
   device: { id: 'back' } as object | undefined,
   capture: jest.fn(),
-  props: null as null | { outputs: unknown[]; torchMode: string },
+  deviceArgs: [] as unknown[],
+  props: null as null | { outputs: unknown[]; torchMode: string; zoom?: number },
 };
 const mockAuto = {
   output: { kind: 'frames' },
   state: 'searching' as 'searching' | 'adjusting' | 'perfect',
   detection: null as null | { x: number; y: number; width: number; height: number; score: number },
   frameSize: null as null | { width: number; height: number },
+  missing: false,
+  rescale: jest.fn(),
   receive: jest.fn(),
 };
 const mockPhotoOutput = { kind: 'photos', capturePhotoToFile: (...args: unknown[]) => mockCamera.capture(...args) };
@@ -30,9 +33,12 @@ jest.mock('react-native-vision-camera', () => {
   const { View } = jest.requireActual('react-native');
   return {
     useCameraPermission: () => ({ hasPermission: mockCamera.hasPermission, requestPermission: mockRequest, status: 'x' }),
-    useCameraDevice: () => mockCamera.device,
+    useCameraDevice: (...args: unknown[]) => {
+      mockCamera.deviceArgs = args;
+      return mockCamera.device;
+    },
     usePhotoOutput: () => mockPhotoOutput,
-    Camera: (props: { outputs: unknown[]; torchMode: string }) => {
+    Camera: (props: { outputs: unknown[]; torchMode: string; zoom?: number }) => {
       mockCamera.props = props;
       return <View testID="camera" />;
     },
@@ -61,11 +67,12 @@ const artwork = {
 beforeEach(() => {
   jest.clearAllMocks();
   mockCamera.hasPermission = true;
-  mockCamera.device = { id: 'back', hasTorch: true };
+  mockCamera.device = { id: 'back', hasTorch: true, minZoom: 1, maxZoom: 10 };
   mockCamera.props = null;
   mockAuto.state = 'searching';
   mockAuto.detection = null;
   mockAuto.frameSize = null;
+  mockAuto.missing = false;
 });
 
 describe('SettingsScreen', () => {
@@ -189,6 +196,143 @@ describe('CameraScreen', () => {
     expect(screen.queryByLabelText('Light on')).toBeNull();
   });
 
+  it('shows the zoom level and pinches to zoom in Manual', async () => {
+    await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    expect(screen.getByTestId('zoom-level')).toHaveTextContent('1.0×');
+    expect(mockCamera.props?.zoom).toBe(1);
+    const area = screen.getByTestId('pinch-area');
+    const touches = (gap: number) => ({
+      touches: [
+        { pageX: 100, pageY: 100 },
+        { pageX: 100 + gap, pageY: 100 },
+      ],
+    });
+    await fireEvent(area, 'responderMove', { nativeEvent: touches(100) });
+    await fireEvent(area, 'responderMove', { nativeEvent: touches(250) });
+    await waitFor(() => expect(screen.getByTestId('zoom-level')).toHaveTextContent('2.5×'));
+    expect(mockCamera.props?.zoom).toBe(2.5);
+  });
+
+  it('in Auto, zooms in by itself on a small, far-away artwork', async () => {
+    mockAuto.state = 'adjusting';
+    // A real camera frame size: the detection is a share of it, never pixels.
+    mockAuto.frameSize = { width: 480, height: 640 };
+    mockAuto.detection = { x: 0.4, y: 0.4, width: 0.2, height: 0.2, score: 1 };
+    await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Auto' }));
+    // Fills 20%: one decision doubles the zoom (gliding in small steps), then it looks again before going further.
+    await waitFor(() => expect(mockCamera.props?.zoom).toBe(2), { timeout: 3000 });
+    expect(screen.getByTestId('zoom-level')).toHaveTextContent('2.0×');
+  });
+
+  it('in Auto, does not keep zooming on readings taken before the zoom landed', async () => {
+    mockAuto.state = 'adjusting';
+    mockAuto.frameSize = { width: 1000, height: 1000 };
+    mockAuto.detection = { x: 0.4, y: 0.4, width: 0.2, height: 0.2, score: 1 };
+    const view = await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Auto' }));
+    // A lagging reading mid-glide (still small) must not push the zoom past this decision's 2×.
+    mockAuto.detection = { x: 0.38, y: 0.38, width: 0.24, height: 0.24, score: 1 };
+    await view.rerender(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    await waitFor(() => expect(mockCamera.props?.zoom).toBe(2), { timeout: 3000 });
+    expect(screen.getByTestId('zoom-level')).toHaveTextContent('2.0×');
+  });
+
+  it('in Auto, moves the remembered artwork with every zoom step, so the frame follows the zoom at once', async () => {
+    mockAuto.state = 'adjusting';
+    mockAuto.frameSize = { width: 480, height: 640 };
+    mockAuto.detection = { x: 0.4, y: 0.4, width: 0.2, height: 0.2, score: 1 };
+    await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Auto' }));
+    await waitFor(() => expect(mockCamera.props?.zoom).toBe(2), { timeout: 3000 });
+    // Every glide step told the frame how much the picture grew; together they add up to the whole zoom (2×).
+    const factors = mockAuto.rescale.mock.calls.map((call: number[]) => call[0]);
+    expect(factors.length).toBeGreaterThan(1);
+    expect(factors.reduce((a: number, b: number) => a * b, 1)).toBeCloseTo(2);
+  });
+
+  it('in Auto, zooms back out when the camera comes close and the artwork overflows the picture', async () => {
+    mockAuto.state = 'adjusting';
+    mockAuto.frameSize = { width: 480, height: 640 };
+    mockAuto.detection = { x: 0.4, y: 0.4, width: 0.2, height: 0.2, score: 1 };
+    const view = await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Auto' }));
+    await waitFor(() => expect(screen.getByTestId('zoom-level')).toHaveTextContent('2.0×'), { timeout: 3000 });
+    // Walking up to it: no four sides fit in the picture any more, so nothing is found for a moment.
+    mockAuto.missing = true;
+    await view.rerender(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('zoom-level')).toHaveTextContent('1.0×'), { timeout: 8000 });
+  }, 15_000);
+
+  it('in Hands-free, zooms out to 0.5× on a multi-lens phone when the artwork is held right up to the camera', async () => {
+    mockCamera.device = { id: 'back', hasTorch: true, minZoom: 1, maxZoom: 30, zoomLensSwitchFactors: [2, 6] };
+    mockAuto.state = 'adjusting';
+    mockAuto.frameSize = { width: 480, height: 640 };
+    const view = await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Hands-free' }));
+    expect(screen.getByTestId('zoom-level')).toHaveTextContent('1.0×');
+    // So close that no four sides fit in the picture.
+    mockAuto.missing = true;
+    await view.rerender(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    // Glides down until it lands on the ultra-wide: zoom 1 in the camera's own units.
+    await waitFor(() => expect(mockCamera.props?.zoom).toBe(1), { timeout: 8000 });
+    expect(screen.getByTestId('zoom-level')).toHaveTextContent('0.5×');
+  }, 15_000);
+
+  it('in Auto, goes back to 1× when the artwork is lost', async () => {
+    mockAuto.state = 'adjusting';
+    mockAuto.frameSize = { width: 1000, height: 1000 };
+    mockAuto.detection = { x: 0.4, y: 0.4, width: 0.2, height: 0.2, score: 1 };
+    const view = await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Auto' }));
+    await waitFor(() => expect(screen.getByTestId('zoom-level')).toHaveTextContent('2.0×'), { timeout: 3000 });
+    mockAuto.state = 'searching';
+    mockAuto.detection = null;
+    await view.rerender(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('zoom-level')).toHaveTextContent('1.0×'), { timeout: 3000 });
+  });
+
+  it('asks for the multi-lens back camera, so the visitor can zoom out to 0.5×', async () => {
+    await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    expect(mockCamera.deviceArgs).toEqual(['back', { physicalDevices: ['ultra-wide-angle', 'wide-angle', 'telephoto'] }]);
+  });
+
+  it('shows 0.5× on the ultra-wide of a multi-lens phone, in the camera’s own zoom units', async () => {
+    mockCamera.device = { id: 'back', hasTorch: true, minZoom: 1, maxZoom: 30, zoomLensSwitchFactors: [2, 6] };
+    await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    expect(screen.getByTestId('zoom-level')).toHaveTextContent('1.0×');
+    expect(mockCamera.props?.zoom).toBe(2);
+    const area = screen.getByTestId('pinch-area');
+    const touches = (gap: number) => ({
+      touches: [
+        { pageX: 100, pageY: 100 },
+        { pageX: 100 + gap, pageY: 100 },
+      ],
+    });
+    await fireEvent(area, 'responderMove', { nativeEvent: touches(200) });
+    await fireEvent(area, 'responderMove', { nativeEvent: touches(50) });
+    expect(screen.getByTestId('zoom-level')).toHaveTextContent('0.5×');
+    expect(mockCamera.props?.zoom).toBe(1);
+  });
+
+  it('starts a new pinch after a finger lifts, without a jump', async () => {
+    await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    const area = screen.getByTestId('pinch-area');
+    const touches = (gap: number) => ({
+      touches: [
+        { pageX: 100, pageY: 100 },
+        { pageX: 100 + gap, pageY: 100 },
+      ],
+    });
+    await fireEvent(area, 'responderMove', { nativeEvent: touches(100) });
+    await fireEvent(area, 'responderMove', { nativeEvent: touches(200) });
+    expect(screen.getByTestId('zoom-level')).toHaveTextContent('2.0×');
+    await fireEvent(area, 'responderMove', { nativeEvent: { touches: [{ pageX: 100, pageY: 100 }] } });
+    // The fingers come back much closer together: that is the new starting point, not a pinch out.
+    await fireEvent(area, 'responderMove', { nativeEvent: touches(50) });
+    expect(screen.getByTestId('zoom-level')).toHaveTextContent('2.0×');
+  });
+
   it('shows the last error, and has a light and settings', async () => {
     const onSettings = jest.fn();
     await render(<CameraScreen busy={null} error="No connection" onCapture={jest.fn()} onSettings={onSettings} />);
@@ -228,6 +372,30 @@ describe('CameraScreen', () => {
     const expected = cropForFrame(photo, viewSize, toPreview(mockAuto.detection, mockAuto.frameSize, viewSize));
     expect(onCapture).toHaveBeenCalledWith(photo, expected);
     expect(expected).not.toEqual(cropForFrame(photo, viewSize, frameFor(viewSize, 'portrait')));
+  });
+
+  it('in Auto, sends a wider area when the frame is not sure yet, so the matcher can find the artwork itself', async () => {
+    photoOf(3024, 4032);
+    const onCapture = jest.fn();
+    const view = await render(<CameraScreen busy={null} error={null} onCapture={onCapture} onSettings={jest.fn()} />);
+    await fireEvent(screen.getByTestId('camera-area'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 800 } } });
+    await fireEvent.press(screen.getByRole('radio', { name: 'Auto' }));
+    mockAuto.frameSize = { width: 480, height: 640 };
+    mockAuto.detection = { x: 0.3, y: 0.3, width: 0.5, height: 0.5, score: 0.6 };
+    mockAuto.state = 'adjusting';
+    await view.rerender(<CameraScreen busy={null} error={null} onCapture={onCapture} onSettings={jest.fn()} />);
+    await fireEvent.press(screen.getByLabelText('Scan'));
+    await waitFor(() => expect(onCapture).toHaveBeenCalled());
+    const viewSize = { width: 400, height: 800 };
+    const photo = { uri: 'file:///tmp/p.jpg', width: 3024, height: 4032 };
+    const tight = toPreview(mockAuto.detection, mockAuto.frameSize, viewSize);
+    expect(onCapture).toHaveBeenCalledWith(photo, cropForFrame(photo, viewSize, widen(tight, viewSize)));
+  });
+
+  it('widens a frame on every side but never past the camera view', () => {
+    const viewSize = { width: 400, height: 800 };
+    expect(widen({ x: 100, y: 200, width: 200, height: 200 }, viewSize)).toEqual({ x: 30, y: 130, width: 340, height: 340 });
+    expect(widen({ x: 10, y: 10, width: 380, height: 780 }, viewSize)).toEqual({ x: 0, y: 0, width: 400, height: 800 });
   });
 
   it('in Hands-free, takes the photo by itself once the shot has been perfect for a moment', async () => {
@@ -386,7 +554,16 @@ describe('ResultScreen', () => {
     expect(screen.queryByText('The outline shows the part your photo matched.')).toBeNull();
   });
 
-  const irises = { ...artwork, id: 'met:2', title: 'Irises', imageUrl: '/v1/artworks/met:2/image', sourceUrl: null, date: null, medium: null, creditLine: null };
+  const irises = {
+    ...artwork,
+    id: 'met:2',
+    title: 'Irises',
+    imageUrl: '/v1/artworks/met:2/image',
+    sourceUrl: null,
+    date: null,
+    medium: null,
+    creditLine: null,
+  };
   const notSure: ScanResult = {
     status: 'candidates',
     candidates: [

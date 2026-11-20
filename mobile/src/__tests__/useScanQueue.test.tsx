@@ -3,7 +3,7 @@ import { AppState } from 'react-native';
 
 import { scan } from '../api';
 import { enqueue, flush, readQueue } from '../queue';
-import { useScanQueue } from '../useScanQueue';
+import { RETRY_EVERY_MS, useScanQueue } from '../useScanQueue';
 
 const mockNetwork: { listener: ((event: { isConnected?: boolean; isInternetReachable?: boolean }) => void) | null } = {
   listener: null,
@@ -111,4 +111,32 @@ it('labels saved scans with the phone even before any normal scan this session',
   const send = jest.mocked(flush).mock.calls[0][0];
   await send({ uri: 'file:///q.jpg', width: 1, height: 1 });
   expect(scan).toHaveBeenCalledWith({ uri: 'file:///q.jpg', width: 1, height: 1 }, settings, { device: { 'X-Install-Id': 'from-device' } });
+});
+
+it('tries waiting scans again every so often, even when the network never changes (a hotspot)', async () => {
+  jest.useFakeTimers();
+  try {
+    jest.mocked(readQueue).mockResolvedValue([{ id: 'q1', file: 'q1.jpg', width: 1, height: 1, createdAt: 1 }]);
+    await renderHook(() => useScanQueue(settings, {}));
+    await act(async () => undefined);
+    jest.mocked(flush).mockClear();
+    await act(async () => jest.advanceTimersByTime(RETRY_EVERY_MS));
+    expect(flush).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+    jest.mocked(readQueue).mockResolvedValue([]);
+  }
+});
+
+it('does not keep trying when nothing is waiting', async () => {
+  jest.useFakeTimers();
+  try {
+    await renderHook(() => useScanQueue(settings, {}));
+    await act(async () => undefined);
+    jest.mocked(flush).mockClear();
+    await act(async () => jest.advanceTimersByTime(RETRY_EVERY_MS * 3));
+    expect(flush).not.toHaveBeenCalled();
+  } finally {
+    jest.useRealTimers();
+  }
 });

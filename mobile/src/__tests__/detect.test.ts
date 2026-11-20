@@ -1,4 +1,20 @@
-import { BORDER, type Gray, MIN_SCORE, MIN_SPAN, WORK_WIDTH, detectArtwork, sampleLuma } from '../autoFrame/detect';
+import {
+  BORDER,
+  type Gray,
+  MAX_INNER_LINES,
+  MIN_BAND_SHARE,
+  MAX_LINES,
+  MIN_INNER_AREA,
+  MIN_INNER_SIDE,
+  MAX_JUDGED,
+  MIN_DETAIL,
+  MIN_SIDE,
+  MIN_SCORE,
+  MIN_SPAN,
+  WORK_WIDTH,
+  detectArtwork,
+  sampleLuma,
+} from '../autoFrame/detect';
 
 /** A small deterministic random source, so every test image is the same each run. */
 function random(seed: number): () => number {
@@ -90,6 +106,117 @@ describe('finding the artwork', () => {
   });
 });
 
+/** Fill a box of a grey image with one shade, outlined by a darker line, like a laptop body or a screen bezel. */
+function block(gray: Gray, box: Box, shade: number, outline: number) {
+  const left = Math.round(box.x * gray.width);
+  const top = Math.round(box.y * gray.height);
+  const right = Math.round((box.x + box.width) * gray.width);
+  const bottom = Math.round((box.y + box.height) * gray.height);
+  for (let y = top; y < bottom; y += 1) {
+    for (let x = left; x < right; x += 1) {
+      const edge = x - left < 2 || right - x <= 2 || y - top < 2 || bottom - y <= 2;
+      gray.data[y * gray.width + x] = edge ? outline : shade;
+    }
+  }
+}
+
+describe('a far-away artwork', () => {
+  it('is still found when small (about 20% of the frame), so Auto can zoom in on it', () => {
+    const art = { x: 0.4, y: 0.42, width: 0.2, height: 0.17 };
+    const found = detectArtwork(scene(96, 128, art, { clutter: true, seed: 7 }));
+    expect(found).not.toBeNull();
+    expectNear(found!, art);
+  });
+});
+
+describe('a picture inside another rectangle', () => {
+  it('finds the painting on a laptop screen, not the laptop', () => {
+    // The laptop: a light body (lid and keyboard), a black screen, and the painting shown on it.
+    const painting = { x: 0.3, y: 0.24, width: 0.4, height: 0.26 };
+    const gray = scene(96, 128, painting);
+    const withLaptop = scene(96, 128, null);
+    block(withLaptop, { x: 0.1, y: 0.12, width: 0.8, height: 0.76 }, 200, 120);
+    block(withLaptop, { x: 0.16, y: 0.16, width: 0.68, height: 0.42 }, 15, 5);
+    // Copy the painting (from the scene above) onto the screen.
+    for (let y = 0; y < gray.height; y += 1) {
+      for (let x = 0; x < gray.width; x += 1) {
+        const fx = x / gray.width;
+        const fy = y / gray.height;
+        const inside = fx >= painting.x && fx < painting.x + painting.width && fy >= painting.y && fy < painting.y + painting.height;
+        if (inside) withLaptop.data[y * gray.width + x] = gray.data[y * gray.width + x];
+      }
+    }
+    const found = detectArtwork(withLaptop);
+    expect(found).not.toBeNull();
+    expectNear(found!, painting);
+  });
+
+  it('finds the painting on a laptop seen from a few metres, not its keyboard or browser bars', () => {
+    const painting = { x: 0.36, y: 0.2, width: 0.3, height: 0.17 };
+    const art = scene(96, 128, painting, { seed: 3 });
+    const gray = scene(96, 128, null, { clutter: true, seed: 3 });
+    // The laptop: a light body, a black screen at the top and the keyboard below it.
+    block(gray, { x: 0.22, y: 0.1, width: 0.58, height: 0.62 }, 200, 120);
+    block(gray, { x: 0.26, y: 0.12, width: 0.5, height: 0.3 }, 15, 5);
+    // Browser bars across the top of the screen.
+    for (const y of [0.14, 0.16]) block(gray, { x: 0.27, y, width: 0.48, height: 0.01 }, 230, 230);
+    // Keyboard rows: long dark lines across the lower part of the body.
+    for (let row = 0; row < 6; row += 1) block(gray, { x: 0.26, y: 0.47 + row * 0.035, width: 0.5, height: 0.012 }, 40, 40);
+    for (let y = 0; y < gray.height; y += 1) {
+      for (let x = 0; x < gray.width; x += 1) {
+        const fx = x / gray.width;
+        const fy = y / gray.height;
+        const inside = fx >= painting.x && fx < painting.x + painting.width && fy >= painting.y && fy < painting.y + painting.height;
+        if (inside) gray.data[y * gray.width + x] = art.data[y * gray.width + x];
+      }
+    }
+    const found = detectArtwork(gray);
+    expect(found).not.toBeNull();
+    // On the screen, above the keyboard: never the keyboard rows.
+    expect(found!.y + found!.height).toBeLessThan(0.45);
+    expect(found!.x).toBeGreaterThanOrEqual(0.25);
+  });
+
+  it('keeps the whole painting around a large painted window (under half its size)', () => {
+    const art = { x: 0.2, y: 0.22, width: 0.6, height: 0.55 };
+    const gray = scene(96, 128, art);
+    // A sharp, high-contrast window painted in the picture, 40% of its width and height.
+    block(gray, { x: 0.38, y: 0.38, width: 0.24, height: 0.22 }, 235, 5);
+    const found = detectArtwork(gray);
+    expect(found).not.toBeNull();
+    expectNear(found!, art);
+  });
+
+  it('keeps the whole painting when the shape inside it is small (a window in the picture)', () => {
+    const art = { x: 0.2, y: 0.22, width: 0.6, height: 0.55 };
+    const gray = scene(96, 128, art);
+    // A small, sharp rectangle painted inside the artwork: under the inner-span share, so not a picture of its own.
+    block(gray, { x: 0.42, y: 0.42, width: 0.15, height: 0.12 }, 230, 10);
+    const found = detectArtwork(gray);
+    expect(found).not.toBeNull();
+    expectNear(found!, art);
+  });
+});
+
+describe('things that are not artworks', () => {
+  it('finds no frame on a keyboard alone, rather than framing it', () => {
+    const gray = scene(96, 128, null, { seed: 5 });
+    block(gray, { x: 0.15, y: 0.3, width: 0.7, height: 0.4 }, 200, 120);
+    for (let row = 0; row < 6; row += 1) block(gray, { x: 0.18, y: 0.33 + row * 0.055, width: 0.64, height: 0.015 }, 40, 40);
+    expect(detectArtwork(gray)).toBeNull();
+  });
+
+  it('keeps a near-plain painting whole rather than stepping into a small shape on it', () => {
+    const art = { x: 0.15, y: 0.15, width: 0.7, height: 0.7 };
+    const gray = scene(96, 128, art);
+    // A small, sharp rectangle on the painting, under a quarter of its area.
+    block(gray, { x: 0.4, y: 0.4, width: 0.2, height: 0.2 }, 240, 5);
+    const found = detectArtwork(gray);
+    expect(found).not.toBeNull();
+    expectNear(found!, art);
+  });
+});
+
 describe('reading a camera frame', () => {
   it('shrinks the brightness plane to the working width, skipping row padding', () => {
     const width = 640;
@@ -126,7 +253,20 @@ describe('values repeated inside the camera-thread functions', () => {
   // The camera thread cannot see this module's constants, so each worklet repeats them.
   it('match the exported constants', () => {
     const detectSource = detectArtwork.toString();
-    for (const value of [MIN_SPAN, MIN_SCORE, BORDER]) expect(detectSource).toContain(String(value));
+    for (const value of [
+      MIN_SPAN,
+      MIN_SCORE,
+      BORDER,
+      MAX_LINES,
+      MIN_SIDE,
+      MIN_DETAIL,
+      MAX_INNER_LINES,
+      MIN_INNER_SIDE,
+      MIN_BAND_SHARE,
+      MIN_INNER_AREA,
+      MAX_JUDGED,
+    ])
+      expect(detectSource).toContain(String(value));
     expect(sampleLuma.toString()).toContain(String(WORK_WIDTH));
   });
 
