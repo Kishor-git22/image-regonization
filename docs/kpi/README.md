@@ -1,18 +1,18 @@
 # ArtLens KPI report
 
-Updated 19 Nov 2026, 15:00 UTC by the daily KPI job · covering 09 Nov 2026 to 19 Nov 2026.
+Updated 20 Nov 2026, 04:55 UTC by the daily KPI job · covering 09 Nov 2026 to 20 Nov 2026.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **90%** 🟢 | **1** 🔴 | **3,496 ms** 🔴 | **10,045** | **438** | **96%** 🟢 | **4 min** 🟢 | **86** | **39** | **0%** | **—** | **37** |
+| **90%** 🟢 | **1** 🔴 | **3,496 ms** 🔴 | **10,045** | **438** | **96%** 🟢 | **4 min** 🟢 | **87** | **39** | **0%** | **—** | **38** |
 
 ## For the CEO
 
 - **Running cost:** $0 a month. Everything is free and runs locally.
 - **Catalog:** 10,045 artworks indexed, 20% of the 50,000 cap.
 - **Recognition:** 90% of test photos recognised, 1 wrong answers.
-- **Delivery:** 86 changes merged, 39 releases.
+- **Delivery:** 87 changes merged, 39 releases.
 
 **Top risks**
 
@@ -109,12 +109,13 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 | Weeks 6–8 – Matcher fixes | 2027-01-06 | 21 | 1 | ██████████ 95% |
 | ArtLens-1 – Our own model | 2027-01-20 | 0 | 4 | ░░░░░░░░░░ 0% |
 | Weeks 9–10 – Catalog to 50k works | 2027-01-20 | 2 | 1 | ███████░░░ 67% |
-| Weeks 11–12 – Polish and harden | 2027-02-03 | 4 | 6 | ████░░░░░░ 40% |
+| Weeks 11–12 – Polish and harden | 2027-02-03 | 6 | 5 | █████░░░░░ 55% |
 
 ## Daily
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
+| Fri 20 Nov | 1 | 3 min | 1 | 100% | 2.9 min | 0 | 1 | 438 |
 | Thu 19 Nov | 5 | 6 min | 7 | 100% | 3.5 min | 3 | 2 | 438 |
 | Wed 18 Nov | 0 | — | 0 | — | — | 0 | 0 | 438 |
 | Tue 17 Nov | 3 | 5 min | 5 | 100% | 3.2 min | 1 | 2 | 438 |
@@ -130,20 +131,20 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 16 Nov – 22 Nov | 18 | 4 min | 24 | 100% | 3.2 min | 8 | 7 | 438 |
+| 16 Nov – 22 Nov | 19 | 4 min | 25 | 100% | 3.2 min | 8 | 8 | 438 |
 | 09 Nov – 15 Nov | 68 | 3 min | 89 | 94% | 2.8 min | 31 | 30 | 392 |
 
 ## Bi-weekly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 09 Nov – 22 Nov | 86 | 4 min | 113 | 96% | 2.9 min | 39 | 37 | 438 |
+| 09 Nov – 22 Nov | 87 | 4 min | 114 | 96% | 2.9 min | 39 | 38 | 438 |
 
 ## Monthly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Nov 2026 | 86 | 4 min | 113 | 96% | 2.9 min | 39 | 37 | 438 |
+| Nov 2026 | 87 | 4 min | 114 | 96% | 2.9 min | 39 | 38 | 438 |
 
 ## Definitions
 
