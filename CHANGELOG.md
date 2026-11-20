@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.25.0](https://github.com/Kishor-git22/image-regonization/compare/v1.24.0...v1.25.0) (2026-11-20)
+
+
+### Features
+
+* **app:** find the artwork with Apple Vision and stop the close-up zoom loop ([b7c8b3d](https://github.com/Kishor-git22/image-regonization/commit/b7c8b3d8206b037b3733a2288b457be7dd9e6e79))
+* **app:** find the artwork with Apple Vision and stop the close-up zoom loop ([48acd65](https://github.com/Kishor-git22/image-regonization/commit/48acd656307fc6eee79694cf149e006e634cde5e))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([d61a186](https://github.com/Kishor-git22/image-regonization/commit/d61a186da11af5e339c23099804649b21b9d883f))
+
 ## [1.24.0](https://github.com/Kishor-git22/image-regonization/compare/v1.23.1...v1.24.0) (2026-11-20)
 
 
