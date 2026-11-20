@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.24.0](https://github.com/Kishor-git22/image-regonization/compare/v1.23.1...v1.24.0) (2026-11-20)
+
+
+### Features
+
+* **app:** zoom from 0.5x, auto zoom and a steadier artwork frame ([1c92aa9](https://github.com/Kishor-git22/image-regonization/commit/1c92aa993a96ecc5853f47a425138423c2a45ac2))
+* **app:** zoom from 0.5x, auto zoom and a steadier artwork frame ([3c955f9](https://github.com/Kishor-git22/image-regonization/commit/3c955f93610d8ee068e7b4ea1bef9b5ddc3e5816))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([4567417](https://github.com/Kishor-git22/image-regonization/commit/4567417af26f55abd1a7c67a199eb66988d7e801))
+* **kpi:** update the KPI report ([d9e3889](https://github.com/Kishor-git22/image-regonization/commit/d9e3889a649eedd90c0a17599a3a65820cf4d8a0))
+
 ## [1.23.1](https://github.com/Kishor-git22/image-regonization/compare/v1.23.0...v1.23.1) (2026-11-19)
 
 
