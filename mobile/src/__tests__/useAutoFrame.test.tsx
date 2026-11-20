@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react-native';
 
 import type { Detection } from '../autoFrame/detect';
 import { STEADY_COUNT } from '../autoFrame/judge';
-import { ANALYSE_EVERY, LOST_AFTER, useAutoFrame } from '../autoFrame/useAutoFrame';
+import { ANALYSE_EVERY, LOST_AFTER, MISSING_AFTER, useAutoFrame } from '../autoFrame/useAutoFrame';
 
 // A stand-in for the camera thread: we hold on to the frame callback and call it ourselves.
 const mockCamera: { options: null | { onFrame: (frame: unknown) => void; pixelFormat: string; enablePhysicalBufferRotation: boolean } } = {
@@ -28,7 +28,7 @@ function fakeFrame(withArtwork: boolean) {
   const height = 640;
   const plane = new Uint8Array(width * height).fill(170);
   if (withArtwork) {
-    for (let y = 128; y < 512; y += 1) for (let x = 96; x < 384; x += 1) plane[y * width + x] = 60;
+    for (let y = 128; y < 512; y += 1) for (let x = 96; x < 384; x += 1) plane[y * width + x] = 40 + ((x * 7 + y * 3) % 50); // a painting has detail
   }
   const dispose = jest.fn();
   return {
@@ -84,6 +84,34 @@ it('keeps the last frame briefly when the artwork is lost, then starts searching
   });
   expect(result.current.state).toBe('searching');
   expect(result.current.detection).toBeNull();
+});
+
+it(`says the artwork is missing after ${MISSING_AFTER} empty readings (too close), and clears once it is seen`, async () => {
+  const { result } = await renderHook(() => useAutoFrame());
+  await act(async () => result.current.receive(art, 480, 640));
+  expect(result.current.missing).toBe(false);
+  await act(async () => {
+    for (let n = 0; n < MISSING_AFTER - 1; n += 1) result.current.receive(null, 480, 640);
+  });
+  expect(result.current.missing).toBe(false);
+  await act(async () => result.current.receive(null, 480, 640));
+  expect(result.current.missing).toBe(true);
+  await act(async () => result.current.receive(art, 480, 640));
+  expect(result.current.missing).toBe(false);
+});
+
+it('moves the shown frame with the zoom at once, instead of waiting for new readings', async () => {
+  const { result } = await renderHook(() => useAutoFrame());
+  await act(async () => result.current.receive(art, 480, 640));
+  const before = result.current.detection!;
+  await act(async () => result.current.rescale(1.5));
+  const after = result.current.detection!;
+  expect(after.width).toBeCloseTo(before.width * 1.5);
+  expect(after.x).toBeCloseTo(0.5 + (before.x - 0.5) * 1.5);
+  // The next reading at the new zoom agrees with the moved frame, so nothing jumps back.
+  const zoomed = { ...art, x: after.x, y: after.y, width: after.width, height: after.height };
+  await act(async () => result.current.receive(zoomed, 480, 640));
+  expect(result.current.detection!.x).toBeCloseTo(after.x, 2);
 });
 
 it('stays searching when nothing has ever been found', async () => {

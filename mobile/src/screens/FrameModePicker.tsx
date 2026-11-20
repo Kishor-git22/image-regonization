@@ -35,7 +35,8 @@ export function FrameModePicker({ mode, onChange }: FrameModePickerProps) {
             style={[styles.option, selected && styles.selected]}
           >
             <Ionicons name={ICONS[option.mode]} size={16} color={tint} />
-            <Text style={[styles.label, { color: tint }]}>{option.label}</Text>
+            {/* Only the chosen mode is named, so all modes fit beside Gallery on a narrow phone; each keeps its spoken name. */}
+            {selected ? <Text style={[styles.label, { color: tint }]}>{option.label}</Text> : null}
           </Pressable>
         );
       })}
@@ -52,6 +53,10 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 7,
     paddingHorizontal: 10,
+    // Icon-only options must still be a comfortable tap target (iOS 44 pt).
+    minWidth: 44,
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: radius.pill,
   },
   selected: { backgroundColor: colors.onChrome },

@@ -5,6 +5,9 @@ import { HOLD_MS, useAutoCapture } from '../autoFrame/useAutoCapture';
 
 type Props = { enabled: boolean; state: AutoState; busy: boolean; onCapture: () => void };
 
+// The first render loads React Native's animation code; on a busy CI machine that alone can pass Jest's 5 s default.
+jest.setTimeout(15_000);
+
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 

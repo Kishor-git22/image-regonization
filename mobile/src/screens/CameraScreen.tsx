@@ -1,6 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
-import { type ReactNode, useState } from 'react';
-import { ActivityIndicator, Animated, Image, type LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Animated,
+  type GestureResponderEvent,
+  Image,
+  type LayoutChangeEvent,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Camera, useCameraDevice, useCameraPermission, usePhotoOutput } from 'react-native-vision-camera';
 
@@ -8,6 +18,7 @@ import { hintForAuto, toPreview } from '../autoFrame/judge';
 import { useAutoCapture } from '../autoFrame/useAutoCapture';
 import { useAutoFrame } from '../autoFrame/useAutoFrame';
 import { useGlide } from '../autoFrame/useGlide';
+import { autoZoomTarget, glideZoom, pinchZoom, zoomLabel, zoomRange } from '../autoFrame/zoom';
 import { features } from '../features';
 
 import { type FrameMode, currentFrame, hintFor, isAuto } from '../frameModes';
@@ -30,7 +41,9 @@ interface CameraScreenProps {
 
 export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, banner }: CameraScreenProps) {
   const { hasPermission, requestPermission } = useCameraPermission();
-  const device = useCameraDevice('back');
+  // The multi-lens camera where there is one: 0.5× (ultra-wide) to zoom out, switching lenses smoothly as it zooms.
+  // A phone with a single lens still gets its normal back camera.
+  const device = useCameraDevice('back', { physicalDevices: BACK_LENSES });
   const hasTorch = device?.hasTorch === true;
   const photoOutput = usePhotoOutput({});
   const auto = useAutoFrame();
@@ -42,6 +55,91 @@ export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, 
   const autoOn = features.autoFrame && isAuto(mode);
   const autoRect = autoOn && view && auto.detection && auto.frameSize ? toPreview(auto.detection, auto.frameSize, view) : null;
   const perfect = autoOn && auto.state === 'perfect';
+  const range = useMemo(() => (device ? zoomRange(device) : null), [device]);
+  const [zoom, setZoom] = useState<number | null>(null);
+  const [zoomTarget, setZoomTarget] = useState<number | null>(null);
+  const shownZoom = zoom ?? range?.neutral ?? 1;
+  const gliding = zoomTarget !== null && zoomTarget !== shownZoom;
+
+  // Auto and hands-free: a new detection may pick a new zoom, when the artwork is too small (far away) or cut off.
+  // Detections lag the zoom, so none is used while the zoom moves, nor for a few readings after it lands.
+  const autoDetection = autoOn ? auto.detection : null;
+  const [seenDetection, setSeenDetection] = useState(autoDetection);
+  const [settling, setSettling] = useState(0);
+  if (autoDetection !== seenDetection) {
+    setSeenDetection(autoDetection);
+    if (autoOn && range && !auto.detection) {
+      // The artwork is lost: back to the normal lens, to find it again.
+      setZoomTarget(range.neutral);
+    } else if (range && auto.detection && !gliding) {
+      if (settling > 0) {
+        setSettling(settling - 1);
+      } else {
+        const target = autoZoomTarget(shownZoom, auto.detection, range);
+        if (target !== shownZoom) {
+          setZoomTarget(target);
+          setSettling(ZOOM_SETTLE_READINGS);
+        }
+      }
+    }
+  }
+
+  // Too close: the artwork overflows the picture, so no four sides are found. Step out, down to the widest lens (0.5×),
+  // until it fits again (each step waits for the glide and a fresh look).
+  const canWiden = !!range && shownZoom > range.min * 1.01;
+  useEffect(() => {
+    if (!autoOn || !range || !auto.missing || !canWiden || gliding) return undefined;
+    const step = setTimeout(() => setZoomTarget(Math.max(range.min, shownZoom * ZOOM_OUT_STEP)), ZOOM_OUT_WAIT_MS);
+    return () => clearTimeout(step);
+  }, [autoOn, range, auto.missing, canWiden, gliding, shownZoom]);
+
+  const rescale = auto.rescale;
+  // Glide to the chosen zoom in small steps, so the picture never jumps.
+  useEffect(() => {
+    if (zoomTarget === null || zoomTarget === shownZoom) return;
+    const step = setTimeout(() => {
+      const next = glideZoom(shownZoom, zoomTarget);
+      // The remembered artwork moves with the zoom, so the frame follows at once and the next choice is not stale.
+      if (autoOn) rescale(next / shownZoom);
+      setZoom(next);
+    }, ZOOM_STEP_MS);
+    return () => clearTimeout(step);
+  }, [zoomTarget, shownZoom, autoOn, rescale]);
+
+  // Manual: two fingers pinch to zoom.
+  const pinch = useRef<{ distance: number; zoom: number } | null>(null);
+  const zoomNow = useRef(shownZoom);
+  useEffect(() => {
+    zoomNow.current = shownZoom;
+  }, [shownZoom]);
+  const pinchHandlers = useMemo(() => {
+    const spread = (e: GestureResponderEvent) => {
+      const [a, b] = e.nativeEvent.touches;
+      return a && b ? Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY) : 0;
+    };
+    const twoFingers = (e?: GestureResponderEvent) => e?.nativeEvent?.touches?.length === 2;
+    const end = () => {
+      pinch.current = null;
+    };
+    return {
+      // Nothing under this layer takes taps, so it can always answer; only two fingers zoom.
+      onStartShouldSetResponder: () => true,
+      onMoveShouldSetResponder: twoFingers,
+      onResponderMove: (e: GestureResponderEvent) => {
+        const distance = spread(e);
+        if (!range || distance <= 0) {
+          // A finger lifted: the next two-finger touch starts a new pinch.
+          pinch.current = null;
+          return;
+        }
+        if (!pinch.current) pinch.current = { distance, zoom: zoomNow.current };
+        setZoomTarget(null);
+        setZoom(pinchZoom(pinch.current.zoom, distance / pinch.current.distance, range));
+      },
+      onResponderRelease: end,
+      onResponderTerminate: end,
+    };
+  }, [range]);
 
   async function capture() {
     setCaptureError(null);
@@ -50,7 +148,13 @@ export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, 
       const uri = file.filePath.startsWith('file://') ? file.filePath : `file://${file.filePath}`;
       const size = await Image.getSize(uri);
       const photo = { uri, width: size.width, height: size.height };
-      onCapture(photo, view ? cropForFrame(photo, view, currentFrame(view, mode, autoRect)) : null);
+      // While the zoom moves, the Auto frame is from before the zoom: keep the whole photo rather than a wrong crop.
+      // When Auto is not sure (the frame is not "perfect"), send a wider area so the matcher can find the artwork
+      // itself even if the frame sits on the keyboard or the wall beside it.
+      const cropUsable = view && !(autoOn && gliding);
+      const frame = view ? currentFrame(view, mode, autoRect) : null;
+      const area = view && frame && autoOn && auto.state !== 'perfect' ? widen(frame, view) : frame;
+      onCapture(photo, cropUsable && view && area ? cropForFrame(photo, view, area) : null);
     } catch {
       setCaptureError('The photo could not be taken. Try again.');
     }
@@ -112,8 +216,17 @@ export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, 
           outputs={autoOn ? [photoOutput, auto.output] : [photoOutput]}
           // A camera without a flash refuses any torch setting, even 'off' (the emulator, some phones).
           torchMode={hasTorch ? (torch ? 'on' : 'off') : undefined}
+          zoom={shownZoom}
         />
+        {autoOn ? null : <View testID="pinch-area" style={StyleSheet.absoluteFill} {...pinchHandlers} />}
         {view && frame ? <FrameOverlay view={view} frame={frame} hint={hint} ready={perfect} /> : null}
+        {range ? (
+          <View style={[styles.zoomBadge, banner ? styles.zoomBadgeLow : null]} pointerEvents="none">
+            <Text testID="zoom-level" accessibilityLabel={`Zoom ${zoomLabel(shownZoom, range)}`} style={styles.zoomText}>
+              {zoomLabel(shownZoom, range)}
+            </Text>
+          </View>
+        ) : null}
         {banner ? <View style={styles.banner}>{banner}</View> : null}
         {busy || message ? (
           <View style={styles.statusArea} pointerEvents="none">
@@ -164,6 +277,15 @@ export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, 
   );
 }
 
+/** The frame grown by WIDEN_BY on every side, within the camera view. */
+export function widen(frame: Rect, view: Size): Rect {
+  const dx = frame.width * WIDEN_BY;
+  const dy = frame.height * WIDEN_BY;
+  const x = Math.max(0, frame.x - dx);
+  const y = Math.max(0, frame.y - dy);
+  return { x, y, width: Math.min(view.width, frame.x + frame.width + dx) - x, height: Math.min(view.height, frame.y + frame.height + dy) - y };
+}
+
 /** Dims everything outside the frame and marks its corners, so the target is unmistakable. */
 function FrameOverlay({ view, frame, hint, ready }: { view: Size; frame: Rect; hint: string; ready: boolean }) {
   // Every edge glides to its new place, so the frame moves like stabilised video.
@@ -194,7 +316,20 @@ function FrameOverlay({ view, frame, hint, ready }: { view: Size; frame: Rect; h
   );
 }
 
+/** The back lenses to combine, widest first. */
+const BACK_LENSES: ('ultra-wide-angle' | 'wide-angle' | 'telephoto')[] = ['ultra-wide-angle', 'wide-angle', 'telephoto'];
+
+/** How much an unsure Auto crop grows on each side, as a share of the frame. */
+const WIDEN_BY = 0.35;
 const CORNER = 28;
+/** Time between two zoom glide steps. */
+const ZOOM_STEP_MS = 60;
+/** Each step out when the artwork is missing keeps this share of the zoom. */
+const ZOOM_OUT_STEP = 0.7;
+/** Wait this long after a step before the next, so the finder can look again. */
+const ZOOM_OUT_WAIT_MS = 400;
+/** Detections to skip after a zoom change, so the next choice sees the artwork at the new zoom. */
+const ZOOM_SETTLE_READINGS = 2;
 const CORNER_WIDTH = 4;
 
 const styles = StyleSheet.create({
@@ -240,6 +375,17 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   hintReady: { backgroundColor: colors.success },
+  zoomBadge: {
+    position: 'absolute',
+    top: space.md,
+    right: space.md,
+    backgroundColor: 'rgba(16,15,13,0.7)',
+    borderRadius: radius.pill,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+  },
+  zoomBadgeLow: { top: 72 },
+  zoomText: { color: colors.onChrome, fontSize: 13, fontWeight: '700' },
   banner: { position: 'absolute', top: space.md, left: space.md, right: space.md },
   statusArea: { position: 'absolute', left: space.md, right: space.md, bottom: space.md },
   statusCard: {

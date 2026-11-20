@@ -105,6 +105,9 @@ export async function flush(send: Send, now = Date.now()): Promise<Finished[]> {
         remaining.push(item);
       } else if (now - item.createdAt > MAX_AGE_MS) {
         forget(item);
+      } else if (!new File(folder(), item.file).exists) {
+        // The photo is gone (cleared by the phone): sending would fail forever and look like no signal.
+        continue;
       } else {
         try {
           const photo = { uri: new File(folder(), item.file).uri, width: item.width, height: item.height };

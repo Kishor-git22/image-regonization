@@ -128,3 +128,14 @@ it('does not send the same photos twice when asked twice at once', async () => {
   await expect(first).resolves.toHaveLength(1);
   expect(send).toHaveBeenCalledTimes(1);
 });
+
+it('drops a waiting scan whose photo is gone, instead of waiting for signal forever', async () => {
+  await enqueue(photo, 1000);
+  await enqueue(photo, 2000);
+  mockDisk.delete(queuedPhotos()[0]);
+  const send = jest.fn(async () => noMatch);
+  const finished = await flush(send, 3000);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(finished).toHaveLength(1);
+  expect(await readQueue()).toEqual([]);
+});
