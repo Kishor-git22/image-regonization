@@ -1,3 +1,7 @@
+## Working rules
+
+Read docs/claude-memory/ (start with MEMORY.md) for this project's working rules: branches, PR template, CI before commit, reviews and PR visuals.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
