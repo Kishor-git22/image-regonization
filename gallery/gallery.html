@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ArtLens Scan Gallery</title>
+<style>
+  :root { --bg: #f6f5f2; --fg: #1d1d1b; --muted: #6b6a66; --card: #fff; --line: #e2e0da; --accent: #2f5bd3; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151514; --fg: #ecebe7; --muted: #9a9892; --card: #1f1f1d; --line: #2e2d2a; --accent: #8aa7ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+           padding: 12px 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  h1 { font-size: 16px; margin: 0 8px 0 0; }
+  input, select { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;
+                  background: var(--card); color: var(--fg); }
+  input { flex: 1; min-width: 180px; max-width: 420px; }
+  #count { color: var(--muted); }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; padding: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: pointer;
+          content-visibility: auto; contain-intrinsic-size: 150px 210px; padding: 0; text-align: left; color: inherit; font: inherit; }
+  .card:hover, .card:focus-visible { outline: 2px solid var(--accent); }
+  .card img, .card .none { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--line); }
+  .card .none { display: grid; place-items: center; color: var(--muted); font-size: 12px; }
+  .card .meta { padding: 6px 8px; }
+  .card .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .id { color: var(--muted); font-size: 12px; }
+  #preview { position: fixed; z-index: 3; pointer-events: none; display: none; width: 360px; padding: 8px;
+             background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 30px #0005; }
+  #preview img { display: block; width: 100%; max-height: 360px; object-fit: contain; }
+  #preview p { margin: 6px 0 0; }
+  #viewer { position: fixed; inset: 0; z-index: 4; display: none; background: #000; color: #bbb; }
+  #viewer.open { display: block; }
+  #viewer img { position: absolute; inset: 24px 24px 48px; width: calc(100% - 48px); height: calc(100% - 72px); object-fit: contain; }
+  #viewer .cap { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ArtLens scan gallery</h1>
+  <input id="q" type="search" placeholder="Search title, artist or id" aria-label="Search">
+  <select id="src" aria-label="Source"><option value="">All sources</option><option value="aic">AIC</option><option value="met">Met</option></select>
+  <span id="count"></span>
+</header>
+<main id="grid"></main>
+<div id="preview"><img alt=""><p></p></div>
+<div id="viewer" role="dialog" aria-label="Artwork to scan"><img alt=""><div class="cap"></div></div>
+<script id="data" type="application/json">/*__ARTWORKS__*/[]</script>
+<script>
+  const all = JSON.parse(document.getElementById("data").textContent);
+  const grid = document.getElementById("grid"), count = document.getElementById("count");
+  const preview = document.getElementById("preview"), viewer = document.getElementById("viewer");
+  let shown = [], current = -1;
+
+  const label = (a) => [a.title, a.artist, a.date].filter(Boolean).join(" · ");
+
+  function card(a, index) {
+    const el = document.createElement("button");
+    el.className = "card"; el.dataset.id = a.id;
+    if (a.thumb) {
+      const img = document.createElement("img");
+      img.loading = "lazy"; img.src = "../" + a.thumb; img.alt = a.title;
+      el.append(img);
+    } else {
+      const none = document.createElement("div");
+      none.className = "none"; none.textContent = "No image";
+      el.append(none);
+    }
+    const meta = document.createElement("div"); meta.className = "meta";
+    const t = document.createElement("div"); t.className = "t"; t.textContent = a.title;
+    const id = document.createElement("div"); id.className = "id"; id.textContent = a.id;
+    meta.append(t, id); el.append(meta);
+    el.addEventListener("click", () => open(index));
+    el.addEventListener("mouseenter", () => showPreview(a));
+    el.addEventListener("mouseleave", () => { preview.style.display = "none"; });
+    return el;
+  }
+
+  function render() {
+    const q = document.getElementById("q").value.trim().toLowerCase();
+    const src = document.getElementById("src").value;
+    shown = all.filter((a) => (!src || a.source === src) &&
+      (!q || (a.id + " " + a.title + " " + a.artist).toLowerCase().includes(q)));
+    grid.replaceChildren(...shown.map(card));
+    count.textContent = shown.length.toLocaleString() + " of " + all.length.toLocaleString();
+  }
+
+  function showPreview(a) {
+    if (!a.image) return;
+    preview.querySelector("img").src = "../" + a.image;
+    preview.querySelector("p").textContent = label(a);
+    preview.style.display = "block";
+  }
+
+  document.addEventListener("mousemove", (e) => {
+    if (preview.style.display !== "block") return;
+    const w = preview.offsetWidth, h = preview.offsetHeight;
+    const x = e.clientX + 20 + w > innerWidth ? e.clientX - w - 20 : e.clientX + 20;
+    const y = Math.min(Math.max(8, e.clientY - h / 2), innerHeight - h - 8);
+    preview.style.left = x + "px"; preview.style.top = y + "px";
+  });
+
+  function open(index) {
+    if (index < 0 || index >= shown.length) return;
+    current = index;
+    const a = shown[index];
+    const img = viewer.querySelector("img");
+    img.removeAttribute("src");
+    if (a.image) img.src = "../" + a.image;
+    viewer.querySelector(".cap").textContent =
+      (index + 1) + " / " + shown.length + " — " + a.id + " — " + label(a) + (a.image ? "" : " (no image)") + "   ← → to move, Esc to close";
+    preview.style.display = "none";
+    viewer.classList.add("open");
+  }
+
+  function close() { viewer.classList.remove("open"); current = -1; }
+
+  document.addEventListener("keydown", (e) => {
+    if (!viewer.classList.contains("open")) return;
+    if (e.key === "Escape") close();
+    else if (e.key === "ArrowRight") open(current + 1);
+    else if (e.key === "ArrowLeft") open(current - 1);
+  });
+  viewer.addEventListener("click", close);
+  document.getElementById("q").addEventListener("input", render);
+  document.getElementById("src").addEventListener("change", render);
+  render();
+</script>
+</body>
+</html>
