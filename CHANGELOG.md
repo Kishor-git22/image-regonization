@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.26.0](https://github.com/Kishor-git22/image-regonization/compare/v1.25.1...v1.26.0) (2026-11-21)
+
+
+### Features
+
+* **app:** Android frame finder with OpenCV, safe on older phones ([0e0b17f](https://github.com/Kishor-git22/image-regonization/commit/0e0b17f3ac76bbdb3f80e4e263b27ca347ac8255))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([6ad2868](https://github.com/Kishor-git22/image-regonization/commit/6ad28680b98350d552c244d094ae44e4d4837c71))
+
 ## [1.25.1](https://github.com/Kishor-git22/image-regonization/compare/v1.25.0...v1.25.1) (2026-11-21)
 
 
