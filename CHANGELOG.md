@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.25.1](https://github.com/Kishor-git22/image-regonization/compare/v1.25.0...v1.25.1) (2026-11-21)
+
+
+### Maintenance
+
+* add the gallery page builder and share the Claude setup ([26b780f](https://github.com/Kishor-git22/image-regonization/commit/26b780f4945e12c70834e12c222dbbee71a104a0))
+* add the local gallery page builder and its tests ([7cbe5f4](https://github.com/Kishor-git22/image-regonization/commit/7cbe5f4762c71e2356701c40cd8a4c55137bc4b4))
+* add the local gallery page builder and its tests ([9a2ff02](https://github.com/Kishor-git22/image-regonization/commit/9a2ff028945b890463c37eb155de9ead92b3e45e))
+* **kpi:** update the KPI report ([9a0b507](https://github.com/Kishor-git22/image-regonization/commit/9a0b5074a8cda87fc21bcbdf1c0cf73c15bc355f))
+* **kpi:** update the KPI report ([b581b5e](https://github.com/Kishor-git22/image-regonization/commit/b581b5e4486aec09cf50b6cd0768dd094272ec40))
+* **kpi:** update the KPI report ([349557b](https://github.com/Kishor-git22/image-regonization/commit/349557bb6c7b446603704b4d232e0fbd818fddba))
+* share the Claude setup through git ([9388dfa](https://github.com/Kishor-git22/image-regonization/commit/9388dfaf54a73a5df2709bf0853e1a0fcc23090d))
+
 ## [1.25.0](https://github.com/Kishor-git22/image-regonization/compare/v1.24.0...v1.25.0) (2026-11-20)
 
 
