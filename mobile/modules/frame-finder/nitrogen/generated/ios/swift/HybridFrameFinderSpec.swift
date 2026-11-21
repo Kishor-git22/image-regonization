@@ -14,6 +14,7 @@ public protocol HybridFrameFinderSpec_protocol: HybridObject {
 
   // Methods
   func findRectangles(bufferPointer: UInt64, orientation: String) throws -> [FoundRectangle]
+  func findRectanglesInLuma(luma: ArrayBuffer, width: Double, height: Double, bytesPerRow: Double) throws -> [FoundRectangle]
 }
 
 public extension HybridFrameFinderSpec_protocol {

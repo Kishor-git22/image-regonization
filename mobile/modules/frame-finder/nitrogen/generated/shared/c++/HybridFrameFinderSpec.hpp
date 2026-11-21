@@ -19,6 +19,7 @@ namespace margelo::nitro::framefinder { struct FoundRectangle; }
 #include "FoundRectangle.hpp"
 #include <vector>
 #include <string>
+#include <NitroModules/ArrayBuffer.hpp>
 
 namespace margelo::nitro::framefinder {
 
@@ -52,6 +53,7 @@ namespace margelo::nitro::framefinder {
     public:
       // Methods
       virtual std::vector<FoundRectangle> findRectangles(uint64_t bufferPointer, const std::string& orientation) = 0;
+      virtual std::vector<FoundRectangle> findRectanglesInLuma(const std::shared_ptr<ArrayBuffer>& luma, double width, double height, double bytesPerRow) = 0;
 
     protected:
       // Hybrid Setup

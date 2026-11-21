@@ -15,6 +15,7 @@ namespace margelo::nitro::framefinder {
     // load custom methods/properties
     registerHybrids(this, [](Prototype& prototype) {
       prototype.registerHybridMethod("findRectangles", &HybridFrameFinderSpec::findRectangles);
+      prototype.registerHybridMethod("findRectanglesInLuma", &HybridFrameFinderSpec::findRectanglesInLuma);
     });
   }
 

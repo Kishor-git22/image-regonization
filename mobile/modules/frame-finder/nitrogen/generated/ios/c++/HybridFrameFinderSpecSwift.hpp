@@ -14,10 +14,14 @@ namespace ArtLensFrameFinder { class HybridFrameFinderSpec_cxx; }
 
 // Forward declaration of `FoundRectangle` to properly resolve imports.
 namespace margelo::nitro::framefinder { struct FoundRectangle; }
+// Forward declaration of `ArrayBufferHolder` to properly resolve imports.
+namespace NitroModules { class ArrayBufferHolder; }
 
 #include "FoundRectangle.hpp"
 #include <vector>
 #include <string>
+#include <NitroModules/ArrayBuffer.hpp>
+#include <NitroModules/ArrayBufferHolder.hpp>
 
 #include "ArtLensFrameFinder-Swift-Cxx-Umbrella.hpp"
 
@@ -71,6 +75,14 @@ namespace margelo::nitro::framefinder {
     // Methods
     inline std::vector<FoundRectangle> findRectangles(uint64_t bufferPointer, const std::string& orientation) override {
       auto __result = _swiftPart.findRectangles(std::forward<decltype(bufferPointer)>(bufferPointer), orientation);
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
+    inline std::vector<FoundRectangle> findRectanglesInLuma(const std::shared_ptr<ArrayBuffer>& luma, double width, double height, double bytesPerRow) override {
+      auto __result = _swiftPart.findRectanglesInLuma(ArrayBufferHolder(luma), std::forward<decltype(width)>(width), std::forward<decltype(height)>(height), std::forward<decltype(bytesPerRow)>(bytesPerRow));
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
       }

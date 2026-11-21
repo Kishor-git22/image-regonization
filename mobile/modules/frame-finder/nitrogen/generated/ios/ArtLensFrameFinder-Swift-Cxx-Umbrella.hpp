@@ -16,6 +16,7 @@ namespace margelo::nitro::framefinder { class HybridFrameFinderSpec; }
 // Include C++ defined types
 #include "FoundRectangle.hpp"
 #include "HybridFrameFinderSpec.hpp"
+#include <NitroModules/ArrayBuffer.hpp>
 #include <NitroModules/Result.hpp>
 #include <exception>
 #include <memory>

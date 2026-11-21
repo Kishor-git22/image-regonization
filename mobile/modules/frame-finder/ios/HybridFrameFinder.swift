@@ -46,6 +46,11 @@ class HybridFrameFinder: HybridFrameFinderSpec {
     }
   }
 
+  /// Android only (OpenCV); iOS uses Apple Vision in `findRectangles`.
+  func findRectanglesInLuma(luma: ArrayBuffer, width: Double, height: Double, bytesPerRow: Double) throws -> [FoundRectangle] {
+    return []
+  }
+
   /// VisionCamera's orientation of the pixel data, as Vision expects it.
   private static func orientation(_ value: String) -> CGImagePropertyOrientation {
     switch value {

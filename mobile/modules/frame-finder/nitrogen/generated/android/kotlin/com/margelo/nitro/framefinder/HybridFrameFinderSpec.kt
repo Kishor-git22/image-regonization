@@ -11,6 +11,7 @@ import androidx.annotation.Keep
 import com.facebook.jni.HybridData
 import com.facebook.proguard.annotations.DoNotStrip
 import dalvik.annotation.optimization.FastNative
+import com.margelo.nitro.core.ArrayBuffer
 import com.margelo.nitro.core.HybridObject
 
 /**
@@ -37,6 +38,10 @@ abstract class HybridFrameFinderSpec: HybridObject() {
     val __result = findRectangles(bufferPointer.toULong(), orientation)
     return __result
   }
+  
+  @DoNotStrip
+  @Keep
+  abstract fun findRectanglesInLuma(luma: ArrayBuffer, width: Double, height: Double, bytesPerRow: Double): Array<FoundRectangle>
 
   // Default implementation of `HybridObject.toString()`
   override fun toString(): String {
