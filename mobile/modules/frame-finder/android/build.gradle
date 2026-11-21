@@ -139,5 +139,8 @@ dependencies {
   implementation project(":react-native-nitro-modules")
 
   // OpenCV (official, Apache-2.0): rectangle finding on the phone, no telemetry.
-  implementation "org.opencv:opencv:4.14.0"
+  // 4.11.0 exactly. 4.14.0 runs an SVE instruction while loading and crashes (SIGILL) every phone without SVE;
+  // 4.11.0 uses SVE only after checking the CPU (tested on an SVE-less emulator: loads and runs), and its arm64
+  // library is 16 KB page-aligned, which Google Play requires (4.10.0 is not). Re-test before changing.
+  implementation "org.opencv:opencv:4.11.0"
 }

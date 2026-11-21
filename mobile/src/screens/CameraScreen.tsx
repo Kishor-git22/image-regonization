@@ -238,6 +238,7 @@ export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, 
           zoom={cameraRunning ? shownZoom : undefined}
           onStarted={() => setCameraRunning(true)}
           onStopped={() => setCameraRunning(false)}
+          onError={reportCameraError}
         />
         {autoOn ? null : <View testID="pinch-area" style={StyleSheet.absoluteFill} {...pinchHandlers} />}
         {view && frame ? <FrameOverlay view={view} frame={frame} hint={hint} ready={perfect} /> : null}
@@ -305,6 +306,20 @@ export function widen(frame: Rect, view: Size): Rect {
   const x = Math.max(0, frame.x - dx);
   const y = Math.max(0, frame.y - dy);
   return { x, y, width: Math.min(view.width, frame.x + frame.width + dx) - x, height: Math.min(view.height, frame.y + frame.height + dy) - y };
+}
+
+/**
+ * A camera error worth showing. Android cancels a zoom step when the next one arrives (the zoom glides in
+ * small steps: "Cancelled due to another zoom value being set") or while the camera restarts (switching to
+ * Auto adds the frame analyser: "Camera is not active"). Those cancellations are expected and harmless,
+ * so they are dropped; every other error is still reported.
+ */
+export function reportCameraError(error: Error): void {
+  // Only these two exact zoom cancellations: any other cancellation (torch, focus) or a camera that
+  // really stopped must still be reported.
+  const zoomCancelled = /OperationCanceledException: (Camera is not active|Cancelled due to another zoom value being set)/;
+  if (zoomCancelled.test(error.message)) return;
+  console.error(error);
 }
 
 /** Dims everything outside the frame and marks its corners, so the target is unmistakable. */

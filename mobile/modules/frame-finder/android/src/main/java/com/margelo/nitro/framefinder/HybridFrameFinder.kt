@@ -1,5 +1,6 @@
 package com.margelo.nitro.framefinder
 
+import android.util.Log
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
 import com.margelo.nitro.core.ArrayBuffer
@@ -48,11 +49,13 @@ class HybridFrameFinder : HybridFrameFinderSpec() {
       Imgproc.GaussianBlur(small, small, Size(5.0, 5.0), 0.0)
       Imgproc.Canny(small, edges, CANNY_LOW, CANNY_HIGH)
       // Close small gaps in a frame's edge so it reads as one shape.
-      Imgproc.dilate(edges, edges, Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(3.0, 3.0)))
-      Imgproc.findContours(edges, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
+      Imgproc.dilate(edges, edges, closeKernel)
+      // Outer outlines only: a thick edge would otherwise give an inner copy of every shape.
+      Imgproc.findContours(edges, contours, hierarchy, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
       return quadrilaterals(contours, small.cols().toDouble(), small.rows().toDouble())
     } catch (error: Exception) {
       // A frame OpenCV cannot read gives no shapes; the app then uses its own finder for this frame.
+      Log.w(TAG, "OpenCV could not read a frame", error)
       return emptyArray()
     } finally {
       contours.forEach { it.release() }
@@ -67,16 +70,20 @@ class HybridFrameFinder : HybridFrameFinderSpec() {
   private fun quadrilaterals(contours: List<MatOfPoint>, cols: Double, rows: Double): Array<FoundRectangle> {
     val found = ArrayList<FoundRectangle>()
     for (contour in contours) {
+      // Cheap size check first: most outlines are small specks, not worth simplifying.
+      val outline = Imgproc.boundingRect(contour)
+      if (outline.width < cols * MIN_SHARE || outline.height < rows * MIN_SHARE) continue
       val curve = MatOfPoint2f(*contour.toArray())
       val approx = MatOfPoint2f()
+      var corners: MatOfPoint? = null
       try {
         val perimeter = Imgproc.arcLength(curve, true)
         Imgproc.approxPolyDP(curve, approx, perimeter * CORNER_TOLERANCE, true)
         if (approx.rows() != 4) continue
-        val corners = MatOfPoint(*approx.toArray())
-        val convex = Imgproc.isContourConvex(corners)
-        val box = Imgproc.boundingRect(corners)
-        corners.release()
+        val quad = MatOfPoint(*approx.toArray())
+        corners = quad
+        val convex = Imgproc.isContourConvex(quad)
+        val box = Imgproc.boundingRect(quad)
         if (!convex || box.width < cols * MIN_SHARE || box.height < rows * MIN_SHARE) continue
         val fill = Imgproc.contourArea(approx) / (box.width.toDouble() * box.height)
         found.add(
@@ -92,6 +99,7 @@ class HybridFrameFinder : HybridFrameFinderSpec() {
       } finally {
         curve.release()
         approx.release()
+        corners?.release()
       }
     }
     return found.sortedByDescending { it.width * it.height }.take(MAX_SHAPES).toTypedArray()
@@ -99,7 +107,15 @@ class HybridFrameFinder : HybridFrameFinderSpec() {
 
   private companion object {
     /** Loads OpenCV's native library once; false if it cannot be loaded (then nothing is found). */
-    val openCvReady: Boolean by lazy { runCatching { OpenCVLoader.initLocal() }.getOrDefault(false) }
+    const val TAG = "ArtLensFrameFinder"
+    val openCvReady: Boolean by lazy {
+      val ready = runCatching { OpenCVLoader.initLocal() }.getOrDefault(false)
+      // Without OpenCV the app still works, with its own finder; say so once, so it is not a silent downgrade.
+      if (!ready) Log.w(TAG, "OpenCV could not be loaded; using the JavaScript finder")
+      ready
+    }
+    /** Closes small gaps in an edge; made once, reused for every frame. */
+    val closeKernel: Mat by lazy { Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(3.0, 3.0)) }
     const val WORK_WIDTH = 320.0
     const val MIN_SIDE_PX = 16
     const val CANNY_LOW = 50.0

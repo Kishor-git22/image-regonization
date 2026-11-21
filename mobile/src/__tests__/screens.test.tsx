@@ -5,7 +5,7 @@ import type { ScanResult } from '../api';
 import { toPreview } from '../autoFrame/judge';
 import { frameFor } from '../frameModes';
 import { cropForFrame } from '../photo';
-import { CameraScreen, widen } from '../screens/CameraScreen';
+import { CameraScreen, reportCameraError, widen } from '../screens/CameraScreen';
 import { QueueBanner } from '../screens/QueueBanner';
 import { ResultScreen } from '../screens/ResultScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
@@ -330,6 +330,29 @@ describe('CameraScreen', () => {
     expect(mockCamera.props?.zoom).toBeUndefined();
     await act(async () => (mockCamera.props as unknown as { onStarted: () => void }).onStarted());
     expect(mockCamera.props?.zoom).toBe(1);
+  });
+
+  it("drops Android's harmless zoom cancellations, and still reports any other camera error", () => {
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      reportCameraError(new Error('androidx.camera.core.CameraControl$OperationCanceledException: Camera is not active.'));
+      reportCameraError(new Error('androidx.camera.core.CameraControl$OperationCanceledException: Cancelled due to another zoom value being set.'));
+      expect(spy).not.toHaveBeenCalled();
+      // Other cancellations, such as the torch, are still reported.
+      const torch = new Error('androidx.camera.core.CameraControl$OperationCanceledException: Torch could not be turned on.');
+      reportCameraError(torch);
+      expect(spy).toHaveBeenCalledWith(torch);
+      const other = new Error('Camera device was disconnected');
+      reportCameraError(other);
+      expect(spy).toHaveBeenCalledWith(other);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('hands camera errors to that filter', async () => {
+    await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    expect((mockCamera.props as unknown as { onError: unknown }).onError).toBe(reportCameraError);
   });
 
   it('asks for the multi-lens back camera, so the visitor can zoom out to 0.5×', async () => {
