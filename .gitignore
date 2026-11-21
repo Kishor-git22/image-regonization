@@ -1,4 +1,3 @@
-.claude/settings.json
 .claude/*.graphify-bak
 .env
 .venv/
