@@ -55,6 +55,7 @@ namespace margelo::nitro::framefinder {
   public:
     // Methods
     std::vector<FoundRectangle> findRectangles(uint64_t bufferPointer, const std::string& orientation) override;
+    std::vector<FoundRectangle> findRectanglesInLuma(const std::shared_ptr<ArrayBuffer>& luma, double width, double height, double bytesPerRow) override;
 
   private:
     jni::global_ref<JHybridFrameFinderSpec::JavaPart> _javaPart;

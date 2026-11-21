@@ -57,6 +57,7 @@ export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, 
   const perfect = autoOn && auto.state === 'perfect';
   const range = useMemo(() => (device ? zoomRange(device) : null), [device]);
   const [zoom, setZoom] = useState<number | null>(null);
+  const [cameraRunning, setCameraRunning] = useState(false);
   const [zoomTarget, setZoomTarget] = useState<number | null>(null);
   const shownZoom = zoom ?? range?.neutral ?? 1;
   const gliding = zoomTarget !== null && zoomTarget !== shownZoom;
@@ -233,7 +234,10 @@ export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, 
           outputs={autoOn ? [photoOutput, auto.output] : [photoOutput]}
           // A camera without a flash refuses any torch setting, even 'off' (the emulator, some phones).
           torchMode={hasTorch ? (torch ? 'on' : 'off') : undefined}
-          zoom={shownZoom}
+          // Zoom only once the camera runs: Android refuses a zoom before that ("Camera is not active").
+          zoom={cameraRunning ? shownZoom : undefined}
+          onStarted={() => setCameraRunning(true)}
+          onStopped={() => setCameraRunning(false)}
         />
         {autoOn ? null : <View testID="pinch-area" style={StyleSheet.absoluteFill} {...pinchHandlers} />}
         {view && frame ? <FrameOverlay view={view} frame={frame} hint={hint} ready={perfect} /> : null}

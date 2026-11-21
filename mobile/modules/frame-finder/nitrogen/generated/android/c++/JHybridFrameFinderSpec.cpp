@@ -14,6 +14,8 @@ namespace margelo::nitro::framefinder { struct FoundRectangle; }
 #include <vector>
 #include "JFoundRectangle.hpp"
 #include <string>
+#include <NitroModules/ArrayBuffer.hpp>
+#include <NitroModules/JArrayBuffer.hpp>
 
 namespace margelo::nitro::framefinder {
 
@@ -51,6 +53,20 @@ namespace margelo::nitro::framefinder {
   std::vector<FoundRectangle> JHybridFrameFinderSpec::findRectangles(uint64_t bufferPointer, const std::string& orientation) {
     static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<jni::JArrayClass<JFoundRectangle>>(jlong /* bufferPointer */, jni::alias_ref<jni::JString> /* orientation */)>("findRectangles_cxx");
     auto __result = method(_javaPart, bufferPointer, jni::make_jstring(orientation));
+    return [&](auto&& __input) {
+      size_t __size = __input->size();
+      std::vector<FoundRectangle> __vector;
+      __vector.reserve(__size);
+      for (size_t __i = 0; __i < __size; __i++) {
+        auto __element = __input->getElement(__i);
+        __vector.push_back(__element->toCpp());
+      }
+      return __vector;
+    }(__result);
+  }
+  std::vector<FoundRectangle> JHybridFrameFinderSpec::findRectanglesInLuma(const std::shared_ptr<ArrayBuffer>& luma, double width, double height, double bytesPerRow) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<jni::JArrayClass<JFoundRectangle>>(jni::alias_ref<JArrayBuffer::javaobject> /* luma */, double /* width */, double /* height */, double /* bytesPerRow */)>("findRectanglesInLuma");
+    auto __result = method(_javaPart, JArrayBuffer::wrap(luma), width, height, bytesPerRow);
     return [&](auto&& __input) {
       size_t __size = __input->size();
       std::vector<FoundRectangle> __vector;

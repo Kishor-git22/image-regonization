@@ -16,6 +16,7 @@ const mockCamera = {
   device: { id: 'back' } as object | undefined,
   capture: jest.fn(),
   deviceArgs: [] as unknown[],
+  started: false,
   props: null as null | { outputs: unknown[]; torchMode: string; zoom?: number },
 };
 const mockAuto = {
@@ -38,8 +39,14 @@ jest.mock('react-native-vision-camera', () => {
       return mockCamera.device;
     },
     usePhotoOutput: () => mockPhotoOutput,
-    Camera: (props: { outputs: unknown[]; torchMode: string; zoom?: number }) => {
+    Camera: (props: { outputs: unknown[]; torchMode: string; zoom?: number; onStarted?: () => void }) => {
       mockCamera.props = props;
+      // The camera starts as soon as it is shown (once).
+      if (!mockCamera.started) {
+        mockCamera.started = true;
+        const { onStarted } = props;
+        setTimeout(() => onStarted?.(), 0);
+      }
       return <View testID="camera" />;
     },
   };
@@ -69,6 +76,7 @@ beforeEach(() => {
   mockCamera.hasPermission = true;
   mockCamera.device = { id: 'back', hasTorch: true, minZoom: 1, maxZoom: 10 };
   mockCamera.props = null;
+  mockCamera.started = false;
   mockAuto.state = 'searching';
   mockAuto.detection = null;
   mockAuto.frameSize = null;
@@ -199,7 +207,8 @@ describe('CameraScreen', () => {
   it('shows the zoom level and pinches to zoom in Manual', async () => {
     await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
     expect(screen.getByTestId('zoom-level')).toHaveTextContent('1.0×');
-    expect(mockCamera.props?.zoom).toBe(1);
+    // The zoom reaches the camera once it has started.
+    await waitFor(() => expect(mockCamera.props?.zoom).toBe(1));
     const area = screen.getByTestId('pinch-area');
     const touches = (gap: number) => ({
       touches: [
@@ -315,6 +324,14 @@ describe('CameraScreen', () => {
     await waitFor(() => expect(screen.getByTestId('zoom-level')).toHaveTextContent('1.0×'), { timeout: 3000 });
   });
 
+  it('sets no zoom until the camera has started (Android refuses one before that)', async () => {
+    mockCamera.started = true; // this camera never reports that it started
+    await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
+    expect(mockCamera.props?.zoom).toBeUndefined();
+    await act(async () => (mockCamera.props as unknown as { onStarted: () => void }).onStarted());
+    expect(mockCamera.props?.zoom).toBe(1);
+  });
+
   it('asks for the multi-lens back camera, so the visitor can zoom out to 0.5×', async () => {
     await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
     expect(mockCamera.deviceArgs).toEqual(['back', { physicalDevices: ['ultra-wide-angle', 'wide-angle', 'telephoto'] }]);
@@ -324,7 +341,7 @@ describe('CameraScreen', () => {
     mockCamera.device = { id: 'back', hasTorch: true, minZoom: 1, maxZoom: 30, zoomLensSwitchFactors: [2, 6] };
     await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
     expect(screen.getByTestId('zoom-level')).toHaveTextContent('1.0×');
-    expect(mockCamera.props?.zoom).toBe(2);
+    await waitFor(() => expect(mockCamera.props?.zoom).toBe(2));
     const area = screen.getByTestId('pinch-area');
     const touches = (gap: number) => ({
       touches: [

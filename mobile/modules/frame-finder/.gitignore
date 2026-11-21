@@ -1,0 +1,5 @@
+# Build output from Gradle / CMake / Xcode: made on each computer, never committed.
+android/build/
+android/.cxx/
+android/.gradle/
+ios/build/
