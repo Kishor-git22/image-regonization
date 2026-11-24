@@ -61,6 +61,16 @@ describe('readScanResult', () => {
     expect(readScanResult({ status: 'no_match' })).toEqual({ status: 'no_match' });
   });
 
+  it('reads the nearest artwork that comes with a no match', () => {
+    const result = readScanResult({ status: 'no_match', nearest: { ...artwork, artist: { name: 'Van Gogh' }, inliers: 11 } });
+    expect(result).toMatchObject({ status: 'no_match', nearest: { artwork: { id: 'met:436535' }, artist: { name: 'Van Gogh' } } });
+  });
+
+  it('ignores a nearest artwork that is missing or broken', () => {
+    expect(readScanResult({ status: 'no_match', nearest: null })).toEqual({ status: 'no_match' });
+    expect(readScanResult({ status: 'no_match', nearest: { title: 'no id' } })).toEqual({ status: 'no_match' });
+  });
+
   it('never sends the key to an image outside this API', () => {
     const result = readScanResult({
       status: 'candidates',

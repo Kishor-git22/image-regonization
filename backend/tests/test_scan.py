@@ -25,6 +25,7 @@ def test_valid_image_returns_no_match(client, auth, fmt):
         "candidates": [],
         "about": None,
         "duplicates": [],
+        "nearest": None,
     }
 
 
