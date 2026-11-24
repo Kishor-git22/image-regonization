@@ -1,7 +1,8 @@
 name: Claude review
 
-# Claude reviews every pull request from this repository and posts comments.
-# The token is a repository secret; the action is pinned to an exact commit. There are no
+# Claude reviews every pull request from this repository in five areas, each its own check,
+# and posts comments. The checks are advice: they stay green whatever they find; CI is the gate.
+# The token is a repository secret; the actions are pinned to exact commits. There are no
 # comment triggers ("@claude"): issue_comment runs are a known injection risk in CI.
 on:
   pull_request:
@@ -15,13 +16,52 @@ concurrency:
 
 jobs:
   review:
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository
+    name: ${{ matrix.area }}
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
       pull-requests: write
       id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - area: Security
+            heading: "🔒 Security review"
+            focus: |
+              Security only, against OWASP ASVS, the API Security Top 10 and MASVS (mobile/):
+              input validation at boundaries; authentication and authorization on every new or
+              changed endpoint; secrets, tokens or personal data in code, logs or errors; SSRF and
+              redirects on downloads; SQL built from strings; unsafe file handling; weakened
+              rate limits, CORS, TLS or security headers; new dependencies with known problems.
+          - area: Correctness
+            heading: "🐞 Correctness review"
+            focus: |
+              Correctness only: bugs, wrong logic, unhandled edge cases (empty, missing, very
+              large, concurrent), errors that are swallowed or hidden, resource leaks, and
+              behaviour that changed without the description saying so.
+          - area: Tests
+            heading: "🧪 Tests review"
+            focus: |
+              Tests only: every code change must have tests for its new behaviour and its edge
+              cases. Point out untested branches, weak or missing assertions, tests that would
+              pass even if the code were wrong, and tests that depend on local data or timing.
+          - area: Matcher
+            heading: "🎯 Matcher review"
+            focus: |
+              The artwork matcher only (files under ai/). First run `gh pr diff --name-only`; if no
+              file under ai/ changed, post one line saying there is nothing to review and stop.
+              Otherwise check: any risk of new wrong matches; thresholds changed without a
+              measurement in the description; evaluation or test-set changes that could flatter
+              results; slower scans; changes to stored data that need a re-index.
+          - area: Description
+            heading: "📝 Description review"
+            focus: |
+              The pull request description only: check that every claim in it (what changed,
+              numbers, test results, security notes) matches the code in the diff, and point out
+              changes the description leaves out.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,24 +70,19 @@ jobs:
       - uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          track_progress: true
           prompt: |
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}
 
-            Review this pull request for ArtLens: a FastAPI API (backend/), a Python matcher
-            (ai/, SIFT + RANSAC, visual words in Qdrant) and an Expo React Native app (mobile/).
-            Report only real problems, most severe first; say plainly if there are none.
+            You are one of five reviewers of this ArtLens pull request: a FastAPI API (backend/),
+            a Python artwork matcher (ai/) and an Expo React Native app (mobile/). Your area:
 
-            1. Correctness: bugs, edge cases, error handling that hides failures.
-            2. Security (OWASP ASVS, API Security Top 10, MASVS for the app): input validation,
-               auth on every endpoint, no secrets in code or logs, SSRF on downloads, safe SQL.
-            3. Tests: every code change needs tests for its new behaviour and edge cases.
-            4. Matcher changes: no new wrong matches; thresholds explained with measurements.
-            5. The PR description: its claims match the code.
+            ${{ matrix.focus }}
 
+            Stay strictly in your area; the other reviewers cover the rest. Report only real
+            problems, most severe first, each with the file and line and a concrete fix. If you
+            find nothing, say so in one line. Start your summary comment with "${{ matrix.heading }}".
             Use inline comments for specific lines and one summary comment. Never approve or
             request changes; comments only. Do not post secrets or tokens.
           claude_args: |
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
-
