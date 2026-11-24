@@ -17,7 +17,9 @@ concurrency:
 jobs:
   review:
     name: ${{ matrix.area }}
-    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    # Skips drafts, forks, and pull requests opened by bots (release-please releases, Dependabot
+    # updates): the action refuses bot-started runs, and those PRs only bump versions.
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type != 'Bot' && github.actor != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
