@@ -1,6 +1,6 @@
 # ArtLens KPI report
 
-Updated 24 Nov 2026, 11:26 UTC by the daily KPI job · covering 09 Nov 2026 to 24 Nov 2026.
+Updated 24 Nov 2026, 16:48 UTC by the daily KPI job · covering 09 Nov 2026 to 24 Nov 2026.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed |
@@ -115,7 +115,7 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Tue 24 Nov | 6 | 12 min | 7 | 100% | 3.6 min | 2 | 1 | 445 |
+| Tue 24 Nov | 6 | 12 min | 8 | 100% | 3.6 min | 2 | 1 | 445 |
 | Mon 23 Nov | 0 | — | 3 | 100% | 3.6 min | 0 | 0 | 438 |
 | Sun 22 Nov | 0 | — | 0 | — | — | 0 | 0 | 438 |
 | Sat 21 Nov | 4 | 4.7 h | 4 | 100% | 3.3 min | 1 | 0 | 438 |
@@ -135,7 +135,7 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 23 Nov – 29 Nov | 6 | 12 min | 10 | 100% | 3.6 min | 2 | 1 | 445 |
+| 23 Nov – 29 Nov | 6 | 12 min | 11 | 100% | 3.6 min | 2 | 1 | 445 |
 | 16 Nov – 22 Nov | 26 | 5 min | 34 | 100% | 3.2 min | 11 | 9 | 438 |
 | 09 Nov – 15 Nov | 68 | 3 min | 89 | 94% | 2.8 min | 31 | 30 | 392 |
 
@@ -143,14 +143,14 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 23 Nov – 06 Dec | 6 | 12 min | 10 | 100% | 3.6 min | 2 | 1 | 445 |
+| 23 Nov – 06 Dec | 6 | 12 min | 11 | 100% | 3.6 min | 2 | 1 | 445 |
 | 09 Nov – 22 Nov | 94 | 4 min | 123 | 96% | 2.9 min | 42 | 39 | 438 |
 
 ## Monthly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Nov 2026 | 100 | 4 min | 133 | 96% | 2.9 min | 44 | 40 | 445 |
+| Nov 2026 | 100 | 4 min | 134 | 96% | 2.9 min | 44 | 40 | 445 |
 
 ## Definitions
 
