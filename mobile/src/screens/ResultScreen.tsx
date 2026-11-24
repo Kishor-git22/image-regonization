@@ -238,13 +238,33 @@ const TIPS: { icon: 'resize-outline' | 'crop-outline' | 'sunny-outline' | 'phone
   { icon: 'phone-portrait-outline', text: 'Hold the phone straight and steady' },
 ];
 
-function NoMatch() {
+/** The closest artwork on a no-match: a picture and a label, never presented as the answer. */
+function Nearest({ choice, settings, device }: { choice: Choice } & Pick<ArtworkProps, 'settings' | 'device'>) {
+  const byline = artistLine(choice.artist);
+  return (
+    <View testID="nearest" style={styles.nearest} accessibilityRole="summary">
+      <Text style={shared.body}>
+        We couldn&apos;t confirm this artwork. The closest one we have is <Text style={styles.choiceTitle}>{choice.artwork.title}</Text>
+        {byline ? ` by ${byline}` : ''} — it&apos;s probably a different artwork.
+      </Text>
+      <View style={styles.nearestRow}>
+        <Image testID={`nearest-image-${choice.artwork.id}`} accessible={false} source={resultImage(settings, choice.artwork, device, false)} style={styles.thumb} resizeMode="cover" accessibilityIgnoresInvertColors />
+        <Text style={[shared.muted, styles.fill]} numberOfLines={2}>
+          {choice.artwork.source}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function NoMatch({ nearest, settings, device }: { nearest?: Choice } & Pick<ArtworkProps, 'settings' | 'device'>) {
   return (
     <View style={styles.noMatch}>
       <Ionicons name="search-outline" size={44} color={colors.muted} />
       <Text style={[shared.title, styles.centered]}>No match</Text>
       <Text style={[shared.body, styles.centered]}>Not found. Try stepping back a little.</Text>
       <Text style={[shared.muted, styles.centered]}>The artwork may not be in ArtLens yet, or the photo was unclear.</Text>
+      {nearest ? <Nearest choice={nearest} settings={settings} device={device} /> : null}
       <View style={styles.tips}>
         {TIPS.map((tip) => (
           <View key={tip.text} style={styles.tip}>
@@ -275,7 +295,7 @@ export function ResultScreen({ result, settings, device = {}, onDone }: ResultSc
         {result.status === 'candidates' && !choice ? (
           <Candidates candidates={result.candidates} settings={settings} device={device} onPick={setPicked} onNone={onDone} />
         ) : null}
-        {result.status === 'no_match' ? <NoMatch /> : null}
+        {result.status === 'no_match' ? <NoMatch nearest={result.nearest} settings={settings} device={device} /> : null}
       </ScrollView>
       <View style={styles.footer}>
         <Button label="Scan another" icon="scan-outline" onPress={onDone} />
@@ -285,6 +305,8 @@ export function ResultScreen({ result, settings, device = {}, onDone }: ResultSc
 }
 
 const styles = StyleSheet.create({
+  nearest: { alignSelf: 'stretch', gap: space.sm, padding: space.md, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.wall },
+  nearestRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
   badgeText: { color: colors.success, fontWeight: '700', fontSize: 13, letterSpacing: 1, textTransform: 'uppercase' },
   mat: {

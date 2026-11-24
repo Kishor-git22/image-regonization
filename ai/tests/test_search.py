@@ -610,3 +610,39 @@ def test_before_build_index_has_made_the_small_references_the_scan_answers_as_be
     client = WordHits([("met:1", 0.9)], collection_ready=False)
     assert search._lowres(dim_and_blurred(image), None, client) is None
     assert small_references.asked == []  # the missing collection is never queried
+
+
+# The nearest artwork on a no-match.
+
+
+def test_a_weak_candidate_is_offered_as_the_nearest_on_a_no_match():
+    result = _decide([candidate("a", search.NEAREST_MIN_INLIERS)], "vector")
+    assert result.status == "no_match"
+    assert result.artwork_id is None and result.candidates == []
+    assert result.nearest.artwork_id == "a"
+
+
+def test_too_little_evidence_gives_no_nearest():
+    assert _decide([candidate("a", search.NEAREST_MIN_INLIERS - 1)], "vector").nearest is None
+    assert _decide([], "vector").nearest is None
+
+
+def test_a_look_alike_with_no_footprint_is_never_the_nearest():
+    look_alike = Candidate(artwork_id="a", inliers=search.NEAREST_MIN_INLIERS + 2, score=0.9, coverage=0.0)
+    assert _decide([look_alike], "vector").nearest is None
+
+
+def test_matches_and_candidates_never_carry_a_nearest():
+    assert _decide([candidate("a", search.MATCH_INLIERS)], "vector").nearest is None
+    assert _decide([candidate("a", search.CANDIDATE_INLIERS)], "vector").nearest is None
+
+
+def test_the_stronger_nearest_of_the_two_tries_is_kept(two_tries):
+    weak = Result(status="no_match", confidence=0.0, route="words", nearest=Candidate("a", 8, 0.5))
+    strong = Result(status="no_match", confidence=0.0, route="words", nearest=Candidate("b", 11, 0.5))
+    two_tries(weak, strong)
+    result = search.search(b"x", None, None, None)
+    assert (result.status, result.nearest.artwork_id) == ("no_match", "b")
+    assert result.route == "words, nearest from words+light"
+    two_tries(strong, weak)
+    assert search.search(b"x", None, None, None).nearest.artwork_id == "b"

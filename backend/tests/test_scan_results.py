@@ -101,11 +101,31 @@ def test_candidates_are_returned_with_their_artists(client, auth, given):
     assert body["artwork"] is None
 
 
-def test_no_match_returns_nothing_about_any_artwork(client, auth, given):
+def test_no_match_without_a_nearest_returns_nothing_about_any_artwork(client, auth, given):
     given(Result(status="no_match", confidence=0.0))
     body = post(client, auth).json()
     assert body["status"] == "no_match"
     assert body["artwork"] is None and body["candidates"] == [] and body["about"] is None
+    assert body["nearest"] is None
+
+
+def test_no_match_carries_only_a_separate_nearest_artwork(client, auth, given):
+    near = Candidate(artwork_id="met:1", inliers=11, score=0.4)
+    given(Result(status="no_match", confidence=0.0, nearest=near), {"met:1": ARTWORK_ROW})
+    body = post(client, auth).json()
+    # Still a no-match: nothing is presented as the answer.
+    assert body["status"] == "no_match" and body["confidence"] == 0.0
+    assert body["artwork"] is None and body["candidates"] == [] and body["match_area"] is None
+    assert body["nearest"]["id"] == "met:1"
+    assert body["nearest"]["inliers"] == 11
+    assert "artist" in body["nearest"]
+
+
+def test_a_nearest_missing_from_the_catalog_is_never_sent(client, auth, given):
+    near = Candidate(artwork_id="met:gone", inliers=11, score=0.4)
+    given(Result(status="no_match", confidence=0.0, nearest=near), {})
+    body = post(client, auth).json()
+    assert body["status"] == "no_match" and body["nearest"] is None
 
 
 def test_a_match_missing_from_the_catalog_is_downgraded_rather_than_guessed(client, auth, given):

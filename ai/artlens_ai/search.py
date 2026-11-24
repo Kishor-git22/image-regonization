@@ -88,6 +88,12 @@ CANDIDATE_INLIERS = 12
 # works, the tightest right match (a zoom) covered 10.5%, and the one genuine wrong match
 # covered 0%: two different works sharing a mount. 2% leaves a 5x margin below real zooms.
 MIN_COVERAGE = 0.02
+# The least evidence for showing a nearest artwork on a no-match: the fewest matches a
+# homography can be built from. Weaker than this is noise, and no artwork is better than a
+# random one. 23 Nov 2026, 1,976 photos: 16 of 714 no-matches got a nearest (2%); 12 of 574
+# artworks we do not hold (all different works, 8-10 inliers) and 4 of 140 we hold (2 right,
+# at 8 and 10). Right and wrong nearest artworks score alike, so a higher floor only hides both.
+NEAREST_MIN_INLIERS = 8
 MAX_CANDIDATES = 3
 SKELETON_WEIGHT = 0.85
 # Lightness percentiles mapped to black and white when evening out a poor photo's light.
@@ -118,6 +124,8 @@ class Result:
     area: list[list[float]] | None = None
     candidates: list[Candidate] = field(default_factory=list)
     route: str = "vector"
+    # Only on "no_match": the closest artwork we found, shown as "it may not be the same".
+    nearest: Candidate | None = None
 
 
 def _confidence(inliers: int) -> float:
@@ -183,7 +191,8 @@ def _decide(checked: list[Candidate], route: str) -> Result:
             candidates=plausible[:MAX_CANDIDATES],
             route=route,
         )
-    return Result(status="no_match", confidence=0.0, route=route)
+    nearest = best if best.inliers >= NEAREST_MIN_INLIERS else None
+    return Result(status="no_match", confidence=0.0, route=route, nearest=nearest)
 
 
 def even_out_light(image: np.ndarray) -> np.ndarray:
@@ -229,7 +238,13 @@ def search(
             return small
     if first.status == "no_match" and second.status == "candidates":
         return replace(second, route=f"{second.route}+light")
+    if first.status == second.status == "no_match" and _stronger(second.nearest, first.nearest):
+        return replace(first, nearest=second.nearest, route=f"{first.route}, nearest from {second.route}+light")
     return first
+
+
+def _stronger(candidate: Candidate | None, than: Candidate | None) -> bool:
+    return candidate is not None and (than is None or candidate.inliers > than.inliers)
 
 
 def _lowres(image: np.ndarray, settings: Settings, client: QdrantClient) -> Result | None:

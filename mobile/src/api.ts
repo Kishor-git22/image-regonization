@@ -45,7 +45,7 @@ export interface Candidate {
 export type ScanResult =
   | { status: 'match'; artwork: Artwork; artist: Artist | null; duplicates: Candidate[]; matchArea?: Area | null }
   | { status: 'candidates'; candidates: Candidate[] }
-  | { status: 'no_match' };
+  | { status: 'no_match'; nearest?: Candidate };
 
 /** A failure the user can read. `retry` says whether trying again might help. */
 export class ScanError extends Error {
@@ -175,7 +175,11 @@ export function readScanResult(body: unknown): ScanResult {
     const candidates = readCandidates(body.candidates);
     return candidates.length ? { status: 'candidates', candidates } : { status: 'no_match' };
   }
-  if (body.status === 'no_match') return { status: 'no_match' };
+  if (body.status === 'no_match') {
+    // The closest artwork, only ever shown as "it may not be the same".
+    const [nearest] = isRecord(body.nearest) ? readCandidates([body.nearest]) : [];
+    return nearest ? { status: 'no_match', nearest } : { status: 'no_match' };
+  }
   throw new ScanError('The server sent an unexpected answer.', true);
 }
 

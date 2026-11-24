@@ -676,6 +676,19 @@ describe('ResultScreen', () => {
     expect(screen.getByText('Step back a little so the whole artwork fits')).toBeTruthy();
     await fireEvent.press(screen.getByText('Scan another'));
     expect(onDone).toHaveBeenCalled();
+    expect(screen.queryByTestId('nearest')).toBeNull();
+  });
+
+  it('shows the closest artwork on a no match, saying it is probably a different artwork', async () => {
+    await show({ status: 'no_match', nearest: { artwork, artist: { name: 'Vincent van Gogh', life: null } } });
+    expect(screen.getByText('No match')).toBeTruthy();
+    expect(screen.getByTestId('nearest')).toBeTruthy();
+    expect(screen.getByText(/couldn't confirm this artwork/)).toBeTruthy();
+    expect(screen.getByText(/probably a different artwork/)).toBeTruthy();
+    expect(screen.getByTestId(`nearest-image-${artwork.id}`)).toBeTruthy();
+    // Never offered as the answer: nothing to tap that says "this is it", and no match badge.
+    expect(screen.queryByRole('button', { name: /It is/ })).toBeNull();
+    expect(screen.queryByText('Match')).toBeNull();
   });
 });
 
