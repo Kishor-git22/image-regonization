@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.27.0](https://github.com/Kishor-git22/image-regonization/compare/v1.26.0...v1.27.0) (2026-11-24)
+
+
+### Features
+
+* show the nearest artwork on a no-match, marked as probably different ([c1eed8a](https://github.com/Kishor-git22/image-regonization/commit/c1eed8ad9647dbaf850421b3c080bd1d1123f1f0))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([548df47](https://github.com/Kishor-git22/image-regonization/commit/548df4741cd6d50fe2750db4cff706ab8e10b514))
+* **kpi:** update the KPI report ([243e549](https://github.com/Kishor-git22/image-regonization/commit/243e549a902d0379c34a16bce3c8aa61ff5aa0bd))
+* post the Claude reviews as pull request reviews ([31dbd74](https://github.com/Kishor-git22/image-regonization/commit/31dbd74ad264f101400cf58914bd3d25102a14ef))
+* review every pull request with Claude ([72fa6a3](https://github.com/Kishor-git22/image-regonization/commit/72fa6a379aa76ae8485145cb526db30bdd3859e2))
+* review every pull request with Claude ([a7d36f2](https://github.com/Kishor-git22/image-regonization/commit/a7d36f2a3c23c9bfb141ebf6340aa08df0bfb3ad))
+* split the Claude review into five areas ([bde00a5](https://github.com/Kishor-git22/image-regonization/commit/bde00a54289cca1c40562dc624b6b2e0a6431f6b))
+
 ## [1.26.0](https://github.com/Kishor-git22/image-regonization/compare/v1.25.1...v1.26.0) (2026-11-21)
 
 
