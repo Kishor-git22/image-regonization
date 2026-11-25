@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.27.1](https://github.com/Kishor-git22/image-regonization/compare/v1.27.0...v1.27.1) (2026-11-24)
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([57429a9](https://github.com/Kishor-git22/image-regonization/commit/57429a95425779d154699b37470a72566819f3ae))
+* skip the Claude review on bot pull requests ([c5f5656](https://github.com/Kishor-git22/image-regonization/commit/c5f565651380ea6e5f9be70d27afa11ca7019f77))
+* skip the Claude review on bot pull requests ([96127aa](https://github.com/Kishor-git22/image-regonization/commit/96127aa1cfcb5f9b877d17a78d0238645a70f96b))
+
 ## [1.27.0](https://github.com/Kishor-git22/image-regonization/compare/v1.26.0...v1.27.0) (2026-11-24)
 
 
