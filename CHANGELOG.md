@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.28.2](https://github.com/Kishor-git22/image-regonization/compare/v1.28.1...v1.28.2) (2026-11-25)
+
+
+### Bug Fixes
+
+* **api:** cap image pixels and concurrent decodes ([f90218b](https://github.com/Kishor-git22/image-regonization/commit/f90218b1f4ccb1d09578536cc47cfc6b4286857e))
+* **api:** rate limit before the slot, precise 404, test the real cap ([3ab6305](https://github.com/Kishor-git22/image-regonization/commit/3ab6305ac9e5617f30ff4254ba9ada9ea9a68185))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([12b0081](https://github.com/Kishor-git22/image-regonization/commit/12b00812e06d63bc68ad0a95449c847bd16cc008))
+
 ## [1.28.1](https://github.com/Kishor-git22/image-regonization/compare/v1.28.0...v1.28.1) (2026-11-25)
 
 
