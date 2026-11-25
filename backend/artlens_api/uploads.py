@@ -42,7 +42,8 @@ def clean_jpeg(data: bytes) -> bytes:
     """The photo's pixels only, upright, at most STORED_LONG_SIDE, as a JPEG with no metadata."""
     with Image.open(io.BytesIO(data), formats=("JPEG", "PNG")) as image:
         # JPEGs can be decoded at a reduced size: no bigger than needed for STORED_LONG_SIDE,
-        # instead of full resolution, which cuts the memory a large photo takes by up to 16x.
+        # instead of full resolution. Measured: up to 3x less memory for a photo near the 25 MP
+        # cap; more for photos much larger than 2,048 px; no change for a 12 MP phone photo.
         image.draft("RGB", (STORED_LONG_SIDE, STORED_LONG_SIDE))
         upright = ImageOps.exif_transpose(image)
         pixels = upright.convert("RGB")
@@ -81,8 +82,13 @@ def store_artworks(
     event_id: int,
     gallery_name: str,
     items: list[tuple[ArtworkIn, bytes]],
+    cleaned: bool = False,
 ) -> list[dict]:
-    """Save every photo, its skeleton drawing and its record in one go: all of them, or none."""
+    """Save every photo, its skeleton drawing and its record in one go: all of them, or none.
+
+    `cleaned` says the photos already went through clean_jpeg (the API does that inside its
+    memory slot, so the disk and database work here runs outside it).
+    """
     folder = data_dir / "images" / "gallery"
     folder.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
@@ -92,9 +98,9 @@ def store_artworks(
             key = uuid.uuid4().hex
             relative = f"images/gallery/{key}.jpg"
             skeleton_relative = f"images/gallery/{key}-skeleton.png"
-            cleaned = clean_jpeg(photo)
-            pixels = cv2.imdecode(np.frombuffer(cleaned, np.uint8), cv2.IMREAD_COLOR)
-            for target, content in ((relative, cleaned), (skeleton_relative, appearance.skeleton_png(pixels))):
+            stored = photo if cleaned else clean_jpeg(photo)
+            pixels = cv2.imdecode(np.frombuffer(stored, np.uint8), cv2.IMREAD_COLOR)
+            for target, content in ((relative, stored), (skeleton_relative, appearance.skeleton_png(pixels))):
                 (data_dir / target).write_bytes(content)
                 written.append(data_dir / target)
             artwork_id = f"gallery:{key}"

@@ -144,6 +144,10 @@ export async function uploadArtworks(
   }
   if (!response.ok) {
     if (response.status === 422) throw new UploadError(detailOf(body) ?? 'Some details are missing or too long.');
+    // A busy server says when to retry; uploads switched off on the server send no Retry-After.
+    if (response.status === 503 && response.headers?.get('Retry-After')) {
+      throw new UploadError('The server is busy. Try again in a moment.');
+    }
     throw new UploadError(MESSAGES[response.status] ?? 'ArtLens had a problem. Nothing was saved; try again.');
   }
   const artworks = typeof body === 'object' && body !== null ? (body as Record<string, unknown>).artworks : null;

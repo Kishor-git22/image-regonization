@@ -1,6 +1,7 @@
 import hmac
 import io
 import logging
+import math
 import re
 import threading
 import time
@@ -140,7 +141,9 @@ def decode_slot(slots: threading.BoundedSemaphore | None = None) -> Iterator[Non
     slots = slots or _decode_slots
     if not slots.acquire(timeout=DECODE_WAIT_SECONDS):
         raise HTTPException(
-            status_code=503, detail="Server busy, try again shortly", headers={"Retry-After": str(DECODE_WAIT_SECONDS)}
+            status_code=503,
+            detail="Server busy, try again shortly",
+            headers={"Retry-After": str(math.ceil(DECODE_WAIT_SECONDS))},
         )
     try:
         yield
@@ -407,18 +410,25 @@ def upload_artworks(
         raise HTTPException(status_code=422, detail="Every photo needs a title, an artist and a medium") from exc
     if len(items) != len(images):
         raise HTTPException(status_code=422, detail="Each photo needs its own details")
-    # The photos are checked before the database connection opens, so no connection sits idle
-    # in a transaction while waiting for a slot.
+    # A cheap event check first, on a short connection: an unknown event costs no decoding.
+    with gallery_connection(clients["ai"]) as connection:
+        found = uploads.event_gallery(connection, event_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Event not found")
+    _, gallery_name = found
+    # Only the memory-heavy part holds the slot: checking and shrinking the photos. No database
+    # connection is open while waiting for it, and the disk and database work runs after it.
     with decode_slot(_upload_slots):
-        photos = [read_image(image) for image in images]
-        with gallery_connection(clients["ai"]) as connection:
-            found = uploads.event_gallery(connection, event_id)
-            if found is None:
-                raise HTTPException(status_code=404, detail="Event not found")
-            _, gallery_name = found
-            saved = uploads.store_artworks(
-                connection, clients["ai"].data_dir, event_id, gallery_name, list(zip(items, photos, strict=True))
-            )
+        photos = [uploads.clean_jpeg(read_image(image)) for image in images]
+    with gallery_connection(clients["ai"]) as connection:
+        saved = uploads.store_artworks(
+            connection,
+            clients["ai"].data_dir,
+            event_id,
+            gallery_name,
+            list(zip(items, photos, strict=True)),
+            cleaned=True,
+        )
     logger.info("%d artworks added to event %s from %s", len(saved), event_id, client)
     return {"artworks": [make_scannable(clients, artwork) for artwork in saved]}
 

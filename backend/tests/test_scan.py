@@ -108,12 +108,15 @@ def test_an_image_with_too_many_pixels_is_refused_before_decoding(client, auth, 
     assert decoded == []  # refused from the header, never fully decoded
 
 
-def test_an_image_just_under_the_pixel_cap_is_accepted(client, auth):
-    assert post(client, auth, content=make_image("JPEG", (5000, 5000))).status_code == 200
+@pytest.mark.parametrize(("size", "status"), [((100, 100), 200), ((101, 100), 422)])
+def test_the_pixel_cap_boundary(client, auth, monkeypatch, size, status):
+    monkeypatch.setattr(main, "MAX_PIXELS", 10_000)  # small, so CI never decodes a 25 MP image
+    response = post(client, auth, content=make_image("PNG", size))
+    assert response.status_code == status
 
 
 def test_when_every_decode_slot_is_busy_a_scan_gets_503_to_retry(client, auth, monkeypatch):
-    monkeypatch.setattr(main, "DECODE_WAIT_SECONDS", 0)
+    monkeypatch.setattr(main, "DECODE_WAIT_SECONDS", 0.05)
     held = [main._decode_slots.acquire(timeout=1) for _ in range(main.MAX_CONCURRENT_DECODES)]
     try:
         response = post(client, auth)
@@ -121,7 +124,7 @@ def test_when_every_decode_slot_is_busy_a_scan_gets_503_to_retry(client, auth, m
         for _ in held:
             main._decode_slots.release()
     assert response.status_code == 503
-    assert response.headers["Retry-After"] == "0"
+    assert response.headers["Retry-After"] == "1"  # whole seconds, as HTTP requires
     assert response.json()["detail"] == "Server busy, try again shortly"
 
 
@@ -142,15 +145,6 @@ def _all_free(slots, count) -> bool:
         if ok:
             slots.release()
     return all(taken)
-
-
-def test_a_busy_scan_is_told_to_retry_after_the_real_wait(client, auth, monkeypatch):
-    real_acquire = main._decode_slots.acquire
-    monkeypatch.setattr(main._decode_slots, "acquire", lambda timeout=None: False)
-    response = post(client, auth)
-    monkeypatch.setattr(main._decode_slots, "acquire", real_acquire)
-    assert response.status_code == 503
-    assert response.headers["Retry-After"] == str(main.DECODE_WAIT_SECONDS) == "10"
 
 
 def test_a_scan_slot_is_given_back_after_a_decode_failure(client, auth):

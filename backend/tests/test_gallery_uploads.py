@@ -57,22 +57,29 @@ def test_big_photos_are_stored_at_most_2048_pixels():
         assert max(image.size) == 2048
 
 
-def test_a_large_jpeg_is_decoded_at_reduced_size_and_still_stored_at_2048(monkeypatch):
+@pytest.mark.parametrize(
+    ("size", "decoded"),
+    [
+        ((8000, 6000), (4000, 3000)),  # halved: still at least 2,048 px on the short side
+        ((1000, 800), (1000, 800)),  # small photo: decoded as it is, never upscaled
+    ],
+)
+def test_a_jpeg_is_decoded_no_smaller_than_needed_for_2048(monkeypatch, size, decoded):
     from PIL import JpegImagePlugin
 
     sizes = []
     original_draft = JpegImagePlugin.JpegImageFile.draft
 
-    def recording(self, mode, size):
-        result = original_draft(self, mode, size)
+    def recording(self, mode, target):
+        result = original_draft(self, mode, target)
         sizes.append(self.size)
         return result
 
     monkeypatch.setattr(JpegImagePlugin.JpegImageFile, "draft", recording)
-    stored = uploads.clean_jpeg(make_image(size=(8000, 6000)))
-    assert sizes and max(sizes[0]) < 8000  # decoded below full resolution
+    stored = uploads.clean_jpeg(make_image(size=size))
+    assert sizes == [decoded]
     with Image.open(io.BytesIO(stored)) as image:
-        assert max(image.size) == 2048
+        assert max(image.size) == min(max(size), 2048)
         assert not image.getexif()
 
 
@@ -328,38 +335,83 @@ def fake_event(monkeypatch):
     monkeypatch.setattr(uploads, "event_gallery", lambda connection, event_id: (1, "Gallery"))
 
 
-def test_a_busy_upload_is_told_to_retry_and_never_opens_the_database(client, fake_event, monkeypatch):
-    monkeypatch.setattr(main, "gallery_connection", lambda settings: pytest.fail("database opened while waiting"))
-    monkeypatch.setattr(main._upload_slots, "acquire", lambda timeout=None: False)
+def test_a_busy_upload_is_told_to_retry_with_no_database_connection_open(client, fake_event, monkeypatch):
+    from contextlib import contextmanager
+
+    open_now = []
+
+    @contextmanager
+    def tracked(settings):
+        open_now.append(1)
+        try:
+            yield object()
+        finally:
+            open_now.pop()
+
+    monkeypatch.setattr(main, "gallery_connection", tracked)
+    waited_with = []
+
+    def busy(timeout=None):
+        waited_with.append(len(open_now))
+        return False
+
+    monkeypatch.setattr(main._upload_slots, "acquire", busy)
     response = upload(client, 1, [make_image()], [GOOD])
     assert response.status_code == 503
     assert response.headers["Retry-After"] == "10"
+    assert waited_with == [0]  # no connection was open while waiting for the slot
 
 
-def test_uploads_have_their_own_slot_and_leave_the_scan_slots_free(client, fake_event, monkeypatch):
-    seen = []
+def test_an_unknown_event_is_404_before_any_photo_is_decoded(client, monkeypatch):
+    from contextlib import nullcontext
 
-    def store(*args):
-        # Take each scan slot without waiting and give back only what was taken.
+    monkeypatch.setattr(main, "gallery_connection", lambda settings: nullcontext(object()))
+    monkeypatch.setattr(uploads, "event_gallery", lambda connection, event_id: None)
+    monkeypatch.setattr(main, "read_image", lambda image: pytest.fail("a photo was decoded"))
+    assert upload(client, 999, [make_image()], [GOOD]).status_code == 404
+
+
+def test_uploads_shrink_photos_in_their_own_slot_and_save_outside_it(client, fake_event, monkeypatch):
+    during_shrink, during_save = [], []
+    real_clean = uploads.clean_jpeg
+
+    def scan_slots_free() -> bool:
         taken = [main._decode_slots.acquire(blocking=False) for _ in range(main.MAX_CONCURRENT_DECODES)]
         for ok in taken:
             if ok:
                 main._decode_slots.release()
-        seen.append(all(taken))
+        return all(taken)
+
+    def shrinking(data):
+        during_shrink.append((scan_slots_free(), main._upload_slots.acquire(blocking=False)))
+        return real_clean(data)
+
+    def store(connection, data_dir, event_id, gallery, items, cleaned=False):
+        free = main._upload_slots.acquire(blocking=False)
+        if free:
+            main._upload_slots.release()
+        during_save.append((cleaned, free))
         raise RuntimeError("stop here")
 
+    monkeypatch.setattr(uploads, "clean_jpeg", shrinking)
     monkeypatch.setattr(uploads, "store_artworks", store)
     assert upload(client, 1, [make_image()], [GOOD]).status_code == 500
-    assert seen == [True]  # all scan slots were free during the upload
+    assert during_shrink == [(True, False)]  # scans' slots free; the upload slot held while shrinking
+    assert during_save == [(True, True)]  # saved already shrunk, with the upload slot released
 
 
-def test_an_upload_slot_is_given_back_when_saving_fails(client, fake_event, monkeypatch):
-    def failing(*args):
-        raise RuntimeError("disk full")
-
-    monkeypatch.setattr(uploads, "store_artworks", failing)
-    response = upload(client, 1, [make_image()], [GOOD])
-    assert response.status_code == 500 and "disk full" not in response.text
+@pytest.mark.parametrize("failure", ["store", "event", "photo"])
+def test_the_upload_slot_is_given_back_after_every_failure(client, fake_event, monkeypatch, failure):
+    if failure == "store":
+        monkeypatch.setattr(uploads, "store_artworks", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("disk full")))
+        photo, expected = make_image(), 500
+    elif failure == "event":
+        monkeypatch.setattr(uploads, "event_gallery", lambda connection, event_id: None)
+        photo, expected = make_image(), 404
+    else:
+        photo, expected = make_image()[:100], 422
+    response = upload(client, 1, [photo], [GOOD])
+    assert response.status_code == expected and "disk full" not in response.text
     assert main._upload_slots.acquire(blocking=False)
     main._upload_slots.release()
 
