@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.28.1](https://github.com/Kishor-git22/image-regonization/compare/v1.28.0...v1.28.1) (2026-11-25)
+
+
+### Maintenance
+
+* findings on the changed lines only; Claude approves clean PRs ([2a8a8bf](https://github.com/Kishor-git22/image-regonization/commit/2a8a8bf0885b72097040baa6c0ebaab8c6bf8d29))
+* findings on the changed lines only; Claude approves clean PRs ([e166337](https://github.com/Kishor-git22/image-regonization/commit/e166337e7af8861fedb16abc51c329711d2e09d9))
+* **kpi:** update the KPI report ([7deef2b](https://github.com/Kishor-git22/image-regonization/commit/7deef2bb4de710b7210b3c473b845dcbcd0d178e))
+
 ## [1.28.0](https://github.com/Kishor-git22/image-regonization/compare/v1.27.2...v1.28.0) (2026-11-25)
 
 
