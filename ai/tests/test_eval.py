@@ -509,3 +509,110 @@ def test_the_eval_command_fetches_unknown_artworks_and_stops(monkeypatch, tmp_pa
     assert _run_main(monkeypatch, tmp_path, ["--fetch-unknown", "4"]) == []
     assert "'stored': 4" in capsys.readouterr().out
     assert not list((tmp_path / "eval").glob("*.json"))
+
+
+# The nearest artwork shown on a no-match (#149).
+
+
+def _no_match_with_nearest(monkeypatch, artwork_id: str, inliers: int = 9) -> None:
+    near = Candidate(artwork_id=artwork_id, inliers=inliers, score=0.4)
+    _matcher(monkeypatch, Result(status="no_match", confidence=0.0, route="words", nearest=near))
+
+
+def test_the_nearest_is_saved_with_the_photo(monkeypatch, tmp_path):
+    _no_match_with_nearest(monkeypatch, "met:5", inliers=10)
+    (record,) = evaluation.evaluate([("met:1", "zoomed", b"x")], _settings(tmp_path), groups={})["queries"]
+    assert (record["nearest"], record["nearest_inliers"], record["outcome"]) == ("met:5", 10, "missed")
+
+
+def test_a_photo_without_a_nearest_saves_none(monkeypatch, tmp_path):
+    _matcher(monkeypatch, Result(status="no_match", confidence=0.0))
+    (record,) = evaluation.evaluate([("met:1", "zoomed", b"x")], _settings(tmp_path), groups={})["queries"]
+    assert "nearest" not in record and "nearest_inliers" not in record
+
+
+def test_an_unknown_artwork_with_a_nearest_is_counted_and_still_correctly_refused(monkeypatch, tmp_path):
+    _no_match_with_nearest(monkeypatch, "met:5")
+    outcome = evaluation.evaluate([("none:aic:9", "full", b"x")], _settings(tmp_path), groups={})
+    assert outcome["by_view"]["full"]["correct_refusals"] == 1
+    assert outcome["totals"]["false_matches_unknown"] == 0
+    assert outcome["totals"]["nearest_shown_unknown"] == 1
+    assert outcome["totals"]["nearest_shown_known"] == 0
+
+
+def test_a_known_miss_whose_nearest_is_the_right_artwork_counts_as_right(monkeypatch, tmp_path):
+    _no_match_with_nearest(monkeypatch, "met:1")
+    totals = evaluation.evaluate([("met:1", "oldcam", b"x")], _settings(tmp_path), groups={})["totals"]
+    assert (totals["nearest_shown_known"], totals["nearest_right_known"], totals["no_match_known"]) == (1, 1, 1)
+    assert totals["recall_1"] == 0.0  # a nearest is never a hit
+
+
+def test_another_record_of_the_same_artwork_as_nearest_counts_as_right(monkeypatch, tmp_path):
+    _no_match_with_nearest(monkeypatch, "aic:131611")
+    groups = {"aic:131611": "aic:131611", "aic:131612": "aic:131611"}
+    totals = evaluation.evaluate([("aic:131612", "partial", b"x")], _settings(tmp_path), groups=groups)["totals"]
+    assert totals["nearest_right_known"] == 1
+
+
+def test_a_known_miss_whose_nearest_is_another_artwork_is_not_right(monkeypatch, tmp_path):
+    _no_match_with_nearest(monkeypatch, "met:2")
+    totals = evaluation.evaluate([("met:1", "oldcam", b"x")], _settings(tmp_path), groups={})["totals"]
+    assert (totals["nearest_shown_known"], totals["nearest_right_known"]) == (1, 0)
+
+
+def test_the_report_and_the_kpi_row_show_the_nearest(monkeypatch, tmp_path):
+    _no_match_with_nearest(monkeypatch, "met:5")
+    queries = [("none:aic:9", "full", b"x"), ("met:1", "oldcam", b"y"), ("met:5", "oldcam", b"z")]
+    result = evaluation.evaluate(queries, _settings(tmp_path), groups={}) | {"source": "synthetic-2-unknown-1"}
+    report = evaluation.report(result)
+    assert "nearest shown: unknown 1 of 1 (not in the catalog, so a different work)" in report
+    assert "known no-matches 2 of 2, 1 right" in report
+    row = evaluation.kpi_row(result, "Nearest", "measured", 10)
+    assert (row["nearest_shown_unknown"], row["nearest_unknown_rate"]) == (1, 1.0)
+    assert (row["no_match_known"], row["nearest_shown_known"], row["nearest_right_known"]) == (2, 2, 1)
+
+
+def test_a_candidate_miss_is_not_counted_among_the_no_matches(monkeypatch, tmp_path):
+    miss = Result(
+        status="candidates", confidence=0.2, candidates=[Candidate(artwork_id="met:9", inliers=13, score=0.4)]
+    )
+    near = Result(status="no_match", confidence=0.0, nearest=Candidate(artwork_id="met:2", inliers=9, score=0.4))
+    answers = iter([miss, near])
+    monkeypatch.setattr(evaluation.search, "search", lambda *_: next(answers))
+    monkeypatch.setattr(evaluation.index, "qdrant", lambda settings: None)
+    monkeypatch.setattr(evaluation.index, "valkey", lambda settings: None)
+    queries = [("met:1", "zoomed", b"x"), ("met:2", "zoomed", b"y")]
+    totals = evaluation.evaluate(queries, _settings(tmp_path), groups={})["totals"]
+    # Both photos missed, but only the plain no-match could show a nearest.
+    assert (totals["no_match_known"], totals["nearest_shown_known"], totals["nearest_right_known"]) == (1, 1, 1)
+
+
+def test_an_older_result_without_nearest_figures_leaves_the_columns_empty():
+    row = evaluation.kpi_row(_result(), "Visual words", "own vocabulary", 10088)
+    names = (
+        "nearest_shown_unknown",
+        "nearest_unknown_rate",
+        "no_match_known",
+        "nearest_shown_known",
+        "nearest_right_known",
+    )
+    assert [row[name] for name in names] == [""] * len(names)
+
+
+def test_a_run_without_unknown_artworks_leaves_the_unknown_figures_out(monkeypatch, tmp_path):
+    _no_match_with_nearest(monkeypatch, "met:1")
+    result = evaluation.evaluate([("met:1", "oldcam", b"x")], _settings(tmp_path), groups={}) | {
+        "source": "synthetic-1"
+    }
+    report = evaluation.report(result)
+    assert "nearest shown: known no-matches 1 of 1, 1 right" in report
+    assert "unknown 0 of 0" not in report
+    row = evaluation.kpi_row(result, "Nearest", "measured", 10)
+    assert (row["nearest_shown_unknown"], row["nearest_unknown_rate"]) == ("", "")
+    assert (row["no_match_known"], row["nearest_shown_known"], row["nearest_right_known"]) == (1, 1, 1)
+
+
+def test_an_unknown_artwork_refused_without_a_nearest_is_not_counted(monkeypatch, tmp_path):
+    _matcher(monkeypatch, Result(status="no_match", confidence=0.0))
+    totals = evaluation.evaluate([("none:aic:9", "full", b"x")], _settings(tmp_path), groups={})["totals"]
+    assert (totals["nearest_shown_unknown"], totals["false_matches_unknown"]) == (0, 0)
