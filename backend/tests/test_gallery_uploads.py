@@ -58,6 +58,44 @@ def test_big_photos_are_stored_at_most_2048_pixels():
 
 
 @pytest.mark.parametrize(
+    ("size", "decoded"),
+    [
+        ((8000, 6000), (4000, 3000)),  # halved: still at least 2,048 px on the short side
+        ((1000, 800), (1000, 800)),  # small photo: decoded as it is, never upscaled
+    ],
+)
+def test_a_jpeg_is_decoded_no_smaller_than_needed_for_2048(monkeypatch, size, decoded):
+    from PIL import JpegImagePlugin
+
+    sizes = []
+    original_draft = JpegImagePlugin.JpegImageFile.draft
+
+    def recording(self, mode, target):
+        result = original_draft(self, mode, target)
+        sizes.append(self.size)
+        return result
+
+    monkeypatch.setattr(JpegImagePlugin.JpegImageFile, "draft", recording)
+    stored = uploads.clean_jpeg(make_image(size=size))
+    assert sizes == [decoded]
+    with Image.open(io.BytesIO(stored)) as image:
+        assert max(image.size) == min(max(size), 2048)
+        assert not image.getexif()
+
+
+def test_an_upload_photo_with_too_many_pixels_is_refused_and_nothing_is_stored(client, monkeypatch):
+    from contextlib import nullcontext
+
+    monkeypatch.setattr(main, "gallery_connection", lambda settings: nullcontext(object()))
+    monkeypatch.setattr(uploads, "event_gallery", lambda connection, event_id: (1, "Gallery"))
+    monkeypatch.setattr(uploads, "store_artworks", lambda *args: pytest.fail("a photo was stored"))
+    monkeypatch.setattr(main, "MAX_PIXELS", 10_000)  # small cap, small image: same check, light in CI
+    response = upload(client, 1, [make_image("PNG", (200, 200))], [GOOD])
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Image has too many pixels"
+
+
+@pytest.mark.parametrize(
     "change",
     [{"title": ""}, {"artist": "  "}, {"medium": "x" * 201}, {"price": "x" * 61}, {"extra": "no"}],
 )
@@ -288,3 +326,187 @@ def test_a_new_artwork_is_indexed_straight_away(live, database, monkeypatch):
 def test_a_failed_upload_leaves_no_skeleton_behind(live, database):
     upload(live, _event(database), [make_image(), b"not an image"], [GOOD, GOOD])
     assert not list((database.data_dir / "images" / "gallery").glob("*"))
+
+
+@pytest.fixture
+def fake_event(monkeypatch):
+    from contextlib import nullcontext
+
+    monkeypatch.setattr(main, "gallery_connection", lambda settings: nullcontext(object()))
+    monkeypatch.setattr(uploads, "event_gallery", lambda connection, event_id: (1, "Gallery"))
+
+
+def test_a_busy_upload_is_told_to_retry_with_no_database_connection_open(client, fake_event, monkeypatch):
+    from contextlib import contextmanager
+
+    open_now = []
+
+    @contextmanager
+    def tracked(settings):
+        open_now.append(1)
+        try:
+            yield object()
+        finally:
+            open_now.pop()
+
+    monkeypatch.setattr(main, "gallery_connection", tracked)
+    waited_with = []
+
+    def busy(timeout=None):
+        waited_with.append(len(open_now))
+        return False
+
+    monkeypatch.setattr(main._upload_slots, "acquire", busy)
+    response = upload(client, 1, [make_image()], [GOOD])
+    assert response.status_code == 503
+    assert response.headers["Retry-After"] == str(main.UPLOAD_WAIT_SECONDS)
+    assert waited_with == [0]  # no connection was open while waiting for the slot
+
+
+def test_an_unknown_event_is_404_before_any_photo_is_decoded(client, monkeypatch):
+    from contextlib import nullcontext
+
+    monkeypatch.setattr(main, "gallery_connection", lambda settings: nullcontext(object()))
+    monkeypatch.setattr(uploads, "event_gallery", lambda connection, event_id: None)
+    monkeypatch.setattr(main, "read_image", lambda image: pytest.fail("a photo was decoded"))
+    assert upload(client, 999, [make_image()], [GOOD]).status_code == 404
+
+
+def test_uploads_shrink_photos_in_their_own_slot_and_save_outside_it(client, fake_event, monkeypatch):
+    during_shrink, during_save = [], []
+    real_clean = uploads.clean_jpeg
+
+    def scan_slots_free() -> bool:
+        taken = [main._decode_slots.acquire(blocking=False) for _ in range(main.MAX_CONCURRENT_DECODES)]
+        for ok in taken:
+            if ok:
+                main._decode_slots.release()
+        return all(taken)
+
+    def shrinking(data):
+        free = main._upload_slots.acquire(blocking=False)
+        if free:
+            main._upload_slots.release()
+        during_shrink.append((scan_slots_free(), free))
+        return real_clean(data)
+
+    def store(connection, data_dir, event_id, gallery, items, cleaned=False):
+        free = main._upload_slots.acquire(blocking=False)
+        if free:
+            main._upload_slots.release()
+        during_save.append((cleaned, free))
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(uploads, "clean_jpeg", shrinking)
+    monkeypatch.setattr(uploads, "store_artworks", store)
+    assert upload(client, 1, [make_image()], [GOOD]).status_code == 500
+    assert during_shrink == [(True, False)]  # scans' slots free; the upload slot held while shrinking
+    assert during_save == [(True, True)]  # saved already shrunk, with the upload slot released
+
+
+@pytest.mark.parametrize("failure", ["store", "photo"])
+def test_the_upload_slot_is_given_back_after_a_failure(client, fake_event, monkeypatch, failure):
+    held_while_reading = []
+    real_read = main.read_image
+
+    def reading(image):
+        free = main._upload_slots.acquire(blocking=False)
+        if free:
+            main._upload_slots.release()  # never keep a slot the test took itself
+        held_while_reading.append(not free)
+        return real_read(image)
+
+    monkeypatch.setattr(main, "read_image", reading)
+    if failure == "store":
+        monkeypatch.setattr(uploads, "store_artworks", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("disk full")))
+        photo, expected = make_image(), 500
+    else:
+        photo, expected = make_image()[:100], 422  # a broken photo, refused inside the slot
+    response = upload(client, 1, [photo], [GOOD])
+    assert response.status_code == expected and "disk full" not in response.text
+    assert held_while_reading == [True]  # the slot really was held during the failure
+    assert main._upload_slots.acquire(blocking=False)  # and is free again
+    main._upload_slots.release()
+
+
+def test_an_event_removed_before_saving_is_a_404_not_a_500(client, fake_event, monkeypatch):
+    import psycopg
+
+    class EventKey(psycopg.errors.ForeignKeyViolation):
+        @property
+        def diag(self):
+            return type("Diag", (), {"constraint_name": main.EVENT_FOREIGN_KEY})()
+
+    def vanished(*args, **kwargs):
+        raise EventKey("event gone")
+
+    monkeypatch.setattr(uploads, "store_artworks", vanished)
+    response = upload(client, 1, [make_image()], [GOOD])
+    assert response.status_code == 404 and response.json()["detail"] == "Event not found"
+
+
+def test_uploads_wait_longer_than_scans_for_a_slot(client, fake_event, monkeypatch):
+    waits = []
+    monkeypatch.setattr(main._upload_slots, "acquire", lambda timeout=None: waits.append(timeout) or False)
+    response = upload(client, 1, [make_image()], [GOOD])
+    assert response.status_code == 503
+    assert waits == [main.UPLOAD_WAIT_SECONDS] and main.UPLOAD_WAIT_SECONDS > main.DECODE_WAIT_SECONDS
+    assert response.headers["Retry-After"] == str(main.UPLOAD_WAIT_SECONDS)
+
+
+def test_a_rotated_large_jpeg_keeps_its_orientation_after_the_reduced_decode():
+    # 8000 x 6000 landscape pixels, tagged "rotate 90" (EXIF 6): it must be stored portrait.
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    buffer = io.BytesIO()
+    Image.new("RGB", (8000, 6000), "teal").save(buffer, "JPEG", exif=exif.tobytes())
+    with Image.open(io.BytesIO(uploads.clean_jpeg(buffer.getvalue()))) as image:
+        assert image.size == (1536, 2048)
+
+
+def test_only_a_removed_event_becomes_a_404(client, fake_event, monkeypatch):
+    import psycopg
+
+    class OtherKey(psycopg.errors.ForeignKeyViolation):
+        @property
+        def diag(self):
+            return type("Diag", (), {"constraint_name": "artworks_artist_id_fkey"})()
+
+    monkeypatch.setattr(uploads, "store_artworks", lambda *a, **k: (_ for _ in ()).throw(OtherKey("artist gone")))
+    response = upload(client, 1, [make_image()], [GOOD])
+    assert response.status_code == 500  # a real error, not "Event not found"
+    assert "artist gone" not in response.text
+
+
+class FakeConnection:
+    """Answers the artist lookup and records nothing else: enough to run store_artworks."""
+
+    def execute(self, *_args):
+        return self
+
+    def fetchone(self):
+        return (1,)
+
+    def commit(self):
+        pass
+
+    def rollback(self):
+        pass
+
+
+@pytest.mark.parametrize(("cleaned", "calls"), [(True, 0), (False, 2)])
+def test_store_artworks_cleans_only_photos_not_cleaned_yet(tmp_path, monkeypatch, cleaned, calls):
+    photos = [make_image(size=(40, 30)), make_image(size=(30, 40))]
+    seen = []
+    real_clean = uploads.clean_jpeg
+    monkeypatch.setattr(uploads, "clean_jpeg", lambda data: seen.append(data) or real_clean(data))
+    items = [(uploads.ArtworkIn(**GOOD), photo) for photo in photos]
+
+    saved = uploads.store_artworks(FakeConnection(), tmp_path, 1, "Gallery", items, cleaned=cleaned)
+
+    assert len(seen) == calls
+    stored = [(tmp_path / artwork["image_path"]).read_bytes() for artwork in saved]
+    if cleaned:
+        assert stored == photos
+    else:
+        assert seen == photos
