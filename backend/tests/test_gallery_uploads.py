@@ -384,7 +384,10 @@ def test_uploads_shrink_photos_in_their_own_slot_and_save_outside_it(client, fak
         return all(taken)
 
     def shrinking(data):
-        during_shrink.append((scan_slots_free(), main._upload_slots.acquire(blocking=False)))
+        free = main._upload_slots.acquire(blocking=False)
+        if free:
+            main._upload_slots.release()
+        during_shrink.append((scan_slots_free(), free))
         return real_clean(data)
 
     def store(connection, data_dir, event_id, gallery, items, cleaned=False):

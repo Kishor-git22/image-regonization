@@ -201,10 +201,14 @@ def one_bit_png(size: tuple[int, int]) -> bytes:
     return buffer.getvalue()
 
 
-@pytest.mark.parametrize(("size", "status"), [((5000, 5000), 200), ((5001, 5000), 422), ((6000, 5000), 422)])
-def test_the_real_25_megapixel_cap(client, auth, size, status):
+def test_the_pixel_cap_is_25_megapixels():
     assert main.MAX_PIXELS == 25_000_000
+
+
+# Only refusals: they are turned away from the header, so CI never decodes a 25 MP image.
+# The exact-equality case (allowed at the cap) is in test_the_pixel_cap_boundary.
+@pytest.mark.parametrize("size", [(5001, 5000), (6000, 5000)])
+def test_the_real_25_megapixel_cap(client, auth, size):
     response = post(client, auth, content=one_bit_png(size))
-    assert response.status_code == status
-    if status == 422:
-        assert response.json()["detail"] == "Image has too many pixels"
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Image has too many pixels"
