@@ -1,7 +1,9 @@
 name: Claude review
 
-# Claude reviews every pull request from this repository in five areas, each its own check,
-# and posts each as a pull request review (type: comment), so it shows under Reviewers. The checks are advice: they stay green whatever they find; CI is the gate.
+# Claude reviews every pull request from this repository in five areas, each its own check.
+# Findings are inline comments on the changed lines only ("Files changed"); a clean area posts
+# nothing. When all five finish with no comment on the latest commit, a plain script (not the AI)
+# lets Claude approve. The checks are advice: they stay green whatever they find; CI is the gate.
 # The token is a repository secret; the actions are pinned to exact commits. There are no
 # comment triggers ("@claude"): issue_comment runs are a known injection risk in CI.
 on:
@@ -54,7 +56,7 @@ jobs:
             heading: "🎯 Matcher review"
             focus: |
               The artwork matcher only (files under ai/). First run `gh pr diff --name-only`; if no
-              file under ai/ changed, post one line saying there is nothing to review and stop.
+              file under ai/ changed, post nothing and stop.
               Otherwise check: any risk of new wrong matches; thresholds changed without a
               measurement in the description; evaluation or test-set changes that could flatter
               results; slower scans; changes to stored data that need a re-index.
@@ -85,16 +87,67 @@ jobs:
             problems, each with a concrete fix.
 
             Put EVERY finding as an inline comment on the exact changed line it concerns, using
-            the inline comment tool, so it appears in the "Files changed" tab. A finding not tied
-            to one line (a missing test, a wrong claim in the description) goes on the changed line
-            it is most about. Never put finding details in the summary.
+            the inline comment tool, so it appears in the "Files changed" tab. Start each comment
+            with "${{ matrix.heading }}:". A finding not tied to one line (a missing test, a wrong
+            claim in the description) goes on the changed line it is most about.
 
-            Then post one short summary as a pull request review of type comment, one line only,
-            starting with "${{ matrix.heading }}": either "N findings, see the comments on the
-            changed lines" or "no problems found":
-            gh pr review ${{ github.event.pull_request.number }} --comment --body "<one line>"
-            Never approve or request changes. Do not post secrets or tokens.
-          # Only a "comment" review is allowed: gh refuses --approve or --request-changes alongside
-          # --comment, so the prefix below cannot approve or block a pull request.
+            Post nothing else: no summary, no review, no pull request comment. If you find
+            nothing, post nothing. Never approve or request changes. Do not post secrets or tokens.
+          # Inline comments only: the review cannot approve, block or comment on the overview.
           claude_args: |
-            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr review ${{ github.event.pull_request.number }} --comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr diff:*),Bash(gh pr view:*)"
+
+  approve:
+    name: Approve
+    needs: review
+    # Only when all five reviews ran and succeeded, for the same pull requests the reviews cover.
+    if: ${{ needs.review.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      # The decision is plain code, not the AI: text in a pull request can never talk it into an
+      # approval. It counts only claude[bot]'s inline comments made on the latest commit (older ones
+      # that GitHub carries forward onto unchanged lines don't count: this run's reviews decide).
+      - name: Check that the reviews left no comment
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          current=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
+          if [ "$current" != "$HEAD" ]; then
+            echo "A newer commit arrived; its own run decides."
+            echo "clean=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          findings=$(gh api --paginate "repos/$REPO/pulls/$PR/comments" \
+            --jq "[.[] | select(.user.login == \"claude[bot]\" and .original_commit_id == \"$HEAD\")] | length" \
+            | awk '{ total += $1 } END { print total + 0 }')
+          echo "Claude review comments on $HEAD: $findings"
+          if [ "$findings" -eq 0 ]; then
+            echo "clean=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "clean=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: ${{ steps.gate.outputs.clean == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - if: ${{ steps.gate.outputs.clean == 'true' }}
+        uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            Approve pull request ${{ github.event.pull_request.number }} with exactly this command and nothing else:
+            gh pr review ${{ github.event.pull_request.number }} --approve --body "All five Claude reviews passed with no findings."
+          # The only command allowed: approving this pull request with that body.
+          claude_args: |
+            --allowedTools "Bash(gh pr review ${{ github.event.pull_request.number }} --approve:*)"
