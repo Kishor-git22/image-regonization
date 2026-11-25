@@ -19,7 +19,7 @@ Updated daily by a GitHub Action · last run 25 Nov 2026, 04:12 UTC · [full rep
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Releases |
 |---|---|---|---|---|---|---|---|
-| **90%** 🟢 | **1** 🔴 | **3,496 ms** 🔴 | **10,045** | **445** | **96%** 🟢 | **4 min** 🟢 | **45** |
+| **90%** 🟢 | **1** 🔴 | **3,496 ms** 🔴 | **10,045** | **445** | **96%** 🟢 | **4 min** 🟢 | **46** |
 
 ![Recognition by view](docs/kpi/recall.svg)
 
