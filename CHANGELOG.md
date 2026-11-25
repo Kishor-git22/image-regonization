@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.28.0](https://github.com/Kishor-git22/image-regonization/compare/v1.27.2...v1.28.0) (2026-11-25)
+
+
+### Features
+
+* **eval:** measure the nearest artwork shown on a no-match ([6442050](https://github.com/Kishor-git22/image-regonization/commit/644205018df25ccbe3666265e446b959709244df))
+* **eval:** measure the nearest artwork shown on a no-match ([d94070b](https://github.com/Kishor-git22/image-regonization/commit/d94070b5368aa8d1bfbae39fffbbb06268d2e5bc))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([77f7ecf](https://github.com/Kishor-git22/image-regonization/commit/77f7ecf59f2f560cdacdff148b52670636b8764d))
+* put Claude review findings on the changed lines ([203861f](https://github.com/Kishor-git22/image-regonization/commit/203861f3c30ad36a74839fa05fd0edd93827bfb0))
+
 ## [1.27.2](https://github.com/Kishor-git22/image-regonization/compare/v1.27.1...v1.27.2) (2026-11-25)
 
 
