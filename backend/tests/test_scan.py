@@ -98,7 +98,7 @@ def test_unexpected_error_does_not_leak_details(client, auth, monkeypatch):
 
 def test_an_image_with_too_many_pixels_is_refused_before_decoding(client, auth, monkeypatch):
     # 6000 x 5000 = 30 MP: each side is within 64-8000 px, the total is over the cap.
-    # A small cap and a small image: the header check is the same, without a 30 MP image in CI.
+    # A small cap and a small image exercise the check cheaply; the real cap is tested below.
     monkeypatch.setattr(main, "MAX_PIXELS", 10_000)
     image = make_image("PNG", (200, 200))
     decoded = []
@@ -183,14 +183,28 @@ def test_a_jpeg_is_checked_at_reduced_size_but_a_truncated_one_is_still_refused(
     assert post(client, auth, content=image[: len(image) // 2]).status_code == 422
 
 
-def test_a_busy_scan_does_not_use_up_the_rate_limit(client, auth, monkeypatch):
-    counted = []
-    monkeypatch.setattr(main, "allow", lambda *args, **kwargs: counted.append(1) or True)
-    monkeypatch.setattr(main, "DECODE_WAIT_SECONDS", 0.05)
-    held = [main._decode_slots.acquire(timeout=1) for _ in range(main.MAX_CONCURRENT_DECODES)]
-    try:
-        assert post(client, auth).status_code == 503
-    finally:
-        for _ in held:
-            main._decode_slots.release()
-    assert counted == []  # turned away before the scan was counted
+def test_a_scan_is_rate_limited_before_it_waits_for_a_slot(client, auth, monkeypatch):
+    monkeypatch.setattr(main, "allow", lambda *args, **kwargs: False)
+    monkeypatch.setattr(main._decode_slots, "acquire", lambda timeout=None: pytest.fail("waited for a slot"))
+    # An over-limit caller is turned away at once and never holds or waits for a slot.
+    assert post(client, auth).status_code == 429
+
+
+def one_bit_png(size: tuple[int, int]) -> bytes:
+    """A black-and-white PNG: a few KB on disk however many pixels its header claims."""
+    import io
+
+    from PIL import Image
+
+    buffer = io.BytesIO()
+    Image.new("1", size).save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize(("size", "status"), [((5000, 5000), 200), ((5001, 5000), 422), ((6000, 5000), 422)])
+def test_the_real_25_megapixel_cap(client, auth, size, status):
+    assert main.MAX_PIXELS == 25_000_000
+    response = post(client, auth, content=one_bit_png(size))
+    assert response.status_code == status
+    if status == 422:
+        assert response.json()["detail"] == "Image has too many pixels"

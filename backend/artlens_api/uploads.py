@@ -42,8 +42,8 @@ def clean_jpeg(data: bytes) -> bytes:
     """The photo's pixels only, upright, at most STORED_LONG_SIDE, as a JPEG with no metadata."""
     with Image.open(io.BytesIO(data), formats=("JPEG", "PNG")) as image:
         # JPEGs can be decoded at a reduced size: no bigger than needed for STORED_LONG_SIDE,
-        # instead of full resolution. Measured: up to 3x less memory for a photo near the 25 MP
-        # cap; more for photos much larger than 2,048 px; no change for a 12 MP phone photo.
+        # instead of full resolution. Measured on the whole upload path: 184 -> 107 MB (about 1.7x)
+        # for a 24.6 MP photo; no change for a 12 MP phone photo, which can't go smaller.
         image.draft("RGB", (STORED_LONG_SIDE, STORED_LONG_SIDE))
         upright = ImageOps.exif_transpose(image)
         pixels = upright.convert("RGB")

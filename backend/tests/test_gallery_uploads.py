@@ -429,8 +429,13 @@ def test_the_upload_slot_is_given_back_after_a_failure(client, fake_event, monke
 def test_an_event_removed_before_saving_is_a_404_not_a_500(client, fake_event, monkeypatch):
     import psycopg
 
+    class EventKey(psycopg.errors.ForeignKeyViolation):
+        @property
+        def diag(self):
+            return type("Diag", (), {"constraint_name": main.EVENT_FOREIGN_KEY})()
+
     def vanished(*args, **kwargs):
-        raise psycopg.errors.ForeignKeyViolation("event gone")
+        raise EventKey("event gone")
 
     monkeypatch.setattr(uploads, "store_artworks", vanished)
     response = upload(client, 1, [make_image()], [GOOD])
@@ -454,3 +459,17 @@ def test_a_rotated_large_jpeg_keeps_its_orientation_after_the_reduced_decode():
     Image.new("RGB", (8000, 6000), "teal").save(buffer, "JPEG", exif=exif.tobytes())
     with Image.open(io.BytesIO(uploads.clean_jpeg(buffer.getvalue()))) as image:
         assert image.size == (1536, 2048)
+
+
+def test_only_a_removed_event_becomes_a_404(client, fake_event, monkeypatch):
+    import psycopg
+
+    class OtherKey(psycopg.errors.ForeignKeyViolation):
+        @property
+        def diag(self):
+            return type("Diag", (), {"constraint_name": "artworks_artist_id_fkey"})()
+
+    monkeypatch.setattr(uploads, "store_artworks", lambda *a, **k: (_ for _ in ()).throw(OtherKey("artist gone")))
+    response = upload(client, 1, [make_image()], [GOOD])
+    assert response.status_code == 500  # a real error, not "Event not found"
+    assert "artist gone" not in response.text

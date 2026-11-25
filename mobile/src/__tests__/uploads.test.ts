@@ -99,10 +99,17 @@ describe('uploading', () => {
     await expect(uploadArtworks(settings, 7, [draft()], true, { fetchImpl: busy, prepare })).rejects.toThrow(
       'The server is busy. Try again in a moment.',
     );
+    expect(busy).toHaveBeenCalledTimes(1); // shown to the person; not retried automatically
     const off = jest.fn(async () => ({ ok: false, status: 503, json: async () => ({}), headers: new Headers() }) as Response);
     await expect(uploadArtworks(settings, 7, [draft()], true, { fetchImpl: off, prepare })).rejects.toThrow(
       'Uploads are switched off on this server.',
     );
+    // A response with no headers object at all (some fetch mocks and older clients).
+    const bare = jest.fn(async () => ({ ok: false, status: 503, json: async () => ({}) }) as Response);
+    await expect(uploadArtworks(settings, 7, [draft()], true, { fetchImpl: bare, prepare })).rejects.toThrow(
+      'Uploads are switched off on this server.',
+    );
+    expect(bare).toHaveBeenCalledTimes(1);
   });
 
   it('explains a lost connection without the key', async () => {

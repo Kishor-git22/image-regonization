@@ -56,6 +56,8 @@ MAX_CONCURRENT_UPLOADS = 1
 DECODE_WAIT_SECONDS = 10
 # Uploads wait longer: a batch of up to 10 photos holds the single slot while they are shrunk.
 UPLOAD_WAIT_SECONDS = 30
+# The artworks table's reference to events (migration 004), named by Postgres.
+EVENT_FOREIGN_KEY = "artworks_event_id_fkey"
 _decode_slots = threading.BoundedSemaphore(MAX_CONCURRENT_DECODES)
 _upload_slots = threading.BoundedSemaphore(MAX_CONCURRENT_UPLOADS)
 IMAGE_MAGIC = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")
@@ -278,10 +280,11 @@ def scan(
     image: Annotated[UploadFile, File()],
     hint: Annotated[Literal["full", "partial", "signature", "screen"] | None, Form()] = None,
 ) -> ScanResponse:
-    # The slot comes first, so a scan turned away as busy (503) never uses up the caller's quota.
+    # Counted before waiting for a slot: a caller can't flood the slots without being throttled.
+    # A scan turned away as busy (503) still counts; its retry comes after Retry-After.
+    if not allow(clients["valkey"], api_key):
+        raise HTTPException(status_code=429, detail="Too many scans. Try again shortly.")
     with decode_slot():
-        if not allow(clients["valkey"], api_key):
-            raise HTTPException(status_code=429, detail="Too many scans. Try again shortly.")
         data = read_image(image)
         try:
             result = search.search(data, clients["ai"], clients["qdrant"], clients["valkey"])
@@ -440,7 +443,10 @@ def upload_artworks(
                 cleaned=True,
             )
         except psycopg.errors.ForeignKeyViolation as exc:
-            # The event was removed between the check and the save: nothing was stored.
+            # Only the event's own key means "the event was removed between the check and the
+            # save" (nothing was stored); any other broken reference is a real error.
+            if exc.diag.constraint_name != EVENT_FOREIGN_KEY:
+                raise
             raise HTTPException(status_code=404, detail="Event not found") from exc
     logger.info("%d artworks added to event %s from %s", len(saved), event_id, client)
     return {"artworks": [make_scannable(clients, artwork) for artwork in saved]}
