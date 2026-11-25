@@ -281,7 +281,8 @@ def scan(
     hint: Annotated[Literal["full", "partial", "signature", "screen"] | None, Form()] = None,
 ) -> ScanResponse:
     # Counted before waiting for a slot: a caller can't flood the slots without being throttled.
-    # A scan turned away as busy (503) still counts; its retry comes after Retry-After.
+    # A scan turned away as busy (503) still counts. The app ignores Retry-After and retries on its
+    # own backoff (1.5 s, then 3 s), so a busy spell can cost a caller up to 3 counted scans.
     if not allow(clients["valkey"], api_key):
         raise HTTPException(status_code=429, detail="Too many scans. Try again shortly.")
     with decode_slot():

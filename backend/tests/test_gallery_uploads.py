@@ -473,3 +473,37 @@ def test_only_a_removed_event_becomes_a_404(client, fake_event, monkeypatch):
     response = upload(client, 1, [make_image()], [GOOD])
     assert response.status_code == 500  # a real error, not "Event not found"
     assert "artist gone" not in response.text
+
+
+class FakeConnection:
+    """Answers the artist lookup and records nothing else: enough to run store_artworks."""
+
+    def execute(self, *_args):
+        return self
+
+    def fetchone(self):
+        return (1,)
+
+    def commit(self):
+        pass
+
+    def rollback(self):
+        pass
+
+
+@pytest.mark.parametrize(("cleaned", "calls"), [(True, 0), (False, 2)])
+def test_store_artworks_cleans_only_photos_not_cleaned_yet(tmp_path, monkeypatch, cleaned, calls):
+    photos = [make_image(size=(40, 30)), make_image(size=(30, 40))]
+    seen = []
+    real_clean = uploads.clean_jpeg
+    monkeypatch.setattr(uploads, "clean_jpeg", lambda data: seen.append(data) or real_clean(data))
+    items = [(uploads.ArtworkIn(**GOOD), photo) for photo in photos]
+
+    saved = uploads.store_artworks(FakeConnection(), tmp_path, 1, "Gallery", items, cleaned=cleaned)
+
+    assert len(seen) == calls
+    stored = [(tmp_path / artwork["image_path"]).read_bytes() for artwork in saved]
+    if cleaned:
+        assert stored == photos
+    else:
+        assert seen == photos
