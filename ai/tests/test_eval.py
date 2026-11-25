@@ -616,3 +616,7 @@ def test_an_unknown_artwork_refused_without_a_nearest_is_not_counted(monkeypatch
     _matcher(monkeypatch, Result(status="no_match", confidence=0.0))
     totals = evaluation.evaluate([("none:aic:9", "full", b"x")], _settings(tmp_path), groups={})["totals"]
     assert (totals["nearest_shown_unknown"], totals["false_matches_unknown"]) == (0, 0)
+
+
+def test_the_report_of_an_older_result_has_no_nearest_line():
+    assert "nearest shown" not in evaluation.report(_result())
