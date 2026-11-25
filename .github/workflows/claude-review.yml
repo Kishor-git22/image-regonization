@@ -82,10 +82,17 @@ jobs:
             ${{ matrix.focus }}
 
             Stay strictly in your area; the other reviewers cover the rest. Report only real
-            problems, most severe first, each with the file and line and a concrete fix. If you
-            find nothing, say so in one line. Use inline comments for specific lines. Post your
-            summary as a pull request review of type comment, starting with "${{ matrix.heading }}":
-            gh pr review ${{ github.event.pull_request.number }} --comment --body "<summary>"
+            problems, each with a concrete fix.
+
+            Put EVERY finding as an inline comment on the exact changed line it concerns, using
+            the inline comment tool, so it appears in the "Files changed" tab. A finding not tied
+            to one line (a missing test, a wrong claim in the description) goes on the changed line
+            it is most about. Never put finding details in the summary.
+
+            Then post one short summary as a pull request review of type comment, one line only,
+            starting with "${{ matrix.heading }}": either "N findings, see the comments on the
+            changed lines" or "no problems found":
+            gh pr review ${{ github.event.pull_request.number }} --comment --body "<one line>"
             Never approve or request changes. Do not post secrets or tokens.
           # Only a "comment" review is allowed: gh refuses --approve or --request-changes alongside
           # --comment, so the prefix below cannot approve or block a pull request.

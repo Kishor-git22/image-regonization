@@ -41,7 +41,8 @@ KPI_FIELDS = [
     "at", "date", "stage", "what_changed", "indexed_artworks", "queries", "match_inliers", "recall_overall",
     "recall_full", "recall_angled", "recall_screen", "recall_partial", "recall_zoomed",
     "recall_cluttered", "recall_oldcam", "not_sure_rate", "false_matches", "unknown_queries",
-    "false_matches_unknown", "p50_ms", "p95_ms", "evidence",
+    "false_matches_unknown", "nearest_shown_unknown", "nearest_unknown_rate", "no_match_known",
+    "nearest_shown_known", "nearest_right_known", "p50_ms", "p95_ms", "evidence",
 ]  # fmt: skip
 # Outcomes that count as the right answer when two runs are compared.
 RIGHT_OUTCOMES = frozenset({"hit", "correct_refusal"})
@@ -180,6 +181,10 @@ def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings, groups: 
             "route": result.route,
             "ms": round(elapsed, 1),
         }
+        if result.status == "no_match" and result.nearest is not None:
+            # The "closest we have, probably a different artwork" card the app would show.
+            record["nearest"] = result.nearest.artwork_id
+            record["nearest_inliers"] = result.nearest.inliers
         records.append(record)
 
         if not known:
@@ -196,6 +201,8 @@ def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings, groups: 
             else:
                 bucket["correct_refusal"] += 1
                 record["outcome"] = "correct_refusal"
+                # Still a correct refusal, but the app shows a different artwork as the closest.
+                bucket["nearest_unknown"] += "nearest" in record
             continue
 
         shortlist = [candidate.artwork_id for candidate in result.candidates]
@@ -222,7 +229,12 @@ def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings, groups: 
                 record["outcome"] = "missed"
         else:
             bucket["missed"] += 1
+            # Only a plain no-match can show a nearest; "missed" also counts candidate misses.
+            bucket["no_match"] += 1
             record["outcome"] = "missed"
+            if "nearest" in record:
+                bucket["nearest_known"] += 1
+                bucket["nearest_right"] += same_artwork(record["nearest"], expected_id)
 
     summary = {}
     for view_type, bucket in sorted(by_view.items()):
@@ -265,6 +277,10 @@ def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings, groups: 
             "false_matches_unknown": sum(bucket["false_match_unknown"] for bucket in by_view.values()),
             "false_candidates_unknown": sum(bucket["false_candidates"] for bucket in by_view.values()),
             "duplicate_records": sum(bucket["duplicate_record"] for bucket in by_view.values()),
+            "nearest_shown_unknown": sum(bucket["nearest_unknown"] for bucket in by_view.values()),
+            "nearest_shown_known": sum(bucket["nearest_known"] for bucket in by_view.values()),
+            "nearest_right_known": sum(bucket["nearest_right"] for bucket in by_view.values()),
+            "no_match_known": sum(bucket["no_match"] for bucket in by_view.values()),
             "p50_ms": _percentile(all_latencies, 0.5),
             "p95_ms": _percentile(all_latencies, 0.95),
         },
@@ -325,6 +341,18 @@ def report(result: dict) -> str:
             f"\nnot in the catalog {totals['unknown_queries']}  wrongly matched {totals['false_matches_unknown']}"
             f"  wrongly offered {totals.get('false_candidates_unknown', 0)}"
         )
+    if "nearest_shown_known" in totals:
+        parts = []
+        if totals.get("unknown_queries"):
+            parts.append(
+                f"unknown {totals['nearest_shown_unknown']} of {totals['unknown_queries']}"
+                " (not in the catalog, so a different work)"
+            )
+        parts.append(
+            f"known no-matches {totals['nearest_shown_known']} of {totals.get('no_match_known', 0)},"
+            f" {totals['nearest_right_known']} right"
+        )
+        headline += "\nnearest shown: " + "; ".join(parts)
     lines = [
         headline,
         "",
@@ -362,9 +390,32 @@ def kpi_row(result: dict, stage: str, what_changed: str, indexed: int) -> dict:
         "false_matches": totals["false_matches"],
         "unknown_queries": totals.get("unknown_queries", 0) or "",
         "false_matches_unknown": totals["false_matches_unknown"] if totals.get("unknown_queries") else "",
+        **_nearest_columns(totals),
         "p50_ms": totals["p50_ms"],
         "p95_ms": totals["p95_ms"],
         "evidence": f"saved eval run ({result.get('source', 'unknown')})",
+    }
+
+
+def _nearest_columns(totals: dict) -> dict:
+    """The nearest-artwork figures as plain numbers; empty for runs made before they existed."""
+    names = (
+        "nearest_shown_unknown",
+        "nearest_unknown_rate",
+        "no_match_known",
+        "nearest_shown_known",
+        "nearest_right_known",
+    )
+    if "nearest_shown_known" not in totals:
+        return dict.fromkeys(names, "")
+    unknown = totals.get("unknown_queries") or 0
+    return {
+        "nearest_shown_unknown": totals["nearest_shown_unknown"] if unknown else "",
+        # A rate, so runs with different numbers of unknown photos can be compared.
+        "nearest_unknown_rate": round(totals["nearest_shown_unknown"] / unknown, 3) if unknown else "",
+        "no_match_known": totals["no_match_known"],
+        "nearest_shown_known": totals["nearest_shown_known"],
+        "nearest_right_known": totals["nearest_right_known"],
     }
 
 
