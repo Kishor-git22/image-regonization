@@ -89,7 +89,8 @@ def test_an_upload_photo_with_too_many_pixels_is_refused_and_nothing_is_stored(c
     monkeypatch.setattr(main, "gallery_connection", lambda settings: nullcontext(object()))
     monkeypatch.setattr(uploads, "event_gallery", lambda connection, event_id: (1, "Gallery"))
     monkeypatch.setattr(uploads, "store_artworks", lambda *args: pytest.fail("a photo was stored"))
-    response = upload(client, 1, [make_image("PNG", (6000, 5000))], [GOOD])
+    monkeypatch.setattr(main, "MAX_PIXELS", 10_000)  # small cap, small image: same check, light in CI
+    response = upload(client, 1, [make_image("PNG", (200, 200))], [GOOD])
     assert response.status_code == 422
     assert response.json()["detail"] == "Image has too many pixels"
 
@@ -358,7 +359,7 @@ def test_a_busy_upload_is_told_to_retry_with_no_database_connection_open(client,
     monkeypatch.setattr(main._upload_slots, "acquire", busy)
     response = upload(client, 1, [make_image()], [GOOD])
     assert response.status_code == 503
-    assert response.headers["Retry-After"] == "10"
+    assert response.headers["Retry-After"] == str(main.UPLOAD_WAIT_SECONDS)
     assert waited_with == [0]  # no connection was open while waiting for the slot
 
 
@@ -400,20 +401,49 @@ def test_uploads_shrink_photos_in_their_own_slot_and_save_outside_it(client, fak
     assert during_save == [(True, True)]  # saved already shrunk, with the upload slot released
 
 
-@pytest.mark.parametrize("failure", ["store", "event", "photo"])
-def test_the_upload_slot_is_given_back_after_every_failure(client, fake_event, monkeypatch, failure):
+@pytest.mark.parametrize("failure", ["store", "photo"])
+def test_the_upload_slot_is_given_back_after_a_failure(client, fake_event, monkeypatch, failure):
+    held_while_reading = []
+    real_read = main.read_image
+
+    def reading(image):
+        free = main._upload_slots.acquire(blocking=False)
+        if free:
+            main._upload_slots.release()  # never keep a slot the test took itself
+        held_while_reading.append(not free)
+        return real_read(image)
+
+    monkeypatch.setattr(main, "read_image", reading)
     if failure == "store":
         monkeypatch.setattr(uploads, "store_artworks", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("disk full")))
         photo, expected = make_image(), 500
-    elif failure == "event":
-        monkeypatch.setattr(uploads, "event_gallery", lambda connection, event_id: None)
-        photo, expected = make_image(), 404
     else:
-        photo, expected = make_image()[:100], 422
+        photo, expected = make_image()[:100], 422  # a broken photo, refused inside the slot
     response = upload(client, 1, [photo], [GOOD])
     assert response.status_code == expected and "disk full" not in response.text
-    assert main._upload_slots.acquire(blocking=False)
+    assert held_while_reading == [True]  # the slot really was held during the failure
+    assert main._upload_slots.acquire(blocking=False)  # and is free again
     main._upload_slots.release()
+
+
+def test_an_event_removed_before_saving_is_a_404_not_a_500(client, fake_event, monkeypatch):
+    import psycopg
+
+    def vanished(*args, **kwargs):
+        raise psycopg.errors.ForeignKeyViolation("event gone")
+
+    monkeypatch.setattr(uploads, "store_artworks", vanished)
+    response = upload(client, 1, [make_image()], [GOOD])
+    assert response.status_code == 404 and response.json()["detail"] == "Event not found"
+
+
+def test_uploads_wait_longer_than_scans_for_a_slot(client, fake_event, monkeypatch):
+    waits = []
+    monkeypatch.setattr(main._upload_slots, "acquire", lambda timeout=None: waits.append(timeout) or False)
+    response = upload(client, 1, [make_image()], [GOOD])
+    assert response.status_code == 503
+    assert waits == [main.UPLOAD_WAIT_SECONDS] and main.UPLOAD_WAIT_SECONDS > main.DECODE_WAIT_SECONDS
+    assert response.headers["Retry-After"] == str(main.UPLOAD_WAIT_SECONDS)
 
 
 def test_a_rotated_large_jpeg_keeps_its_orientation_after_the_reduced_decode():

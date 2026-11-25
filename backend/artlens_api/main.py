@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from contextlib import asynccontextmanager, contextmanager
 from typing import Annotated, Literal
 
+import psycopg
 from artlens_ai import build_index, index, search
 from artlens_ai.fingerprint import ImageError
 from artlens_ai.settings import Settings as AiSettings
@@ -53,6 +54,8 @@ MAX_PIXELS = 25_000_000
 MAX_CONCURRENT_DECODES = 4
 MAX_CONCURRENT_UPLOADS = 1
 DECODE_WAIT_SECONDS = 10
+# Uploads wait longer: a batch of up to 10 photos holds the single slot while they are shrunk.
+UPLOAD_WAIT_SECONDS = 30
 _decode_slots = threading.BoundedSemaphore(MAX_CONCURRENT_DECODES)
 _upload_slots = threading.BoundedSemaphore(MAX_CONCURRENT_UPLOADS)
 IMAGE_MAGIC = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")
@@ -136,14 +139,15 @@ def catalog_connection(ai_settings: AiSettings):
 
 
 @contextmanager
-def decode_slot(slots: threading.BoundedSemaphore | None = None) -> Iterator[None]:
+def decode_slot(slots: threading.BoundedSemaphore | None = None, wait: float | None = None) -> Iterator[None]:
     """Hold one slot for heavy image work (the scans' slots by default), or answer 503."""
     slots = slots or _decode_slots
-    if not slots.acquire(timeout=DECODE_WAIT_SECONDS):
+    wait = DECODE_WAIT_SECONDS if wait is None else wait
+    if not slots.acquire(timeout=wait):
         raise HTTPException(
             status_code=503,
             detail="Server busy, try again shortly",
-            headers={"Retry-After": str(math.ceil(DECODE_WAIT_SECONDS))},
+            headers={"Retry-After": str(math.ceil(wait))},
         )
     try:
         yield
@@ -168,7 +172,11 @@ def read_image(upload: UploadFile) -> bytes:
                 )
             if width * height > MAX_PIXELS:
                 raise HTTPException(status_code=422, detail="Image has too many pixels")
-            image.load()  # full decode, after the size check, catches truncated files
+            # Decoding every byte catches truncated files. For a JPEG this runs at 1/8 scale, which
+            # still reads the whole file but holds 1/64 of the pixels; the matcher or clean_jpeg
+            # does the one real decode afterwards.
+            image.draft(image.mode, (max(1, width // 8), max(1, height // 8)))
+            image.load()
     except HTTPException:
         raise
     except Exception as exc:  # decoders raise many types on hostile input; all mean "not an image"
@@ -270,9 +278,10 @@ def scan(
     image: Annotated[UploadFile, File()],
     hint: Annotated[Literal["full", "partial", "signature", "screen"] | None, Form()] = None,
 ) -> ScanResponse:
-    if not allow(clients["valkey"], api_key):
-        raise HTTPException(status_code=429, detail="Too many scans. Try again shortly.")
+    # The slot comes first, so a scan turned away as busy (503) never uses up the caller's quota.
     with decode_slot():
+        if not allow(clients["valkey"], api_key):
+            raise HTTPException(status_code=429, detail="Too many scans. Try again shortly.")
         data = read_image(image)
         try:
             result = search.search(data, clients["ai"], clients["qdrant"], clients["valkey"])
@@ -418,17 +427,21 @@ def upload_artworks(
     _, gallery_name = found
     # Only the memory-heavy part holds the slot: checking and shrinking the photos. No database
     # connection is open while waiting for it, and the disk and database work runs after it.
-    with decode_slot(_upload_slots):
+    with decode_slot(_upload_slots, UPLOAD_WAIT_SECONDS):
         photos = [uploads.clean_jpeg(read_image(image)) for image in images]
     with gallery_connection(clients["ai"]) as connection:
-        saved = uploads.store_artworks(
-            connection,
-            clients["ai"].data_dir,
-            event_id,
-            gallery_name,
-            list(zip(items, photos, strict=True)),
-            cleaned=True,
-        )
+        try:
+            saved = uploads.store_artworks(
+                connection,
+                clients["ai"].data_dir,
+                event_id,
+                gallery_name,
+                list(zip(items, photos, strict=True)),
+                cleaned=True,
+            )
+        except psycopg.errors.ForeignKeyViolation as exc:
+            # The event was removed between the check and the save: nothing was stored.
+            raise HTTPException(status_code=404, detail="Event not found") from exc
     logger.info("%d artworks added to event %s from %s", len(saved), event_id, client)
     return {"artworks": [make_scannable(clients, artwork) for artwork in saved]}
 

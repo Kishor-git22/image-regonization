@@ -98,7 +98,9 @@ def test_unexpected_error_does_not_leak_details(client, auth, monkeypatch):
 
 def test_an_image_with_too_many_pixels_is_refused_before_decoding(client, auth, monkeypatch):
     # 6000 x 5000 = 30 MP: each side is within 64-8000 px, the total is over the cap.
-    image = make_image("PNG", (6000, 5000))
+    # A small cap and a small image: the header check is the same, without a 30 MP image in CI.
+    monkeypatch.setattr(main, "MAX_PIXELS", 10_000)
+    image = make_image("PNG", (200, 200))
     decoded = []
     original_load = main.Image.Image.load
     monkeypatch.setattr(main.Image.Image, "load", lambda self: decoded.append(1) or original_load(self))
@@ -162,3 +164,33 @@ def test_a_scan_slot_is_given_back_when_the_matcher_fails(client, auth, monkeypa
     monkeypatch.setattr(main.search, "search", failing)
     assert post(client, auth).status_code == 422
     assert _all_free(main._decode_slots, main.MAX_CONCURRENT_DECODES)
+
+
+def test_a_jpeg_is_checked_at_reduced_size_but_a_truncated_one_is_still_refused(client, auth, monkeypatch):
+    from PIL import JpegImagePlugin
+
+    loaded = []
+    original_load = JpegImagePlugin.JpegImageFile.load
+
+    def recording(self):
+        loaded.append(self.size)
+        return original_load(self)
+
+    monkeypatch.setattr(JpegImagePlugin.JpegImageFile, "load", recording)
+    assert post(client, auth, content=make_image(size=(1600, 1200))).status_code == 200
+    assert loaded[0] == (200, 150)  # validated at 1/8 scale, not full size
+    image = make_image(size=(1600, 1200))
+    assert post(client, auth, content=image[: len(image) // 2]).status_code == 422
+
+
+def test_a_busy_scan_does_not_use_up_the_rate_limit(client, auth, monkeypatch):
+    counted = []
+    monkeypatch.setattr(main, "allow", lambda *args, **kwargs: counted.append(1) or True)
+    monkeypatch.setattr(main, "DECODE_WAIT_SECONDS", 0.05)
+    held = [main._decode_slots.acquire(timeout=1) for _ in range(main.MAX_CONCURRENT_DECODES)]
+    try:
+        assert post(client, auth).status_code == 503
+    finally:
+        for _ in held:
+            main._decode_slots.release()
+    assert counted == []  # turned away before the scan was counted
