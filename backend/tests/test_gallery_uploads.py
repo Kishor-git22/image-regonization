@@ -57,6 +57,36 @@ def test_big_photos_are_stored_at_most_2048_pixels():
         assert max(image.size) == 2048
 
 
+def test_a_large_jpeg_is_decoded_at_reduced_size_and_still_stored_at_2048(monkeypatch):
+    from PIL import JpegImagePlugin
+
+    sizes = []
+    original_draft = JpegImagePlugin.JpegImageFile.draft
+
+    def recording(self, mode, size):
+        result = original_draft(self, mode, size)
+        sizes.append(self.size)
+        return result
+
+    monkeypatch.setattr(JpegImagePlugin.JpegImageFile, "draft", recording)
+    stored = uploads.clean_jpeg(make_image(size=(8000, 6000)))
+    assert sizes and max(sizes[0]) < 8000  # decoded below full resolution
+    with Image.open(io.BytesIO(stored)) as image:
+        assert max(image.size) == 2048
+        assert not image.getexif()
+
+
+def test_an_upload_photo_with_too_many_pixels_is_refused_and_nothing_is_stored(client, monkeypatch):
+    from contextlib import nullcontext
+
+    monkeypatch.setattr(main, "gallery_connection", lambda settings: nullcontext(object()))
+    monkeypatch.setattr(uploads, "event_gallery", lambda connection, event_id: (1, "Gallery"))
+    monkeypatch.setattr(uploads, "store_artworks", lambda *args: pytest.fail("a photo was stored"))
+    response = upload(client, 1, [make_image("PNG", (6000, 5000))], [GOOD])
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Image has too many pixels"
+
+
 @pytest.mark.parametrize(
     "change",
     [{"title": ""}, {"artist": "  "}, {"medium": "x" * 201}, {"price": "x" * 61}, {"extra": "no"}],
@@ -288,3 +318,57 @@ def test_a_new_artwork_is_indexed_straight_away(live, database, monkeypatch):
 def test_a_failed_upload_leaves_no_skeleton_behind(live, database):
     upload(live, _event(database), [make_image(), b"not an image"], [GOOD, GOOD])
     assert not list((database.data_dir / "images" / "gallery").glob("*"))
+
+
+@pytest.fixture
+def fake_event(monkeypatch):
+    from contextlib import nullcontext
+
+    monkeypatch.setattr(main, "gallery_connection", lambda settings: nullcontext(object()))
+    monkeypatch.setattr(uploads, "event_gallery", lambda connection, event_id: (1, "Gallery"))
+
+
+def test_a_busy_upload_is_told_to_retry_and_never_opens_the_database(client, fake_event, monkeypatch):
+    monkeypatch.setattr(main, "gallery_connection", lambda settings: pytest.fail("database opened while waiting"))
+    monkeypatch.setattr(main._upload_slots, "acquire", lambda timeout=None: False)
+    response = upload(client, 1, [make_image()], [GOOD])
+    assert response.status_code == 503
+    assert response.headers["Retry-After"] == "10"
+
+
+def test_uploads_have_their_own_slot_and_leave_the_scan_slots_free(client, fake_event, monkeypatch):
+    seen = []
+
+    def store(*args):
+        # Take each scan slot without waiting and give back only what was taken.
+        taken = [main._decode_slots.acquire(blocking=False) for _ in range(main.MAX_CONCURRENT_DECODES)]
+        for ok in taken:
+            if ok:
+                main._decode_slots.release()
+        seen.append(all(taken))
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(uploads, "store_artworks", store)
+    assert upload(client, 1, [make_image()], [GOOD]).status_code == 500
+    assert seen == [True]  # all scan slots were free during the upload
+
+
+def test_an_upload_slot_is_given_back_when_saving_fails(client, fake_event, monkeypatch):
+    def failing(*args):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(uploads, "store_artworks", failing)
+    response = upload(client, 1, [make_image()], [GOOD])
+    assert response.status_code == 500 and "disk full" not in response.text
+    assert main._upload_slots.acquire(blocking=False)
+    main._upload_slots.release()
+
+
+def test_a_rotated_large_jpeg_keeps_its_orientation_after_the_reduced_decode():
+    # 8000 x 6000 landscape pixels, tagged "rotate 90" (EXIF 6): it must be stored portrait.
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    buffer = io.BytesIO()
+    Image.new("RGB", (8000, 6000), "teal").save(buffer, "JPEG", exif=exif.tobytes())
+    with Image.open(io.BytesIO(uploads.clean_jpeg(buffer.getvalue()))) as image:
+        assert image.size == (1536, 2048)

@@ -2,8 +2,10 @@ import hmac
 import io
 import logging
 import re
+import threading
 import time
-from contextlib import asynccontextmanager
+from collections.abc import Iterator
+from contextlib import asynccontextmanager, contextmanager
 from typing import Annotated, Literal
 
 from artlens_ai import build_index, index, search
@@ -40,6 +42,18 @@ UPLOAD_BATCH_PATH = re.compile(r"^/v1/events/[^/]+/artworks$")
 MAX_BATCH_BYTES = uploads.MAX_PHOTOS * MAX_UPLOAD_BYTES + 256 * 1024
 MIN_SIDE_PX = 64
 MAX_SIDE_PX = 8000
+# Checked from the header before the full decode: an 8000 x 8000 PNG would otherwise take
+# about 192 MB of memory. Today's phones take 12-24 MP photos, so they all pass.
+MAX_PIXELS = 25_000_000
+# Heavy image work (decoding, matching, saving) allowed at once in this process. Beyond it a
+# request waits up to DECODE_WAIT_SECONDS, then gets a 503 to retry, instead of piling up in memory.
+# Upload batches (up to 10 photos and a database write) have their own single slot, so they can
+# never take the scans' capacity.
+MAX_CONCURRENT_DECODES = 4
+MAX_CONCURRENT_UPLOADS = 1
+DECODE_WAIT_SECONDS = 10
+_decode_slots = threading.BoundedSemaphore(MAX_CONCURRENT_DECODES)
+_upload_slots = threading.BoundedSemaphore(MAX_CONCURRENT_UPLOADS)
 IMAGE_MAGIC = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
@@ -120,6 +134,20 @@ def catalog_connection(ai_settings: AiSettings):
     return connect(ai_settings, user=ai_settings.api_postgres_user, password=ai_settings.api_postgres_password)
 
 
+@contextmanager
+def decode_slot(slots: threading.BoundedSemaphore | None = None) -> Iterator[None]:
+    """Hold one slot for heavy image work (the scans' slots by default), or answer 503."""
+    slots = slots or _decode_slots
+    if not slots.acquire(timeout=DECODE_WAIT_SECONDS):
+        raise HTTPException(
+            status_code=503, detail="Server busy, try again shortly", headers={"Retry-After": str(DECODE_WAIT_SECONDS)}
+        )
+    try:
+        yield
+    finally:
+        slots.release()
+
+
 def read_image(upload: UploadFile) -> bytes:
     """Return the upload's bytes once they are proven to be a sane JPEG or PNG."""
     data = upload.file.read(MAX_UPLOAD_BYTES + 1)
@@ -135,6 +163,8 @@ def read_image(upload: UploadFile) -> bytes:
                     status_code=422,
                     detail=f"Image sides must be between {MIN_SIDE_PX} and {MAX_SIDE_PX} pixels",
                 )
+            if width * height > MAX_PIXELS:
+                raise HTTPException(status_code=422, detail="Image has too many pixels")
             image.load()  # full decode, after the size check, catches truncated files
     except HTTPException:
         raise
@@ -239,11 +269,12 @@ def scan(
 ) -> ScanResponse:
     if not allow(clients["valkey"], api_key):
         raise HTTPException(status_code=429, detail="Too many scans. Try again shortly.")
-    data = read_image(image)
-    try:
-        result = search.search(data, clients["ai"], clients["qdrant"], clients["valkey"])
-    except ImageError as exc:
-        raise HTTPException(status_code=422, detail="Image could not be processed") from exc
+    with decode_slot():
+        data = read_image(image)
+        try:
+            result = search.search(data, clients["ai"], clients["qdrant"], clients["valkey"])
+        except ImageError as exc:
+            raise HTTPException(status_code=422, detail="Image could not be processed") from exc
     wanted = [result.artwork_id] if result.artwork_id else [c.artwork_id for c in result.candidates]
     if result.nearest is not None:
         wanted.append(result.nearest.artwork_id)
@@ -376,15 +407,18 @@ def upload_artworks(
         raise HTTPException(status_code=422, detail="Every photo needs a title, an artist and a medium") from exc
     if len(items) != len(images):
         raise HTTPException(status_code=422, detail="Each photo needs its own details")
-    with gallery_connection(clients["ai"]) as connection:
-        found = uploads.event_gallery(connection, event_id)
-        if found is None:
-            raise HTTPException(status_code=404, detail="Event not found")
-        _, gallery_name = found
+    # The photos are checked before the database connection opens, so no connection sits idle
+    # in a transaction while waiting for a slot.
+    with decode_slot(_upload_slots):
         photos = [read_image(image) for image in images]
-        saved = uploads.store_artworks(
-            connection, clients["ai"].data_dir, event_id, gallery_name, list(zip(items, photos, strict=True))
-        )
+        with gallery_connection(clients["ai"]) as connection:
+            found = uploads.event_gallery(connection, event_id)
+            if found is None:
+                raise HTTPException(status_code=404, detail="Event not found")
+            _, gallery_name = found
+            saved = uploads.store_artworks(
+                connection, clients["ai"].data_dir, event_id, gallery_name, list(zip(items, photos, strict=True))
+            )
     logger.info("%d artworks added to event %s from %s", len(saved), event_id, client)
     return {"artworks": [make_scannable(clients, artwork) for artwork in saved]}
 

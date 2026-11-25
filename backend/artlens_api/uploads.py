@@ -41,6 +41,9 @@ class ArtworkIn(BaseModel):
 def clean_jpeg(data: bytes) -> bytes:
     """The photo's pixels only, upright, at most STORED_LONG_SIDE, as a JPEG with no metadata."""
     with Image.open(io.BytesIO(data), formats=("JPEG", "PNG")) as image:
+        # JPEGs can be decoded at a reduced size: no bigger than needed for STORED_LONG_SIDE,
+        # instead of full resolution, which cuts the memory a large photo takes by up to 16x.
+        image.draft("RGB", (STORED_LONG_SIDE, STORED_LONG_SIDE))
         upright = ImageOps.exif_transpose(image)
         pixels = upright.convert("RGB")
     pixels.thumbnail((STORED_LONG_SIDE, STORED_LONG_SIDE))
