@@ -51,8 +51,14 @@ def test_one_network_is_refused_at_its_limit_even_with_many_keys(caller, many_ke
 
 
 def test_another_network_is_not_affected(caller, many_keys, no_match):
-    spread_scans(caller("203.0.113.7"), many_keys, main.SCANS_PER_CLIENT_PER_MINUTE + 1)
+    statuses = spread_scans(caller("203.0.113.7"), many_keys, main.SCANS_PER_CLIENT_PER_MINUTE + 1)
+    assert statuses[-1] == 429
     assert scan(caller("198.51.100.9"), many_keys[-1]).status_code == 200
+
+
+def test_an_ipv4_mapped_address_counts_as_its_ipv4_network(caller, many_keys, no_match):
+    spread_scans(caller("203.0.113.7"), many_keys, main.SCANS_PER_CLIENT_PER_MINUTE)
+    assert scan(caller("::ffff:203.0.113.7"), many_keys[-1]).status_code == 429
 
 
 def test_addresses_in_one_ipv6_64_share_the_scan_limit(caller, many_keys, no_match):
@@ -93,3 +99,4 @@ def test_addresses_in_one_ipv6_64_share_the_upload_limit(caller, monkeypatch):
     for n in range(main.UPLOADS_PER_MINUTE):
         assert upload(caller(f"2001:db8:5:6::{n + 1:x}")).status_code == 422
     assert upload(caller("2001:db8:5:6::abcd")).status_code == 429
+    assert upload(caller("2001:db8:5:7::1")).status_code == 422  # another /64 is unaffected
