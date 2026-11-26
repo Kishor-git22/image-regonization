@@ -6,6 +6,8 @@ The FastAPI service the phone app talks to. It validates the upload, asks the ma
 uv run uvicorn artlens_api.main:app --port 8000      # from the repository root
 ```
 
+Rate limits count each caller by its connection address (an IPv6 caller by its /64). Behind a reverse proxy on this machine, uvicorn must trust only that proxy, so add `--forwarded-allow-ips 127.0.0.1`, never `'*'`: otherwise every caller shares one limit, or a forged `X-Forwarded-For` picks its own.
+
 ## Endpoints
 
 | Method | Path | Auth | Purpose |
