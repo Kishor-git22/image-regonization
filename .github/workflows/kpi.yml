@@ -7,6 +7,9 @@ name: KPI report
 # docs/kpi/recognition.csv shows up at once), and on demand with an optional date range.
 # Its own commit uses the default token, which never starts another workflow run.
 
+# Where jobs run: the repo variable CI_RUNNER. "github" uses GitHub-hosted runners (free monthly
+# minutes); anything else, or unset, uses the self-hosted Mac runner (free, no limit). Switch with
+#   gh variable set CI_RUNNER --body github        # or: --body self-hosted
 on:
   schedule:
     - cron: "0 6 * * *"
@@ -37,7 +40,7 @@ concurrency:
 jobs:
   report:
     name: Build and commit the KPI report
-    runs-on: [self-hosted, macOS, ARM64, artlens-mac]
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 10
     permissions:
       contents: write   # commit README.md and docs/kpi/

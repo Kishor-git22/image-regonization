@@ -11,11 +11,14 @@ name: CI
 #   5 Coverage: full runs only. Merges the modules' coverage and checks the threshold in
 #               pyproject.toml.
 #   CI status:  the single required check for branch protection.
-# Every job runs on the self-hosted runner on the Mac (free; GitHub-hosted minutes are not used).
+# On the self-hosted Mac runner (see CI_RUNNER above), Docker is Colima.
 # The tests start their own data services under the project name artlens-ci, on other ports,
 # so they never touch the Mac's own artlens services or their data.
 # Each stage passes the detected targets on to the next, so the run graph stays one line.
 
+# Where jobs run: the repo variable CI_RUNNER. "github" uses GitHub-hosted runners (free monthly
+# minutes); anything else, or unset, uses the self-hosted Mac runner (free, no limit). Switch with
+#   gh variable set CI_RUNNER --body github        # or: --body self-hosted
 on:
   push:
     branches: [main]
@@ -25,9 +28,9 @@ on:
 permissions:
   contents: read
 
-# The Mac's Docker is Colima (Docker Desktop is not running).
+# The Mac's Docker is Colima (Docker Desktop is not running); GitHub's runners use the default.
 env:
-  DOCKER_CONTEXT: colima
+  DOCKER_CONTEXT: ${{ vars.CI_RUNNER == 'github' && 'default' || 'colima' }}
   CI_COMPOSE: docker compose -p artlens-ci --env-file .env -f infra/docker-compose.yml
 
 concurrency:
@@ -37,7 +40,7 @@ concurrency:
 jobs:
   changes:
     name: "1 · Detect changes"
-    runs-on: [self-hosted, macOS, ARM64, artlens-mac]
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 5
     outputs:
       run_full: ${{ steps.detect.outputs.run_full }}
@@ -66,7 +69,7 @@ jobs:
   quality:
     name: "2 · Lint & format"
     needs: changes
-    runs-on: [self-hosted, macOS, ARM64, artlens-mac]
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 10
     outputs:
       run_full: ${{ needs.changes.outputs.run_full }}
@@ -91,7 +94,7 @@ jobs:
   security:
     name: "3 · Security"
     needs: quality
-    runs-on: [self-hosted, macOS, ARM64, artlens-mac]
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 15
     outputs:
       run_full: ${{ needs.quality.outputs.run_full }}
@@ -122,11 +125,12 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           GITLEAKS_VERSION: 8.30.1
-          # darwin_arm64, from the official gitleaks_8.30.1_checksums.txt
-          GITLEAKS_SHA256: b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5
+          # The build for this runner, with its SHA-256 from the official gitleaks_8.30.1_checksums.txt.
+          GITLEAKS_BUILD: ${{ runner.os == 'macOS' && 'darwin_arm64' || 'linux_x64' }}
+          GITLEAKS_SHA256: ${{ runner.os == 'macOS' && 'b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5' || '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb' }}
         # Installed into this job's temp folder (no sudo on the runner), then put on PATH.
         run: |
-          curl -sSfL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_darwin_arm64.tar.gz"
+          curl -sSfL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_${GITLEAKS_BUILD}.tar.gz"
           echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | shasum -a 256 -c -
           mkdir -p "$RUNNER_TEMP/bin"
           tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP/bin" gitleaks
@@ -161,7 +165,7 @@ jobs:
     name: "4 · Tests"
     needs: security
     if: needs.security.outputs.has_tests == 'true'
-    runs-on: [self-hosted, macOS, ARM64, artlens-mac]
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 20
     outputs:
       run_full: ${{ needs.security.outputs.run_full }}
@@ -261,7 +265,7 @@ jobs:
     name: "4 · Mobile app"
     needs: security
     if: contains(fromJson(needs.security.outputs.targets), 'mobile')
-    runs-on: [self-hosted, macOS, ARM64, artlens-mac]
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 15
     defaults:
       run:
@@ -294,7 +298,7 @@ jobs:
     name: "5 · Coverage (merged)"
     needs: test
     if: needs.test.outputs.run_full == 'true'
-    runs-on: [self-hosted, macOS, ARM64, artlens-mac]
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -336,7 +340,7 @@ jobs:
     name: "CI status"
     if: always()
     needs: [changes, quality, security, test, mobile, coverage]
-    runs-on: [self-hosted, macOS, ARM64, artlens-mac]
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     steps:
       - name: Check job results
         env:
