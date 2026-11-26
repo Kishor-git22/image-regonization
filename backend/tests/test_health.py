@@ -1,4 +1,5 @@
 import os
+from types import SimpleNamespace
 
 import pytest
 from artlens_api import health, main
@@ -57,6 +58,11 @@ def test_health_is_hidden_from_other_callers(client, monkeypatch, host):
     response = caller.get("/health")
     assert response.status_code == 404
     assert "postgres" not in response.text
+
+
+def test_a_caller_with_no_address_is_not_local():
+    # A Unix socket gives no client address: refused (fail closed), never treated as local.
+    assert main.is_local(SimpleNamespace(client=None)) is False
 
 
 def test_a_forwarded_for_header_cannot_make_a_caller_local(client, monkeypatch):
