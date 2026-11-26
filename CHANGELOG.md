@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.28.9](https://github.com/Kishor-git22/image-regonization/compare/v1.28.8...v1.28.9) (2026-11-26)
+
+
+### Bug Fixes
+
+* **api:** limit scans per network and count IPv6 callers per /64 ([970b80a](https://github.com/Kishor-git22/image-regonization/commit/970b80ade2881fccc28f36f72ebee9aed9f20786))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([dc084db](https://github.com/Kishor-git22/image-regonization/commit/dc084dbd47ccc0b760cafb0ae0d50c3ead7fbd99))
+
 ## [1.28.8](https://github.com/Kishor-git22/image-regonization/compare/v1.28.7...v1.28.8) (2026-11-26)
 
 
