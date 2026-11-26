@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.28.6](https://github.com/Kishor-git22/image-regonization/compare/v1.28.5...v1.28.6) (2026-11-26)
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([131e2fd](https://github.com/Kishor-git22/image-regonization/commit/131e2fd3d6101e02908f86fb31331276eaf8b7ad))
+* **kpi:** update the KPI report ([1b40b08](https://github.com/Kishor-git22/image-regonization/commit/1b40b08636a2ccab7d063c638fdbeac4f69ddc28))
+* resolve fixed Claude review threads ([4d5fd90](https://github.com/Kishor-git22/image-regonization/commit/4d5fd9046550733b33ee3096432542580e28b86d))
+* use local dependency caches on the Mac runners ([ff9db10](https://github.com/Kishor-git22/image-regonization/commit/ff9db10783e3dfd6047e8f09b2c2e15ffd1ff304))
+
 ## [1.28.5](https://github.com/Kishor-git22/image-regonization/compare/v1.28.4...v1.28.5) (2026-11-26)
 
 
