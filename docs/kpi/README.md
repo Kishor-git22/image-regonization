@@ -1,6 +1,6 @@
 # ArtLens KPI report
 
-Updated 26 Nov 2026, 10:05 UTC by the daily KPI job · covering 09 Nov 2026 to 26 Nov 2026.
+Updated 26 Nov 2026, 10:06 UTC by the daily KPI job · covering 09 Nov 2026 to 26 Nov 2026.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed |
