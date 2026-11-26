@@ -62,6 +62,7 @@ ci: ## Reproduce CI exactly. Run before every commit (needs `make up` and Docker
 	ARTLENS_INTEGRATION=1 DATA_DIR=$(NO_DATA) ARTLENS_DATA_DIR=$(NO_DATA) COVERAGE_FILE=.coverage.ai \
 		uv run pytest ai/tests -q --cov --cov-report= --cov-fail-under=0
 	uv run pytest .github/scripts -q
+	bash infra/tests/test_ci_slot.sh
 	uv run coverage combine -q
 	uv run coverage report
 	$(MAKE) mobile
