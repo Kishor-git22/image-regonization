@@ -81,7 +81,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          enable-cache: true
+          # The Mac keeps uv's cache on disk; only GitHub's empty runners need the GitHub cache.
+          enable-cache: ${{ vars.CI_RUNNER == 'github' }}
 
       # --locked fails if uv.lock does not match pyproject.toml
       - name: Install dependencies
@@ -108,7 +109,8 @@ jobs:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          enable-cache: true
+          # The Mac keeps uv's cache on disk; only GitHub's empty runners need the GitHub cache.
+          enable-cache: ${{ vars.CI_RUNNER == 'github' }}
       - run: uv sync --all-packages --locked
 
       # Fails on any known vulnerability not on .audit-allowlist.json, and fails closed if
@@ -190,7 +192,8 @@ jobs:
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          enable-cache: true
+          # The Mac keeps uv's cache on disk; only GitHub's empty runners need the GitHub cache.
+          enable-cache: ${{ vars.CI_RUNNER == 'github' }}
 
       - name: Write a throwaway .env
         # Secrets are generated per run, never printed, and die with the job.
@@ -287,7 +290,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
-          cache: npm
+          # The Mac keeps ~/.npm on disk; only GitHub's empty runners need the GitHub cache.
+          cache: ${{ vars.CI_RUNNER == 'github' && 'npm' || '' }}
           cache-dependency-path: mobile/package-lock.json
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
@@ -316,7 +320,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          enable-cache: true
+          # The Mac keeps uv's cache on disk; only GitHub's empty runners need the GitHub cache.
+          enable-cache: ${{ vars.CI_RUNNER == 'github' }}
       - run: uv sync --all-packages --locked
 
       - name: Download module coverage
