@@ -186,11 +186,26 @@ jobs:
           done
           echo "Still open: $open"
           echo "open=$open" >> "$GITHUB_OUTPUT"
-      # Collapses each fixed finding's thread (in "Files changed" and on the overview). Cosmetic:
-      # a failure here never blocks the approval, which the reply step already decided.
+
+  # Collapses each fixed finding's thread, in "Files changed" and on the overview, so only open
+  # findings stay expanded. Its own job because resolving a thread needs contents: write, which
+  # the recheck job (it runs Claude) must not have. Plain shell, no AI, no pull request code.
+  # It never blocks or changes the approval, which the recheck already decided.
+  resolve:
+    name: Resolve fixed threads
+    needs: [recheck]
+    if: ${{ needs.recheck.result == 'success' }}
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
       - name: Resolve the fixed threads
-        if: ${{ steps.open.outputs.count != '0' }}
-        continue-on-error: true
         run: |
           set -euo pipefail
           # The $names in the single-quoted GraphQL are GraphQL variables, not shell ones.
