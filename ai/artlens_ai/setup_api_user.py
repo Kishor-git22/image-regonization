@@ -19,7 +19,8 @@ from artlens_ai.settings import Settings
 
 logger = logging.getLogger(__name__)
 
-READABLE_TABLES = ("artworks", "artists", "galleries", "events")
+# api_keys: to check the key each request sends (only hashes are stored there).
+READABLE_TABLES = ("artworks", "artists", "galleries", "events", "api_keys")
 
 # Table -> privileges for the gallery role: it only ever adds.
 GALLERY_GRANTS = {

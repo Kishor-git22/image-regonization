@@ -117,3 +117,25 @@ def test_the_proxy_really_slows_a_transfer_to_the_profiles_speed():
     assert response.content == payload
     # Connect (one round trip) + upload + download + two one-way delays: at least 0.8 s.
     assert 0.8 <= took < 3.0
+
+
+def test_the_key_comes_from_artlens_api_key(monkeypatch, tmp_path):
+    monkeypatch.setattr(nt, "ROOT", tmp_path)
+    monkeypatch.setenv("ARTLENS_API_KEY", "issued-key")
+    assert nt._api_key() == "issued-key"
+
+
+def test_the_key_can_come_from_the_env_file(monkeypatch, tmp_path):
+    monkeypatch.setattr(nt, "ROOT", tmp_path)
+    monkeypatch.delenv("ARTLENS_API_KEY", raising=False)
+    (tmp_path / ".env").write_text("POSTGRES_DB=x\nARTLENS_API_KEY= from-file \n")
+    assert nt._api_key() == "from-file"
+
+
+def test_the_old_shared_api_key_is_not_used(monkeypatch, tmp_path):
+    monkeypatch.setattr(nt, "ROOT", tmp_path)
+    monkeypatch.delenv("ARTLENS_API_KEY", raising=False)
+    monkeypatch.setenv("API_KEY", "old-shared-key")
+    (tmp_path / ".env").write_text("API_KEY=old-shared-key\n")
+    with pytest.raises(SystemExit, match="ARTLENS_API_KEY is not set"):
+        nt._api_key()

@@ -2,7 +2,8 @@
 
     uv run python .github/scripts/network_timing.py --api http://<mac>.local:8000 --photos 5
 
-Needs the API running and API_KEY in the environment (or .env). Each scan goes through a
+Needs the API running and a per-install key in ARTLENS_API_KEY, in the environment or .env
+(make one with `uv run python -m artlens_ai.api_keys create --label "Network timing"`). Each scan goes through a
 local proxy that limits upload and download speed and adds network delay, the way a weak
 mobile signal does. The photo is prepared like the app prepares it (1024 px, JPEG quality
 60), and after a match the small result image (?w=600) is fetched too, as the app does.
@@ -230,14 +231,21 @@ def append_rows(rows: list[dict], path: Path = NETWORK_FILE) -> None:
         writer.writerows(rows)
 
 
+# A per-install key issued for this script (there is no shared API key).
+KEY_VARIABLE = "ARTLENS_API_KEY"
+
+
 def _api_key() -> str:
-    key = os.environ.get("API_KEY")
+    key = os.environ.get(KEY_VARIABLE)
     if not key and (ROOT / ".env").exists():
         for line in (ROOT / ".env").read_text().splitlines():
-            if line.startswith("API_KEY="):
+            if line.startswith(f"{KEY_VARIABLE}="):
                 key = line.partition("=")[2].strip()
     if not key:
-        raise SystemExit("API_KEY is not set")
+        raise SystemExit(
+            f"{KEY_VARIABLE} is not set. Make a key with: "
+            'uv run python -m artlens_ai.api_keys create --label "Network timing"'
+        )
     return key
 
 

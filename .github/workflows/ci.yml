@@ -214,7 +214,7 @@ jobs:
           grep '^QDRANT_URL=' "$RUNNER_TEMP/ci-slot" >> .env
           rm -f .env.bak
           # Fail loudly rather than start services with blank passwords.
-          ! grep -qE '^(API_KEY|POSTGRES_PASSWORD|API_POSTGRES_PASSWORD|GALLERY_POSTGRES_PASSWORD|VALKEY_PASSWORD|QDRANT_API_KEY)=$' .env
+          ! grep -qE '^(POSTGRES_PASSWORD|API_POSTGRES_PASSWORD|GALLERY_POSTGRES_PASSWORD|VALKEY_PASSWORD|QDRANT_API_KEY)=$' .env
 
       - name: Start the data services
         # The same compose file the Mac uses, so a mistake in it fails here too.
