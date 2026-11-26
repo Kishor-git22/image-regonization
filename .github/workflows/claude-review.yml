@@ -8,6 +8,9 @@ name: Claude review
 # advice: they stay green whatever they find; CI is the gate.
 # The token is a repository secret; the actions are pinned to exact commits. There are no
 # comment triggers ("@claude"): issue_comment runs are a known injection risk in CI.
+# Where jobs run: the repo variable CI_RUNNER. "github" uses GitHub-hosted runners (free monthly
+# minutes); anything else, or unset, uses the self-hosted Mac runner (free, no limit). Switch with
+#   gh variable set CI_RUNNER --body github        # or: --body self-hosted
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
@@ -25,7 +28,7 @@ jobs:
     # updates): the action refuses bot-started runs, and those PRs only bump versions.
     # The full review runs once; later pushes go to the recheck job below.
     if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type != 'Bot' && github.actor != 'dependabot[bot]' && github.event.action != 'synchronize' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -103,7 +106,7 @@ jobs:
   recheck:
     name: Recheck findings
     if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type != 'Bot' && github.actor != 'dependabot[bot]' && github.event.action == 'synchronize' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -183,11 +186,26 @@ jobs:
           done
           echo "Still open: $open"
           echo "open=$open" >> "$GITHUB_OUTPUT"
-      # Collapses each fixed finding's thread (in "Files changed" and on the overview). Cosmetic:
-      # a failure here never blocks the approval, which the reply step already decided.
+
+  # Collapses each fixed finding's thread, in "Files changed" and on the overview, so only open
+  # findings stay expanded. Its own job because resolving a thread needs contents: write, which
+  # the recheck job (it runs Claude) must not have. Plain shell, no AI, no pull request code.
+  # It never blocks or changes the approval, which the recheck already decided.
+  resolve:
+    name: Resolve fixed threads
+    needs: [recheck]
+    if: ${{ needs.recheck.result == 'success' }}
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
       - name: Resolve the fixed threads
-        if: ${{ steps.open.outputs.count != '0' }}
-        continue-on-error: true
         run: |
           set -euo pipefail
           # The $names in the single-quoted GraphQL are GraphQL variables, not shell ones.
@@ -219,7 +237,7 @@ jobs:
     needs: [review, recheck]
     # After the full review (all five succeeded) or after a recheck that succeeded.
     if: ${{ always() && (needs.review.result == 'success' || needs.recheck.result == 'success') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 10
     permissions:
       contents: read

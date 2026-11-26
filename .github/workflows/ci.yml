@@ -11,8 +11,15 @@ name: CI
 #   5 Coverage: full runs only. Merges the modules' coverage and checks the threshold in
 #               pyproject.toml.
 #   CI status:  the single required check for branch protection.
+# On the self-hosted Mac runner (see CI_RUNNER above), Docker is Colima.
+# The tests start their own data services, named and numbered per runner (artlens-ci-1 on 15433,
+# 16380, 16333; artlens-ci-2 ten ports up; ...), so runners testing side by side never clash and
+# never touch the Mac's own artlens services or their data.
 # Each stage passes the detected targets on to the next, so the run graph stays one line.
 
+# Where jobs run: the repo variable CI_RUNNER. "github" uses GitHub-hosted runners (free monthly
+# minutes); anything else, or unset, uses the self-hosted Mac runner (free, no limit). Switch with
+#   gh variable set CI_RUNNER --body github        # or: --body self-hosted
 on:
   push:
     branches: [main]
@@ -22,6 +29,12 @@ on:
 permissions:
   contents: read
 
+# The Mac's Docker is Colima (Docker Desktop is not running); GitHub's runners use the default.
+env:
+  DOCKER_CONTEXT: ${{ vars.CI_RUNNER == 'github' && 'default' || 'colima' }}
+  # The project name (COMPOSE_PROJECT_NAME) is set per runner by the test job.
+  CI_COMPOSE: docker compose --env-file .env -f infra/docker-compose.yml
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -29,7 +42,7 @@ concurrency:
 jobs:
   changes:
     name: "1 · Detect changes"
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 5
     outputs:
       run_full: ${{ steps.detect.outputs.run_full }}
@@ -58,7 +71,7 @@ jobs:
   quality:
     name: "2 · Lint & format"
     needs: changes
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 10
     outputs:
       run_full: ${{ needs.changes.outputs.run_full }}
@@ -68,7 +81,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          enable-cache: true
+          # The Mac keeps uv's cache on disk; only GitHub's empty runners need the GitHub cache.
+          enable-cache: ${{ vars.CI_RUNNER == 'github' }}
 
       # --locked fails if uv.lock does not match pyproject.toml
       - name: Install dependencies
@@ -83,7 +97,7 @@ jobs:
   security:
     name: "3 · Security"
     needs: quality
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 15
     outputs:
       run_full: ${{ needs.quality.outputs.run_full }}
@@ -95,7 +109,8 @@ jobs:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          enable-cache: true
+          # The Mac keeps uv's cache on disk; only GitHub's empty runners need the GitHub cache.
+          enable-cache: ${{ vars.CI_RUNNER == 'github' }}
       - run: uv sync --all-packages --locked
 
       # Fails on any known vulnerability not on .audit-allowlist.json, and fails closed if
@@ -114,14 +129,17 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           GITLEAKS_VERSION: 8.30.1
-          # From the official gitleaks_8.30.1_checksums.txt
-          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          # The build for this runner, with its SHA-256 from the official gitleaks_8.30.1_checksums.txt.
+          GITLEAKS_BUILD: ${{ runner.os == 'macOS' && 'darwin_arm64' || 'linux_x64' }}
+          GITLEAKS_SHA256: ${{ runner.os == 'macOS' && 'b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5' || '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb' }}
+        # Installed into this job's temp folder (no sudo on the runner), then put on PATH.
         run: |
-          curl -sSfL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
-          tar -xzf gitleaks.tar.gz gitleaks
-          sudo mv gitleaks /usr/local/bin/gitleaks
+          curl -sSfL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_${GITLEAKS_BUILD}.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP/bin" gitleaks
           rm gitleaks.tar.gz
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       - name: Scan pull request commits for secrets
         if: github.event_name == 'pull_request'
@@ -151,7 +169,7 @@ jobs:
     name: "4 · Tests"
     needs: security
     if: needs.security.outputs.has_tests == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 20
     outputs:
       run_full: ${{ needs.security.outputs.run_full }}
@@ -174,21 +192,36 @@ jobs:
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          enable-cache: true
+          # The Mac keeps uv's cache on disk; only GitHub's empty runners need the GitHub cache.
+          enable-cache: ${{ vars.CI_RUNNER == 'github' }}
 
       - name: Write a throwaway .env
         # Secrets are generated per run, never printed, and die with the job.
         run: |
+          # The project name goes to $GITHUB_ENV first, so the cleanup below never runs
+          # without it (Compose would fall back to the Mac's own `artlens` project).
+          bash infra/ci-slot.sh "${RUNNER_NAME:-}" > "$RUNNER_TEMP/ci-slot"
+          grep '^COMPOSE_PROJECT_NAME=artlens-ci-[1-9]$' "$RUNNER_TEMP/ci-slot" >> "$GITHUB_ENV"
           cp .env.example .env
           for name in POSTGRES_PASSWORD API_POSTGRES_PASSWORD GALLERY_POSTGRES_PASSWORD VALKEY_PASSWORD QDRANT_API_KEY; do
-            sed -i "s|^${name}=.*|${name}=$(openssl rand -hex 32)|" .env
+            sed -i.bak "s|^${name}=.*|${name}=$(openssl rand -hex 32)|" .env
           done
+          # Its own ports per runner (see infra/ci-slot.sh).
+          eval "$(grep -E '^(POSTGRES|VALKEY|QDRANT)_PORT=[0-9]+$' "$RUNNER_TEMP/ci-slot")"
+          sed -i.bak -e "s|^POSTGRES_PORT=.*|POSTGRES_PORT=${POSTGRES_PORT}|" \
+            -e "s|^VALKEY_PORT=.*|VALKEY_PORT=${VALKEY_PORT}|" \
+            -e "s|^QDRANT_PORT=.*|QDRANT_PORT=${QDRANT_PORT}|" .env
+          grep '^QDRANT_URL=' "$RUNNER_TEMP/ci-slot" >> .env
+          rm -f .env.bak
           # Fail loudly rather than start services with blank passwords.
           ! grep -qE '^(POSTGRES_PASSWORD|API_POSTGRES_PASSWORD|GALLERY_POSTGRES_PASSWORD|VALKEY_PASSWORD|QDRANT_API_KEY)=$' .env
 
       - name: Start the data services
         # The same compose file the Mac uses, so a mistake in it fails here too.
-        run: docker compose --env-file .env -f infra/docker-compose.yml up -d --wait
+        # Leftovers from a cancelled run are removed first.
+        run: |
+          $CI_COMPOSE down -v --remove-orphans
+          $CI_COMPOSE up -d --wait
 
       - name: Install dependencies and prepare the database
         id: setup
@@ -214,7 +247,9 @@ jobs:
 
       - name: Test ci
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && contains(fromJson(env.TARGETS), 'ci') }}
-        run: uv run pytest .github/scripts -q
+        run: |
+          uv run pytest .github/scripts -q
+          bash infra/tests/test_ci_slot.sh
 
       - name: Upload coverage
         if: ${{ !cancelled() }}
@@ -230,13 +265,22 @@ jobs:
 
       - name: Service logs on failure
         if: failure()
-        run: docker compose --env-file .env -f infra/docker-compose.yml logs --tail 50
+        run: |
+          case "${COMPOSE_PROJECT_NAME:-}" in artlens-ci-[1-9]) if [ -f .env ]; then $CI_COMPOSE logs --tail 50; fi ;; esac
+
+      # Always, so the test databases (and their data) never outlive the job.
+      - name: Stop the data services
+        if: always()
+        run: |
+          # Fail closed: `down -v` only ever runs on an artlens-ci-N project, never the Mac's `artlens`.
+          case "${COMPOSE_PROJECT_NAME:-}" in artlens-ci-[1-9]) if [ -f .env ]; then $CI_COMPOSE down -v --remove-orphans; fi ;; esac
+          rm -f .env
 
   mobile:
     name: "4 · Mobile app"
     needs: security
     if: contains(fromJson(needs.security.outputs.targets), 'mobile')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 15
     defaults:
       run:
@@ -246,7 +290,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
-          cache: npm
+          # The Mac keeps ~/.npm on disk; only GitHub's empty runners need the GitHub cache.
+          cache: ${{ vars.CI_RUNNER == 'github' && 'npm' || '' }}
           cache-dependency-path: mobile/package-lock.json
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
@@ -269,13 +314,14 @@ jobs:
     name: "5 · Coverage (merged)"
     needs: test
     if: needs.test.outputs.run_full == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          enable-cache: true
+          # The Mac keeps uv's cache on disk; only GitHub's empty runners need the GitHub cache.
+          enable-cache: ${{ vars.CI_RUNNER == 'github' }}
       - run: uv sync --all-packages --locked
 
       - name: Download module coverage
@@ -311,7 +357,7 @@ jobs:
     name: "CI status"
     if: always()
     needs: [changes, quality, security, test, mobile, coverage]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     steps:
       - name: Check job results
         env:
