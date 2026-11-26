@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.28.7](https://github.com/Kishor-git22/image-regonization/compare/v1.28.6...v1.28.7) (2026-11-26)
+
+
+### Bug Fixes
+
+* **api:** per-install API keys, stored hashed and revocable ([394359e](https://github.com/Kishor-git22/image-regonization/commit/394359ee93b2f46d6e853b379993f81b024c9170))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([0d18af8](https://github.com/Kishor-git22/image-regonization/commit/0d18af89bdd3d4d611cecae3e74022a0170a56e4))
+
 ## [1.28.6](https://github.com/Kishor-git22/image-regonization/compare/v1.28.5...v1.28.6) (2026-11-26)
 
 
