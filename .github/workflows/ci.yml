@@ -12,8 +12,9 @@ name: CI
 #               pyproject.toml.
 #   CI status:  the single required check for branch protection.
 # On the self-hosted Mac runner (see CI_RUNNER above), Docker is Colima.
-# The tests start their own data services under the project name artlens-ci, on other ports,
-# so they never touch the Mac's own artlens services or their data.
+# The tests start their own data services, named and numbered per runner (artlens-ci-1 on 15433,
+# 16380, 16333; artlens-ci-2 ten ports up; ...), so runners testing side by side never clash and
+# never touch the Mac's own artlens services or their data.
 # Each stage passes the detected targets on to the next, so the run graph stays one line.
 
 # Where jobs run: the repo variable CI_RUNNER. "github" uses GitHub-hosted runners (free monthly
@@ -31,7 +32,8 @@ permissions:
 # The Mac's Docker is Colima (Docker Desktop is not running); GitHub's runners use the default.
 env:
   DOCKER_CONTEXT: ${{ vars.CI_RUNNER == 'github' && 'default' || 'colima' }}
-  CI_COMPOSE: docker compose -p artlens-ci --env-file .env -f infra/docker-compose.yml
+  # The project name (COMPOSE_PROJECT_NAME) is set per runner by the test job.
+  CI_COMPOSE: docker compose --env-file .env -f infra/docker-compose.yml
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -197,10 +199,17 @@ jobs:
           for name in API_KEY POSTGRES_PASSWORD API_POSTGRES_PASSWORD GALLERY_POSTGRES_PASSWORD VALKEY_PASSWORD QDRANT_API_KEY; do
             sed -i.bak "s|^${name}=.*|${name}=$(openssl rand -hex 32)|" .env
           done
-          # Ports apart from the Mac's own services (5433, 6380, 6333).
-          sed -i.bak -e 's|^POSTGRES_PORT=.*|POSTGRES_PORT=15433|' -e 's|^VALKEY_PORT=.*|VALKEY_PORT=16380|' \
-            -e 's|^QDRANT_PORT=.*|QDRANT_PORT=16333|' .env
-          echo "QDRANT_URL=http://127.0.0.1:16333" >> .env
+          # Its own services and ports per runner: artlens-mac -> 1, artlens-mac-2 -> 2, ...;
+          # GitHub's runners are one machine per job, so they use 1. Apart from the Mac's own
+          # services (5433, 6380, 6333).
+          slot=1
+          case "${RUNNER_NAME:-}" in artlens-mac-[0-9]) slot=${RUNNER_NAME##*-} ;; esac
+          step=$(( (slot - 1) * 10 ))
+          echo "COMPOSE_PROJECT_NAME=artlens-ci-${slot}" >> "$GITHUB_ENV"
+          sed -i.bak -e "s|^POSTGRES_PORT=.*|POSTGRES_PORT=$((15433 + step))|" \
+            -e "s|^VALKEY_PORT=.*|VALKEY_PORT=$((16380 + step))|" \
+            -e "s|^QDRANT_PORT=.*|QDRANT_PORT=$((16333 + step))|" .env
+          echo "QDRANT_URL=http://127.0.0.1:$((16333 + step))" >> .env
           rm -f .env.bak
           # Fail loudly rather than start services with blank passwords.
           ! grep -qE '^(API_KEY|POSTGRES_PASSWORD|API_POSTGRES_PASSWORD|GALLERY_POSTGRES_PASSWORD|VALKEY_PASSWORD|QDRANT_API_KEY)=$' .env
