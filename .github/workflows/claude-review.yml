@@ -25,7 +25,7 @@ jobs:
     # updates): the action refuses bot-started runs, and those PRs only bump versions.
     # The full review runs once; later pushes go to the recheck job below.
     if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type != 'Bot' && github.actor != 'dependabot[bot]' && github.event.action != 'synchronize' }}
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, ARM64, artlens-mac]
     timeout-minutes: 20
     permissions:
       contents: read
@@ -103,7 +103,7 @@ jobs:
   recheck:
     name: Recheck findings
     if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type != 'Bot' && github.actor != 'dependabot[bot]' && github.event.action == 'synchronize' }}
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, ARM64, artlens-mac]
     timeout-minutes: 20
     permissions:
       contents: read
@@ -219,7 +219,7 @@ jobs:
     needs: [review, recheck]
     # After the full review (all five succeeded) or after a recheck that succeeded.
     if: ${{ always() && (needs.review.result == 'success' || needs.recheck.result == 'success') }}
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, ARM64, artlens-mac]
     timeout-minutes: 10
     permissions:
       contents: read
