@@ -69,7 +69,7 @@ Error bodies are generic: no stack traces or internal details.
 
 ## Security
 
-- Every endpoint except `/health` needs the API key: at least 32 characters, compared in constant time.
+- Every endpoint except `/health` needs an API key issued to that install (`artlens_ai.api_keys`). Only SHA-256 hashes are stored; a key is checked by its hash, and the answer is cached for 60 s, so a revoked key stops working within a minute (each API worker keeps its own cache; restart the API to cut a key off at once). If the key store is unreachable, requests get 503 (fail closed).
 - `/health` answers only callers on this machine (127.0.0.1, ::1), and checks Postgres as the read-only `artlens_api` role. The API needs no database owner credentials.
 - Rate limits per API key a minute: 60 scans, 600 reads (images, line drawings, galleries, events), plus the upload limits.
 - Uploads are capped before parsing and fully decoded before use. Scan images are never stored.
@@ -97,13 +97,14 @@ Watch it live with `tail -f data/logs/api.log`.
 
 ## Settings
 
-Read from the environment or `.env` at startup. A missing value, or an API key shorter than 32 characters, stops the service. Feature switch: `SMALL_IMAGES_ENABLED` (default `true`; `false` ignores `?w=` and always serves the original). Variables: `API_KEY`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_HOST`, `POSTGRES_PORT`, `API_POSTGRES_USER`, `API_POSTGRES_PASSWORD`, `VALKEY_PASSWORD`, `VALKEY_HOST`, `VALKEY_PORT`, `QDRANT_URL`. See [infra/README.md](../infra/README.md).
+Read from the environment or `.env` at startup. A missing value stops the service. Feature switch: `SMALL_IMAGES_ENABLED` (default `true`; `false` ignores `?w=` and always serves the original). Variables: `POSTGRES_DB`, `POSTGRES_HOST`, `POSTGRES_PORT`, `API_POSTGRES_USER`, `API_POSTGRES_PASSWORD`, `VALKEY_PASSWORD`, `VALKEY_HOST`, `VALKEY_PORT`, `QDRANT_URL`. See [infra/README.md](../infra/README.md).
 
 ## Code
 
 | File | Role |
 |---|---|
 | `artlens_api/main.py` | Routes, upload validation, API key check, response building |
+| `artlens_api/keys.py` | Per-install API key lookup by hash, with a short cache |
 | `artlens_api/catalog.py` | Reads artwork and artist records; builds the response fields |
 | `artlens_api/ratelimit.py` | Per-key scan limit |
 | `artlens_api/activity.py` | The activity log |

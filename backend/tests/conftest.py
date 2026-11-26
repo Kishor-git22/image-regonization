@@ -9,13 +9,23 @@ from helpers_api import TEST_API_KEY
 def test_settings() -> Settings:
     return Settings(
         _env_file=None,
-        api_key=TEST_API_KEY,
-        postgres_user="user",
-        postgres_password="password",
         postgres_db="db",
         api_postgres_password="api-password",
         valkey_password="password",
     )
+
+
+@pytest.fixture(autouse=True)
+def active_keys(monkeypatch):
+    """The key store: TEST_API_KEY is the one active install key (id 1). Tests may add or revoke."""
+    from artlens_ai.api_keys import hash_key
+    from artlens_api import keys, main
+
+    store = {hash_key(TEST_API_KEY): 1}
+    monkeypatch.setattr(main, "find_key", lambda _settings, digest: store.get(digest))
+    keys.clear_cache()
+    yield store
+    keys.clear_cache()
 
 
 class FakeValkey:

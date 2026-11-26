@@ -91,7 +91,6 @@ def test_the_switch_reads_from_the_environment(monkeypatch):
 
     settings = Settings(
         _env_file=None,
-        api_key="k" * 32,
         postgres_user="u",
         postgres_password="p",
         postgres_db="d",

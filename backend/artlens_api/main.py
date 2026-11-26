@@ -1,4 +1,3 @@
-import hmac
 import io
 import ipaddress
 import logging
@@ -31,7 +30,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from artlens_api import activity, catalog, galleries, thumbnails, uploads
+from artlens_api import activity, catalog, galleries, keys, thumbnails, uploads
 from artlens_api.config import Settings, get_settings
 from artlens_api.health import CHECK_ERRORS, CHECKS
 from artlens_api.ratelimit import allow
@@ -132,9 +131,51 @@ async def log_activity(request: Request, call_next):
     return response
 
 
-def require_api_key(settings: SettingsDep, x_api_key: Annotated[str | None, Header()] = None) -> str:
-    expected = settings.api_key.get_secret_value().encode()
-    if x_api_key is None or not hmac.compare_digest(x_api_key.encode(), expected):
+def find_key(ai_settings: AiSettings, digest: str) -> int | None:
+    with catalog_connection(ai_settings) as connection:
+        row = connection.execute(keys.LOOKUP, (digest,)).fetchone()
+    return row[0] if row else None
+
+
+# Key lookups that miss the cache, per caller IP a minute. Installs with a working key are
+# answered from the cache, so this only slows down someone trying many keys.
+KEY_LOOKUPS_PER_MINUTE = 30
+
+
+def lookup_bucket(request: Request) -> str:
+    """Who the per-IP key-lookup limit counts. An IPv6 caller usually holds a whole /64, so it
+    is counted per /64, not per address it can rotate through. Behind a reverse proxy, uvicorn
+    must trust only that proxy (--forwarded-allow-ips), or all callers share one bucket."""
+    host = request.client.host if request.client else "unknown"
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host
+    mapped = getattr(address, "ipv4_mapped", None)
+    if mapped is not None:
+        return str(mapped)
+    if address.version == 6:
+        return str(ipaddress.ip_network(f"{address}/64", strict=False))
+    return str(address)
+
+
+def require_api_key(request: Request, clients: ClientsDep, x_api_key: Annotated[str | None, Header()] = None) -> str:
+    """The request's key must be an active per-install key (stored hashed, revocable)."""
+    caller = lookup_bucket(request)
+
+    def before_lookup() -> None:
+        if not allow(clients["valkey"], f"key-lookup-ip:{caller}", KEY_LOOKUPS_PER_MINUTE):
+            raise HTTPException(status_code=429, detail="Too many requests. Try again shortly.")
+
+    try:
+        found = keys.key_id(x_api_key or "", lambda digest: find_key(clients["ai"], digest), before_lookup)
+    except keys.TooManyLookups as exc:
+        raise HTTPException(status_code=429, detail="Too many requests. Try again shortly.") from exc
+    except psycopg.Error as exc:
+        # Fail closed: without the key store nobody gets in.
+        logger.warning("key store unavailable: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Service unavailable. Try again shortly.") from exc
+    if found is None:
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
     return x_api_key
 

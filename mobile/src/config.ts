@@ -10,5 +10,5 @@ export const REQUEST_TIMEOUT_MS = 45_000;
 export const MAX_ATTEMPTS = 3;
 /** Wait before the second attempt; doubled before each later one. */
 export const RETRY_BASE_MS = 1_500;
-/** The API refuses keys shorter than this, so the app does too. */
+/** Issued keys are 43 characters; anything shorter than this can't be one, so the app refuses it early. */
 export const MIN_API_KEY_LENGTH = 32;

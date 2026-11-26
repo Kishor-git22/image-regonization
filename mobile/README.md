@@ -25,7 +25,7 @@ The app uses its own camera code (live frame analysis for the Auto frame), so it
 
    The first build takes several minutes. Pick your iPhone when asked. With a free Apple account the app stops opening after 7 days; run the command again to reinstall it.
 3. Later, to work on the code without rebuilding, run `npx expo start` and open **ArtLens** on the phone; it loads the latest code over Wi-Fi.
-4. On first launch, enter the API address and the `API_KEY` from `.env`. Use the Mac's **`.local` name**, for example `http://your-mac.local:8000` (find it with `scutil --get LocalHostName`). iOS allows plain HTTP only to local-network names, not to raw IP addresses, and the name keeps working when the Mac's IP changes.
+4. On first launch, enter the API address and an API key issued for this phone: on the Mac, run `uv run python -m artlens_ai.api_keys create --label "My iPhone"` and paste the key it prints (shown once). Use the Mac's **`.local` name**, for example `http://your-mac.local:8000` (find it with `scutil --get LocalHostName`). iOS allows plain HTTP only to local-network names, not to raw IP addresses, and the name keeps working when the Mac's IP changes.
 5. If the app's launcher can't find the development server, choose **Enter URL manually** and type `http://your-mac.local:8081`.
 
 > **Home network only.** Traffic on your Wi-Fi is plain HTTP, so anyone on the same network could read it. The API key and rate limit still apply. Only the API listens on the Wi-Fi address; Qdrant, Postgres and Valkey stay on `127.0.0.1`. Use HTTPS before running it anywhere else.
