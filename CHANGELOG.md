@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.28.3](https://github.com/Kishor-git22/image-regonization/compare/v1.28.2...v1.28.3) (2026-11-26)
+
+
+### Bug Fixes
+
+* **api:** no owner credentials in the API, local-only /health, limit reads ([da7344c](https://github.com/Kishor-git22/image-regonization/commit/da7344c03d3b757158c9783b7780ce93de803448))
+* **api:** no owner credentials in the API, local-only /health, limit reads ([a9d4460](https://github.com/Kishor-git22/image-regonization/commit/a9d44604354040e06ba42f54c78cc3ea85bb44eb))
+
+
+### Maintenance
+
+* Claude reviews once, then rechecks findings and approves when fixed ([02d5dea](https://github.com/Kishor-git22/image-regonization/commit/02d5dea013ecb257789d8cbd0ee1e15309626b88))
+* **kpi:** update the KPI report ([0a041c7](https://github.com/Kishor-git22/image-regonization/commit/0a041c7dddb06da10fb88e0a4e51ddfbc5946216))
+* **kpi:** update the KPI report ([5aaf031](https://github.com/Kishor-git22/image-regonization/commit/5aaf03167eba39baf1eb694a8337636f5e7b0830))
+
 ## [1.28.2](https://github.com/Kishor-git22/image-regonization/compare/v1.28.1...v1.28.2) (2026-11-25)
 
 
