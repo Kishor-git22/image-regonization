@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.28.8](https://github.com/Kishor-git22/image-regonization/compare/v1.28.7...v1.28.8) (2026-11-26)
+
+
+### Maintenance
+
+* Claude approves only after CI passes and every finding is fixed ([b5bfc03](https://github.com/Kishor-git22/image-regonization/commit/b5bfc033a37540104d8cb90bca304dc887120bbf))
+* **kpi:** update the KPI report ([26ffee4](https://github.com/Kishor-git22/image-regonization/commit/26ffee49cb2c51fa6cfbe87477c38923de2146e6))
+* let the Approve job read check runs ([f6ce226](https://github.com/Kishor-git22/image-regonization/commit/f6ce2267af7f94d2f9ce21704999aad4baaa71ee))
+
 ## [1.28.7](https://github.com/Kishor-git22/image-regonization/compare/v1.28.6...v1.28.7) (2026-11-26)
 
 
