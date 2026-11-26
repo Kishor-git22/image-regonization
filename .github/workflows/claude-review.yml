@@ -183,6 +183,36 @@ jobs:
           done
           echo "Still open: $open"
           echo "open=$open" >> "$GITHUB_OUTPUT"
+      # Collapses each fixed finding's thread (in "Files changed" and on the overview). Cosmetic:
+      # a failure here never blocks the approval, which the reply step already decided.
+      - name: Resolve the fixed threads
+        if: ${{ steps.open.outputs.count != '0' }}
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          # The $names in the single-quoted GraphQL are GraphQL variables, not shell ones.
+          # shellcheck disable=SC2016
+          threads=$(gh api graphql -F owner="${REPO%/*}" -F name="${REPO#*/}" -F pr="$PR" -f query='
+            query($owner: String!, $name: String!, $pr: Int!) {
+              repository(owner: $owner, name: $name) {
+                pullRequest(number: $pr) {
+                  reviewThreads(first: 100) {
+                    nodes { id isResolved comments(first: 50) { nodes { author { login } body } } }
+                  }
+                }
+              }
+            }' --jq '.data.repository.pullRequest.reviewThreads.nodes[]
+              | select(.isResolved | not)
+              | select(.comments.nodes[0].author.login == "claude")
+              | select(any(.comments.nodes[]; .author.login == "github-actions"
+                                              and (.body | startswith("✅ Fixed"))))
+              | .id')
+          for thread in $threads; do
+            # shellcheck disable=SC2016
+            gh api graphql -F thread="$thread" -f query='
+              mutation($thread: ID!) { resolveReviewThread(input: {threadId: $thread}) { thread { isResolved } } }' > /dev/null
+            echo "Resolved $thread"
+          done
 
   approve:
     name: Approve
