@@ -137,6 +137,13 @@ def find_key(ai_settings: AiSettings, digest: str) -> int | None:
     return row[0] if row else None
 
 
+# Who a per-network limit counts is the connection's address (see lookup_bucket). Behind a
+# reverse proxy, uvicorn must trust only that proxy (--forwarded-allow-ips 127.0.0.1, never '*'),
+# or every caller shares the proxy's bucket or can pick their own with a forged X-Forwarded-For.
+# Scans per network a minute, on top of each install's own limit. High on purpose: at a gallery
+# event many visitors share the venue's one address. It stops one caller with many keys.
+SCANS_PER_CLIENT_PER_MINUTE = 300
+
 # Key lookups that miss the cache, per caller IP a minute. Installs with a working key are
 # answered from the cache, so this only slows down someone trying many keys.
 KEY_LOOKUPS_PER_MINUTE = 30
@@ -357,7 +364,10 @@ def scan(
     # Counted before waiting for a slot: a caller can't flood the slots without being throttled.
     # A scan turned away as busy (503) still counts. The app ignores Retry-After and retries on its
     # own backoff (1.5 s, then 3 s), so a busy spell can cost a caller up to 3 counted scans.
-    if not allow(clients["valkey"], api_key):
+    if not (
+        allow(clients["valkey"], api_key)
+        and allow(clients["valkey"], f"scan-ip:{lookup_bucket(request)}", SCANS_PER_CLIENT_PER_MINUTE)
+    ):
         raise HTTPException(status_code=429, detail="Too many scans. Try again shortly.")
     with decode_slot():
         data = read_image(image)
@@ -481,7 +491,7 @@ def upload_artworks(
     details: Annotated[str, Form(max_length=DETAILS_MAX_CHARS)],
     rights_confirmed: Annotated[bool, Form()],
 ) -> dict:
-    client = request.client.host if request.client else "unknown"
+    client = lookup_bucket(request)
     if not (
         allow(clients["valkey"], f"upload-ip:{client}", UPLOADS_PER_MINUTE)
         and allow(clients["valkey"], f"upload-key:{api_key}", UPLOADS_PER_MINUTE * 4)

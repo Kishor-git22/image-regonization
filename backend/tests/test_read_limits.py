@@ -54,7 +54,8 @@ def test_the_real_counter_keeps_reads_and_scans_apart(client, auth, clients, mon
     assert sorted(counts.values()) == [3]  # one bucket, for reads only
     # Not an image: refused (415) after it is counted as a scan.
     client.post("/v1/scan", headers=auth, files={"image": ("x.jpg", b"not an image", "image/jpeg")})
-    assert sorted(counts.values()) == [1, 3]  # the scan got its own bucket
+    # The scan got its own buckets (per install and per network), none shared with reads.
+    assert sorted(counts.values()) == [1, 1, 3]
 
 
 def test_reads_stop_at_the_limit_with_the_real_counter(client, auth, monkeypatch):
