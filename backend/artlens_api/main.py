@@ -1,5 +1,6 @@
 import hmac
 import io
+import ipaddress
 import logging
 import math
 import re
@@ -63,6 +64,14 @@ _upload_slots = threading.BoundedSemaphore(MAX_CONCURRENT_UPLOADS)
 IMAGE_MAGIC = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+# /health reports which services are down and opens a database connection per call, so only
+# this machine may ask (the deploy check). The app reads only the connection's address, never
+# X-Forwarded-For itself. Behind a reverse proxy this holds only if the proxy APPENDS the caller
+# to X-Forwarded-For (never passes the client's header through) and uvicorn trusts just that
+# proxy: never run it with --forwarded-allow-ips='*'. Otherwise outside callers look local.
+# Image, line-drawing and gallery reads per API key a minute. One scan screen loads a few images.
+READS_PER_MINUTE = 600
 
 # One set of clients for the process: each opens a connection pool.
 _clients: dict[str, object] = {}
@@ -131,6 +140,16 @@ def require_api_key(settings: SettingsDep, x_api_key: Annotated[str | None, Head
 
 
 ApiKeyDep = Annotated[str, Depends(require_api_key)]
+
+
+def limited_read(api_key: ApiKeyDep, clients: ClientsDep) -> str:
+    """The API key check plus a per-key limit on reads, counted apart from scans."""
+    if not allow(clients["valkey"], f"read:{api_key}", READS_PER_MINUTE):
+        raise HTTPException(status_code=429, detail="Too many requests. Try again shortly.")
+    return api_key
+
+
+ReadKeyDep = Annotated[str, Depends(limited_read)]
 
 
 def catalog_connection(ai_settings: AiSettings):
@@ -255,8 +274,22 @@ def _nearest(result: search.Result, records: dict[str, dict]) -> dict | None:
     return catalog.artwork_payload(row) | {"artist": catalog.artist_payload(row), "inliers": result.nearest.inliers}
 
 
+def is_local(request: Request) -> bool:
+    """True for a loopback caller, including ::ffff:127.0.0.1 when uvicorn listens dual-stack."""
+    if request.client is None:
+        return False
+    try:
+        address = ipaddress.ip_address(request.client.host)
+    except ValueError:
+        return False
+    mapped = getattr(address, "ipv4_mapped", None)
+    return (mapped or address).is_loopback
+
+
 @app.get("/health")
-def health(settings: SettingsDep, response: Response) -> dict:
+def health(request: Request, settings: SettingsDep, response: Response) -> dict:
+    if not is_local(request):
+        raise HTTPException(status_code=404, detail="Not Found")
     services = {}
     for name, check in CHECKS.items():
         try:
@@ -331,7 +364,7 @@ def stored_file(ai_settings: AiSettings, artwork_id: str, column: Literal["image
 
 
 @app.get("/v1/artworks/{artwork_id}/skeleton")
-def artwork_skeleton(artwork_id: str, api_key: ApiKeyDep, clients: ClientsDep) -> Response:
+def artwork_skeleton(artwork_id: str, api_key: ReadKeyDep, clients: ClientsDep) -> Response:
     """The line drawing of an uploaded artwork. As with images, the path comes from the database."""
     return FileResponse(stored_file(clients["ai"], artwork_id, "skeleton_path"), media_type="image/png")
 
@@ -339,7 +372,7 @@ def artwork_skeleton(artwork_id: str, api_key: ApiKeyDep, clients: ClientsDep) -
 @app.get("/v1/artworks/{artwork_id}/image")
 def artwork_image(
     artwork_id: str,
-    api_key: ApiKeyDep,
+    api_key: ReadKeyDep,
     clients: ClientsDep,
     settings: SettingsDep,
     w: Annotated[int | None, Query()] = None,
@@ -361,7 +394,7 @@ MAX_ID = 2**63 - 1
 
 
 @app.get("/v1/galleries")
-def list_galleries(api_key: ApiKeyDep, clients: ClientsDep) -> dict:
+def list_galleries(api_key: ReadKeyDep, clients: ClientsDep) -> dict:
     with catalog_connection(clients["ai"]) as connection:
         return {"galleries": galleries.list_galleries(connection)}
 
@@ -369,7 +402,7 @@ def list_galleries(api_key: ApiKeyDep, clients: ClientsDep) -> dict:
 @app.get("/v1/galleries/{gallery_id}/events")
 def gallery_events(
     gallery_id: Annotated[int, Path(ge=1, le=MAX_ID)],
-    api_key: ApiKeyDep,
+    api_key: ReadKeyDep,
     clients: ClientsDep,
 ) -> dict:
     with catalog_connection(clients["ai"]) as connection:

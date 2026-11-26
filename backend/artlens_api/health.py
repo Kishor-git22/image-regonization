@@ -13,8 +13,8 @@ def check_postgres(settings: Settings) -> None:
     with psycopg.connect(
         host=settings.postgres_host,
         port=settings.postgres_port,
-        user=settings.postgres_user,
-        password=settings.postgres_password.get_secret_value(),
+        user=settings.api_postgres_user,
+        password=settings.api_postgres_password.get_secret_value(),
         dbname=settings.postgres_db,
         connect_timeout=TIMEOUT_SECONDS,
     ) as connection:

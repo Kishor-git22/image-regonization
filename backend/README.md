@@ -10,7 +10,7 @@ uv run uvicorn artlens_api.main:app --port 8000      # from the repository root
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| GET | `/health` | none | Reports whether Postgres, Valkey and Qdrant are reachable. 200 when all are up, 503 otherwise |
+| GET | `/health` | this machine only | Reports whether Postgres, Valkey and Qdrant are reachable. 200 when all are up, 503 otherwise. Other callers get 404 |
 | POST | `/v1/scan` | `X-API-Key` | Identify the artwork in a photo |
 | GET | `/v1/artworks/{id}/image` | `X-API-Key` | The stored original image (JPEG). `?w=300`, `600` or `1200` returns a reduced copy, never enlarged; any other width is refused with 422 |
 
@@ -70,6 +70,8 @@ Error bodies are generic: no stack traces or internal details.
 ## Security
 
 - Every endpoint except `/health` needs the API key: at least 32 characters, compared in constant time.
+- `/health` answers only callers on this machine (127.0.0.1, ::1), and checks Postgres as the read-only `artlens_api` role. The API needs no database owner credentials.
+- Rate limits per API key a minute: 60 scans, 600 reads (images, line drawings, galleries, events), plus the upload limits.
 - Uploads are capped before parsing and fully decoded before use. Scan images are never stored.
 - Rate limit: 60 scans a minute per key, counted in Valkey under a hash of the key. If Valkey is down the limit fails open, since refusing every scan would be worse.
 - The catalog is read through a **read-only** Postgres role (`artlens_api`), which can only `SELECT` from `artworks` and `artists`.
