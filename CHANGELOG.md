@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.28.5](https://github.com/Kishor-git22/image-regonization/compare/v1.28.4...v1.28.5) (2026-11-26)
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([21b4760](https://github.com/Kishor-git22/image-regonization/commit/21b4760a7713a2d227dc87678af4d8709980e5ff))
+* **kpi:** update the KPI report ([bdd7e9a](https://github.com/Kishor-git22/image-regonization/commit/bdd7e9ad63963b08a6a7e11905e11b873d1a80db))
+* map runners to test slots in a tested script and fail closed on cleanup ([78ae150](https://github.com/Kishor-git22/image-regonization/commit/78ae150e566fa5d88a0cf4183cb51e1babe0c5a3))
+* separate test databases per runner ([d059e05](https://github.com/Kishor-git22/image-regonization/commit/d059e054f7d0d21f1b1fff9e99477ea94a49e43f))
+* separate test databases per runner so jobs can run side by side ([9866350](https://github.com/Kishor-git22/image-regonization/commit/9866350e8a9530a950857da10bd3563808aecbd2))
+
+## [1.28.4](https://github.com/Kishor-git22/image-regonization/compare/v1.28.3...v1.28.4) (2026-11-26)
+
+
+### Maintenance
+
+* pick GitHub or the Mac runner with the CI_RUNNER variable ([6688bd8](https://github.com/Kishor-git22/image-regonization/commit/6688bd858a982549c06d742fc5dc67e5c87a4f2b))
+* run every workflow on the self-hosted Mac runner ([b098799](https://github.com/Kishor-git22/image-regonization/commit/b0987995add3dc77d21d26af8efbc2ac23fa68bb))
+* run every workflow on the self-hosted Mac runner ([fc61cd2](https://github.com/Kishor-git22/image-regonization/commit/fc61cd2d2125dec54db081da6332fda4a74543e6))
+
 ## [1.28.3](https://github.com/Kishor-git22/image-regonization/compare/v1.28.2...v1.28.3) (2026-11-26)
 
 
