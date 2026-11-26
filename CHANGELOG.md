@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.28.4](https://github.com/Kishor-git22/image-regonization/compare/v1.28.3...v1.28.4) (2026-11-26)
+
+
+### Maintenance
+
+* pick GitHub or the Mac runner with the CI_RUNNER variable ([6688bd8](https://github.com/Kishor-git22/image-regonization/commit/6688bd858a982549c06d742fc5dc67e5c87a4f2b))
+* run every workflow on the self-hosted Mac runner ([b098799](https://github.com/Kishor-git22/image-regonization/commit/b0987995add3dc77d21d26af8efbc2ac23fa68bb))
+* run every workflow on the self-hosted Mac runner ([fc61cd2](https://github.com/Kishor-git22/image-regonization/commit/fc61cd2d2125dec54db081da6332fda4a74543e6))
+
 ## [1.28.3](https://github.com/Kishor-git22/image-regonization/compare/v1.28.2...v1.28.3) (2026-11-26)
 
 
