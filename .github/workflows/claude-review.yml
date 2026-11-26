@@ -243,6 +243,7 @@ jobs:
       contents: read
       pull-requests: write
       id-token: write
+      checks: read # "Wait for CI" reads the CI status check
     steps:
       # Claude approves only once CI has passed on this exact commit. Plain code, no AI.
       # Fails closed: a failed, cancelled or missing CI run, or no result in 25 minutes, means
