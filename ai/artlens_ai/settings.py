@@ -9,8 +9,9 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    postgres_user: str
-    postgres_password: SecretStr
+    # The database owner: needed by migrations and the catalog tools, never by the API.
+    postgres_user: str | None = None
+    postgres_password: SecretStr | None = None
     postgres_db: str
     postgres_host: str = "127.0.0.1"
     postgres_port: int = 5433

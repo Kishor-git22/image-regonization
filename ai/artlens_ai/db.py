@@ -8,6 +8,10 @@ from artlens_ai.settings import Settings
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 
 
+class OwnerCredentialsMissing(RuntimeError):
+    """An owner connection was asked for, but the owner's credentials are not set."""
+
+
 def connect(
     settings: Settings,
     dbname: str | None = None,
@@ -15,11 +19,15 @@ def connect(
     password: SecretStr | None = None,
 ) -> psycopg.Connection:
     """Connect as the owner by default, or as another role when one is given."""
+    role = user or settings.postgres_user
+    secret = password or settings.postgres_password
+    if role is None or secret is None:
+        raise OwnerCredentialsMissing("POSTGRES_USER and POSTGRES_PASSWORD are needed for this command")
     return psycopg.connect(
         host=settings.postgres_host,
         port=settings.postgres_port,
-        user=user or settings.postgres_user,
-        password=(password or settings.postgres_password).get_secret_value(),
+        user=role,
+        password=secret.get_secret_value(),
         dbname=dbname or settings.postgres_db,
         connect_timeout=5,
     )

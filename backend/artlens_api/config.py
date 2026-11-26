@@ -11,13 +11,13 @@ class Settings(BaseSettings):
 
     api_key: SecretStr = Field(min_length=32)
 
-    postgres_user: str
-    postgres_password: SecretStr
+    # No database owner credentials: the API only ever connects as its own limited roles.
     postgres_db: str
     postgres_host: str = "127.0.0.1"
     postgres_port: int = 5433
 
-    # The API only reads the catalog, so it connects as a role that cannot write.
+    # The API only reads the catalog, so it connects as a role that cannot write. The health
+    # check uses it too.
     api_postgres_user: str = "artlens_api"
     api_postgres_password: SecretStr
 
