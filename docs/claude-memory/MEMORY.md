@@ -3,4 +3,4 @@
 - [Corrected plan](corrected-plan.md) — app first, ArtLens-1 parallel; real-photo collection dropped 13 Nov; gallery events next
 - [Run CI locally before commit](ci-before-commit.md) — every CI step, CI conditions (no local data), check each exit code before handing over commands
 - [Review agents before handover](review-agents-before-handover.md) — mle-reviewer then code-reviewer, one at a time, before commit commands
-- [Claude review comments](claude-review-comments.md) — every PR: findings only inline in Files changed; fixed threads auto-resolved, verified after each push
+- [Claude review comments](claude-review-comments.md) — every PR: findings only inline in Files changed; fixed threads auto-resolved; Claude approves only after CI passes and all findings are fixed

@@ -203,7 +203,7 @@ jobs:
           bash infra/ci-slot.sh "${RUNNER_NAME:-}" > "$RUNNER_TEMP/ci-slot"
           grep '^COMPOSE_PROJECT_NAME=artlens-ci-[1-9]$' "$RUNNER_TEMP/ci-slot" >> "$GITHUB_ENV"
           cp .env.example .env
-          for name in API_KEY POSTGRES_PASSWORD API_POSTGRES_PASSWORD GALLERY_POSTGRES_PASSWORD VALKEY_PASSWORD QDRANT_API_KEY; do
+          for name in POSTGRES_PASSWORD API_POSTGRES_PASSWORD GALLERY_POSTGRES_PASSWORD VALKEY_PASSWORD QDRANT_API_KEY; do
             sed -i.bak "s|^${name}=.*|${name}=$(openssl rand -hex 32)|" .env
           done
           # Its own ports per runner (see infra/ci-slot.sh).

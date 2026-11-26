@@ -238,16 +238,47 @@ jobs:
     # After the full review (all five succeeded) or after a recheck that succeeded.
     if: ${{ always() && (needs.review.result == 'success' || needs.recheck.result == 'success') }}
     runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
-    timeout-minutes: 10
+    timeout-minutes: 30
     permissions:
       contents: read
       pull-requests: write
       id-token: write
     steps:
+      # Claude approves only once CI has passed on this exact commit. Plain code, no AI.
+      # Fails closed: a failed, cancelled or missing CI run, or no result in 25 minutes, means
+      # no approval.
+      - name: Wait for CI
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 50); do
+            run=$(gh api "repos/$REPO/commits/$HEAD/check-runs?check_name=CI%20status&filter=latest" \
+              --jq '[.check_runs[]] | sort_by(.started_at) | last | "\(.status // "missing") \(.conclusion // "none")"')
+            status=${run%% *}
+            conclusion=${run#* }
+            if [ "$status" = "completed" ]; then
+              echo "CI status on $HEAD: $conclusion"
+              if [ "$conclusion" = "success" ]; then
+                echo "passed=true" >> "$GITHUB_OUTPUT"
+              else
+                echo "passed=false" >> "$GITHUB_OUTPUT"
+              fi
+              exit 0
+            fi
+            echo "CI status on $HEAD: $status; waiting"
+            sleep 30
+          done
+          echo "CI did not finish in 25 minutes; no approval."
+          echo "passed=false" >> "$GITHUB_OUTPUT"
       # The decision is plain code, not the AI. After a full review: no claude[bot] comment on the
       # latest commit. After a recheck: no finding still open.
       - name: Check that the reviews left no comment
         id: gate
+        if: ${{ steps.ci.outputs.passed == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
