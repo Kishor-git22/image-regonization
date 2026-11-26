@@ -12,8 +12,9 @@ name: CI
 #               pyproject.toml.
 #   CI status:  the single required check for branch protection.
 # On the self-hosted Mac runner (see CI_RUNNER above), Docker is Colima.
-# The tests start their own data services under the project name artlens-ci, on other ports,
-# so they never touch the Mac's own artlens services or their data.
+# The tests start their own data services, named and numbered per runner (artlens-ci-1 on 15433,
+# 16380, 16333; artlens-ci-2 ten ports up; ...), so runners testing side by side never clash and
+# never touch the Mac's own artlens services or their data.
 # Each stage passes the detected targets on to the next, so the run graph stays one line.
 
 # Where jobs run: the repo variable CI_RUNNER. "github" uses GitHub-hosted runners (free monthly
@@ -31,7 +32,8 @@ permissions:
 # The Mac's Docker is Colima (Docker Desktop is not running); GitHub's runners use the default.
 env:
   DOCKER_CONTEXT: ${{ vars.CI_RUNNER == 'github' && 'default' || 'colima' }}
-  CI_COMPOSE: docker compose -p artlens-ci --env-file .env -f infra/docker-compose.yml
+  # The project name (COMPOSE_PROJECT_NAME) is set per runner by the test job.
+  CI_COMPOSE: docker compose --env-file .env -f infra/docker-compose.yml
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -193,14 +195,20 @@ jobs:
       - name: Write a throwaway .env
         # Secrets are generated per run, never printed, and die with the job.
         run: |
+          # The project name goes to $GITHUB_ENV first, so the cleanup below never runs
+          # without it (Compose would fall back to the Mac's own `artlens` project).
+          bash infra/ci-slot.sh "${RUNNER_NAME:-}" > "$RUNNER_TEMP/ci-slot"
+          grep '^COMPOSE_PROJECT_NAME=artlens-ci-[1-9]$' "$RUNNER_TEMP/ci-slot" >> "$GITHUB_ENV"
           cp .env.example .env
           for name in API_KEY POSTGRES_PASSWORD API_POSTGRES_PASSWORD GALLERY_POSTGRES_PASSWORD VALKEY_PASSWORD QDRANT_API_KEY; do
             sed -i.bak "s|^${name}=.*|${name}=$(openssl rand -hex 32)|" .env
           done
-          # Ports apart from the Mac's own services (5433, 6380, 6333).
-          sed -i.bak -e 's|^POSTGRES_PORT=.*|POSTGRES_PORT=15433|' -e 's|^VALKEY_PORT=.*|VALKEY_PORT=16380|' \
-            -e 's|^QDRANT_PORT=.*|QDRANT_PORT=16333|' .env
-          echo "QDRANT_URL=http://127.0.0.1:16333" >> .env
+          # Its own ports per runner (see infra/ci-slot.sh).
+          eval "$(grep -E '^(POSTGRES|VALKEY|QDRANT)_PORT=[0-9]+$' "$RUNNER_TEMP/ci-slot")"
+          sed -i.bak -e "s|^POSTGRES_PORT=.*|POSTGRES_PORT=${POSTGRES_PORT}|" \
+            -e "s|^VALKEY_PORT=.*|VALKEY_PORT=${VALKEY_PORT}|" \
+            -e "s|^QDRANT_PORT=.*|QDRANT_PORT=${QDRANT_PORT}|" .env
+          grep '^QDRANT_URL=' "$RUNNER_TEMP/ci-slot" >> .env
           rm -f .env.bak
           # Fail loudly rather than start services with blank passwords.
           ! grep -qE '^(API_KEY|POSTGRES_PASSWORD|API_POSTGRES_PASSWORD|GALLERY_POSTGRES_PASSWORD|VALKEY_PASSWORD|QDRANT_API_KEY)=$' .env
@@ -236,7 +244,9 @@ jobs:
 
       - name: Test ci
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && contains(fromJson(env.TARGETS), 'ci') }}
-        run: uv run pytest .github/scripts -q
+        run: |
+          uv run pytest .github/scripts -q
+          bash infra/tests/test_ci_slot.sh
 
       - name: Upload coverage
         if: ${{ !cancelled() }}
@@ -252,13 +262,15 @@ jobs:
 
       - name: Service logs on failure
         if: failure()
-        run: $CI_COMPOSE logs --tail 50
+        run: |
+          case "${COMPOSE_PROJECT_NAME:-}" in artlens-ci-[1-9]) if [ -f .env ]; then $CI_COMPOSE logs --tail 50; fi ;; esac
 
       # Always, so the test databases (and their data) never outlive the job.
       - name: Stop the data services
         if: always()
         run: |
-          if [ -f .env ]; then $CI_COMPOSE down -v --remove-orphans; fi
+          # Fail closed: `down -v` only ever runs on an artlens-ci-N project, never the Mac's `artlens`.
+          case "${COMPOSE_PROJECT_NAME:-}" in artlens-ci-[1-9]) if [ -f .env ]; then $CI_COMPOSE down -v --remove-orphans; fi ;; esac
           rm -f .env
 
   mobile:
