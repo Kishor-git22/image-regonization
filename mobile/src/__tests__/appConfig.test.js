@@ -8,20 +8,22 @@ const { join } = require('path');
  * Regression for #133: the photo picker's `cameraPermission: false` added a rule that
  * removed the app's own camera permission, so Android phones could never open the camera.
  */
-function androidPermissions() {
+function androidManifest() {
   const out = execFileSync('npx', ['expo', 'config', '--type', 'introspect', '--json'], {
     cwd: join(__dirname, '..', '..'),
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'inherit'],
   });
-  const manifest = JSON.parse(out)._internal.modResults.android.manifest.manifest;
-  return manifest['uses-permission'] ?? [];
+  return JSON.parse(out)._internal.modResults.android.manifest.manifest;
 }
 
 describe('the Android build', () => {
   let permissions;
+  let application;
   beforeAll(() => {
-    permissions = androidPermissions();
+    const manifest = androidManifest();
+    permissions = manifest['uses-permission'] ?? [];
+    application = manifest.application?.[0];
   }, 120_000);
 
   const rule = (name) => permissions.find((p) => p.$['android:name'] === name);
@@ -29,6 +31,12 @@ describe('the Android build', () => {
   it('keeps the camera permission, so the camera can open', () => {
     expect(rule('android.permission.CAMERA')).toBeDefined();
     expect(rule('android.permission.CAMERA').$['tools:node']).not.toBe('remove');
+  });
+
+  it('allows no plain-HTTP traffic in the release manifest (only debug builds may)', () => {
+    // A guard for #162: plain HTTP must stay limited to the debug manifests.
+    expect(application).toBeDefined();
+    expect(application.$['android:usesCleartextTraffic'] ?? 'false').toBe('false');
   });
 
   it('still asks for no microphone', () => {

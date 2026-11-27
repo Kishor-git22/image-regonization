@@ -93,6 +93,23 @@ describe('SettingsScreen', () => {
     await waitFor(() => expect(onSave).toHaveBeenCalledWith(settings));
   });
 
+  it('in a release build, refuses an http address and does not save', async () => {
+    const g = globalThis as unknown as { __DEV__: boolean };
+    g.__DEV__ = false;
+    try {
+      const onSave = jest.fn();
+      await render(<SettingsScreen initial={null} onSave={onSave} />);
+      expect(screen.getByLabelText('API address').props.placeholder).toMatch(/^https:\/\//);
+      await fireEvent.changeText(screen.getByLabelText('API address'), 'http://192.168.1.20:8000');
+      await fireEvent.changeText(screen.getByLabelText('API key'), settings.apiKey);
+      await fireEvent.press(screen.getByText('Save'));
+      expect(screen.getByRole('alert')).toHaveTextContent(/must start with https:\/\//);
+      expect(onSave).not.toHaveBeenCalled();
+    } finally {
+      g.__DEV__ = true;
+    }
+  });
+
   it('shows what is wrong and does not save', async () => {
     const onSave = jest.fn();
     await render(<SettingsScreen initial={null} onSave={onSave} />);

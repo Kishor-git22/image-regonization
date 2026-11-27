@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { type Settings, validateSettings } from '../settings';
+import { exampleApiUrl, type Settings, validateSettings } from '../settings';
 import { colors, radius, space, styles as shared } from '../theme';
 import { Button } from '../ui/Button';
 
@@ -50,7 +50,7 @@ export function SettingsScreen({ initial, onSave }: SettingsScreenProps) {
               style={styles.input}
               value={apiUrl}
               onChangeText={setApiUrl}
-              placeholder="http://192.168.1.20:8000"
+              placeholder={exampleApiUrl()}
               placeholderTextColor={colors.muted}
               autoCapitalize="none"
               autoCorrect={false}

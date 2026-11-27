@@ -9,14 +9,29 @@ const API_KEY_KEY = 'artlens.apiKey';
 // Stored in the iOS Keychain / Android Keystore, readable only while the phone is unlocked.
 const STORE_OPTIONS = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 
+/** Release builds talk to the API only over HTTPS, so the key and photos are never sent
+ * unencrypted. Development builds may also use plain HTTP to the Mac on the local network. */
+function allowsPlainHttp(): boolean {
+  return __DEV__;
+}
+
+/** The example address shown in the form and its error: plain HTTP only where it is allowed. */
+export function exampleApiUrl(): string {
+  return allowsPlainHttp() ? 'http://192.168.1.20:8000' : 'https://artlens.example.org';
+}
+
 /** Normalise and check the settings form; returns the clean settings or a message for the user. */
 export function validateSettings(apiUrl: string, apiKey: string): Settings | { error: string } {
+  const plainHttp = allowsPlainHttp();
   const url = apiUrl.trim().replace(/\/+$/, '');
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
-    return { error: 'Enter the API address, for example http://192.168.1.20:8000' };
+    return { error: `Enter the API address, for example ${exampleApiUrl()}` };
+  }
+  if (!plainHttp && parsed.protocol !== 'https:') {
+    return { error: 'The API address must start with https://' };
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     return { error: 'The API address must start with http:// or https://' };
@@ -37,6 +52,8 @@ export async function loadSettings(): Promise<Settings | null> {
     SecureStore.getItemAsync(API_KEY_KEY, STORE_OPTIONS),
   ]);
   if (!apiUrl || !apiKey) return null;
+  // Re-checked on every load: in a release build a stored http:// address is dropped, so the
+  // phone asks for the settings again instead of sending the key unencrypted.
   const checked = validateSettings(apiUrl, apiKey);
   return 'error' in checked ? null : checked;
 }
