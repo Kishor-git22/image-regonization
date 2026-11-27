@@ -21,7 +21,7 @@ Ports 5433 and 6380 avoid clashing with a Postgres or Redis already running on t
 
 Copy `.env.example` to `.env` and fill every empty value. Generate each secret with `openssl rand -hex 32`. Never commit `.env`; it is git-ignored.
 
-App installs don't use a setting: each gets its own API key, stored hashed and revocable. Create one with `uv run python -m artlens_ai.api_keys create --label "Gallery iPad 1"` (shown once; paste it into the app's Settings), list them with `... list`, and stop one with `... revoke <id>` (it stops working within 60 s; restart the API to cut it off at once). After `artlens_ai.migrate`, re-run `artlens_ai.setup_api_user` so the API role can read new tables such as `api_keys`; until then the API answers 503.
+App installs don't use a setting: each gets its own API key, stored hashed and revocable. Create one with `uv run python -m artlens_ai.api_keys create --label "My iPhone"` (shown once; paste it into the app's Settings). A gallery that adds its artworks gets an **upload key**: `... create --label "Gallery ABC iPad" --gallery 1` (the gallery's id); only such a key can upload, and only to that gallery's events, list them with `... list`, and stop one with `... revoke <id>` (it stops working within 60 s; restart the API to cut it off at once). After `artlens_ai.migrate`, re-run `artlens_ai.setup_api_user` so the API role can read new tables such as `api_keys`; until then the API answers 503.
 
 | Variable | Used for |
 |---|---|

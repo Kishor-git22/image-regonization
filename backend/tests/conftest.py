@@ -3,7 +3,7 @@ from artlens_ai.search import Result
 from artlens_api.config import Settings, get_settings
 from artlens_api.main import app, get_clients
 from fastapi.testclient import TestClient
-from helpers_api import TEST_API_KEY
+from helpers_api import GALLERY_API_KEY, GALLERY_ID, GALLERY_KEY_ID, TEST_API_KEY
 
 
 def test_settings() -> Settings:
@@ -17,15 +17,26 @@ def test_settings() -> Settings:
 
 @pytest.fixture(autouse=True)
 def active_keys(monkeypatch):
-    """The key store: TEST_API_KEY is the one active install key (id 1). Tests may add or revoke."""
+    """The key store: TEST_API_KEY is an install key (id 1) and GALLERY_API_KEY gallery 1's upload
+    key (id 2). Tests may add or revoke."""
     from artlens_ai.api_keys import hash_key
     from artlens_api import keys, main
 
-    store = {hash_key(TEST_API_KEY): 1}
+    store = {hash_key(TEST_API_KEY): 1, hash_key(GALLERY_API_KEY): GALLERY_KEY_ID}
     monkeypatch.setattr(main, "find_key", lambda _settings, digest: store.get(digest))
     keys.clear_cache()
     yield store
     keys.clear_cache()
+
+
+@pytest.fixture(autouse=True)
+def key_galleries(monkeypatch):
+    """Which gallery each upload key belongs to (key id -> gallery id). Others are scan-only."""
+    from artlens_api import main
+
+    galleries = {GALLERY_KEY_ID: GALLERY_ID}
+    monkeypatch.setattr(main, "find_key_gallery", lambda _settings, key_id: galleries.get(key_id))
+    return galleries
 
 
 class FakeValkey:

@@ -1,8 +1,12 @@
 """Create, list and revoke the API keys app installs use (one per install).
 
-    uv run python -m artlens_ai.api_keys create --label "Gallery iPad 1"
+    uv run python -m artlens_ai.api_keys create --label "My iPhone"
+    uv run python -m artlens_ai.api_keys create --label "Gallery ABC iPad" --gallery 1
     uv run python -m artlens_ai.api_keys list
     uv run python -m artlens_ai.api_keys revoke 3
+
+A key made with --gallery belongs to that gallery and is the only kind that can upload
+artworks, and only to that gallery's events. Every other key can scan but never upload.
 
 A new key is printed once and never stored: only its SHA-256 hash is. That is enough here
 because each key is 256 random bits, not a password a person chose.
@@ -28,26 +32,37 @@ def hash_key(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
 
 
-def create(connection: psycopg.Connection, label: str) -> tuple[int, str]:
-    """Store a new key's hash under `label`; return its id and the key, which is shown only now."""
+def create(connection: psycopg.Connection, label: str, gallery_id: int | None = None) -> tuple[int, str]:
+    """Store a new key's hash under `label`, for `gallery_id` if given (an upload key); return its
+    id and the key, which is shown only now."""
     label = label.strip()
     if not 1 <= len(label) <= MAX_LABEL:
         raise ValueError(f"the label is 1 to {MAX_LABEL} characters")
     if not label.isprintable():
         raise ValueError("the label can't contain line breaks or control characters")
+    if gallery_id is not None and (
+        gallery_id < 1 or connection.execute("SELECT 1 FROM galleries WHERE id = %s", (gallery_id,)).fetchone() is None
+    ):
+        raise ValueError(f"there is no gallery {gallery_id}")
     key = secrets.token_urlsafe(KEY_BYTES)
     row = connection.execute(
-        "INSERT INTO api_keys (label, key_hash) VALUES (%s, %s) RETURNING id", (label, hash_key(key))
+        "INSERT INTO api_keys (label, key_hash, gallery_id) VALUES (%s, %s, %s) RETURNING id",
+        (label, hash_key(key), gallery_id),
     ).fetchone()
     connection.commit()
-    # An audit line: the id and label, never the key or its hash.
-    logger.info("install access created: id=%s label=%r", row[0], label)
+    # An audit line: the id, label and gallery, never the key or its hash.
+    logger.info("install access created: id=%s label=%r gallery=%s", row[0], label, gallery_id)
     return row[0], key
 
 
 def list_keys(connection: psycopg.Connection) -> list[dict]:
-    rows = connection.execute("SELECT id, label, created_at, revoked_at FROM api_keys ORDER BY id").fetchall()
-    return [{"id": i, "label": label, "created_at": made, "revoked_at": gone} for i, label, made, gone in rows]
+    rows = connection.execute(
+        "SELECT id, label, gallery_id, created_at, revoked_at FROM api_keys ORDER BY id"
+    ).fetchall()
+    return [
+        {"id": i, "label": label, "gallery_id": gallery, "created_at": made, "revoked_at": gone}
+        for i, label, gallery, made, gone in rows
+    ]
 
 
 def revoke(connection: psycopg.Connection, key_id: int) -> bool:
@@ -64,7 +79,9 @@ def revoke(connection: psycopg.Connection, key_id: int) -> bool:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("create", help="make a key for one install").add_argument("--label", required=True)
+    make = commands.add_parser("create", help="make a key for one install")
+    make.add_argument("--label", required=True)
+    make.add_argument("--gallery", type=int, help="the gallery id this upload key belongs to")
     commands.add_parser("list", help="show every key's id, label and dates (never the key)")
     commands.add_parser("revoke", help="stop one key working").add_argument("id", type=int)
     arguments = parser.parse_args()
@@ -72,12 +89,19 @@ def main() -> None:
 
     with connect(Settings()) as connection:
         if arguments.command == "create":
-            key_id, key = create(connection, arguments.label)
-            print(f"Key {key_id} ({arguments.label.strip()}). Copy it now; it is not shown again:\n{key}")
+            try:
+                key_id, key = create(connection, arguments.label, arguments.gallery)
+            except ValueError as exc:
+                raise SystemExit(f"Not created: {exc}.") from exc
+            kind = f"upload key for gallery {arguments.gallery}" if arguments.gallery else "scan key"
+            print(f"Key {key_id} ({arguments.label.strip()}, {kind}). Copy it now; it is not shown again:\n{key}")
         elif arguments.command == "list":
             for row in list_keys(connection):
                 state = f"revoked {row['revoked_at']:%Y-%m-%d %H:%M}" if row["revoked_at"] else "active"
-                print(f"{row['id']:>4}  {row['label']:<40}  created {row['created_at']:%Y-%m-%d}  {state}")
+                gallery = f"gallery {row['gallery_id']}" if row["gallery_id"] else "scan only"
+                print(
+                    f"{row['id']:>4}  {row['label']:<40}  {gallery:<12}  created {row['created_at']:%Y-%m-%d}  {state}"
+                )
         else:
             print("Revoked." if revoke(connection, arguments.id) else "No active key with that id.")
 

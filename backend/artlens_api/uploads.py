@@ -53,6 +53,15 @@ def clean_jpeg(data: bytes) -> bytes:
     return buffer.getvalue()
 
 
+def key_gallery(connection: psycopg.Connection, key_id: int) -> int | None:
+    """The gallery an active API key belongs to (an upload key), or None for a scan-only,
+    revoked or unknown key."""
+    row = connection.execute(
+        "SELECT gallery_id FROM api_keys WHERE id = %s AND revoked_at IS NULL", (key_id,)
+    ).fetchone()
+    return row[0] if row else None
+
+
 def event_gallery(connection: psycopg.Connection, event_id: int) -> tuple[int, str] | None:
     """The gallery an event belongs to, as (id, name), or None for an unknown event."""
     return connection.execute(

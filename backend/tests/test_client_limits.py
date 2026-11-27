@@ -10,7 +10,7 @@ from artlens_api.config import get_settings
 from artlens_api.main import app, get_clients
 from artlens_api.ratelimit import MAX_SCANS_PER_WINDOW
 from fastapi.testclient import TestClient
-from helpers_api import TEST_API_KEY, make_image
+from helpers_api import GALLERY_API_KEY, TEST_API_KEY, make_image
 
 GOOD = {"title": "Sunrise", "artist": "A. Painter", "medium": "Oil on canvas"}
 
@@ -88,7 +88,7 @@ def test_the_per_install_limit_still_applies_on_its_own(caller, no_match):
 def upload(client):
     return client.post(
         "/v1/events/1/artworks",
-        headers={"X-API-Key": TEST_API_KEY},
+        headers={"X-API-Key": GALLERY_API_KEY},
         files=[("images", ("photo.jpg", make_image(), "image/jpeg"))],
         data={"details": json.dumps([GOOD]), "rights_confirmed": "false"},
     )

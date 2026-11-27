@@ -137,6 +137,13 @@ def find_key(ai_settings: AiSettings, digest: str) -> int | None:
     return row[0] if row else None
 
 
+def find_key_gallery(ai_settings: AiSettings, key_id: int) -> int | None:
+    """The gallery an active key may upload to, or None. Read fresh on every upload, never
+    cached, so revoking a gallery's key stops its uploads at once."""
+    with catalog_connection(ai_settings) as connection:
+        return uploads.key_gallery(connection, key_id)
+
+
 # Who a per-network limit counts is the connection's address (see lookup_bucket). Behind a
 # reverse proxy, uvicorn must trust only that proxy (--forwarded-allow-ips 127.0.0.1, never '*'),
 # or every caller shares the proxy's bucket or can pick their own with a forged X-Forwarded-For.
@@ -184,6 +191,7 @@ def require_api_key(request: Request, clients: ClientsDep, x_api_key: Annotated[
         raise HTTPException(status_code=503, detail="Service unavailable. Try again shortly.") from exc
     if found is None:
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
+    request.state.api_key_id = found
     return x_api_key
 
 
@@ -465,8 +473,9 @@ def gallery_events(
 
 # ---------- artwork uploads to gallery events ----------
 
-# Anyone with the app's API key can upload (owner's decision, 13 Nov 2026: no login), so
-# batches are rate limited per address and per key, and can be switched off on the server.
+# Only a gallery's own key can upload, and only to that gallery's events (#160): every other
+# install's key can scan but never add artworks. Batches are also rate limited per address and
+# per key, and uploads can be switched off on the server.
 UPLOADS_PER_MINUTE = 5
 DETAILS_MAX_CHARS = 40_000
 ArtworkList = TypeAdapter(list[uploads.ArtworkIn])
@@ -497,6 +506,15 @@ def upload_artworks(
         and allow(clients["valkey"], f"upload-key:{api_key}", UPLOADS_PER_MINUTE * 4)
     ):
         raise HTTPException(status_code=429, detail="Too many uploads. Wait a minute and try again.")
+    # Deny by default, before any details are checked or photos decoded.
+    try:
+        key_gallery = find_key_gallery(clients["ai"], request.state.api_key_id)
+    except psycopg.Error as exc:
+        # Fail closed, as the key check does: no upload without knowing the key's gallery.
+        logger.warning("key store unavailable: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Service unavailable. Try again shortly.") from exc
+    if key_gallery is None:
+        raise HTTPException(status_code=403, detail="This key can't add artworks. Ask the gallery for an upload key.")
     if not 1 <= len(images) <= uploads.MAX_PHOTOS:
         raise HTTPException(status_code=422, detail=f"Send between 1 and {uploads.MAX_PHOTOS} photos")
     if not rights_confirmed:
@@ -512,7 +530,9 @@ def upload_artworks(
         found = uploads.event_gallery(connection, event_id)
     if found is None:
         raise HTTPException(status_code=404, detail="Event not found")
-    _, gallery_name = found
+    event_gallery, gallery_name = found
+    if event_gallery != key_gallery:
+        raise HTTPException(status_code=403, detail="This key can't add artworks to this event.")
     # Only the memory-heavy part holds the slot: checking and shrinking the photos. No database
     # connection is open while waiting for it, and the disk and database work runs after it.
     with decode_slot(_upload_slots, UPLOAD_WAIT_SECONDS):
