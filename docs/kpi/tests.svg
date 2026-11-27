@@ -4,13 +4,13 @@
 <line x1="48" x2="624" y1="220.0" y2="220.0" stroke="#e5e5e5"/>
 <text x="42" y="224.0" text-anchor="end" fill="#555">0</text>
 <line x1="48" x2="624" y1="173.5" y2="173.5" stroke="#e5e5e5"/>
-<text x="42" y="177.5" text-anchor="end" fill="#555">149</text>
+<text x="42" y="177.5" text-anchor="end" fill="#555">153</text>
 <line x1="48" x2="624" y1="127.0" y2="127.0" stroke="#e5e5e5"/>
-<text x="42" y="131.0" text-anchor="end" fill="#555">298</text>
+<text x="42" y="131.0" text-anchor="end" fill="#555">306</text>
 <line x1="48" x2="624" y1="80.5" y2="80.5" stroke="#e5e5e5"/>
-<text x="42" y="84.5" text-anchor="end" fill="#555">446</text>
+<text x="42" y="84.5" text-anchor="end" fill="#555">459</text>
 <line x1="48" x2="624" y1="34.0" y2="34.0" stroke="#e5e5e5"/>
-<text x="42" y="38.0" text-anchor="end" fill="#555">595</text>
+<text x="42" y="38.0" text-anchor="end" fill="#555">612</text>
 <text x="48.0" y="236" text-anchor="middle" fill="#555">11-10</text>
 <text x="115.8" y="236" text-anchor="middle" fill="#555">11-12</text>
 <text x="183.5" y="236" text-anchor="middle" fill="#555">11-14</text>
@@ -21,24 +21,24 @@
 <text x="522.4" y="236" text-anchor="middle" fill="#555">11-24</text>
 <text x="590.1" y="236" text-anchor="middle" fill="#555">11-26</text>
 <text x="624.0" y="236" text-anchor="middle" fill="#555">11-27</text>
-<path d="M48.0,175.6 L81.9,164.1 L115.8,147.8 L149.6,115.6 L183.5,106.2 L217.4,97.5 L251.3,89.0 L285.2,83.1 L319.1,83.1 L352.9,83.1 L386.8,83.1 L420.7,83.1 L454.6,83.1 L488.5,83.1 L522.4,80.9 L556.2,70.6 L590.1,55.0 L624.0,50.9" fill="none" stroke="#2f6fdf" stroke-width="2"/>
-<circle cx="48.0" cy="175.6" r="3" fill="#2f6fdf"/>
-<circle cx="81.9" cy="164.1" r="3" fill="#2f6fdf"/>
-<circle cx="115.8" cy="147.8" r="3" fill="#2f6fdf"/>
-<circle cx="149.6" cy="115.6" r="3" fill="#2f6fdf"/>
-<circle cx="183.5" cy="106.2" r="3" fill="#2f6fdf"/>
-<circle cx="217.4" cy="97.5" r="3" fill="#2f6fdf"/>
-<circle cx="251.3" cy="89.0" r="3" fill="#2f6fdf"/>
-<circle cx="285.2" cy="83.1" r="3" fill="#2f6fdf"/>
-<circle cx="319.1" cy="83.1" r="3" fill="#2f6fdf"/>
-<circle cx="352.9" cy="83.1" r="3" fill="#2f6fdf"/>
-<circle cx="386.8" cy="83.1" r="3" fill="#2f6fdf"/>
-<circle cx="420.7" cy="83.1" r="3" fill="#2f6fdf"/>
-<circle cx="454.6" cy="83.1" r="3" fill="#2f6fdf"/>
-<circle cx="488.5" cy="83.1" r="3" fill="#2f6fdf"/>
-<circle cx="522.4" cy="80.9" r="3" fill="#2f6fdf"/>
-<circle cx="556.2" cy="70.6" r="3" fill="#2f6fdf"/>
-<circle cx="590.1" cy="55.0" r="3" fill="#2f6fdf"/>
+<path d="M48.0,176.8 L81.9,165.6 L115.8,149.7 L149.6,118.4 L183.5,109.3 L217.4,100.8 L251.3,92.6 L285.2,86.8 L319.1,86.8 L352.9,86.8 L386.8,86.8 L420.7,86.8 L454.6,86.8 L488.5,86.8 L522.4,84.7 L556.2,74.6 L590.1,59.4 L624.0,50.9" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+<circle cx="48.0" cy="176.8" r="3" fill="#2f6fdf"/>
+<circle cx="81.9" cy="165.6" r="3" fill="#2f6fdf"/>
+<circle cx="115.8" cy="149.7" r="3" fill="#2f6fdf"/>
+<circle cx="149.6" cy="118.4" r="3" fill="#2f6fdf"/>
+<circle cx="183.5" cy="109.3" r="3" fill="#2f6fdf"/>
+<circle cx="217.4" cy="100.8" r="3" fill="#2f6fdf"/>
+<circle cx="251.3" cy="92.6" r="3" fill="#2f6fdf"/>
+<circle cx="285.2" cy="86.8" r="3" fill="#2f6fdf"/>
+<circle cx="319.1" cy="86.8" r="3" fill="#2f6fdf"/>
+<circle cx="352.9" cy="86.8" r="3" fill="#2f6fdf"/>
+<circle cx="386.8" cy="86.8" r="3" fill="#2f6fdf"/>
+<circle cx="420.7" cy="86.8" r="3" fill="#2f6fdf"/>
+<circle cx="454.6" cy="86.8" r="3" fill="#2f6fdf"/>
+<circle cx="488.5" cy="86.8" r="3" fill="#2f6fdf"/>
+<circle cx="522.4" cy="84.7" r="3" fill="#2f6fdf"/>
+<circle cx="556.2" cy="74.6" r="3" fill="#2f6fdf"/>
+<circle cx="590.1" cy="59.4" r="3" fill="#2f6fdf"/>
 <circle cx="624.0" cy="50.9" r="3" fill="#2f6fdf"/>
 <rect x="48" y="246" width="10" height="10" fill="#2f6fdf"/>
 <text x="62" y="255" fill="#333">Test functions</text>
