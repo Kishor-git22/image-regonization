@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.28.10](https://github.com/Kishor-git22/image-regonization/compare/v1.28.9...v1.28.10) (2026-11-27)
+
+
+### Bug Fixes
+
+* **api:** 503 when the key store is down on upload; test the CLI and gallery revocation ([3c9266a](https://github.com/Kishor-git22/image-regonization/commit/3c9266ad9cdc73d183582de32a8160ff61c152e5))
+* **api:** only a gallery's own key can upload to its events ([1d2742a](https://github.com/Kishor-git22/image-regonization/commit/1d2742a8f203d37faa729cbed9a41035731e4170))
+* **api:** only a gallery's own key can upload to its events ([c387457](https://github.com/Kishor-git22/image-regonization/commit/c387457104c9048a8d1685c6006efc259fd7fe40))
+* **app:** require https in release builds ([1dd90f4](https://github.com/Kishor-git22/image-regonization/commit/1dd90f47cfcb3e36e92b38289829d5106b885574))
+* **app:** require https in release builds ([04bb113](https://github.com/Kishor-git22/image-regonization/commit/04bb113398c9fb115271fdf1b11c85a33b459d4d))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([04c22e5](https://github.com/Kishor-git22/image-regonization/commit/04c22e518ed6978fde78f8487b5ed6ab2e62ba0a))
+* **kpi:** update the KPI report ([5af6851](https://github.com/Kishor-git22/image-regonization/commit/5af685181998e4639a38aea36db16b508082df59))
+
 ## [1.28.9](https://github.com/Kishor-git22/image-regonization/compare/v1.28.8...v1.28.9) (2026-11-26)
 
 
