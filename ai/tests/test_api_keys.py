@@ -61,3 +61,36 @@ def test_the_api_role_can_read_keys_but_not_change_them():
         connection.execute("SELECT id FROM api_keys LIMIT 1")
         with pytest.raises(Exception, match="permission denied"):
             connection.execute("INSERT INTO api_keys (label, key_hash) VALUES ('x', repeat('a', 64))")
+
+
+def test_a_gallery_id_below_1_is_refused_before_anything_is_stored():
+    class NoDatabase:
+        def execute(self, *_):
+            pytest.fail("stored")
+
+    with pytest.raises(ValueError, match="no gallery 0"):
+        api_keys.create(NoDatabase(), "Gallery iPad", 0)
+
+
+@integration
+def test_an_upload_key_belongs_to_its_gallery_and_is_listed_with_it():
+    with connect(Settings()) as connection:
+        gallery = connection.execute("SELECT id FROM galleries ORDER BY id LIMIT 1").fetchone()[0]
+        key_id, _ = api_keys.create(connection, "Gallery iPad", gallery)
+        scan_id, _ = api_keys.create(connection, "Visitor phone")
+        try:
+            listed = {row["id"]: row for row in api_keys.list_keys(connection)}
+            assert listed[key_id]["gallery_id"] == gallery
+            assert listed[scan_id]["gallery_id"] is None
+        finally:
+            connection.execute("DELETE FROM api_keys WHERE id = ANY(%s)", ([key_id, scan_id],))
+            connection.commit()
+
+
+@integration
+def test_an_unknown_gallery_is_refused_and_no_key_is_made():
+    with connect(Settings()) as connection:
+        before = connection.execute("SELECT count(*) FROM api_keys").fetchone()[0]
+        with pytest.raises(ValueError, match="no gallery 999999"):
+            api_keys.create(connection, "Gallery iPad", 999999)
+        assert connection.execute("SELECT count(*) FROM api_keys").fetchone()[0] == before

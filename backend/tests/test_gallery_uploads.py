@@ -8,14 +8,15 @@ import pytest
 from artlens_api import main, uploads
 from artlens_api.main import app, get_clients
 from fastapi.testclient import TestClient
-from helpers_api import TEST_API_KEY, make_image
+from helpers_api import GALLERY_API_KEY, GALLERY_KEY_ID, TEST_API_KEY, make_image
 from PIL import Image
 from pydantic import ValidationError
 
 integration = pytest.mark.skipif(os.getenv("ARTLENS_INTEGRATION") != "1", reason="needs the docker compose services")
 
 GOOD = {"title": "Temple at dusk", "artist": "R. Kumar", "medium": "Oil on canvas"}
-KEY = {"X-API-Key": TEST_API_KEY}
+KEY = {"X-API-Key": GALLERY_API_KEY}  # gallery 1's upload key
+REAL_FIND_KEY_GALLERY = main.find_key_gallery
 
 
 def gps_photo() -> bytes:
@@ -119,6 +120,20 @@ def no_database(monkeypatch):
 @pytest.mark.parametrize("headers", [{}, {"X-API-Key": "wrong-key-" + "x" * 22}])
 def test_uploads_need_the_api_key(client, no_database, headers):
     assert upload(client, 1, [make_image()], [GOOD], headers=headers).status_code == 401
+
+
+def test_a_scan_only_key_cannot_upload_and_nothing_is_decoded(client, no_database, monkeypatch):
+    monkeypatch.setattr(main.uploads, "clean_jpeg", lambda *_: pytest.fail("decoded"))
+    response = upload(client, 1, [make_image()], [GOOD], headers={"X-API-Key": TEST_API_KEY})
+    assert response.status_code == 403
+    assert response.json() == {"detail": "This key can't add artworks. Ask the gallery for an upload key."}
+
+
+def test_a_revoked_gallery_key_is_refused(client, no_database, active_keys):
+    from artlens_ai.api_keys import hash_key
+
+    del active_keys[hash_key(GALLERY_API_KEY)]
+    assert upload(client, 1, [make_image()], [GOOD]).status_code == 401
 
 
 @pytest.mark.parametrize(
@@ -252,6 +267,30 @@ def test_artworks_are_uploaded_to_the_event_without_their_gps(live, database):
 
 
 @integration
+def test_another_gallerys_key_cannot_upload_to_this_event(live, database, key_galleries):
+    key_galleries[GALLERY_KEY_ID] = 2  # the key now belongs to Gallery EFG
+    response = upload(live, _event(database), [make_image()], [GOOD])
+    assert response.status_code == 403
+    assert response.json() == {"detail": "This key can't add artworks to this event."}
+    assert _count(database) == 0
+
+
+@integration
+def test_the_real_key_lookup_finds_a_keys_gallery_and_forgets_it_once_revoked(database):
+    from artlens_ai import api_keys
+    from artlens_ai.db import connect
+
+    with connect(database) as connection:
+        upload_key, _ = api_keys.create(connection, "Gallery ABC iPad", 1)
+        scan_key, _ = api_keys.create(connection, "Visitor phone")
+    assert REAL_FIND_KEY_GALLERY(database, upload_key) == 1
+    assert REAL_FIND_KEY_GALLERY(database, scan_key) is None
+    with connect(database) as connection:
+        api_keys.revoke(connection, upload_key)
+    assert REAL_FIND_KEY_GALLERY(database, upload_key) is None
+
+
+@integration
 def test_an_unknown_event_is_404(live, database):
     assert upload(live, 999999, [make_image()], [GOOD]).status_code == 404
     assert _count(database) == 0
@@ -334,6 +373,17 @@ def fake_event(monkeypatch):
 
     monkeypatch.setattr(main, "gallery_connection", lambda settings: nullcontext(object()))
     monkeypatch.setattr(uploads, "event_gallery", lambda connection, event_id: (1, "Gallery"))
+
+
+def test_a_key_from_another_gallery_is_refused_before_any_photo_is_decoded(
+    client, fake_event, key_galleries, monkeypatch
+):
+    key_galleries[GALLERY_KEY_ID] = 2  # the event (fake_event) belongs to gallery 1
+    monkeypatch.setattr(main.uploads, "clean_jpeg", lambda *_: pytest.fail("decoded"))
+    monkeypatch.setattr(main.uploads, "store_artworks", lambda *_: pytest.fail("stored"))
+    response = upload(client, 1, [make_image()], [GOOD])
+    assert response.status_code == 403
+    assert response.json() == {"detail": "This key can't add artworks to this event."}
 
 
 def test_a_busy_upload_is_told_to_retry_with_no_database_connection_open(client, fake_event, monkeypatch):

@@ -44,6 +44,7 @@ def test_migrate_applies_every_pending_migration_to_a_fresh_database(fresh_datab
         "004_gallery_uploads.sql",
         "005_artwork_appearance.sql",
         "006_api_keys.sql",
+        "007_gallery_keys.sql",
     ]
     with connect(fresh_database) as connection:
         tables = {row[0] for row in connection.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")}

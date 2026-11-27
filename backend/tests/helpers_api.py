@@ -5,6 +5,10 @@ import io
 from PIL import Image
 
 TEST_API_KEY = "t" * 32
+# An upload key: it belongs to gallery 1 (Gallery ABC), so it may upload to that gallery's events.
+GALLERY_API_KEY = "g" * 32
+GALLERY_KEY_ID = 2
+GALLERY_ID = 1
 
 ARTWORK_ROW = {
     "id": "met:1",

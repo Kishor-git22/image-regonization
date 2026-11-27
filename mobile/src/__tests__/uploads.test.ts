@@ -80,6 +80,7 @@ describe('uploading', () => {
 
   it.each([
     [401, {}, 'The API key was refused. Check it in Settings.'],
+    [403, {}, "This key can't add artworks here. Ask the gallery for its upload key."],
     [404, {}, 'This event is no longer listed.'],
     [413, {}, 'The photos are too large to send together. Try fewer at a time.'],
     [415, {}, 'One of the photos is not a JPEG or PNG.'],
