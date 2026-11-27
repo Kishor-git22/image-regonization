@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.28.11](https://github.com/Kishor-git22/image-regonization/compare/v1.28.10...v1.28.11) (2026-11-27)
+
+
+### Bug Fixes
+
+* **api:** keep rate limits when Valkey is down; uploads fail closed ([6cb7237](https://github.com/Kishor-git22/image-regonization/commit/6cb7237bac8d2f70667787e5afce0e3602c0f9fd))
+* **api:** keep rate limits when Valkey is down; uploads fail closed ([5ad42fd](https://github.com/Kishor-git22/image-regonization/commit/5ad42fdd55a565f8ef68dfef2615ab77a04d4e73))
+* **api:** never drop a live local bucket; test every limit with Valkey down ([b542c8e](https://github.com/Kishor-git22/image-regonization/commit/b542c8e279f1ac717c3e24582f7f63664dec4370))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([e64d0e5](https://github.com/Kishor-git22/image-regonization/commit/e64d0e5b92bea7de2195d92d382546ee8123b8ab))
+
 ## [1.28.10](https://github.com/Kishor-git22/image-regonization/compare/v1.28.9...v1.28.10) (2026-11-27)
 
 
