@@ -23,7 +23,7 @@ describe('the Android build', () => {
   beforeAll(() => {
     const manifest = androidManifest();
     permissions = manifest['uses-permission'] ?? [];
-    application = manifest.application?.[0]?.$ ?? {};
+    application = manifest.application?.[0];
   }, 120_000);
 
   const rule = (name) => permissions.find((p) => p.$['android:name'] === name);
@@ -34,7 +34,9 @@ describe('the Android build', () => {
   });
 
   it('allows no plain-HTTP traffic in the release manifest (only debug builds may)', () => {
-    expect(application['android:usesCleartextTraffic']).not.toBe('true');
+    // A guard for #162: plain HTTP must stay limited to the debug manifests.
+    expect(application).toBeDefined();
+    expect(application.$['android:usesCleartextTraffic'] ?? 'false').toBe('false');
   });
 
   it('still asks for no microphone', () => {

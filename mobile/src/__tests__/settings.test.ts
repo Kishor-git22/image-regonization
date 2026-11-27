@@ -87,7 +87,9 @@ describe('release builds', () => {
 
   it('show an https example when the address is unreadable', () =>
     inRelease(() => {
-      expect(validateSettings('not a url', KEY)).toEqual({ error: expect.stringContaining('https://') });
+      expect(validateSettings('not a url', KEY)).toEqual({
+        error: 'Enter the API address, for example https://artlens.example.org',
+      });
     }));
 
   it('ignore a stored http address, so the phone asks for the settings again', () =>
