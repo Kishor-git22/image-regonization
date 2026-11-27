@@ -29,6 +29,7 @@ from fastapi import (
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image
 from pydantic import BaseModel, TypeAdapter, ValidationError
+from starlette.datastructures import MutableHeaders
 
 from artlens_api import activity, catalog, galleries, keys, thumbnails, uploads
 from artlens_api.config import Settings, get_settings
@@ -102,23 +103,68 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="ArtLens API", version="0.1.0", lifespan=lifespan)
 
 
-@app.middleware("http")
-async def reject_oversized_body(request: Request, call_next):
-    # Runs before the multipart body is parsed, so a declared oversized upload is never read.
-    # shortcut: a chunked upload declares no length and is only capped in read_image after
-    # it is spooled to disk; set request_body max_size in Caddy when it fronts the API.
-    declared = request.headers.get("content-length", "")
-    batch = request.method == "POST" and UPLOAD_BATCH_PATH.match(request.url.path)
-    limit = MAX_BATCH_BYTES if batch else MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES
-    if declared.isdigit() and int(declared) > limit:
+class BodyLimitAndHeaders:
+    """Caps every request body and adds security headers to every response.
+
+    The cap holds whether or not the client declares a Content-Length: a declared oversized body
+    is refused before it is read, and a chunked one is counted as it arrives and stopped with 413
+    as soon as it passes the limit, so the rest is never read or spooled to disk.
+    Every response gets `X-Content-Type-Options: nosniff`; JSON responses also `Cache-Control:
+    no-store`. Images keep their default caching (they hold no user data)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        batch = scope["method"] == "POST" and UPLOAD_BATCH_PATH.match(scope["path"])
+        limit = MAX_BATCH_BYTES if batch else MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES
         detail = "The photos are larger than 80 MB in total" if batch else "Image is larger than 8 MB"
-        return JSONResponse({"detail": detail}, status_code=413)
-    return await call_next(request)
+        started = False
+
+        async def send_with_headers(message):
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+                headers = MutableHeaders(scope=message)
+                headers["X-Content-Type-Options"] = "nosniff"
+                if headers.get("content-type", "").startswith("application/json"):
+                    headers["Cache-Control"] = "no-store"
+            await send(message)
+
+        declared = dict(scope["headers"]).get(b"content-length", b"").decode("latin-1")
+        if declared.isascii() and declared.isdigit() and int(declared) > limit:
+            await JSONResponse({"detail": detail}, status_code=413)(scope, receive, send_with_headers)
+            return
+
+        received = 0
+
+        async def counted_receive():
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > limit:
+                    raise HTTPException(status_code=413, detail=detail)
+            return message
+
+        try:
+            await self.app(scope, counted_receive, send_with_headers)
+        except HTTPException as exc:
+            # Raised while reading the body outside a route (FastAPI answers it inside routes).
+            if started or exc.status_code != 413:
+                raise
+            await JSONResponse({"detail": exc.detail}, status_code=413)(scope, receive, send_with_headers)
+
+
+app.add_middleware(BodyLimitAndHeaders)
 
 
 @app.middleware("http")
 async def log_activity(request: Request, call_next):
-    # Registered after the size check, so it wraps it and logs its refusals too.
+    # Registered after the size limit, so it wraps it and logs its refusals too.
     if not request.url.path.startswith("/v1/"):
         return await call_next(request)
     started = time.perf_counter()
