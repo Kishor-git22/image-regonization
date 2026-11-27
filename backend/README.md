@@ -76,7 +76,7 @@ Error bodies are generic: no stack traces or internal details.
 - Rate limits per API key a minute: 60 scans, 600 reads (images, line drawings, galleries, events), plus the upload limits.
 - Uploads are capped before parsing and fully decoded before use. Scan images are never stored.
 - Adding artworks to a gallery event (`POST /v1/events/{id}/artworks`) needs that gallery's **upload key** (`api_keys create --gallery <id>`). Any other key gets 403 before its photos are decoded; a revoked gallery key stops uploading at once.
-- Rate limit: 60 scans a minute per key, counted in Valkey under a hash of the key. If Valkey is down the limit fails open, since refusing every scan would be worse.
+- Rate limit: 60 scans a minute per key, counted in Valkey under a hash of the key. If Valkey is down, uploads are refused (503), and scans, reads and key lookups keep their limits, counted in the API process's memory for that time. With several API workers each counts on its own, so the limit multiplies by the number of workers during an outage.
 - The catalog is read through a **read-only** Postgres role (`artlens_api`), which can only `SELECT` from `artworks` and `artists`.
 - The image endpoint takes the file path from the database, never from the request, and refuses any path outside the image folder.
 

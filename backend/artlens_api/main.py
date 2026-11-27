@@ -33,7 +33,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 from artlens_api import activity, catalog, galleries, keys, thumbnails, uploads
 from artlens_api.config import Settings, get_settings
 from artlens_api.health import CHECK_ERRORS, CHECKS
-from artlens_api.ratelimit import allow
+from artlens_api.ratelimit import RateLimitUnavailable, allow
 
 logger = logging.getLogger(__name__)
 
@@ -501,10 +501,14 @@ def upload_artworks(
     rights_confirmed: Annotated[bool, Form()],
 ) -> dict:
     client = lookup_bucket(request)
-    if not (
-        allow(clients["valkey"], f"upload-ip:{client}", UPLOADS_PER_MINUTE)
-        and allow(clients["valkey"], f"upload-key:{api_key}", UPLOADS_PER_MINUTE * 4)
-    ):
+    # Uploads fail closed: with the rate limit store down, no upload goes through unlimited.
+    try:
+        within = allow(clients["valkey"], f"upload-ip:{client}", UPLOADS_PER_MINUTE, fail_closed=True) and allow(
+            clients["valkey"], f"upload-key:{api_key}", UPLOADS_PER_MINUTE * 4, fail_closed=True
+        )
+    except RateLimitUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Service unavailable. Try again shortly.") from exc
+    if not within:
         raise HTTPException(status_code=429, detail="Too many uploads. Wait a minute and try again.")
     # Deny by default, before any details are checked or photos decoded.
     try:
