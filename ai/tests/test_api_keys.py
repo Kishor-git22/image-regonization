@@ -94,3 +94,63 @@ def test_an_unknown_gallery_is_refused_and_no_key_is_made():
         with pytest.raises(ValueError, match="no gallery 999999"):
             api_keys.create(connection, "Gallery iPad", 999999)
         assert connection.execute("SELECT count(*) FROM api_keys").fetchone()[0] == before
+
+
+class _Connection:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+
+@pytest.fixture
+def cli(monkeypatch):
+    """Run the CLI with these arguments against a stand-in connection."""
+    import sys
+
+    monkeypatch.setattr(api_keys, "connect", lambda _settings: _Connection())
+    monkeypatch.setattr(api_keys, "Settings", lambda: None)
+
+    def run(*arguments):
+        monkeypatch.setattr(sys, "argv", ["api_keys", *arguments])
+        api_keys.main()
+
+    return run
+
+
+def test_the_cli_makes_an_upload_key_for_a_gallery(cli, monkeypatch, capsys):
+    made = []
+    monkeypatch.setattr(api_keys, "create", lambda _c, label, gallery: made.append((label, gallery)) or (5, "secret"))
+    cli("create", "--label", "Gallery iPad", "--gallery", "3")
+    assert made == [("Gallery iPad", 3)]
+    assert "Key 5 (Gallery iPad, upload key for gallery 3)" in capsys.readouterr().out
+
+
+def test_the_cli_makes_a_scan_key_without_a_gallery(cli, monkeypatch, capsys):
+    monkeypatch.setattr(api_keys, "create", lambda _c, label, gallery: (6, "secret"))
+    cli("create", "--label", "My iPhone")
+    assert "Key 6 (My iPhone, scan key)" in capsys.readouterr().out
+
+
+def test_the_cli_says_why_no_key_was_made_for_an_unknown_gallery(cli, monkeypatch):
+    def refuse(*_):
+        raise ValueError("there is no gallery 9")
+
+    monkeypatch.setattr(api_keys, "create", refuse)
+    with pytest.raises(SystemExit, match=r"Not created: there is no gallery 9\."):
+        cli("create", "--label", "Gallery iPad", "--gallery", "9")
+
+
+def test_the_cli_lists_each_keys_gallery(cli, monkeypatch, capsys):
+    from datetime import datetime
+
+    made = datetime(2026, 11, 27)
+    rows = [
+        {"id": 1, "label": "Gallery iPad", "gallery_id": 3, "created_at": made, "revoked_at": None},
+        {"id": 2, "label": "My iPhone", "gallery_id": None, "created_at": made, "revoked_at": None},
+    ]
+    monkeypatch.setattr(api_keys, "list_keys", lambda _c: rows)
+    cli("list")
+    lines = capsys.readouterr().out.splitlines()
+    assert "gallery 3" in lines[0] and "scan only" in lines[1]

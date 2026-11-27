@@ -129,11 +129,22 @@ def test_a_scan_only_key_cannot_upload_and_nothing_is_decoded(client, no_databas
     assert response.json() == {"detail": "This key can't add artworks. Ask the gallery for an upload key."}
 
 
-def test_a_revoked_gallery_key_is_refused(client, no_database, active_keys):
-    from artlens_ai.api_keys import hash_key
+def test_a_key_whose_gallery_access_is_revoked_cannot_upload(client, no_database, key_galleries):
+    del key_galleries[GALLERY_KEY_ID]  # the key still scans, but its gallery lookup finds nothing
+    assert upload(client, 1, [make_image()], [GOOD]).status_code == 403
 
-    del active_keys[hash_key(GALLERY_API_KEY)]
-    assert upload(client, 1, [make_image()], [GOOD]).status_code == 401
+
+def test_an_unreachable_key_store_refuses_the_upload_with_503(client, no_database, monkeypatch):
+    import psycopg
+
+    def down(*_):
+        raise psycopg.OperationalError("connection refused")
+
+    monkeypatch.setattr(main, "find_key_gallery", down)
+    monkeypatch.setattr(main.uploads, "clean_jpeg", lambda *_: pytest.fail("decoded"))
+    response = upload(client, 1, [make_image()], [GOOD])
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Service unavailable. Try again shortly."}
 
 
 @pytest.mark.parametrize(
@@ -281,13 +292,19 @@ def test_the_real_key_lookup_finds_a_keys_gallery_and_forgets_it_once_revoked(da
     from artlens_ai.db import connect
 
     with connect(database) as connection:
-        upload_key, _ = api_keys.create(connection, "Gallery ABC iPad", 1)
+        gallery = connection.execute("SELECT id FROM galleries ORDER BY id LIMIT 1").fetchone()[0]
+        upload_key, _ = api_keys.create(connection, "Gallery iPad", gallery)
         scan_key, _ = api_keys.create(connection, "Visitor phone")
-    assert REAL_FIND_KEY_GALLERY(database, upload_key) == 1
-    assert REAL_FIND_KEY_GALLERY(database, scan_key) is None
-    with connect(database) as connection:
-        api_keys.revoke(connection, upload_key)
-    assert REAL_FIND_KEY_GALLERY(database, upload_key) is None
+    try:
+        assert REAL_FIND_KEY_GALLERY(database, upload_key) == gallery
+        assert REAL_FIND_KEY_GALLERY(database, scan_key) is None
+        with connect(database) as connection:
+            api_keys.revoke(connection, upload_key)
+        assert REAL_FIND_KEY_GALLERY(database, upload_key) is None
+    finally:
+        with connect(database) as connection:
+            connection.execute("DELETE FROM api_keys WHERE id = ANY(%s)", ([upload_key, scan_key],))
+            connection.commit()
 
 
 @integration

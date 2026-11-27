@@ -507,7 +507,12 @@ def upload_artworks(
     ):
         raise HTTPException(status_code=429, detail="Too many uploads. Wait a minute and try again.")
     # Deny by default, before any details are checked or photos decoded.
-    key_gallery = find_key_gallery(clients["ai"], request.state.api_key_id)
+    try:
+        key_gallery = find_key_gallery(clients["ai"], request.state.api_key_id)
+    except psycopg.Error as exc:
+        # Fail closed, as the key check does: no upload without knowing the key's gallery.
+        logger.warning("key store unavailable: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Service unavailable. Try again shortly.") from exc
     if key_gallery is None:
         raise HTTPException(status_code=403, detail="This key can't add artworks. Ask the gallery for an upload key.")
     if not 1 <= len(images) <= uploads.MAX_PHOTOS:
