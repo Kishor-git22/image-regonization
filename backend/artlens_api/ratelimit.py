@@ -10,8 +10,9 @@ logger = logging.getLogger(__name__)
 
 WINDOW_SECONDS = 60
 MAX_SCANS_PER_WINDOW = 60
-# Buckets the local fallback keeps while Valkey is down; the oldest is dropped beyond this, so a
-# flood of new callers can't use up the process's memory.
+# Buckets the local fallback keeps while Valkey is down. When full, buckets whose window has
+# ended are cleared; if it is still full, a new bucket is refused rather than a live one dropped,
+# so nobody can reset their own limit by flooding it with new buckets.
 MAX_LOCAL_BUCKETS = 10_000
 
 
@@ -26,14 +27,16 @@ _local_lock = threading.Lock()
 def _allow_locally(bucket: str, limit: int, now: float) -> bool:
     """Count against this process's own window while Valkey is down."""
     with _local_lock:
+        if bucket not in _local and len(_local) >= MAX_LOCAL_BUCKETS:
+            for ended in [name for name, (ends, _) in _local.items() if ends <= now]:
+                del _local[ended]
+            if len(_local) >= MAX_LOCAL_BUCKETS:
+                return False  # full of live buckets: fail closed for newcomers
         ends, used = _local.get(bucket, (0.0, 0))
         if ends <= now:
             ends, used = now + WINDOW_SECONDS, 0
         used += 1
         _local[bucket] = (ends, used)
-        _local.move_to_end(bucket)
-        while len(_local) > MAX_LOCAL_BUCKETS:
-            _local.popitem(last=False)
     return used <= limit
 
 

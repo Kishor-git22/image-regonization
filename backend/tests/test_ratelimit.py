@@ -50,15 +50,37 @@ def test_the_local_count_starts_again_after_the_window(monkeypatch):
     assert allow(Down(), "key", limit=3) is True
 
 
-def test_the_local_count_keeps_at_most_its_cap_of_buckets_dropping_the_oldest(monkeypatch):
+def test_a_live_bucket_over_its_limit_survives_a_flood_of_new_buckets(monkeypatch):
     monkeypatch.setattr(ratelimit, "MAX_LOCAL_BUCKETS", 3)
     for _ in range(2):
-        allow(Down(), "first", limit=2)
-    assert allow(Down(), "first", limit=2) is False
-    for name in ("b", "c", "d"):
+        allow(Down(), "attacker", limit=2)
+    for n in range(10):
+        allow(Down(), f"flood-{n}", limit=2)
+    assert allow(Down(), "attacker", limit=2) is False  # still counted, never reset
+    assert len(ratelimit._local) <= 3
+
+
+def test_a_new_bucket_is_refused_while_memory_is_full_of_live_buckets(monkeypatch):
+    monkeypatch.setattr(ratelimit, "MAX_LOCAL_BUCKETS", 2)
+    allow(Down(), "a")
+    allow(Down(), "b")
+    assert allow(Down(), "newcomer") is False
+    assert "newcomer" not in str(list(ratelimit._local))
+    assert allow(Down(), "a") is True  # existing callers keep working
+
+
+def test_ended_buckets_are_cleared_first_so_a_new_caller_fits(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(ratelimit.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(ratelimit, "MAX_LOCAL_BUCKETS", 3)
+    for name in ("old-1", "old-2"):
         allow(Down(), name, limit=2)
-    assert len(ratelimit._local) == 3
-    assert allow(Down(), "first", limit=2) is True  # dropped, so counted afresh
+    clock[0] += ratelimit.WINDOW_SECONDS  # their windows end
+    for _ in range(2):
+        allow(Down(), "live", limit=2)
+    assert allow(Down(), "newcomer", limit=2) is True
+    assert len(ratelimit._local) == 2  # the two ended buckets were cleared
+    assert allow(Down(), "live", limit=2) is False  # the live one kept its count
 
 
 def test_the_local_count_never_holds_the_key_itself():

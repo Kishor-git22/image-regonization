@@ -152,3 +152,55 @@ def test_with_valkey_down_reads_are_still_limited(caller, valkey_down, monkeypat
     client = caller("203.0.113.7")
     codes = [client.get("/v1/galleries", headers={"X-API-Key": TEST_API_KEY}).status_code for _ in range(3)]
     assert codes == [200, 200, 429]
+
+
+class ValkeyFailsOnSecondCall:
+    """Answers the first limit (per address) and fails on the next (per key)."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def pipeline(self):
+        return self
+
+    def incr(self, _):
+        return self
+
+    def expire(self, *_, **__):
+        return self
+
+    def execute(self):
+        import redis
+
+        self.calls += 1
+        if self.calls > 1:
+            raise redis.ConnectionError("cache down")
+        return [1, True]
+
+
+def test_the_per_key_upload_limit_fails_closed_too(caller, clients, monkeypatch):
+    from artlens_api import ratelimit
+
+    ratelimit.clear_local()
+    clients["valkey"] = ValkeyFailsOnSecondCall()
+    monkeypatch.setattr(main, "gallery_connection", lambda settings: pytest.fail("database touched"))
+    monkeypatch.setattr(main.uploads, "clean_jpeg", lambda *_: pytest.fail("decoded"))
+    response = upload(caller("203.0.113.7"))
+    assert response.status_code == 503
+    assert clients["valkey"].calls == 2  # the per-address limit answered; the per-key one failed
+    assert not ratelimit._local  # nothing fell back to counting in memory
+
+
+def test_with_valkey_down_key_lookups_are_still_limited_per_address(caller, valkey_down, monkeypatch):
+    monkeypatch.setattr(main, "KEY_LOOKUPS_PER_MINUTE", 2)
+    client = caller("203.0.113.7")
+    codes = [
+        client.get("/v1/galleries", headers={"X-API-Key": f"unknown-key-{n}-" + "x" * 20}).status_code for n in range(3)
+    ]
+    assert codes == [401, 401, 429]
+
+
+def test_with_valkey_down_the_per_network_scan_limit_still_holds(caller, valkey_down, many_keys, no_match):
+    venue = caller("203.0.113.7")
+    statuses = spread_scans(venue, many_keys, main.SCANS_PER_CLIENT_PER_MINUTE + 1)
+    assert statuses[-1] == 429
