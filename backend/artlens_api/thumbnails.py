@@ -28,7 +28,8 @@ def resized_jpeg(path: Path, width: int) -> bytes:
 
 @lru_cache(maxsize=CACHE_SIZE)
 def _resize(path: str, _mtime_ns: int, width: int) -> bytes:
-    with Image.open(path) as image:
+    # Only the formats the catalog stores; never one of Pillow's many other decoders.
+    with Image.open(path, formats=("JPEG", "PNG")) as image:
         image = image.convert("RGB")
         if image.width > width:
             height = max(1, round(image.height * width / image.width))

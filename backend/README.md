@@ -81,6 +81,10 @@ Error bodies are generic: no stack traces or internal details.
 - The catalog is read through a **read-only** Postgres role (`artlens_api`), which can only `SELECT` from `artworks` and `artists`.
 - The image endpoint takes the file path from the database, never from the request, and refuses any path outside the image folder.
 
+## API docs
+
+`/docs`, `/redoc` and `/openapi.json` are off (404): they list every endpoint to anyone. For local development set `API_DOCS=true` in `.env` and restart the API; never on a server others can reach.
+
 ## Activity log
 
 Every request under `/v1/` writes one line to the console and to `data/logs/api.log` (rotated at 5 MB, 3 old files kept):
@@ -90,6 +94,8 @@ Every request under `/v1/` writes one line to the console and to `data/logs/api.
 2026-11-12 16:40:03 event=scan result=match artwork=met:436535 status=200 ms=342 install=3f2a9c1e-… …
 2026-11-12 16:40:09 event=error reason="wrong API key" path=scan status=401 ms=2 install=3f2a9c1e-… …
 ```
+
+**Client IP addresses.** Each `device=` line records the caller's IP address (personal data). The log rotates at 5 MB with 3 old files kept, so it holds at most about 20 MB: how long that is depends on traffic, not on a date. To remove the addresses, delete `data/logs/api.log*` while the API is stopped. The same lines also go to the console, so wherever the console output is kept holds them too.
 
 - `device=new` appears the first time a phone is seen since the API started.
 - `event=scan` gives the result (`match`, `candidates` or `no_match`) and the matched artwork.
