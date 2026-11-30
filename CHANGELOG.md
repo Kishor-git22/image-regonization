@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.28.14](https://github.com/Kishor-git22/image-regonization/compare/v1.28.13...v1.28.14) (2026-11-30)
+
+
+### Bug Fixes
+
+* **api:** docs off by default and minor hardening ([e97e860](https://github.com/Kishor-git22/image-regonization/commit/e97e86041a57862b74e7fd7c073f605b2b709715))
+* **api:** docs off by default, composed role SQL, JPEG/PNG-only thumbnails, IP retention documented ([7317c43](https://github.com/Kishor-git22/image-regonization/commit/7317c433ee9156203b391fc229a259ce974c2784))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([96a6f88](https://github.com/Kishor-git22/image-regonization/commit/96a6f885d7580ec7df2e56bf985d047519c42a4b))
+
 ## [1.28.13](https://github.com/Kishor-git22/image-regonization/compare/v1.28.12...v1.28.13) (2026-11-30)
 
 
