@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     # Feature switch: reduced result images (`?w=` on the image endpoint). See thumbnails.py.
     small_images_enabled: bool = True
 
+    # The interactive API docs (/docs, /redoc, /openapi.json). Off: they list every endpoint to
+    # anyone. Turn on with API_DOCS=true for local development only.
+    api_docs: bool = False
+
 
 @lru_cache
 def get_settings() -> Settings:

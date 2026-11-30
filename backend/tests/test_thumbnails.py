@@ -117,3 +117,24 @@ def test_the_module_refuses_a_width_outside_the_list(tmp_path):
     path.write_bytes(make_image())
     with pytest.raises(ValueError, match="width"):
         thumbnails.resized_jpeg(path, 512)
+
+
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG"])
+def test_jpeg_and_png_originals_are_resized(fmt, tmp_path):
+    path = tmp_path / "art"
+    path.write_bytes(make_image(fmt, (800, 400)))
+    thumbnails._resize.cache_clear()
+    assert size_of(thumbnails.resized_jpeg(path, 300)) == (300, 150)
+
+
+@pytest.mark.parametrize("fmt", ["GIF", "BMP", "TIFF"])
+def test_a_stored_file_in_another_format_is_never_decoded(fmt, tmp_path):
+    from PIL import UnidentifiedImageError
+
+    path = tmp_path / "art"
+    buffer = io.BytesIO()
+    Image.new("RGB", (800, 400), "teal").save(buffer, fmt)
+    path.write_bytes(buffer.getvalue())
+    thumbnails._resize.cache_clear()
+    with pytest.raises(UnidentifiedImageError):
+        thumbnails.resized_jpeg(path, 300)

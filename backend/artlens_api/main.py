@@ -26,7 +26,8 @@ from fastapi import (
     Response,
     UploadFile,
 )
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from PIL import Image
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from starlette.datastructures import MutableHeaders
@@ -100,7 +101,33 @@ async def lifespan(_: FastAPI):
     _clients.clear()
 
 
-app = FastAPI(title="ArtLens API", version="0.1.0", lifespan=lifespan)
+# The docs routes are off unless API_DOCS is set (see the routes below), so FastAPI's own are not
+# registered at all.
+app = FastAPI(title="ArtLens API", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+def require_docs(settings: SettingsDep) -> None:
+    """The API docs list every endpoint, so they answer only when API_DOCS is turned on."""
+    if not settings.api_docs:
+        raise HTTPException(status_code=404, detail="Not Found")
+
+
+DocsDep = Annotated[None, Depends(require_docs)]
+
+
+@app.get("/openapi.json", include_in_schema=False)
+def openapi_schema(_: DocsDep) -> JSONResponse:
+    return JSONResponse(app.openapi())
+
+
+@app.get("/docs", include_in_schema=False)
+def swagger_docs(_: DocsDep) -> HTMLResponse:
+    return get_swagger_ui_html(openapi_url="/openapi.json", title="ArtLens API")
+
+
+@app.get("/redoc", include_in_schema=False)
+def redoc_docs(_: DocsDep) -> HTMLResponse:
+    return get_redoc_html(openapi_url="/openapi.json", title="ArtLens API")
 
 
 class BodyLimitAndHeaders:

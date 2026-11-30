@@ -24,18 +24,29 @@ READABLE_TABLES = ("artworks", "artists", "galleries", "events", "api_keys")
 
 # Table -> privileges for the gallery role: it only ever adds.
 GALLERY_GRANTS = {
-    "galleries": "SELECT",
-    "events": "SELECT",
-    "artists": "SELECT, INSERT",
-    "artworks": "SELECT, INSERT",
+    "galleries": ("SELECT",),
+    "events": ("SELECT",),
+    "artists": ("SELECT", "INSERT"),
+    "artworks": ("SELECT", "INSERT"),
 }
+# The only privileges a role here may be given. Keywords can't be bound as parameters, so each
+# is checked against this list before it becomes SQL.
+ALLOWED_PRIVILEGES = frozenset({"SELECT", "INSERT"})
+
+
+def privileges_sql(privileges: tuple[str, ...]) -> sql.Composed:
+    """`SELECT, INSERT` as SQL, refusing anything not in ALLOWED_PRIVILEGES."""
+    unknown = [p for p in privileges if p not in ALLOWED_PRIVILEGES]
+    if not privileges or unknown:
+        raise ValueError(f"privileges must be among {sorted(ALLOWED_PRIVILEGES)}, got {list(privileges)}")
+    return sql.SQL(", ").join(sql.SQL(p) for p in privileges)
 
 
 def _login_role(connection, role: str, password: str) -> sql.Identifier:
     role_name = sql.Identifier(role)
     exists = connection.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone()
-    verb = "ALTER" if exists else "CREATE"
-    connection.execute(sql.SQL(verb + " ROLE {} WITH LOGIN PASSWORD {}").format(role_name, password))
+    statement = "ALTER ROLE {} WITH LOGIN PASSWORD {}" if exists else "CREATE ROLE {} WITH LOGIN PASSWORD {}"
+    connection.execute(sql.SQL(statement).format(role_name, sql.Literal(password)))
     return role_name
 
 
@@ -72,10 +83,9 @@ def run(settings: Settings) -> None:
         gallery_name = _login_role(connection, gallery, settings.gallery_postgres_password.get_secret_value())
         _base_grants(connection, settings, gallery_name)
         for table, privileges in GALLERY_GRANTS.items():
-            # The privilege lists are constants above, never input.
             connection.execute(sql.SQL("REVOKE ALL ON {} FROM {}").format(sql.Identifier(table), gallery_name))
             connection.execute(
-                sql.SQL("GRANT " + privileges + " ON {} TO {}").format(sql.Identifier(table), gallery_name)
+                sql.SQL("GRANT {} ON {} TO {}").format(privileges_sql(privileges), sql.Identifier(table), gallery_name)
             )
         logger.info("role %s can add artists and artworks and change nothing", gallery)
 
