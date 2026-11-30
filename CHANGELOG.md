@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.28.13](https://github.com/Kishor-git22/image-regonization/compare/v1.28.12...v1.28.13) (2026-11-30)
+
+
+### Maintenance
+
+* keep going after a failed runner load; test load failure and unload order ([8d627b3](https://github.com/Kishor-git22/image-regonization/commit/8d627b36fa95410705103fa3557125830555da7f))
+* **kpi:** update the KPI report ([e803a8a](https://github.com/Kishor-git22/image-regonization/commit/e803a8a27880140708c2c4bc32dd6069dc5a53db))
+* make the Mac runners restart themselves after they exit ([7705181](https://github.com/Kishor-git22/image-regonization/commit/77051812715ade6c36c03f4d0eddc6054375a59b))
+* make the Mac runners restart themselves after they exit ([2c4222a](https://github.com/Kishor-git22/image-regonization/commit/2c4222acb5b627e52fd3eb67cc3ef50244d2b9f9))
+
 ## [1.28.12](https://github.com/Kishor-git22/image-regonization/compare/v1.28.11...v1.28.12) (2026-11-30)
 
 
