@@ -12,6 +12,7 @@ def test_settings() -> Settings:
         postgres_db="db",
         api_postgres_password="api-password",
         valkey_password="password",
+        valkey_api_password="api-valkey-password",
         api_docs=False,  # never from the developer's environment (API_DOCS)
     )
 

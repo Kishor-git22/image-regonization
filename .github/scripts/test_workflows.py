@@ -114,3 +114,40 @@ def test_the_kpi_push_gets_the_token_only_for_that_command():
     others = [step for step in steps if step is not commit]
     assert all("GH_TOKEN" not in (s.get("env") or {}) and "github.token" not in str(s.get("env")) for s in others)
     assert all("push origin" not in s.get("run", "") for s in others)
+
+
+API_ACL_COMMANDS = {
+    "ping", "incr", "expire", "smembers", "sadd", "srem", "hget", "hmget", "hset", "hdel",
+    "multi", "exec", "discard", "client|setinfo",
+}  # fmt: skip
+
+
+def valkey_script() -> str:
+    return load(COMPOSE)["services"]["valkey"]["command"][0]
+
+
+def test_the_api_valkey_user_gets_only_its_keys_and_commands():
+    line = next(line for line in valkey_script().splitlines() if "user artlens_api" in line)
+    words = line.split("'")[1].removesuffix("\\n").split()
+    assert words[:3] == ["user", "artlens_api", "on"]
+    rules = words[4:]  # after the >password placeholder
+    assert "resetchannels" in rules and "-@all" in rules
+    assert {rule[1:] for rule in rules if rule.startswith("~")} == {"rate:*", "phash:*"}
+    assert {rule[1:] for rule in rules if rule.startswith("+")} == API_ACL_COMMANDS
+    assert not any(rule.startswith(("&", "+@", "allkeys", "allcommands", "nopass")) for rule in rules)
+
+
+def test_the_api_valkey_password_is_checked_before_the_acl_file_is_written():
+    valkey = load(COMPOSE)["services"]["valkey"]
+    script = valkey_script()
+    before_write = script[: script.index("printf")]
+    assert 'case "$$VALKEY_API_PASSWORD"' in before_write
+    assert '[ "$${#VALKEY_API_PASSWORD}" -ge 32 ]' in before_write
+    assert valkey["environment"]["VALKEY_API_PASSWORD"].startswith("${VALKEY_API_PASSWORD:?")
+    assert "VALKEY_API_PASSWORD" not in script.split("exec docker-entrypoint.sh", 1)[1]
+
+
+def test_ci_generates_the_api_valkey_password():
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    assert "VALKEY_PASSWORD VALKEY_API_PASSWORD QDRANT_API_KEY" in ci
+    assert "|VALKEY_API_PASSWORD|" in ci

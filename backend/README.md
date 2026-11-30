@@ -107,7 +107,7 @@ Watch it live with `tail -f data/logs/api.log`.
 
 ## Settings
 
-Read from the environment or `.env` at startup. A missing value stops the service. Feature switch: `SMALL_IMAGES_ENABLED` (default `true`; `false` ignores `?w=` and always serves the original). Variables: `POSTGRES_DB`, `POSTGRES_HOST`, `POSTGRES_PORT`, `API_POSTGRES_USER`, `API_POSTGRES_PASSWORD`, `VALKEY_PASSWORD`, `VALKEY_HOST`, `VALKEY_PORT`, `QDRANT_URL`. See [infra/README.md](../infra/README.md).
+Read from the environment or `.env` at startup. A missing value stops the service. Feature switch: `SMALL_IMAGES_ENABLED` (default `true`; `false` ignores `?w=` and always serves the original). Variables: `POSTGRES_DB`, `POSTGRES_HOST`, `POSTGRES_PORT`, `API_POSTGRES_USER`, `API_POSTGRES_PASSWORD`, `VALKEY_PASSWORD`, `VALKEY_API_USER` (default `artlens_api`), `VALKEY_API_PASSWORD`, `VALKEY_HOST`, `VALKEY_PORT`, `QDRANT_URL`. See [infra/README.md](../infra/README.md).
 
 ## Code
 

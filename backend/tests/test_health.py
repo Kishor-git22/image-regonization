@@ -95,6 +95,7 @@ def test_the_postgres_check_connects_as_the_api_role(monkeypatch):
         postgres_db="d",
         api_postgres_password="api-secret",
         valkey_password="v",
+        valkey_api_password="w",
     )
     health.check_postgres(settings)
     assert used["user"] == "artlens_api"
@@ -104,20 +105,24 @@ def test_the_postgres_check_connects_as_the_api_role(monkeypatch):
 def test_the_api_starts_without_the_owner_credentials(monkeypatch):
     for name in ("POSTGRES_USER", "POSTGRES_PASSWORD"):
         monkeypatch.delenv(name, raising=False)
-    settings = Settings(_env_file=None, postgres_db="d", api_postgres_password="a", valkey_password="v")
+    settings = Settings(
+        _env_file=None, postgres_db="d", api_postgres_password="a", valkey_password="v", valkey_api_password="w"
+    )
     assert not hasattr(settings, "postgres_password")
     assert isinstance(settings.api_postgres_password, SecretStr)
 
 
 def test_missing_required_setting_stops_startup(monkeypatch):
-    for name in ("POSTGRES_DB", "API_POSTGRES_PASSWORD", "VALKEY_PASSWORD"):
+    for name in ("POSTGRES_DB", "API_POSTGRES_PASSWORD", "VALKEY_PASSWORD", "VALKEY_API_PASSWORD"):
         monkeypatch.delenv(name, raising=False)
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
 
 
 def test_the_api_has_no_shared_api_key_setting():
-    settings = Settings(_env_file=None, postgres_db="d", api_postgres_password="a", valkey_password="v")
+    settings = Settings(
+        _env_file=None, postgres_db="d", api_postgres_password="a", valkey_password="v", valkey_api_password="w"
+    )
     assert not hasattr(settings, "api_key")
 
 

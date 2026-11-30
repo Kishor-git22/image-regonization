@@ -13,6 +13,7 @@ def settings_with(docs: bool) -> Settings:
         postgres_db="db",
         api_postgres_password="api-password",
         valkey_password="password",
+        valkey_api_password="w",
         api_docs=docs,
     )
 
@@ -27,10 +28,17 @@ def test_the_docs_are_not_served_by_default(client, path):
 
 def test_the_setting_is_off_unless_turned_on(monkeypatch):
     monkeypatch.delenv("API_DOCS", raising=False)
-    settings = Settings(_env_file=None, postgres_db="db", api_postgres_password="a", valkey_password="v")
+    settings = Settings(
+        _env_file=None, postgres_db="db", api_postgres_password="a", valkey_password="v", valkey_api_password="w"
+    )
     assert settings.api_docs is False
     monkeypatch.setenv("API_DOCS", "true")
-    assert Settings(_env_file=None, postgres_db="db", api_postgres_password="a", valkey_password="v").api_docs is True
+    assert (
+        Settings(
+            _env_file=None, postgres_db="db", api_postgres_password="a", valkey_password="v", valkey_api_password="w"
+        ).api_docs
+        is True
+    )
 
 
 @pytest.mark.parametrize("path", DOC_PATHS)

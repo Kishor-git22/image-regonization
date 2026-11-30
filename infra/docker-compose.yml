@@ -56,8 +56,18 @@ services:
           (*[!A-Za-z0-9]* | "") echo "VALKEY_PASSWORD must be letters and digits only" >&2; exit 1 ;;
         esac
         [ "$${#VALKEY_PASSWORD}" -ge 32 ] || { echo "VALKEY_PASSWORD must be at least 32 characters" >&2; exit 1; }
+        case "$$VALKEY_API_PASSWORD" in
+          (*[!A-Za-z0-9]* | "") echo "VALKEY_API_PASSWORD must be letters and digits only" >&2; exit 1 ;;
+        esac
+        [ "$${#VALKEY_API_PASSWORD}" -ge 32 ] || { echo "VALKEY_API_PASSWORD must be at least 32 characters" >&2; exit 1; }
         umask 077
-        printf 'user default on >%s ~* &* +@all\n' "$$VALKEY_PASSWORD" > /tmp/users.acl
+        # default: the admin user, for ingest and operators. artlens_api: the API process, limited
+        # to the rate-limit and pHash keys and the commands it sends (client|setinfo is sent by
+        # redis-py when it connects). Everything else, FLUSHALL and CONFIG included, is refused.
+        {
+          printf 'user default on >%s ~* &* +@all\n' "$$VALKEY_PASSWORD"
+          printf 'user artlens_api on >%s resetchannels ~rate:* ~phash:* -@all +ping +incr +expire +smembers +sadd +srem +hget +hmget +hset +hdel +multi +exec +discard +client|setinfo\n' "$$VALKEY_API_PASSWORD"
+        } > /tmp/users.acl
         chown valkey:valkey /tmp/users.acl
         exec docker-entrypoint.sh valkey-server --aclfile /tmp/users.acl --appendonly yes
     ports:
@@ -66,6 +76,7 @@ services:
       - /tmp
     environment:
       VALKEY_PASSWORD: ${VALKEY_PASSWORD:?set VALKEY_PASSWORD in .env}
+      VALKEY_API_PASSWORD: ${VALKEY_API_PASSWORD:?set VALKEY_API_PASSWORD in .env}
       # valkey-cli reads this, so the healthcheck needs no password on its command line.
       REDISCLI_AUTH: ${VALKEY_PASSWORD}
     volumes:

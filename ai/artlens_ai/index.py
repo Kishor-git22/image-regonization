@@ -43,11 +43,13 @@ def qdrant(settings: Settings) -> QdrantClient:
         return QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key.get_secret_value(), timeout=30)
 
 
-def valkey(settings: Settings) -> redis.Redis:
+def valkey(settings: Settings, username: str | None = None, password: str | None = None) -> redis.Redis:
+    """A Valkey client: the admin `default` user, or the given user (the API passes its own)."""
     return redis.Redis(
         host=settings.valkey_host,
         port=settings.valkey_port,
-        password=settings.valkey_password.get_secret_value(),
+        username=username,
+        password=password if password is not None else settings.valkey_password.get_secret_value(),
         socket_timeout=5,
     )
 
