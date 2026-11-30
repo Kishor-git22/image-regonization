@@ -15,6 +15,7 @@
 set -euo pipefail
 
 agents="${1:-$HOME/Library/LaunchAgents}"
+# PLISTBUDDY and LAUNCHCTL are test hooks (the test points them at stubs); leave them unset.
 plistbuddy="${PLISTBUDDY:-/usr/libexec/PlistBuddy}"
 launchctl="${LAUNCHCTL:-launchctl}"
 throttle=30
@@ -36,6 +37,7 @@ set_key() { # plist key type value: makes the key exactly this value; any PlistB
 }
 
 found=0
+failed=0
 for plist in "$agents"/actions.runner.*.artlens-mac*.plist; do
   [ -e "$plist" ] || continue
   found=$((found + 1))
@@ -44,11 +46,20 @@ for plist in "$agents"/actions.runner.*.artlens-mac*.plist; do
   set_key "$plist" ThrottleInterval integer "$throttle"
   name=$(basename "$plist" .plist)
   if [ "$changed" -eq 1 ]; then
+    # Unload first: launchctl load on a loaded service doesn't pick up the new settings.
     "$launchctl" unload "$plist" 2>/dev/null || true
-    "$launchctl" load "$plist"
+    if ! "$launchctl" load "$plist"; then
+      echo "$name: load failed; run this again to load it" >&2
+      failed=1
+      continue
+    fi
     echo "$name: now restarts itself (reloaded)"
   elif ! "$launchctl" list "$name" > /dev/null 2>&1; then
-    "$launchctl" load "$plist"
+    if ! "$launchctl" load "$plist"; then
+      echo "$name: load failed; run this again to load it" >&2
+      failed=1
+      continue
+    fi
     echo "$name: already restarts itself; was not loaded, loaded now"
   else
     echo "$name: already restarts itself"
@@ -59,3 +70,5 @@ if [ "$found" -eq 0 ]; then
   echo "No artlens-mac runner LaunchAgents in $agents" >&2
   exit 1
 fi
+# Every runner was tried; report a failed load only now, so one failure never skips the rest.
+[ "$failed" -eq 0 ] || exit 1

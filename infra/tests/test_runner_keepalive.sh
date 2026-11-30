@@ -88,13 +88,18 @@ LAUNCHCTL="$work/launchctl" bash "$script" "$agents" > /dev/null
 [ "$(get "$odd" ThrottleInterval)" = "30" ] || fail "ThrottleInterval 10 was not set to 30"
 
 # Only KeepAlive missing (ThrottleInterval already 30) still counts as a change and reloads.
+# It is already loaded, so it must be unloaded before it is loaded again (or the change is ignored).
 only="$agents/actions.runner.Owner-repo.artlens-mac-4.plist"
 runner_plist "$only" "actions.runner.Owner-repo.artlens-mac-4"
 /usr/libexec/PlistBuddy -c "Add :ThrottleInterval integer 30" "$only"
+echo "actions.runner.Owner-repo.artlens-mac-4" >> "$loaded"
 : > "$calls"
 LAUNCHCTL="$work/launchctl" bash "$script" "$agents" > "$work/fourth.out"
 [ "$(get "$only" KeepAlive)" = "true" ] || fail "KeepAlive missing alone was not added"
 grep -q "artlens-mac-4: now restarts itself (reloaded)" "$work/fourth.out" || fail "KeepAlive-only change was not reloaded"
+unload_at=$(grep -n "^unload $only\$" "$calls" | cut -d: -f1 || true)
+load_at=$(grep -n "^load $only\$" "$calls" | cut -d: -f1 || true)
+[ -n "$unload_at" ] && [ -n "$load_at" ] && [ "$unload_at" -lt "$load_at" ] || fail "a loaded runner was not unloaded before it was loaded"
 
 # A PlistBuddy failure stops the script with an error instead of reporting success.
 cat > "$work/broken-plistbuddy" <<'STUB'
@@ -109,6 +114,30 @@ if PLISTBUDDY="$work/broken-plistbuddy" LAUNCHCTL="$work/launchctl" bash "$scrip
   fail "a PlistBuddy failure was reported as success"
 fi
 grep -q "restarts itself" "$work/broken.out" && fail "a failed edit printed a success line"
+
+# A failed load is reported, the next runner is still handled, and the script exits non-zero.
+two="$work/two"
+mkdir -p "$two"
+for name in artlens-mac artlens-mac-2; do
+  runner_plist "$two/actions.runner.Owner-repo.$name.plist" "actions.runner.Owner-repo.$name"
+done
+cat > "$work/launchctl-first-load-fails" <<STUB
+#!/usr/bin/env bash
+echo "\$*" >> "$calls"
+case "\$1 \$2" in
+  "load "*artlens-mac.plist) exit 1 ;;
+esac
+exit 0
+STUB
+chmod +x "$work/launchctl-first-load-fails"
+: > "$calls"
+if LAUNCHCTL="$work/launchctl-first-load-fails" bash "$script" "$two" > "$work/load.out" 2> "$work/load.err"; then
+  fail "a failed load was reported as success"
+fi
+grep -q "artlens-mac: load failed" "$work/load.err" || fail "the failed load was not reported"
+grep -q "artlens-mac: now restarts itself" "$work/load.out" && fail "a failed load printed a success line"
+grep -q "artlens-mac-2: now restarts itself (reloaded)" "$work/load.out" || fail "the runner after a failed load was skipped"
+grep -q "^load $two/actions.runner.Owner-repo.artlens-mac-2.plist\$" "$calls" || fail "the second runner was not loaded"
 
 # A folder with no runners is an error, not a silent success.
 mkdir -p "$work/empty"
