@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.28.15](https://github.com/Kishor-git22/image-regonization/compare/v1.28.14...v1.28.15) (2026-11-30)
+
+
+### Maintenance
+
+* credential hygiene, pinned images, Valkey password off the command line ([6948bef](https://github.com/Kishor-git22/image-regonization/commit/6948befc55160cb158de3459621835f141589bb7))
+* **kpi:** update the KPI report ([9ad99f1](https://github.com/Kishor-git22/image-regonization/commit/9ad99f1d3631c2601961de24e9e6e4dba6099a08))
+* no token on disk in write checkouts; pin images by digest; Valkey password off the command line ([db5af2b](https://github.com/Kishor-git22/image-regonization/commit/db5af2b06650171d93154567c4d420f49ee5cb92))
+* split the KPI report into read and write jobs; refuse unsafe Valkey passwords ([06d4e45](https://github.com/Kishor-git22/image-regonization/commit/06d4e45e1cb6e056200e72d11b338019c52b87f7))
+
 ## [1.28.14](https://github.com/Kishor-git22/image-regonization/compare/v1.28.13...v1.28.14) (2026-11-30)
 
 
