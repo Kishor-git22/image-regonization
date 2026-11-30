@@ -39,3 +39,14 @@ Start the Docker runtime first (`colima start`, or `brew services start colima` 
 ## Planned
 
 Caddy for HTTPS, launchd to auto-start the API, Tailscale for phones away from home, nightly backups. Not built yet.
+
+## Self-hosted runners restart themselves
+
+The three Mac runners (`artlens-mac`, `-2`, `-3`) run as LaunchAgents. `./svc.sh install` sets them to start at login but not to restart, so a runner that exits (for example when its GitHub session expires while the Mac sleeps) stays offline and CI waits forever. After installing or re-installing a runner, run:
+
+```bash
+bash infra/runner-keepalive.sh
+```
+
+It sets `KeepAlive` (restart whenever it exits) and `ThrottleInterval` 30 s on every runner's plist and reloads the ones it changed, one after another. **Run it while the runners are idle:** reloading a runner ends any job it is running. Running it again changes nothing, except that it loads any runner that isn't loaded. `./svc.sh stop` still stops a runner.
+
