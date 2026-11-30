@@ -1,18 +1,18 @@
 # ArtLens KPI report
 
-Updated 30 Nov 2026, 07:49 UTC by the daily KPI job · covering 09 Nov 2026 to 30 Nov 2026.
+Updated 30 Nov 2026, 09:31 UTC by the daily KPI job · covering 09 Nov 2026 to 30 Nov 2026.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **90%** 🟢 | **1** 🔴 | **2,866 ms** 🔴 | **10,045** | **592** | **95%** 🟢 | **6 min** 🟢 | **139** | **61** | **4%** | **2.7 h** | **54** |
+| **90%** 🟢 | **1** 🔴 | **2,866 ms** 🔴 | **10,045** | **592** | **95%** 🟢 | **6 min** 🟢 | **140** | **62** | **4%** | **2.7 h** | **54** |
 
 ## For the CEO
 
 - **Running cost:** $0 a month. Everything is free and runs locally.
 - **Catalog:** 10,045 artworks indexed, 20% of the 50,000 cap.
 - **Recognition:** 90% of test photos recognised, 1 wrong answers.
-- **Delivery:** 139 changes merged, 61 releases.
+- **Delivery:** 140 changes merged, 62 releases.
 
 **Top risks**
 
@@ -92,7 +92,7 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | DORA metric | Value | How it is measured |
 |---|--:|---|
-| Release frequency | 61 | Published GitHub releases |
+| Release frequency | 62 | Published GitHub releases |
 | Lead time for changes | 6 min | Pull request opened to merged, median |
 | Change failure rate | 4% | Share of CI runs on main that failed |
 | Time to recover | 2.7 h | Failed CI run on main to the next passing one, median |
@@ -119,7 +119,7 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Mon 30 Nov | 7 | 1.0 h | 13 | 92% | 9.8 min | 3 | 3 | 592 |
+| Mon 30 Nov | 8 | 1.0 h | 14 | 93% | 9.4 min | 4 | 3 | 592 |
 | Fri 27 Nov | 5 | 46 min | 12 | 100% | 5.8 min | 2 | 3 | 556 |
 | Thu 26 Nov | 16 | 25 min | 25 | 80% | 8.0 min | 7 | 6 | 528 |
 | Wed 25 Nov | 11 | 1.2 h | 18 | 100% | 3.3 min | 5 | 2 | 478 |
@@ -136,30 +136,30 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 | Sat 14 Nov | 5 | 4 min | 8 | 100% | 2.8 min | 2 | 2 | 364 |
 | Fri 13 Nov | 37 | 3 min | 41 | 95% | 2.8 min | 20 | 18 | 334 |
 | Thu 12 Nov | 5 | 7 min | 8 | 88% | 2.9 min | 2 | 3 | 231 |
-| Wed 11 Nov | 11 | 3 min | 16 | 94% | 2.5 min | 3 | 4 | 179 |
+| Wed 11 Nov | 11 | 3 min | 15 | 93% | 2.6 min | 3 | 4 | 179 |
 | Tue 10 Nov | 3 | 3 min | 7 | 86% | 0.9 min | 0 | 0 | 142 |
 
 ## Weekly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 30 Nov – 06 Dec | 7 | 1.0 h | 13 | 92% | 9.8 min | 3 | 3 | 592 |
+| 30 Nov – 06 Dec | 8 | 1.0 h | 14 | 93% | 9.4 min | 4 | 3 | 592 |
 | 23 Nov – 29 Nov | 38 | 30 min | 66 | 92% | 3.8 min | 16 | 12 | 556 |
 | 16 Nov – 22 Nov | 26 | 5 min | 34 | 100% | 3.2 min | 11 | 9 | 438 |
-| 09 Nov – 15 Nov | 68 | 3 min | 90 | 94% | 2.8 min | 31 | 30 | 392 |
+| 09 Nov – 15 Nov | 68 | 3 min | 89 | 94% | 2.8 min | 31 | 30 | 392 |
 
 ## Bi-weekly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 23 Nov – 06 Dec | 45 | 44 min | 79 | 92% | 4.5 min | 19 | 15 | 592 |
-| 09 Nov – 22 Nov | 94 | 4 min | 124 | 96% | 2.9 min | 42 | 39 | 438 |
+| 23 Nov – 06 Dec | 46 | 44 min | 80 | 92% | 4.5 min | 20 | 15 | 592 |
+| 09 Nov – 22 Nov | 94 | 4 min | 123 | 96% | 2.9 min | 42 | 39 | 438 |
 
 ## Monthly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Nov 2026 | 139 | 6 min | 203 | 95% | 3.2 min | 61 | 54 | 592 |
+| Nov 2026 | 140 | 6 min | 203 | 95% | 3.2 min | 62 | 54 | 592 |
 
 ## Definitions
 
