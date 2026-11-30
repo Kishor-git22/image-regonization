@@ -1,6 +1,7 @@
 """Guards for CI and container hardening (#168): credentials, triggers, image pins, secrets."""
 
-from pathlib import Path
+import re
+from pathlib import Path, PurePosixPath
 
 import pytest
 import yaml
@@ -63,11 +64,53 @@ def test_valkey_still_drops_root_through_the_images_entrypoint():
     assert "exec docker-entrypoint.sh valkey-server" in " ".join(valkey["command"])
 
 
+def test_the_valkey_acl_file_is_private_and_only_in_memory():
+    valkey = load(COMPOSE)["services"]["valkey"]
+    script = valkey["command"][0]
+    acl_file = re.search(r"--aclfile (\S+)", script).group(1)
+    # The folder holding the password is a tmpfs, so it is never written to the container's disk.
+    assert str(PurePosixPath(acl_file).parent) in valkey.get("tmpfs", [])
+    assert "umask 077" in script and f"chown valkey:valkey {acl_file}" in script
+    assert valkey["environment"]["VALKEY_PASSWORD"].startswith("${VALKEY_PASSWORD:?")
+
+
+def test_valkey_refuses_a_password_that_could_change_its_acl_rules():
+    script = load(COMPOSE)["services"]["valkey"]["command"][0]
+    guard = script.index("*[!A-Za-z0-9]*")
+    assert guard < script.index("printf")  # checked before the ACL file is written
+    assert "exit 1" in script[guard : script.index("printf")]
+    assert '-ge 32 ] || { echo "VALKEY_PASSWORD must be at least 32 characters" >&2; exit 1; }' in script
+
+
+KPI = ROOT / ".github" / "workflows" / "kpi.yml"
+
+
+def test_the_job_that_runs_the_kpi_script_cannot_write():
+    workflow = load(KPI)
+    for name, job in workflow["jobs"].items():
+        runs_script = any("kpi_report.py" in step.get("run", "") for step in job.get("steps", []))
+        if runs_script:
+            assert not writes_contents(workflow, job), f"job {name} runs the script with write access"
+    assert "env" not in workflow or "GH_TOKEN" not in workflow["env"]
+
+
+def test_the_job_that_can_write_runs_no_repository_code():
+    workflow = load(KPI)
+    writers = {name: job for name, job in workflow["jobs"].items() if writes_contents(workflow, job)}
+    assert list(writers) == ["commit"]
+    for step in writers["commit"]["steps"]:
+        run = step.get("run", "")
+        assert ".github/scripts" not in run and "python" not in run and "uv run" not in run and "make " not in run
+
+
 def test_the_kpi_push_gets_the_token_only_for_that_command():
-    job = load(ROOT / ".github" / "workflows" / "kpi.yml")["jobs"]["report"]
+    job = load(KPI)["jobs"]["commit"]
+    assert "GH_TOKEN" not in (job.get("env") or {})
     steps = job["steps"]
     commit = next(step for step in steps if step.get("name") == "Commit if anything changed")
     assert "GH_TOKEN" in commit["env"]
     assert "extraheader" in commit["run"] and "push origin HEAD:main" in commit["run"]
+    assert "::add-mask::" in commit["run"]
     others = [step for step in steps if step is not commit]
-    assert all("push origin" not in step.get("run", "") for step in others)
+    assert all("GH_TOKEN" not in (s.get("env") or {}) and "github.token" not in str(s.get("env")) for s in others)
+    assert all("push origin" not in s.get("run", "") for s in others)

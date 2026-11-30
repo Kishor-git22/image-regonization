@@ -38,12 +38,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Runs the report script with read-only access: it never holds a token that can write.
   report:
-    name: Build and commit the KPI report
+    name: Build the KPI report
     runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 10
     permissions:
-      contents: write   # commit README.md and docs/kpi/
+      contents: read
       actions: read     # CI run history
       issues: read      # issues and milestones
       pull-requests: read
@@ -51,7 +52,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-          # The token is not left in .git/config for the report script; only the push uses it.
           persist-credentials: false
 
       # Inputs reach the script as environment variables, never pasted into the shell.
@@ -73,11 +73,46 @@ jobs:
         if: inputs.period != '' || inputs.since != '' || inputs.until != ''
         run: cat docs/kpi/README.md >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Commit if anything changed
+      - name: Keep the report for the commit job
         if: inputs.period == '' && inputs.since == '' && inputs.until == ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kpi-report
+          path: |
+            README.md
+            docs/kpi/
+          retention-days: 1
+          if-no-files-found: error
+
+  # The only job that can write. It runs no code from the repository: it copies the report in
+  # and pushes it.
+  commit:
+    name: Commit the KPI report
+    needs: report
+    if: inputs.period == '' && inputs.since == '' && inputs.until == ''
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
+    timeout-minutes: 5
+    permissions:
+      contents: write   # push README.md and docs/kpi/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kpi-report
+          path: ${{ runner.temp }}/kpi-report
+
+      - name: Commit if anything changed
         env:
           GH_TOKEN: ${{ github.token }}
+          REPORT: ${{ runner.temp }}/kpi-report
         run: |
+          # Only these paths are taken from the report job; the report always writes the same files.
+          cp "$REPORT/README.md" README.md
+          cp -R "$REPORT/docs/kpi/." docs/kpi/
           git add README.md docs/kpi
           if git diff --cached --quiet; then
             echo "No change to the KPI report."

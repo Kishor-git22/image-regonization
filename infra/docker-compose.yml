@@ -44,12 +44,18 @@ services:
     image: valkey/valkey:8-alpine@sha256:2602ace2be6569bc2bbb06f873776516ab9089821525be34f4305c67eb9db02a
     restart: unless-stopped
     # The password goes into an ACL file in memory, never onto valkey-server's command line,
-    # where any process in the container could read it. Use letters and digits only (for example
-    # `openssl rand -hex 32`): a space or quote breaks the ACL line and Valkey won't start.
+    # where any process in the container could read it. It must be letters and digits, at least
+    # 32 characters (for example `openssl rand -hex 32`); Valkey refuses to start otherwise.
     # The image's own entrypoint still runs last, so Valkey drops from root to the valkey user.
     entrypoint: ["tini", "--", "/bin/sh", "-c"]
     command:
       - |
+        # Each word of an ACL line is a rule, so a password like "x nopass" would turn off
+        # authentication: refuse anything but a long letters-and-digits password.
+        case "$$VALKEY_PASSWORD" in
+          (*[!A-Za-z0-9]* | "") echo "VALKEY_PASSWORD must be letters and digits only" >&2; exit 1 ;;
+        esac
+        [ "$${#VALKEY_PASSWORD}" -ge 32 ] || { echo "VALKEY_PASSWORD must be at least 32 characters" >&2; exit 1; }
         umask 077
         printf 'user default on >%s ~* &* +@all\n' "$$VALKEY_PASSWORD" > /tmp/users.acl
         chown valkey:valkey /tmp/users.acl
