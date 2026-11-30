@@ -1,11 +1,14 @@
 # Run from the repo root:
 #   docker compose --env-file .env -f infra/docker-compose.yml up -d
 # Every port is bound to 127.0.0.1, so nothing here is reachable from the network.
+# Images are pinned by digest (the tag is kept to show the version). To update one, pull the new
+# tag, take its digest from `docker image inspect --format '{{index .RepoDigests 0}}' <tag>`,
+# and change both here in one reviewed commit.
 name: artlens
 
 services:
   qdrant:
-    image: qdrant/qdrant:v1.20.0
+    image: qdrant/qdrant:v1.20.0@sha256:9bfc89f9914fc14876a88c05270685921a55b8877b254a98bcc1cc2f0a424cd2
     restart: unless-stopped
     ports:
       - "127.0.0.1:${QDRANT_PORT:-6333}:6333"
@@ -21,7 +24,7 @@ services:
       retries: 5
 
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
     restart: unless-stopped
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
@@ -38,12 +41,25 @@ services:
       retries: 5
 
   valkey:
-    image: valkey/valkey:8-alpine
+    image: valkey/valkey:8-alpine@sha256:2602ace2be6569bc2bbb06f873776516ab9089821525be34f4305c67eb9db02a
     restart: unless-stopped
-    command: ["valkey-server", "--requirepass", "${VALKEY_PASSWORD:?set VALKEY_PASSWORD in .env}", "--appendonly", "yes"]
+    # The password goes into an ACL file in memory, never onto valkey-server's command line,
+    # where any process in the container could read it. Use letters and digits only (for example
+    # `openssl rand -hex 32`): a space or quote breaks the ACL line and Valkey won't start.
+    # The image's own entrypoint still runs last, so Valkey drops from root to the valkey user.
+    entrypoint: ["tini", "--", "/bin/sh", "-c"]
+    command:
+      - |
+        umask 077
+        printf 'user default on >%s ~* &* +@all\n' "$$VALKEY_PASSWORD" > /tmp/users.acl
+        chown valkey:valkey /tmp/users.acl
+        exec docker-entrypoint.sh valkey-server --aclfile /tmp/users.acl --appendonly yes
     ports:
       - "127.0.0.1:${VALKEY_PORT:-6380}:6379"
+    tmpfs:
+      - /tmp
     environment:
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:?set VALKEY_PASSWORD in .env}
       # valkey-cli reads this, so the healthcheck needs no password on its command line.
       REDISCLI_AUTH: ${VALKEY_PASSWORD}
     volumes:
