@@ -1,9 +1,7 @@
 # Install once with: uv run pre-commit install
 # Then formatting and lint run before each commit, so CI never fails on either.
 
-# .claude/skills holds third-party skills installed as-is. Reformatting them would
-# create noise in every diff and make it harder to see what upstream actually changed.
-exclude: '^(\.claude/|data/)'
+exclude: '^data/'
 
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit

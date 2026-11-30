@@ -23,7 +23,7 @@ ALL_TARGETS = ("ai", "api", "ci", "mobile")
 PYTHON_TARGETS = frozenset({"ai", "api", "ci"})
 
 IGNORED = re.compile(
-    r"(\.md$|^docs/|^\.claude/|^\.mcp\.json$|^skills-lock\.json$|^LICENSE$"
+    r"(\.md$|^docs/|^LICENSE$"
     r"|^\.gitignore$|^\.pre-commit-config\.yaml$|^\.github/dependabot\.yml$|^\.github/workflows/deploy\.yml$"
     # Release bookkeeping: what the release pull request changes, and the release workflow.
     r"|^version\.txt$|^\.release-please-manifest\.json$|^release-please-config\.json$|^\.github/workflows/release\.yml$)"
