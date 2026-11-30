@@ -1,18 +1,18 @@
 # ArtLens KPI report
 
-Updated 30 Nov 2026, 04:11 UTC by the daily KPI job · covering 09 Nov 2026 to 30 Nov 2026.
+Updated 30 Nov 2026, 04:18 UTC by the daily KPI job · covering 09 Nov 2026 to 30 Nov 2026.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **90%** 🟢 | **1** 🔴 | **2,866 ms** 🔴 | **10,045** | **556** | **95%** 🟢 | **5 min** 🟢 | **132** | **58** | **3%** | **5.1 h** | **51** |
+| **90%** 🟢 | **1** 🔴 | **2,866 ms** 🔴 | **10,045** | **570** | **95%** 🟢 | **5 min** 🟢 | **133** | **58** | **3%** | **5.1 h** | **51** |
 
 ## For the CEO
 
 - **Running cost:** $0 a month. Everything is free and runs locally.
 - **Catalog:** 10,045 artworks indexed, 20% of the 50,000 cap.
 - **Recognition:** 90% of test photos recognised, 1 wrong answers.
-- **Delivery:** 132 changes merged, 58 releases.
+- **Delivery:** 133 changes merged, 58 releases.
 
 **Top risks**
 
@@ -52,7 +52,7 @@ the matcher; real phone photos will replace them.
 
 ## API
 
-7 endpoints, 175 API tests. These are internal targets (SLOs). An SLA, a promise to
+7 endpoints, 189 API tests. These are internal targets (SLOs). An SLA, a promise to
 paying customers, comes only once the app is live.
 
 | Endpoint | Method |
@@ -110,13 +110,13 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 | Weeks 6–8 – Matcher fixes | 2027-01-06 | 21 | 1 | ██████████ 95% |
 | ArtLens-1 – Our own model | 2027-01-20 | 0 | 4 | ░░░░░░░░░░ 0% |
 | Weeks 9–10 – Catalog to 50k works | 2027-01-20 | 2 | 1 | ███████░░░ 67% |
-| Weeks 11–12 – Polish and harden | 2027-02-03 | 42 | 9 | ████████░░ 82% |
+| Weeks 11–12 – Polish and harden | 2027-02-03 | 43 | 9 | ████████░░ 83% |
 
 ## Daily
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Mon 30 Nov | 0 | — | 0 | — | — | 0 | 0 | 556 |
+| Mon 30 Nov | 1 | 64.6 h | 1 | 100% | 15.1 min | 0 | 0 | 570 |
 | Fri 27 Nov | 5 | 46 min | 12 | 100% | 5.8 min | 2 | 3 | 556 |
 | Thu 26 Nov | 16 | 25 min | 25 | 80% | 8.0 min | 7 | 6 | 528 |
 | Wed 25 Nov | 11 | 1.2 h | 18 | 100% | 3.3 min | 5 | 2 | 478 |
@@ -140,7 +140,7 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 30 Nov – 06 Dec | 0 | — | 0 | — | — | 0 | 0 | 556 |
+| 30 Nov – 06 Dec | 1 | 64.6 h | 1 | 100% | 15.1 min | 0 | 0 | 570 |
 | 23 Nov – 29 Nov | 38 | 30 min | 66 | 92% | 3.8 min | 16 | 12 | 556 |
 | 16 Nov – 22 Nov | 26 | 5 min | 34 | 100% | 3.2 min | 11 | 9 | 438 |
 | 09 Nov – 15 Nov | 68 | 3 min | 89 | 94% | 2.8 min | 31 | 30 | 392 |
@@ -149,14 +149,14 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 23 Nov – 06 Dec | 38 | 30 min | 66 | 92% | 3.8 min | 16 | 12 | 556 |
+| 23 Nov – 06 Dec | 39 | 35 min | 67 | 93% | 3.8 min | 16 | 12 | 570 |
 | 09 Nov – 22 Nov | 94 | 4 min | 123 | 96% | 2.9 min | 42 | 39 | 438 |
 
 ## Monthly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Nov 2026 | 132 | 5 min | 189 | 95% | 3.1 min | 58 | 51 | 556 |
+| Nov 2026 | 133 | 5 min | 190 | 95% | 3.1 min | 58 | 51 | 570 |
 
 ## Definitions
 
