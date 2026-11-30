@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.28.12](https://github.com/Kishor-git22/image-regonization/compare/v1.28.11...v1.28.12) (2026-11-30)
+
+
+### Bug Fixes
+
+* **api:** cap request bodies as they stream in; add nosniff and no-store headers ([982c450](https://github.com/Kishor-git22/image-regonization/commit/982c45091d7d69288859d599f7043291b1aee44a))
+* **api:** cap request bodies as they stream in; add security headers ([e80b247](https://github.com/Kishor-git22/image-regonization/commit/e80b24748fe9e9a8ee623730588b6186b770a0ba))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([e16e730](https://github.com/Kishor-git22/image-regonization/commit/e16e7307e6132b3a5d189910b6bb2c880abbc026))
+* **kpi:** update the KPI report ([41c6f6e](https://github.com/Kishor-git22/image-regonization/commit/41c6f6ed520310f47815ea53c0a144c6bd7c38bf))
+
 ## [1.28.11](https://github.com/Kishor-git22/image-regonization/compare/v1.28.10...v1.28.11) (2026-11-27)
 
 
