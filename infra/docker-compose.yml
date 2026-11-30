@@ -66,7 +66,7 @@ services:
         # redis-py when it connects). Everything else, FLUSHALL and CONFIG included, is refused.
         {
           printf 'user default on >%s ~* &* +@all\n' "$$VALKEY_PASSWORD"
-          printf 'user artlens_api on >%s resetchannels ~rate:* ~phash:* -@all +ping +incr +expire +smembers +sadd +srem +hget +hmget +hset +hdel +multi +exec +discard +client|setinfo\n' "$$VALKEY_API_PASSWORD"
+          printf 'user artlens_api on >%s resetchannels ~rate:* ~phash:* -@all +ping +incr +incrby +expire +smembers +sadd +srem +hget +hmget +hset +hdel +multi +exec +discard +client|setinfo\n' "$$VALKEY_API_PASSWORD"
         } > /tmp/users.acl
         chown valkey:valkey /tmp/users.acl
         exec docker-entrypoint.sh valkey-server --aclfile /tmp/users.acl --appendonly yes

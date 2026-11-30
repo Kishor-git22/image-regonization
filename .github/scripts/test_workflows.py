@@ -1,6 +1,7 @@
 """Guards for CI and container hardening (#168): credentials, triggers, image pins, secrets."""
 
 import re
+import subprocess
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -117,7 +118,7 @@ def test_the_kpi_push_gets_the_token_only_for_that_command():
 
 
 API_ACL_COMMANDS = {
-    "ping", "incr", "expire", "smembers", "sadd", "srem", "hget", "hmget", "hset", "hdel",
+    "ping", "incr", "incrby", "expire", "smembers", "sadd", "srem", "hget", "hmget", "hset", "hdel",
     "multi", "exec", "discard", "client|setinfo",
 }  # fmt: skip
 
@@ -142,9 +143,21 @@ def test_the_api_valkey_password_is_checked_before_the_acl_file_is_written():
     script = valkey_script()
     before_write = script[: script.index("printf")]
     assert 'case "$$VALKEY_API_PASSWORD"' in before_write
-    assert '[ "$${#VALKEY_API_PASSWORD}" -ge 32 ]' in before_write
     assert valkey["environment"]["VALKEY_API_PASSWORD"].startswith("${VALKEY_API_PASSWORD:?")
     assert "VALKEY_API_PASSWORD" not in script.split("exec docker-entrypoint.sh", 1)[1]
+
+
+@pytest.mark.parametrize(
+    ("api_password", "accepted"),
+    [("", False), ("a" * 31, False), ("a" * 31 + "-", False), ("aB3" * 10 + "xy", True)],
+    ids=["empty", "31 characters", "32 with a dash", "32 letters and digits"],
+)
+def test_the_password_guard_runs_and_refuses_unsafe_api_passwords(api_password, accepted):
+    script = valkey_script()
+    guard = script[: script.index("umask")].replace("$$", "$")  # compose's escape for a literal $
+    env = {"PATH": "/usr/bin:/bin", "VALKEY_PASSWORD": "Z" * 32, "VALKEY_API_PASSWORD": api_password}
+    result = subprocess.run(["/bin/sh", "-c", guard], env=env, capture_output=True, check=False)
+    assert (result.returncode == 0) is accepted, result.stderr
 
 
 def test_ci_generates_the_api_valkey_password():

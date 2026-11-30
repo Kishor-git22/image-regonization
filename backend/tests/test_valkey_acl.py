@@ -61,6 +61,10 @@ def test_the_ingest_client_still_uses_the_admin_user_by_default(monkeypatch):
 
     index.valkey(Ai())
     assert used["username"] is None and used["password"] == "admin"
+    index.valkey(Ai(), "artlens_api", "api")
+    assert used["username"] == "artlens_api" and used["password"] == "api"
+    index.valkey(Ai(), "u", "")
+    assert used["password"] == ""  # an empty password never falls back to the admin one
 
 
 @pytest.fixture
@@ -80,7 +84,7 @@ def api_cache():
 @live
 def test_the_api_user_can_do_what_the_api_does(api_cache):
     assert api_cache.ping()
-    assert allow(api_cache, "acl-test-key", limit=1000)
+    assert allow(api_cache, "acl-test-key", limit=1000, fail_closed=True)
     artwork = "acl-test:1"
     phash = 0x0123456789ABCDEF
     pipeline = api_cache.pipeline()
@@ -108,10 +112,14 @@ def test_the_api_user_can_do_what_the_api_does(api_cache):
         ("ACL", "LIST"),
         ("DEL", "rate:anything"),
         ("SET", "other:key", "x"),
-        ("GET", "rate:anything"),
+        ("GET", "rate:anything"),  # an allowed key, but GET is not an allowed command
         ("PUBLISH", "channel", "x"),
+        # Allowed commands on a key outside rate:* and phash:*: the key patterns refuse these.
+        ("INCR", "other:key"),
+        ("HSET", "other:key", "f", "v"),
+        ("SADD", "other:key", "x"),
     ],
-    ids=lambda c: " ".join(c[:2]),
+    ids=lambda c: " ".join(c[:2]) + (" (command not allowed)" if c[0] == "GET" else ""),
 )
 def test_the_api_user_is_refused_everything_else(api_cache, command):
     with pytest.raises(redis.exceptions.NoPermissionError):
