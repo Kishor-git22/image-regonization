@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     gallery_postgres_password: SecretStr | None = None
 
     valkey_password: SecretStr
+    # The Valkey user the API connects as: only the rate-limit and pHash keys, and only the
+    # commands it uses (see infra/docker-compose.yml). Never the admin `default` user.
+    valkey_api_user: str = "artlens_api"
+    valkey_api_password: SecretStr
     valkey_host: str = "127.0.0.1"
     valkey_port: int = 6380
 

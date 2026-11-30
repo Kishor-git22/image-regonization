@@ -27,7 +27,8 @@ App installs don't use a setting: each gets its own API key, stored hashed and r
 |---|---|
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT` | Owner account, used by ingest and migrations |
 | `API_POSTGRES_USER`, `API_POSTGRES_PASSWORD` | Read-only role the API uses; create it with `uv run python -m artlens_ai.setup_api_user` |
-| `VALKEY_PASSWORD`, `VALKEY_PORT` | Valkey |
+| `VALKEY_PASSWORD`, `VALKEY_PORT` | Valkey admin user (`default`), used by ingest |
+| `VALKEY_API_PASSWORD` | Valkey user the API connects as (`artlens_api`): only `rate:*` and `phash:*`, only the commands it uses. Generate with `openssl rand -hex 32`; after adding it, run `make up` (recreates Valkey) and restart the API |
 | `QDRANT_API_KEY`, `QDRANT_PORT` | Qdrant |
 | `DATA_DIR` | Where images, keypoints and the vocabulary live (default `data`) |
 | `INGEST_USER_AGENT` | Sent to museum servers to identify the ingest; no personal details |

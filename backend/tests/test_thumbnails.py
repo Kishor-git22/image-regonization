@@ -96,6 +96,7 @@ def test_the_switch_reads_from_the_environment(monkeypatch):
         postgres_db="d",
         api_postgres_password="a",
         valkey_password="v",
+        valkey_api_password="w",
     )
     assert settings.small_images_enabled is False
 

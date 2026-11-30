@@ -81,10 +81,11 @@ _clients: dict[str, object] = {}
 def get_clients() -> dict[str, object]:
     if not _clients:
         ai_settings = AiSettings()
+        settings = get_settings()
         _clients.update(
             ai=ai_settings,
             qdrant=index.qdrant(ai_settings),
-            valkey=index.valkey(ai_settings),
+            valkey=index.valkey(ai_settings, settings.valkey_api_user, settings.valkey_api_password.get_secret_value()),
         )
     return _clients
 

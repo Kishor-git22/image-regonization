@@ -25,7 +25,8 @@ def check_valkey(settings: Settings) -> None:
     with redis.Redis(
         host=settings.valkey_host,
         port=settings.valkey_port,
-        password=settings.valkey_password.get_secret_value(),
+        username=settings.valkey_api_user,
+        password=settings.valkey_api_password.get_secret_value(),
         socket_timeout=TIMEOUT_SECONDS,
         socket_connect_timeout=TIMEOUT_SECONDS,
     ) as client:
