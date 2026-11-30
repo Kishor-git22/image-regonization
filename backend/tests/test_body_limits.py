@@ -81,9 +81,111 @@ def test_a_chunked_scan_under_the_limit_still_works(client, auth, no_match):
     assert response.status_code == 200
 
 
-def test_a_declared_oversized_body_is_still_refused_at_once(client, auth):
+def test_a_declared_oversized_scan_is_refused_with_its_message(client, auth):
     headers = auth | {"Content-Length": str(20 * 1024 * 1024)}
-    assert client.post("/v1/scan", headers=headers, content=b"").status_code == 413
+    response = client.post("/v1/scan", headers=headers, content=b"")
+    assert response.status_code == 413
+    assert response.json() == {"detail": "Image is larger than 8 MB"}
+
+
+def test_a_declared_oversized_batch_is_refused_with_its_message(client):
+    headers = {"X-API-Key": GALLERY_API_KEY, "Content-Length": str(MAX_BATCH_BYTES + 1)}
+    response = client.post("/v1/events/1/artworks", headers=headers, content=b"")
+    assert response.status_code == 413
+    assert response.json() == {"detail": "The photos are larger than 80 MB in total"}
+
+
+# ---------- driven as a bare ASGI app ----------
+
+SCAN_LIMIT = MAX_UPLOAD_BYTES + main.MULTIPART_OVERHEAD_BYTES
+
+
+def run(app, scope_headers=(), body_sizes=(), path="/v1/scan", sent=None):
+    """Run BodyLimitAndHeaders around `app`, feeding bodies of these sizes; return what was sent
+    (also collected in `sent`, if given, so it survives an exception)."""
+    import asyncio
+
+    chunks = [{"type": "http.request", "body": b"\0" * n, "more_body": True} for n in body_sizes]
+    if chunks:
+        chunks[-1]["more_body"] = False
+
+    async def receive():
+        return chunks.pop(0) if chunks else {"type": "http.request", "body": b"", "more_body": False}
+
+    sent = [] if sent is None else sent
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {"type": "http", "method": "POST", "path": path, "headers": list(scope_headers), "query_string": b""}
+    asyncio.run(main.BodyLimitAndHeaders(app)(scope, receive, send))
+    return sent
+
+
+async def reads_everything(scope, receive, send):
+    while (await receive()).get("more_body"):
+        pass
+    await send({"type": "http.response.start", "status": 200, "headers": []})
+    await send({"type": "http.response.body", "body": b""})
+
+
+def test_a_declared_oversized_body_is_refused_before_any_of_it_is_read():
+    import asyncio
+
+    async def receive():
+        pytest.fail("the body was read")
+
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/v1/scan",
+        "headers": [(b"content-length", str(SCAN_LIMIT + 1).encode())],
+        "query_string": b"",
+    }
+    asyncio.run(main.BodyLimitAndHeaders(reads_everything)(scope, receive, send))
+    assert sent[0]["status"] == 413
+
+
+def test_a_body_of_exactly_the_limit_gets_through():
+    sent = run(reads_everything, body_sizes=[SCAN_LIMIT - 1000, 1000])
+    assert sent[0]["status"] == 200
+
+
+def test_a_body_one_byte_over_the_limit_is_refused():
+    sent = run(reads_everything, body_sizes=[SCAN_LIMIT, 1])
+    assert sent[0]["status"] == 413
+
+
+def test_a_limit_hit_after_the_response_started_is_raised_not_answered_twice():
+    from fastapi import HTTPException
+
+    async def answers_then_reads(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        while (await receive()).get("more_body"):
+            pass
+
+    sent = []
+    with pytest.raises(HTTPException):
+        run(answers_then_reads, body_sizes=[SCAN_LIMIT, 1], sent=sent)
+    assert [m["status"] for m in sent if m["type"] == "http.response.start"] == [200]  # no second 413
+
+
+def test_another_http_error_is_raised_unchanged():
+    from fastapi import HTTPException
+
+    async def bad_request(scope, receive, send):
+        raise HTTPException(status_code=400, detail="bad")
+
+    sent = []
+    with pytest.raises(HTTPException) as caught:
+        run(bad_request, sent=sent)
+    assert caught.value.status_code == 400
+    assert sent == []  # not turned into a 413
 
 
 @pytest.mark.parametrize(
