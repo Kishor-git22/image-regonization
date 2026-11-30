@@ -12,7 +12,7 @@ git diff --name-only origin/main...HEAD | python3 .github/scripts/detect_changes
 
 Rules, checked per file:
 
-1. **Ignored** (no tests): Markdown, `docs/`, `.claude/`, Dependabot, deploy and release files.
+1. **Ignored** (no tests): Markdown, `docs/`, Dependabot, deploy and release files.
 2. **Security-sensitive** → run everything: auth, upload validation, rate limit, catalog, the DB role, downloads, migrations.
 3. **Shared** → run everything: `pyproject.toml`, `uv.lock`, `infra/`, `Makefile`, `.env.example`, CI files.
 4. **Modules:** `backend/` → `api`; `ai/` → `ai` and `api`.
