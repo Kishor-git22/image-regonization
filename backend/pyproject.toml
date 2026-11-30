@@ -10,7 +10,7 @@ dependencies = [
     "python-multipart>=0.0.18",
     "pillow>=11",
     "psycopg[binary]>=3.3.9",
-    "redis>=5.2",
+    "redis>=8.2.0",
     "httpx>=0.28",
     "artlens-ai",
 ]
