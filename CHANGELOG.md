@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.28.16](https://github.com/Kishor-git22/image-regonization/compare/v1.28.15...v1.28.16) (2026-11-30)
+
+
+### Maintenance
+
+* keep Claude tooling local only, out of the repository ([b04fade](https://github.com/Kishor-git22/image-regonization/commit/b04fade68153be1a480c987ac7c78b361f308408))
+* keep Claude tooling local only, out of the repository ([e6c482d](https://github.com/Kishor-git22/image-regonization/commit/e6c482d95a1fd70f85e4df545db0bd517468fa3d)), closes [#208](https://github.com/Kishor-git22/image-regonization/issues/208)
+* **kpi:** update the KPI report ([956ff47](https://github.com/Kishor-git22/image-regonization/commit/956ff47bd2417e335d068f13d52e8749970a678e))
+
 ## [1.28.15](https://github.com/Kishor-git22/image-regonization/compare/v1.28.14...v1.28.15) (2026-11-30)
 
 
