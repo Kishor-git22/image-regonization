@@ -1,18 +1,18 @@
 # ArtLens KPI report
 
-Updated 30 Nov 2026, 05:20 UTC by the daily KPI job · covering 09 Nov 2026 to 30 Nov 2026.
+Updated 30 Nov 2026, 05:32 UTC by the daily KPI job · covering 09 Nov 2026 to 30 Nov 2026.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **90%** 🟢 | **1** 🔴 | **2,866 ms** 🔴 | **10,045** | **570** | **94%** 🟢 | **5 min** 🟢 | **135** | **59** | **4%** | **2.7 h** | **52** |
+| **90%** 🟢 | **1** 🔴 | **2,866 ms** 🔴 | **10,045** | **570** | **94%** 🟢 | **5 min** 🟢 | **136** | **60** | **4%** | **2.7 h** | **52** |
 
 ## For the CEO
 
 - **Running cost:** $0 a month. Everything is free and runs locally.
 - **Catalog:** 10,045 artworks indexed, 20% of the 50,000 cap.
 - **Recognition:** 90% of test photos recognised, 1 wrong answers.
-- **Delivery:** 135 changes merged, 59 releases.
+- **Delivery:** 136 changes merged, 60 releases.
 
 **Top risks**
 
@@ -89,7 +89,7 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | DORA metric | Value | How it is measured |
 |---|--:|---|
-| Release frequency | 59 | Published GitHub releases |
+| Release frequency | 60 | Published GitHub releases |
 | Lead time for changes | 5 min | Pull request opened to merged, median |
 | Change failure rate | 4% | Share of CI runs on main that failed |
 | Time to recover | 2.7 h | Failed CI run on main to the next passing one, median |
@@ -116,7 +116,7 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Mon 30 Nov | 3 | 32.7 h | 5 | 80% | 9.8 min | 1 | 1 | 570 |
+| Mon 30 Nov | 4 | 32.7 h | 6 | 83% | 9.4 min | 2 | 1 | 570 |
 | Fri 27 Nov | 5 | 46 min | 12 | 100% | 5.8 min | 2 | 3 | 556 |
 | Thu 26 Nov | 16 | 25 min | 25 | 80% | 8.0 min | 7 | 6 | 528 |
 | Wed 25 Nov | 11 | 1.2 h | 18 | 100% | 3.3 min | 5 | 2 | 478 |
@@ -140,7 +140,7 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 30 Nov – 06 Dec | 3 | 32.7 h | 5 | 80% | 9.8 min | 1 | 1 | 570 |
+| 30 Nov – 06 Dec | 4 | 32.7 h | 6 | 83% | 9.4 min | 2 | 1 | 570 |
 | 23 Nov – 29 Nov | 38 | 30 min | 66 | 92% | 3.8 min | 16 | 12 | 556 |
 | 16 Nov – 22 Nov | 26 | 5 min | 34 | 100% | 3.2 min | 11 | 9 | 438 |
 | 09 Nov – 15 Nov | 68 | 3 min | 89 | 94% | 2.8 min | 31 | 30 | 392 |
@@ -149,14 +149,14 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 23 Nov – 06 Dec | 41 | 39 min | 71 | 92% | 4.0 min | 17 | 13 | 570 |
+| 23 Nov – 06 Dec | 42 | 39 min | 72 | 92% | 4.1 min | 18 | 13 | 570 |
 | 09 Nov – 22 Nov | 94 | 4 min | 123 | 96% | 2.9 min | 42 | 39 | 438 |
 
 ## Monthly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Nov 2026 | 135 | 5 min | 194 | 94% | 3.1 min | 59 | 52 | 570 |
+| Nov 2026 | 136 | 5 min | 195 | 94% | 3.1 min | 60 | 52 | 570 |
 
 ## Definitions
 
