@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.28.17](https://github.com/Kishor-git22/image-regonization/compare/v1.28.16...v1.28.17) (2026-11-30)
+
+
+### Bug Fixes
+
+* **security:** allow INCRBY for the API's Valkey user; test the ACL for real ([1b74aff](https://github.com/Kishor-git22/image-regonization/commit/1b74aff197c29dfc2ebf5bee0a1d5b162777416f))
+* **security:** the API connects to Valkey as a limited user ([488c1b2](https://github.com/Kishor-git22/image-regonization/commit/488c1b223526f0c940e7b3e2753130c36a987f39))
+
+
+### Maintenance
+
+* **deps:** bump anthropics/claude-code-action from 1.0.289 to 1.0.290 ([d5e00f1](https://github.com/Kishor-git22/image-regonization/commit/d5e00f1ae413a83cc60e0a31b5b53d4004334a8b))
+* **deps:** bump anthropics/claude-code-action from 1.0.289 to 1.0.290 ([f134a9f](https://github.com/Kishor-git22/image-regonization/commit/f134a9fca8622693ae87b136dbb84cd50dd3dd08))
+* **deps:** bump the runtime-patch-minor group with 2 updates ([6a282ee](https://github.com/Kishor-git22/image-regonization/commit/6a282eedc383cd2fe359e1d3f07739dd2e8fce1c))
+* **deps:** bump the runtime-patch-minor group with 2 updates ([3622672](https://github.com/Kishor-git22/image-regonization/commit/36226721e934c6e629d14696039c713aa6e93f6d))
+* **kpi:** update the KPI report ([4da2201](https://github.com/Kishor-git22/image-regonization/commit/4da22014231e8abfad917824edee1825f4521626))
+
 ## [1.28.16](https://github.com/Kishor-git22/image-regonization/compare/v1.28.15...v1.28.16) (2026-11-30)
 
 
