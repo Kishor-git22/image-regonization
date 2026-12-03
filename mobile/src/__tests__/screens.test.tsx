@@ -185,9 +185,9 @@ describe('CameraScreen', () => {
     const onCapture = jest.fn();
     await render(<CameraScreen busy={null} error={null} onCapture={onCapture} onSettings={jest.fn()} />);
     await fireEvent(screen.getByTestId('camera-area'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 800 } } });
-    expect(screen.getByRole('radio', { name: 'Portrait' })).toBeSelected();
+    expect(screen.getByRole('radio', { name: 'Portrait' })).toBeChecked();
     await fireEvent.press(screen.getByRole('radio', { name: 'Landscape' }));
-    expect(screen.getByRole('radio', { name: 'Landscape' })).toBeSelected();
+    expect(screen.getByRole('radio', { name: 'Landscape' })).toBeChecked();
     expect(screen.getByText('Fit the wide artwork inside the frame')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Scan'));
     // Landscape frame in a 400x800 preview: 360x270 at (20, 265).

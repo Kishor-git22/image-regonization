@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { Image } from 'react-native';
 
 import App from '../../App';
+import { HOLD_MS } from '../autoFrame/useAutoCapture';
 import { ScanError, scan } from '../api';
 import { uploadArtworks } from '../uploads';
 import { prepareForUpload } from '../photo';
@@ -38,9 +39,14 @@ jest.mock('react-native-vision-camera', () => {
     Camera: () => <View />,
   };
 });
+const mockAuto = { state: 'searching' as 'searching' | 'perfect' };
 jest.mock('../autoFrame/useAutoFrame', () => ({
-  useAutoFrame: () => ({ output: {}, state: 'searching', detection: null, frameSize: null, receive: jest.fn() }),
+  useAutoFrame: () => ({ output: {}, state: mockAuto.state, detection: null, frameSize: null, receive: jest.fn() }),
 }));
+const realFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
 
 const settings = { apiUrl: 'http://192.168.1.20:8000', apiKey: 'k'.repeat(32) };
 
@@ -50,6 +56,7 @@ beforeEach(() => {
   mockQueue.enabled = true;
   mockQueue.waiting = 0;
   mockQueue.ready = [];
+  mockAuto.state = 'searching';
 });
 
 it('asks for settings on first use, then opens the camera', async () => {
@@ -211,4 +218,88 @@ it('previews every sample result screen in a development build, then returns to 
   await fireEvent.press(screen.getByText('Scan another'));
   expect(await screen.findByText('Preview result screens')).toBeTruthy();
   expect(scan).not.toHaveBeenCalled();
+});
+
+describe('the chosen frame mode', () => {
+  it('starts in Portrait', async () => {
+    jest.mocked(loadSettings).mockResolvedValue(settings);
+    await render(<App />);
+    expect(await screen.findByRole('radio', { name: 'Portrait' })).toBeChecked();
+  });
+
+  it.each(['Landscape', 'Auto', 'Hands-free'])('stays %s after a scan and its result', async (mode) => {
+    jest.mocked(loadSettings).mockResolvedValue(settings);
+    jest.mocked(scan).mockResolvedValue({ status: 'no_match' });
+    await render(<App />);
+    await fireEvent.press(await screen.findByRole('radio', { name: mode }));
+    await fireEvent.press(screen.getByLabelText('Scan'));
+    expect(await screen.findByText('No match')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Scan another'));
+    expect(await screen.findByRole('radio', { name: mode })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Portrait' })).not.toBeChecked();
+  });
+
+  it('stays after a visit to Settings', async () => {
+    jest.mocked(loadSettings).mockResolvedValue(settings);
+    await render(<App />);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Landscape' }));
+    await fireEvent.press(screen.getByLabelText('Settings'));
+    await fireEvent.press(await screen.findByText('Save'));
+    expect(await screen.findByRole('radio', { name: 'Landscape' })).toBeChecked();
+  });
+
+  it('stays after a visit to the galleries map', async () => {
+    jest.mocked(loadSettings).mockResolvedValue(settings);
+    globalThis.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ galleries: [] }) }) as unknown as typeof fetch;
+    await render(<App />);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Auto' }));
+    await fireEvent.press(screen.getByLabelText('Galleries'));
+    await fireEvent.press(await screen.findByLabelText('Back to the camera'));
+    expect(await screen.findByRole('radio', { name: 'Auto' })).toBeChecked();
+  });
+});
+
+describe('Hands-free after a scan', () => {
+  it('captures by itself the first time the frame is perfect', async () => {
+    jest.mocked(loadSettings).mockResolvedValue(settings);
+    jest.mocked(scan).mockResolvedValue({ status: 'no_match' });
+    mockAuto.state = 'perfect';
+    await render(<App />);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Hands-free' }));
+    expect(await screen.findByText('No match', {}, { timeout: HOLD_MS + 2000 })).toBeTruthy();
+    expect(scan).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not scan the same artwork again after "Scan another"', async () => {
+    jest.mocked(loadSettings).mockResolvedValue(settings);
+    jest.mocked(scan).mockResolvedValue({ status: 'no_match' });
+    await render(<App />);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Hands-free' }));
+    await fireEvent.press(screen.getByLabelText('Scan'));
+    expect(await screen.findByText('No match')).toBeTruthy();
+    mockAuto.state = 'perfect'; // the camera reopens still facing the same artwork
+    await fireEvent.press(screen.getByText('Scan another'));
+    expect(await screen.findByRole('radio', { name: 'Hands-free' })).toBeChecked();
+    await new Promise((resolve) => setTimeout(resolve, HOLD_MS + 500));
+    expect(scan).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('No match')).toBeNull();
+  });
+
+  it('switched on after a scan, waits for a new artwork, then captures it', async () => {
+    jest.mocked(loadSettings).mockResolvedValue(settings);
+    jest.mocked(scan).mockResolvedValue({ status: 'no_match' });
+    const view = await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    await fireEvent.press(await screen.findByText('Scan another'));
+    mockAuto.state = 'perfect'; // the artwork just scanned
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Hands-free' }));
+    await new Promise((resolve) => setTimeout(resolve, HOLD_MS + 500));
+    expect(scan).toHaveBeenCalledTimes(1);
+    mockAuto.state = 'searching'; // the visitor moves on
+    await view.rerender(<App />);
+    mockAuto.state = 'perfect'; // and locks onto a new artwork
+    await view.rerender(<App />);
+    expect(await screen.findByText('No match', {}, { timeout: HOLD_MS + 2000 })).toBeTruthy();
+    expect(scan).toHaveBeenCalledTimes(2);
+  });
 });

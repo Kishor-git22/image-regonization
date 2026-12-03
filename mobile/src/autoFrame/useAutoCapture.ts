@@ -11,6 +11,10 @@ import type { AutoState } from './judge';
  * - It fires once per lock: after a capture it waits until the shot stops being perfect
  *   (the visitor points somewhere new) before it can fire again.
  * - It never fires while a scan is already running.
+ * - With waitForNewArtwork (the camera reopened after a scan), it does not fire on the artwork
+ *   still in view: it first waits for a lock to be found and lost, as when the visitor moves on.
+ *   It cannot tell artworks apart, so a visitor who walked to a new one while the result was
+ *   showing must move a little (or tap the shutter) before it captures.
  */
 
 /** How long the shot must stay perfect before the photo is taken. */
@@ -23,20 +27,33 @@ export interface AutoCapture {
   progress: Animated.Value;
 }
 
-export function useAutoCapture(options: { enabled: boolean; state: AutoState; busy: boolean; onCapture: () => void }): AutoCapture {
-  const { enabled, state, busy, onCapture } = options;
+export function useAutoCapture(options: {
+  enabled: boolean;
+  state: AutoState;
+  busy: boolean;
+  onCapture: () => void;
+  waitForNewArtwork?: boolean;
+}): AutoCapture {
+  const { enabled, state, busy, onCapture, waitForNewArtwork = false } = options;
   const [progress] = useState(() => new Animated.Value(0));
   const [counting, setCounting] = useState(false);
-  const armed = useRef(true);
+  const waitAtStart = useRef(waitForNewArtwork);
+  const armed = useRef(!waitForNewArtwork);
+  const locked = useRef(false);
   const fire = useRef(onCapture);
 
   useEffect(() => {
     fire.current = onCapture;
   }, [onCapture]);
 
-  // Re-arm once the shot is no longer perfect, so each lock captures at most once.
+  // Re-arm once the shot is no longer perfect, so each lock captures at most once. When waiting for a
+  // new artwork, the shot must first have been perfect (the old artwork) before losing it re-arms.
   useEffect(() => {
-    if (state !== 'perfect') armed.current = true;
+    if (state === 'perfect') {
+      locked.current = true;
+    } else if (!waitAtStart.current || locked.current) {
+      armed.current = true;
+    }
   }, [state]);
 
   const active = enabled && state === 'perfect' && !busy;

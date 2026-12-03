@@ -28,7 +28,7 @@ import { Button } from '../ui/Button';
 import { CaptureRing } from './CaptureRing';
 import { FrameModePicker } from './FrameModePicker';
 
-interface CameraScreenProps {
+interface CameraScreenBaseProps {
   busy: string | null;
   error: string | null;
   onCapture: (photo: Photo, crop: ReturnType<typeof cropForFrame>) => void;
@@ -37,9 +37,16 @@ interface CameraScreenProps {
   onGalleries?: () => void;
   /** Shown at the top of the camera view, for example scans waiting for signal. */
   banner?: ReactNode;
+  /** After a scan: Hands-free waits for the visitor to move to a new artwork before it captures again. */
+  waitForNewArtwork?: boolean;
 }
 
-export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, banner }: CameraScreenProps) {
+/** The frame mode, kept by the parent so it survives leaving the camera (for example to see a result); both or neither. */
+type FrameModeProps = { mode: FrameMode; onModeChange: (mode: FrameMode) => void } | { mode?: undefined; onModeChange?: undefined };
+
+type CameraScreenProps = CameraScreenBaseProps & FrameModeProps;
+
+export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, banner, waitForNewArtwork, mode: chosenMode, onModeChange }: CameraScreenProps) {
   const { hasPermission, requestPermission } = useCameraPermission();
   // The multi-lens camera where there is one: 0.5× (ultra-wide) to zoom out, switching lenses smoothly as it zooms.
   // A phone with a single lens still gets its normal back camera.
@@ -50,7 +57,9 @@ export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, 
   const [torch, setTorch] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [view, setView] = useState<Size | null>(null);
-  const [mode, setMode] = useState<FrameMode>('portrait');
+  const [ownMode, setOwnMode] = useState<FrameMode>('portrait');
+  const mode = chosenMode ?? ownMode;
+  const setMode = onModeChange ?? setOwnMode;
 
   const autoOn = features.autoFrame && isAuto(mode);
   const autoRect = autoOn && view && auto.detection && auto.frameSize ? toPreview(auto.detection, auto.frameSize, view) : null;
@@ -184,6 +193,7 @@ export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, 
     // Never while the zoom moves: the frame is from before the zoom, and the shot is not settled.
     busy: !!busy || gliding,
     onCapture: () => void capture(),
+    waitForNewArtwork,
   });
 
   if (!hasPermission) {

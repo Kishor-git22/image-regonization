@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import type { AutoState } from '../autoFrame/judge';
 import { HOLD_MS, useAutoCapture } from '../autoFrame/useAutoCapture';
 
-type Props = { enabled: boolean; state: AutoState; busy: boolean; onCapture: () => void };
+type Props = { enabled: boolean; state: AutoState; busy: boolean; onCapture: () => void; waitForNewArtwork?: boolean };
 
 // The first render loads React Native's animation code; on a busy CI machine that alone can pass Jest's 5 s default.
 jest.setTimeout(15_000);
@@ -70,4 +70,27 @@ it('uses the latest capture function', async () => {
   await rerender({ ...props, onCapture: later });
   await act(async () => jest.advanceTimersByTime(HOLD_MS));
   expect(later).toHaveBeenCalledTimes(1);
+});
+
+describe('after a scan (waitForNewArtwork)', () => {
+  it('does not capture the artwork still in view when the camera reopens', async () => {
+    const { onCapture } = await setup({ waitForNewArtwork: true });
+    await act(async () => jest.advanceTimersByTime(HOLD_MS * 3));
+    expect(onCapture).not.toHaveBeenCalled();
+  });
+
+  it('does not capture after the camera starts up searching and locks onto the same artwork', async () => {
+    const { rerender, onCapture, props } = await setup({ waitForNewArtwork: true, state: 'searching' });
+    await rerender({ ...props, state: 'perfect' });
+    await act(async () => jest.advanceTimersByTime(HOLD_MS * 3));
+    expect(onCapture).not.toHaveBeenCalled();
+  });
+
+  it('captures once the visitor moves from that artwork to a new one', async () => {
+    const { rerender, onCapture, props } = await setup({ waitForNewArtwork: true });
+    await rerender({ ...props, state: 'searching' });
+    await rerender({ ...props, state: 'perfect' });
+    await act(async () => jest.advanceTimersByTime(HOLD_MS));
+    expect(onCapture).toHaveBeenCalledTimes(1);
+  });
 });

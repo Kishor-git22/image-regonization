@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { type ScanResult, ScanError, scan } from './src/api';
 import { deviceHeaders } from './src/device';
+import type { FrameMode } from './src/frameModes';
 import { type Photo, cropForFrame, prepareForUpload } from './src/photo';
 import type { Gallery, GalleryEvent } from './src/galleries';
 import { shouldQueue } from './src/queue';
@@ -36,6 +37,10 @@ export default function App() {
   const [device, setDevice] = useState<Record<string, string>>({});
   // Development builds only: which sample result is being previewed.
   const [preview, setPreview] = useState<number | null>(null);
+  // Kept here, not in the camera screen, so the chosen frame mode survives a result, Settings or Galleries.
+  const [frameMode, setFrameMode] = useState<FrameMode>('portrait');
+  // After the first scan, Hands-free must not re-scan the artwork still in front of the camera.
+  const [hasScanned, setHasScanned] = useState(false);
   const queue = useScanQueue(settings, device);
 
   useEffect(() => {
@@ -72,6 +77,7 @@ export default function App() {
 
   async function handleCapture(photo: Photo, crop: ReturnType<typeof cropForFrame>) {
     if (!settings) return;
+    setHasScanned(true);
     setError(null);
     let small: Photo | null = null;
     try {
@@ -109,6 +115,9 @@ export default function App() {
           onCapture={handleCapture}
           onSettings={() => setScreen('settings')}
           onGalleries={() => setScreen('galleries')}
+          mode={frameMode}
+          onModeChange={setFrameMode}
+          waitForNewArtwork={hasScanned}
           banner={
             <QueueBanner
               waiting={queue.waiting}
