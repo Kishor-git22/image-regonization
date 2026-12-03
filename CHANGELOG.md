@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.29.0](https://github.com/Kishor-git22/image-regonization/compare/v1.28.17...v1.29.0) (2026-12-03)
+
+
+### Features
+
+* **app:** result-screen loading, error and accessibility polish ([bc5d076](https://github.com/Kishor-git22/image-regonization/commit/bc5d07649dedf7c6a59e8f99515535a4ff7f5a4b))
+* **app:** result-screen loading, error and accessibility polish ([4608ed0](https://github.com/Kishor-git22/image-regonization/commit/4608ed055dbeb12cf35ad53846f89c05d5d10884)), closes [#27](https://github.com/Kishor-git22/image-regonization/issues/27)
+
+
+### Bug Fixes
+
+* **app:** announce loading and link failures on iOS; tighten result-screen tests ([323e84e](https://github.com/Kishor-git22/image-regonization/commit/323e84ebb073e03aa4bd942de098d7848758e9a6))
+* **deps:** one copy of expo-file-system (58.0.15) ([91cd508](https://github.com/Kishor-git22/image-regonization/commit/91cd5082bdb8827ed6830e55b4939a66df9e8378))
+* **deps:** patch critical cross-spawn and high ws advisories in the app ([92da3a8](https://github.com/Kishor-git22/image-regonization/commit/92da3a8dc07e9562e00691fb8225edce1689d062))
+* **deps:** patch critical cross-spawn and high ws advisories in the app ([3ccfbe1](https://github.com/Kishor-git22/image-regonization/commit/3ccfbe196a3adaa7cf10031e447c6aa11165cfb2))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([d40a635](https://github.com/Kishor-git22/image-regonization/commit/d40a635d33f6fce1f6215503365f605ce3474524))
+* **kpi:** update the KPI report ([093df63](https://github.com/Kishor-git22/image-regonization/commit/093df635b47dddc5587ff032563c247021bc2efc))
+
 ## [1.28.17](https://github.com/Kishor-git22/image-regonization/compare/v1.28.16...v1.28.17) (2026-11-30)
 
 
