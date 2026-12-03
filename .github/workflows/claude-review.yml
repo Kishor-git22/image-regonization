@@ -8,9 +8,11 @@ name: Claude review
 # advice: they stay green whatever they find; CI is the gate.
 # The token is a repository secret; the actions are pinned to exact commits. There are no
 # comment triggers ("@claude"): issue_comment runs are a known injection risk in CI.
-# Where jobs run: the repo variable CI_RUNNER. "github" uses GitHub-hosted runners (free monthly
-# minutes); anything else, or unset, uses the self-hosted Mac runner (free, no limit). Switch with
-#   gh variable set CI_RUNNER --body github        # or: --body self-hosted
+# Where jobs run: GitHub-hosted runners (free monthly minutes) when the "Pick runner" job can run;
+# otherwise the self-hosted Mac runner (free, no limit). The repo variable CI_RUNNER overrides:
+#   gh variable set CI_RUNNER --body self-hosted   # always the Mac
+#   gh variable set CI_RUNNER --body github        # always GitHub
+#   gh variable delete CI_RUNNER                   # automatic (default)
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
@@ -22,14 +24,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # GitHub's runners first; the Mac when they can't run (free minutes used up, or GitHub down).
+  # If this job runs, GitHub-hosted runners are available; if it fails or can't start, the first
+  # jobs fall back to the Mac, and later jobs follow the runner their earlier job used.
+  pick:
+    name: Pick runner
+    if: vars.CI_RUNNER != 'self-hosted'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - run: echo "GitHub-hosted runners are available."
+
   review:
     name: ${{ matrix.area }}
+    needs: pick
     # Skips drafts, forks, and pull requests opened by bots (release-please releases, Dependabot
     # updates): the action refuses bot-started runs, and those PRs only bump versions.
     # The full review runs once; later pushes go to the recheck job below.
-    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type != 'Bot' && github.actor != 'dependabot[bot]' && github.event.action != 'synchronize' }}
-    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
+    if: ${{ !cancelled() && (needs.pick.result == 'success' || vars.CI_RUNNER == 'self-hosted' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type != 'Bot' && github.actor != 'dependabot[bot]' && github.event.action != 'synchronize' }}
+    runs-on: ${{ (vars.CI_RUNNER == 'github' || needs.pick.result == 'success') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 20
+    outputs:
+      on_github: ${{ runner.environment == 'github-hosted' }}
     permissions:
       contents: read
       pull-requests: write
@@ -105,14 +122,16 @@ jobs:
 
   recheck:
     name: Recheck findings
-    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type != 'Bot' && github.actor != 'dependabot[bot]' && github.event.action == 'synchronize' }}
-    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
+    needs: pick
+    if: ${{ !cancelled() && (needs.pick.result == 'success' || vars.CI_RUNNER == 'self-hosted' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type != 'Bot' && github.actor != 'dependabot[bot]' && github.event.action == 'synchronize' }}
+    runs-on: ${{ (vars.CI_RUNNER == 'github' || needs.pick.result == 'success') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 20
     permissions:
       contents: read
       pull-requests: write
       id-token: write
     outputs:
+      on_github: ${{ runner.environment == 'github-hosted' }}
       open: ${{ steps.reply.outputs.open }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -195,7 +214,7 @@ jobs:
     name: Resolve fixed threads
     needs: [recheck]
     if: ${{ needs.recheck.result == 'success' }}
-    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
+    runs-on: ${{ (needs.recheck.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 5
     permissions:
       contents: write
@@ -237,7 +256,7 @@ jobs:
     needs: [review, recheck]
     # After the full review (all five succeeded) or after a recheck that succeeded.
     if: ${{ always() && (needs.review.result == 'success' || needs.recheck.result == 'success') }}
-    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
+    runs-on: ${{ (needs.review.outputs.on_github == 'true' || needs.recheck.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 30
     permissions:
       contents: read
