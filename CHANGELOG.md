@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.30.1](https://github.com/Kishor-git22/image-regonization/compare/v1.30.0...v1.30.1) (2026-12-03)
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([36b7eca](https://github.com/Kishor-git22/image-regonization/commit/36b7eca08d9125209e2ffde413dc54fa3aa0ffff))
+* run on GitHub runners first, fall back to the Mac runner ([c93395d](https://github.com/Kishor-git22/image-regonization/commit/c93395db0bacf1c6ade343bd11c9a923dc075cb7))
+* run on GitHub runners first, fall back to the Mac runner ([efd3b60](https://github.com/Kishor-git22/image-regonization/commit/efd3b605153db8c1f80cf1a7a692aee7ec610a5f))
+
 ## [1.30.0](https://github.com/Kishor-git22/image-regonization/compare/v1.29.0...v1.30.0) (2026-12-03)
 
 
