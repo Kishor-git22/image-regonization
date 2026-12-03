@@ -30,7 +30,7 @@ export function FrameModePicker({ mode, onChange }: FrameModePickerProps) {
             key={option.mode}
             accessibilityRole="radio"
             accessibilityLabel={option.label}
-            accessibilityState={{ selected }}
+            accessibilityState={{ checked: selected }}
             onPress={() => onChange(option.mode)}
             style={[styles.option, selected && styles.selected]}
           >
