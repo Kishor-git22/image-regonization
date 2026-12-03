@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.30.0](https://github.com/Kishor-git22/image-regonization/compare/v1.29.0...v1.30.0) (2026-12-03)
+
+
+### Features
+
+* **eval:** 50-artwork phone demo with strict scoring ([34683c0](https://github.com/Kishor-git22/image-regonization/commit/34683c017d2a80540e97b16b9698173cc7eaa5fa))
+* **eval:** 50-artwork phone demo with strict scoring ([5c23f68](https://github.com/Kishor-git22/image-regonization/commit/5c23f680d8a643259f4adb789db5a53405310221))
+
+
+### Bug Fixes
+
+* **eval:** confirm demo skip-aheads before crediting; shorten install id ([eba156a](https://github.com/Kishor-git22/image-regonization/commit/eba156ab7eddbb85c003f66fadded5706946de74))
+
 ## [1.29.0](https://github.com/Kishor-git22/image-regonization/compare/v1.28.17...v1.29.0) (2026-12-03)
 
 
