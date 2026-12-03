@@ -207,42 +207,74 @@ def walk(items: list[dict], scans: list[Scan], groups: dict[str, str]) -> tuple[
 
     - A match to the work on screen is right, and the checklist moves on.
     - Another scan of the work just recognised is ignored (the phone scanned it twice).
-    - A match to a later work moves on only if every work skipped has a miss of its own; the misses
-      are shared over the skipped works, retries to the first.
+    - A match to a later work, when every work skipped has a miss of its own, is only tentative: it
+      counts once the next match is the work after it. Otherwise it is a wrong match.
     - Any other match, including one to a different work on the checklist, is wrong.
     Returns each work's scans, which works were right, and a note for every scan not paired one to one.
     """
-    attempts: list[list[Scan]] = [[] for _ in items]
-    right = [False] * len(items)
-    notes: list[tuple[Scan, str]] = []
-    pending: list[Scan] = []
-    current = 0
+    state = _Walk(items, groups)
     for scan in scans:
+        state.step(scan)
+    state.reject_tentative()
+    for offset, shared in enumerate(_assign(state.pending, len(items) - state.current)):
+        state.attempts[state.current + offset].extend(shared)
+    return state.attempts, state.right, sorted(state.notes, key=lambda note: note[0].at)
+
+
+class _Walk:
+    def __init__(self, items: list[dict], groups: dict[str, str]) -> None:
+        self.items, self.groups = items, groups
+        self.attempts: list[list[Scan]] = [[] for _ in items]
+        self.right = [False] * len(items)
+        self.notes: list[tuple[Scan, str]] = []
+        self.pending: list[Scan] = []
+        self.current = 0
+        self.tentative: tuple[int, Scan, int] | None = None  # (work, its scan, misses before it)
+
+    def step(self, scan: Scan) -> None:
         if scan.result != "match" or scan.status != 200:
-            pending.append(scan)
-            continue
-        candidates = [n for n, item in enumerate(items) if _matches(item["id"], scan.artwork, groups)]
-        found = current if current in candidates else next(iter(candidates), None)
-        if found is not None and found == current - 1 and right[found] and not pending:
-            notes.append((scan, f"ignored: #{found + 1} scanned again"))
-            continue
-        skipped = found - current if found is not None else -1
-        if found is None or skipped < 0 or len(pending) < skipped:
-            notes.append((scan, "wrong match"))
-            pending.append(scan)
-            continue
+            self.pending.append(scan)
+            return
+        candidates = [n for n, item in enumerate(self.items) if _matches(item["id"], scan.artwork, self.groups)]
+        if self.tentative:
+            work = self.tentative[0]
+            if work + 1 in candidates:
+                self.confirm_tentative()
+            else:
+                self.reject_tentative()
+        found = self.current if self.current in candidates else next(iter(candidates), None)
+        if found is not None and found == self.current - 1 and self.right[found] and not self.pending:
+            self.notes.append((scan, f"ignored: #{found + 1} scanned again"))
+            return
+        skipped = found - self.current if found is not None else -1
+        if found is None or skipped < 0 or len(self.pending) < skipped:
+            self.notes.append((scan, "wrong match"))
+            self.pending.append(scan)
+            return
         if skipped:
-            notes.append((scan, f"moved on past {skipped} work(s) after a miss"))
-            for offset, shared in enumerate(_assign(pending, skipped)):
-                attempts[current + offset].extend(shared)
-        else:
-            attempts[found].extend(pending)
-        attempts[found].append(scan)
-        right[found] = True
-        pending, current = [], found + 1
-    for offset, shared in enumerate(_assign(pending, len(items) - current)):
-        attempts[current + offset].extend(shared)
-    return attempts, right, notes
+            self.tentative = (found, scan, len(self.pending))
+            return
+        self.attempts[found].extend([*self.pending, scan])
+        self.right[found] = True
+        self.pending, self.current = [], found + 1
+
+    def confirm_tentative(self) -> None:
+        work, scan, cut = self.tentative
+        skipped = work - self.current
+        self.notes.append((scan, f"moved on past {skipped} work(s) after a miss"))
+        for offset, shared in enumerate(_assign(self.pending[:cut], skipped)):
+            self.attempts[self.current + offset].extend(shared)
+        self.attempts[work].append(scan)
+        self.right[work] = True
+        self.pending, self.current, self.tentative = self.pending[cut:], work + 1, None
+
+    def reject_tentative(self) -> None:
+        if not self.tentative:
+            return
+        _, scan, cut = self.tentative
+        self.notes.append((scan, "wrong match"))
+        self.pending = [*self.pending[:cut], scan, *self.pending[cut:]]
+        self.tentative = None
 
 
 def score(items: list[dict], scans: list[Scan], groups: dict[str, str]) -> dict:
@@ -252,7 +284,7 @@ def score(items: list[dict], scans: list[Scan], groups: dict[str, str]) -> dict:
     for n, item in enumerate(items):
         tried = attempts[n]
         last = tried[-1] if tried else None
-        wrong = any(scan.result == "match" and not _matches(item["id"], scan.artwork, groups) for scan in tried)
+        wrong = any(scan.result == "match" and scan.status == 200 for scan in tried)  # a match not credited
         result = "right" if right[n] else "wrong" if wrong else outcome(item["id"], last, groups)
         rows.append({**item, "scan": last, "tries": len(tried), "outcome": result})
     counts = {
@@ -303,7 +335,7 @@ def report_markdown(scored: dict, window: dict) -> str:
         "",
         (
             f"Scans from {window['since']} to {window['until'] or 'the end of the log'}, "
-            f"phone install {window['install']}. Seed {window['seed']}, {window['indexed']} works indexed."
+            f"phone install {window['install'][:8]}…. Seed {window['seed']}, {window['indexed']} works indexed."
         ),
         "",
         "Each work was shown full screen on a Mac and photographed with the phone app. The works are",

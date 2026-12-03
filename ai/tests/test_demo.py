@@ -124,23 +124,56 @@ def test_a_match_to_an_earlier_work_is_wrong():
     assert ("met:1", "wrong match") in [(scan.artwork, note) for scan, note in result["notes"]]
 
 
+def notes_of(result: dict) -> list[tuple[str | None, str]]:
+    return [(scan.artwork, note) for scan, note in result["notes"]]
+
+
 def test_a_match_to_a_later_work_with_no_miss_between_is_wrong():
     result = score(items(4), [match("met:1"), match("met:3"), match("met:2"), match("met:3"), match("met:4")], {})
-    assert result["counts"]["wrong"] >= 1 and not result["passed"]
+    assert result["counts"]["wrong"] == 1 and result["counts"]["right"] == 4 and not result["passed"]
+    assert notes_of(result) == [("met:3", "wrong match")]
 
 
 def test_a_wrong_later_match_after_a_miss_shows_up_when_the_skipped_works_are_scanned():
     scans = [match("met:1"), no_match(), match("met:3"), match("met:2"), match("met:3"), match("met:4")]
     result = score(items(4), scans, {})
-    assert result["counts"]["wrong"] >= 1 and not result["passed"]
+    assert result["counts"]["wrong"] == 1 and result["counts"]["right"] == 4 and not result["passed"]
+    assert notes_of(result) == [("met:3", "wrong match")]
+
+
+def test_a_skip_ahead_is_not_credited_until_the_next_work_confirms_it():
+    # #1 is on screen: not sure, then a wrong match to #2; then #2 is shown and matched, then #3.
+    scans = [Scan("t", "candidates", None, 200, 1), match("met:2"), match("met:2"), match("met:3")]
+    result = score(items(3), scans, {})
+    assert [row["outcome"] for row in result["rows"]] == ["wrong", "right", "right"]
+    assert result["counts"]["wrong"] == 1
+    assert notes_of(result) == [("met:2", "wrong match"), ("met:2", "moved on past 1 work(s) after a miss")]
+
+
+def test_a_skip_ahead_left_unconfirmed_at_the_end_is_wrong():
+    result = score(items(3), [match("met:1"), no_match(), match("met:3")], {})
+    assert [row["outcome"] for row in result["rows"]] == ["right", "no_match", "wrong"]
+    assert result["counts"]["wrong"] == 1 and result["counts"]["right"] == 1
+
+
+def test_a_scan_that_failed_on_the_server_is_an_error_not_right():
+    result = score(items(1), [Scan("t", "match", "met:1", 500, 1)], {})
+    assert result["rows"][0]["outcome"] == "error" and result["counts"]["right"] == 0
+
+
+def test_times_are_the_median_and_95th_percentile_of_every_scan():
+    scans = [Scan("t", "no_match", None, 200, ms) for ms in range(1, 21)]
+    assert (score(items(1), scans, {})["p50_ms"], score(items(1), scans, {})["p95_ms"]) == (11, 20)
+    assert (score(items(1), [], {})["p50_ms"], score(items(1), [], {})["p95_ms"]) == (None, None)
 
 
 def test_misses_before_a_later_match_go_to_the_works_skipped():
-    scans = [match("met:1"), no_match(), no_match(), Scan("t", "candidates", None, 200, 1), match("met:4")]
-    rows = score(items(4), scans, {})["rows"]
-    assert [row["outcome"] for row in rows] == ["right", "no_match", "not_sure", "right"]
-    assert [note for _, note in score(items(4), scans, {})["notes"]] == ["moved on past 2 work(s) after a miss"]
-    assert [row["tries"] for row in rows] == [1, 2, 1, 1]
+    candidates = Scan("t", "candidates", None, 200, 1)
+    scans = [match("met:1"), no_match(), no_match(), candidates, match("met:4"), match("met:5")]
+    result = score(items(5), scans, {})
+    assert [row["outcome"] for row in result["rows"]] == ["right", "no_match", "not_sure", "right", "right"]
+    assert [note for _, note in result["notes"]] == ["moved on past 2 work(s) after a miss"]
+    assert [row["tries"] for row in result["rows"]] == [1, 2, 1, 1, 1]
 
 
 def test_a_wrong_match_in_the_middle_fails_even_if_a_retry_is_right():
@@ -157,11 +190,15 @@ def test_a_duplicate_of_the_work_counts_as_right_and_moves_on():
 
 def test_report_and_kpi_row_state_the_verdict():
     result = score(items(50), [match(f"met:{n}") for n in range(1, 51)], {})
-    window = {"since": "2026-12-03 11:00:00", "until": None, "install": "a", "seed": 29, "indexed": 10092,
-              "excluded": ["2026-12-03 11:30:00"], "reason": "slideshow restarted"}  # fmt: skip
+    window = {"since": "2026-12-03 11:00:00", "until": None, "install": "b1913d7a-9b12-4f3b", "seed": 29,
+              "indexed": 10092, "excluded": ["2026-12-03 11:30:00"], "reason": "slideshow restarted"}  # fmt: skip
     text = demo.report_markdown(result, window)
     assert text.splitlines()[2].startswith("**PASSED:** 50 of 50 right")
-    assert "install a. Seed 29, 10092 works indexed" in text and "not a test of artworks on a gallery wall" in text
+    assert (
+        "install b1913d7a…. Seed 29, 10092 works indexed" in text
+        and "9b12" not in text
+        and "not a test of artworks on a gallery wall" in text
+    )
     assert "| 2026-12-03 11:30:00 | - | left out by the operator: slideshow restarted |" in text
     row = demo.kpi_row(result, 10092, datetime(2026, 12, 3, tzinfo=UTC))
     assert set(row) == set(demo.KPI_FIELDS)

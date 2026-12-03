@@ -4,7 +4,7 @@
 
 Not sure: 1. No match: 2. Missing: 0. Errors: 0. 61 scans in all, retries included. Server time over every scan: p50 974 ms, p95 1687 ms.
 
-Scans from 2026-12-03 13:10:30 to 2026-12-03 14:36:12, phone install b1913d7a-9b12-4f3b-9d26-5091051594c9. Seed 29, 10046 works indexed.
+Scans from 2026-12-03 13:10:30 to 2026-12-03 14:36:12, phone install b1913d7a…. Seed 29, 10046 works indexed.
 
 Each work was shown full screen on a Mac and photographed with the phone app. The works are
 CC0, and each photo is of the catalog's own reference image, so this is a best case for the
