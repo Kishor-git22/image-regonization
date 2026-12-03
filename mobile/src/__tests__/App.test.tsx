@@ -205,7 +205,9 @@ it('previews every sample result screen in a development build, then returns to 
   await fireEvent.press(screen.getByText('None of these, scan again'));
   expect(await screen.findByText('No match')).toBeTruthy();
   await fireEvent.press(screen.getByText('Scan another'));
-  expect(await screen.findByText('Recognised')).toBeTruthy();
+  expect(await screen.findByText('Sample with a missing image')).toBeTruthy(); // the 4th sample, not the 1st again
+  await fireEvent(screen.getByLabelText('Sample with a missing image'), 'error');
+  expect(screen.getByText('Image unavailable')).toBeTruthy();
   await fireEvent.press(screen.getByText('Scan another'));
   expect(await screen.findByText('Preview result screens')).toBeTruthy();
   expect(scan).not.toHaveBeenCalled();

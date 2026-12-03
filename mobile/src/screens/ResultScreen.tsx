@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Image,
   type ImageSourcePropType,
@@ -53,6 +54,9 @@ function useLargeText(): boolean {
 /** Hides an icon that only decorates text next to it, so screen readers skip it. */
 const DECORATIVE = { accessible: false, accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const;
 
+const LOADING_IMAGE = 'Loading the image';
+const LINK_FAILED = "Couldn't open the museum page.";
+
 type LoadState = 'loading' | 'loaded' | 'failed';
 
 /** Where an image is: loading, shown, or failed. Starts again when the picture changes. */
@@ -102,6 +106,10 @@ function HungImage({ artwork, settings, device, matchArea = null }: Omit<Artwork
   const showDrawing = drawing && skeletonUrl !== null;
   const source = showDrawing ? { ...imageSource(settings, artwork, device), uri: `${settings.apiUrl}${skeletonUrl}` } : resultImage(settings, artwork, device, full);
   const [load, setLoad] = useLoadState(uriOf(source));
+  // iOS ignores accessibilityLiveRegion (Android only), so VoiceOver is told directly.
+  useEffect(() => {
+    if (load === 'loading') AccessibilityInfo.announceForAccessibility(LOADING_IMAGE);
+  }, [load]);
   if (load === 'failed') {
     return (
       <View style={styles.mat}>
@@ -147,7 +155,7 @@ function HungImage({ artwork, settings, device, matchArea = null }: Omit<Artwork
       />
       {load === 'loading' ? (
         <View testID="image-loading" style={[styles.overlay, styles.loading]} pointerEvents="none" accessibilityLiveRegion="polite">
-          <ActivityIndicator color={colors.muted} accessibilityLabel="Loading the image" />
+          <ActivityIndicator color={colors.muted} accessibilityLabel={LOADING_IMAGE} />
         </View>
       ) : null}
       {outline && shown.width > 0 ? (
@@ -226,7 +234,10 @@ function WallLabel({ artwork, artist }: Pick<ArtworkProps, 'artwork' | 'artist'>
   const [linkFailed, setLinkFailed] = useState(false);
   const openMuseum = (url: string) => {
     setLinkFailed(false);
-    Linking.openURL(url).catch(() => setLinkFailed(true));
+    Linking.openURL(url).catch(() => {
+      setLinkFailed(true);
+      AccessibilityInfo.announceForAccessibility(LINK_FAILED);
+    });
   };
   return (
     <View style={styles.label}>
@@ -260,7 +271,7 @@ function WallLabel({ artwork, artist }: Pick<ArtworkProps, 'artwork' | 'artist'>
       ) : null}
       {linkFailed ? (
         <Text testID="link-failed" style={styles.error} accessibilityLiveRegion="polite" accessibilityRole="alert">
-          Couldn&apos;t open the museum page.
+          {LINK_FAILED}
         </Text>
       ) : null}
     </View>

@@ -23,10 +23,12 @@ const irises = artwork('met:436528', 'Irises', 'The Metropolitan Museum of Art',
 const stack = artwork('aic:111318', 'Stack of Wheat', 'Art Institute of Chicago', '1890–91', 'Oil on canvas');
 const vanGogh = { name: 'Vincent van Gogh', life: '1853–1890' };
 
-export const DEV_SAMPLES: { name: string; result: ScanResult }[] = [
-  { name: 'Match', result: { status: 'match', artwork: wheatField, artist: vanGogh, duplicates: [] } },
+/** `expected`: text unique to each sample's screen, so tests can tell the samples apart. */
+export const DEV_SAMPLES: { name: string; expected: string; result: ScanResult }[] = [
+  { name: 'Match', expected: 'Wheat Field with Cypresses', result: { status: 'match', artwork: wheatField, artist: vanGogh, duplicates: [] } },
   {
     name: 'Not sure',
+    expected: 'Not sure. Is it one of these?',
     result: {
       status: 'candidates',
       candidates: [
@@ -35,9 +37,10 @@ export const DEV_SAMPLES: { name: string; result: ScanResult }[] = [
       ],
     },
   },
-  { name: 'No match', result: { status: 'no_match', nearest: { artwork: stack, artist: { name: 'Claude Monet', life: '1840–1926' } } } },
+  { name: 'No match', expected: 'No match', result: { status: 'no_match', nearest: { artwork: stack, artist: { name: 'Claude Monet', life: '1840–1926' } } } },
   {
     name: 'Image unavailable',
-    result: { status: 'match', artwork: { ...wheatField, id: 'met:0', imageUrl: '/v1/artworks/met:0/image' }, artist: vanGogh, duplicates: [] },
+    expected: 'Sample with a missing image',
+    result: { status: 'match', artwork: { ...wheatField, id: 'met:0', title: 'Sample with a missing image', imageUrl: '/v1/artworks/met:0/image' }, artist: vanGogh, duplicates: [] },
   },
 ];

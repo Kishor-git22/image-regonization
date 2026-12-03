@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Image, Linking } from 'react-native';
+import { AccessibilityInfo, Image, Linking } from 'react-native';
 
 import type { ScanResult } from '../api';
 import { toPreview } from '../autoFrame/judge';
@@ -7,7 +7,7 @@ import { frameFor } from '../frameModes';
 import { cropForFrame } from '../photo';
 import { CameraScreen, reportCameraError, widen } from '../screens/CameraScreen';
 import { QueueBanner } from '../screens/QueueBanner';
-import { ResultScreen } from '../screens/ResultScreen';
+import { LARGE_TEXT_SCALE, ResultScreen } from '../screens/ResultScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 
 const mockRequest = jest.fn(async () => true);
@@ -783,7 +783,8 @@ describe('ResultScreen polish (#27)', () => {
   it('shows an icon in place of a choice picture that fails', async () => {
     await show(candidates);
     await fireEvent(screen.getByTestId('choice-image-met:1'), 'error');
-    expect(screen.getByTestId('choice-image-met:1-failed', { includeHiddenElements: true })).toBeTruthy(); // hidden: the button label says it
+    expect(screen.getByTestId('choice-image-met:1-failed', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByTestId('choice-image-met:1-failed')).toBeNull(); // hidden from screen readers: the button label says it
     expect(screen.getByTestId('choice-image-aic:2')).toBeTruthy();
   });
 
@@ -835,6 +836,33 @@ describe('ResultScreen polish (#27)', () => {
     expect(screen.getByText(second.title).props.numberOfLines).toBeUndefined();
     expect(screen.getByText('Art Institute of Chicago').props.numberOfLines).toBeUndefined();
   });
+
+  it('switches to the large-text layout exactly at the threshold', async () => {
+    textSize(LARGE_TEXT_SCALE - 0.01);
+    await show(candidates);
+    expect(screen.getByText(second.title).props.numberOfLines).toBe(2);
+    textSize(LARGE_TEXT_SCALE);
+    await show(candidates);
+    expect(screen.getByText(second.title).props.numberOfLines).toBeUndefined();
+  });
+
+  it('stacks the nearest artwork and shows its museum in full at large text sizes', async () => {
+    const nearest: ScanResult = { status: 'no_match', nearest: { artwork: second, artist: null } };
+    await show(nearest);
+    expect(screen.getByText('Art Institute of Chicago').props.numberOfLines).toBe(2);
+    textSize(2);
+    await show(nearest);
+    expect(screen.getByText('Art Institute of Chicago').props.numberOfLines).toBeUndefined();
+  });
+
+  it('tells VoiceOver too, where live regions do nothing', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error('no browser'));
+    await show(match);
+    expect(announce).toHaveBeenCalledWith('Loading the image');
+    await fireEvent.press(screen.getByRole('link', { name: 'View at the museum' }));
+    await waitFor(() => expect(announce).toHaveBeenCalledWith("Couldn't open the museum page."));
+  });
 });
 
 describe('Result screen preview (development builds only)', () => {
@@ -862,7 +890,8 @@ describe('Result screen preview (development builds only)', () => {
     expect(DEV_SAMPLES.map((sample) => sample.result.status)).toEqual(['match', 'candidates', 'no_match', 'match']);
     for (const sample of DEV_SAMPLES) {
       await render(<ResultScreen result={sample.result} settings={settings} onDone={jest.fn()} />);
-      expect(screen.getAllByRole('header').length).toBeGreaterThan(0);
+      expect(screen.getByRole('header', { name: sample.expected })).toBeTruthy();
     }
+    expect(new Set(DEV_SAMPLES.map((sample) => sample.expected)).size).toBe(DEV_SAMPLES.length);
   });
 });
