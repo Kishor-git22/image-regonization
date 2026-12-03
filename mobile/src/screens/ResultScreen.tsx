@@ -1,6 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
-import { Image, type LayoutChangeEvent, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  Image,
+  type ImageSourcePropType,
+  type LayoutChangeEvent,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { ClipPath, Defs, Polygon, Rect as SvgRect } from 'react-native-svg';
 
@@ -31,6 +44,56 @@ function artistLine(artist: Artist | null): string | null {
   return artist.life ? `${artist.name} (${artist.life})` : artist.name;
 }
 
+/** At or above this system text size the result screen stacks rows, so long text is never cut. */
+export const LARGE_TEXT_SCALE = 1.3;
+
+function useLargeText(): boolean {
+  return useWindowDimensions().fontScale >= LARGE_TEXT_SCALE;
+}
+
+/** Hides an icon that only decorates text next to it, so screen readers skip it. */
+const DECORATIVE = { accessible: false, accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const;
+
+const LOADING_IMAGE = 'Loading the image';
+const LINK_FAILED = "Couldn't open the museum page.";
+
+type LoadState = 'loading' | 'loaded' | 'failed';
+
+/** Where an image is: loading, shown, or failed. Starts again when the picture changes. */
+function useLoadState(uri: string | undefined): [LoadState, (state: LoadState) => void] {
+  const [seen, setSeen] = useState<{ uri: string | undefined; state: LoadState }>({ uri, state: 'loading' });
+  const state = seen.uri === uri ? seen.state : 'loading';
+  return [state, (next: LoadState) => setSeen({ uri, state: next })];
+}
+
+function uriOf(source: ImageSourcePropType): string | undefined {
+  return typeof source === 'object' && source !== null && 'uri' in source ? source.uri : undefined;
+}
+
+/** A small picture in a choice or the nearest artwork: an icon in its place if it fails. */
+function Thumb({ testID, source }: { testID: string; source: ImageSourcePropType }) {
+  const [state, setState] = useLoadState(uriOf(source));
+  if (state === 'failed') {
+    return (
+      <View testID={`${testID}-failed`} style={[styles.thumb, styles.thumbFailed]} {...DECORATIVE}>
+        <Ionicons name="image-outline" size={24} color={colors.muted} />
+      </View>
+    );
+  }
+  return (
+    <Image
+      testID={testID}
+      source={source}
+      style={styles.thumb}
+      resizeMode="cover"
+      accessible={false}
+      accessibilityIgnoresInvertColors
+      onLoad={() => setState('loaded')}
+      onError={() => setState('failed')}
+    />
+  );
+}
+
 /** The artwork on a white mat, like it hangs on the wall; gallery uploads can show their skeleton. */
 function HungImage({ artwork, settings, device, matchArea = null }: Omit<ArtworkProps, 'artist'> & { matchArea?: Area | null }) {
   const [full, setFull] = useState(false);
@@ -42,6 +105,39 @@ function HungImage({ artwork, settings, device, matchArea = null }: Omit<Artwork
   const skeletonUrl = artwork.gallery?.skeletonUrl ?? null;
   const showDrawing = drawing && skeletonUrl !== null;
   const source = showDrawing ? { ...imageSource(settings, artwork, device), uri: `${settings.apiUrl}${skeletonUrl}` } : resultImage(settings, artwork, device, full);
+  const [load, setLoad] = useLoadState(uriOf(source));
+  // iOS ignores accessibilityLiveRegion (Android only), so VoiceOver is told directly.
+  useEffect(() => {
+    if (load === 'loading') AccessibilityInfo.announceForAccessibility(LOADING_IMAGE);
+  }, [load]);
+  if (load === 'failed') {
+    return (
+      <View style={styles.mat}>
+        <View testID="image-failed" style={[styles.image, styles.imageFailed]} accessible accessibilityLabel={`Image of ${artwork.title} unavailable`}>
+          <Ionicons name="image-outline" size={40} color={colors.muted} {...DECORATIVE} />
+          <Text style={shared.muted}>Image unavailable</Text>
+        </View>
+        {full || showDrawing ? (
+          // The skeleton or full-size image failed: offer the normal image again.
+          <View style={styles.imageActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Show the artwork"
+              onPress={() => {
+                setFull(false);
+                setDrawing(false);
+              }}
+              style={styles.fullSize}
+              hitSlop={8}
+            >
+              <Ionicons name="image-outline" size={16} color={colors.ink} {...DECORATIVE} />
+              <Text style={styles.fullSizeText}>Show artwork</Text>
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
+    );
+  }
   return (
     <View style={styles.mat}>
       <Image
@@ -53,8 +149,15 @@ function HungImage({ artwork, settings, device, matchArea = null }: Omit<Artwork
         onLoad={(event) => {
           const { width, height } = event.nativeEvent.source;
           setNatural({ width, height });
+          setLoad('loaded');
         }}
+        onError={() => setLoad('failed')}
       />
+      {load === 'loading' ? (
+        <View testID="image-loading" style={[styles.overlay, styles.loading]} pointerEvents="none" accessibilityLiveRegion="polite">
+          <ActivityIndicator color={colors.muted} accessibilityLabel={LOADING_IMAGE} />
+        </View>
+      ) : null}
       {outline && shown.width > 0 ? (
         <View style={[styles.overlay, { width: box.width, height: box.height }]} pointerEvents="none">
           <Svg testID="match-outline" width={box.width} height={box.height} accessibilityLabel="The part of the artwork your photo showed">
@@ -85,13 +188,13 @@ function HungImage({ artwork, settings, device, matchArea = null }: Omit<Artwork
             style={styles.fullSize}
             hitSlop={8}
           >
-            <Ionicons name={drawing ? 'image-outline' : 'git-network-outline'} size={16} color={colors.ink} />
+            <Ionicons name={drawing ? 'image-outline' : 'git-network-outline'} size={16} color={colors.ink} {...DECORATIVE} />
             <Text style={styles.fullSizeText}>{drawing ? 'Show artwork' : 'View skeleton'}</Text>
           </Pressable>
         ) : null}
         {offersFullSize() && !full && !showDrawing ? (
           <Pressable accessibilityRole="button" accessibilityLabel="View full size" onPress={() => setFull(true)} style={styles.fullSize} hitSlop={8}>
-            <Ionicons name="expand-outline" size={16} color={colors.ink} />
+            <Ionicons name="expand-outline" size={16} color={colors.ink} {...DECORATIVE} />
             <Text style={styles.fullSizeText}>View full size</Text>
           </Pressable>
         ) : null}
@@ -128,9 +231,19 @@ function WallLabel({ artwork, artist }: Pick<ArtworkProps, 'artwork' | 'artist'>
   const byline = artistLine(artist);
   const details = [artwork.date, artwork.medium].filter(Boolean).join(' · ');
   const sourceUrl = artwork.sourceUrl;
+  const [linkFailed, setLinkFailed] = useState(false);
+  const openMuseum = (url: string) => {
+    setLinkFailed(false);
+    Linking.openURL(url).catch(() => {
+      setLinkFailed(true);
+      AccessibilityInfo.announceForAccessibility(LINK_FAILED);
+    });
+  };
   return (
     <View style={styles.label}>
-      <Text style={shared.title}>{artwork.title}</Text>
+      <Text style={shared.title} accessibilityRole="header">
+        {artwork.title}
+      </Text>
       {byline ? <Text style={styles.artist}>{byline}</Text> : null}
       {details ? <Text style={shared.muted}>{details}</Text> : null}
       <View style={styles.rule} />
@@ -144,10 +257,22 @@ function WallLabel({ artwork, artist }: Pick<ArtworkProps, 'artwork' | 'artist'>
       {artwork.gallery?.price ? <Text style={styles.credit}>{artwork.gallery.price}</Text> : null}
       {artwork.creditLine && !artwork.gallery ? <Text style={styles.credit}>{artwork.creditLine}</Text> : null}
       {sourceUrl ? (
-        <Pressable accessibilityRole="link" onPress={() => Linking.openURL(sourceUrl)} style={styles.museumLink} hitSlop={8}>
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="View at the museum"
+          accessibilityHint="Opens in your browser"
+          onPress={() => openMuseum(sourceUrl)}
+          style={styles.museumLink}
+          hitSlop={8}
+        >
           <Text style={shared.link}>View at the museum</Text>
-          <Ionicons name="open-outline" size={16} color={colors.accent} />
+          <Ionicons name="open-outline" size={16} color={colors.accent} {...DECORATIVE} />
         </Pressable>
+      ) : null}
+      {linkFailed ? (
+        <Text testID="link-failed" style={styles.error} accessibilityLiveRegion="polite" accessibilityRole="alert">
+          {LINK_FAILED}
+        </Text>
       ) : null}
     </View>
   );
@@ -165,7 +290,7 @@ function Match({
   return (
     <>
       <View style={styles.badge}>
-        <Ionicons name={picked ? 'hand-left-outline' : 'checkmark-circle'} size={16} color={picked ? colors.accent : colors.success} />
+        <Ionicons name={picked ? 'hand-left-outline' : 'checkmark-circle'} size={16} color={picked ? colors.accent : colors.success} {...DECORATIVE} />
         <Text style={[styles.badgeText, picked && styles.badgePicked]}>{picked ? 'Your pick' : 'Recognised'}</Text>
       </View>
       <HungImage artwork={artwork} settings={settings} device={device} matchArea={matchArea} />
@@ -187,28 +312,30 @@ type Choice = { artwork: Artwork; artist: Artist | null };
 /** One choice: a small picture and its label, tapped to say "this is the one". */
 function ChoiceCard({ choice, settings, device, onPick }: { choice: Choice; onPick: () => void } & Pick<ArtworkProps, 'settings' | 'device'>) {
   const byline = artistLine(choice.artist);
+  const large = useLargeText();
+  const lines = (count: number) => (large ? undefined : count);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`It is ${choice.artwork.title}${byline ? `, by ${byline}` : ''}`}
       onPress={onPick}
-      style={({ pressed }) => [styles.choice, pressed && styles.choicePressed]}
+      style={({ pressed }) => [styles.choice, large && styles.stacked, pressed && styles.choicePressed]}
     >
-      <Image testID={`choice-image-${choice.artwork.id}`} source={resultImage(settings, choice.artwork, device, false)} style={styles.thumb} resizeMode="cover" accessibilityIgnoresInvertColors />
-      <View style={styles.choiceText}>
-        <Text style={styles.choiceTitle} numberOfLines={2}>
+      <Thumb testID={`choice-image-${choice.artwork.id}`} source={resultImage(settings, choice.artwork, device, false)} />
+      <View style={[styles.choiceText, large && styles.stackedText]}>
+        <Text style={styles.choiceTitle} numberOfLines={lines(2)}>
           {choice.artwork.title}
         </Text>
         {byline ? (
-          <Text style={styles.artistSmall} numberOfLines={1}>
+          <Text style={styles.artistSmall} numberOfLines={lines(1)}>
             {byline}
           </Text>
         ) : null}
-        <Text style={shared.muted} numberOfLines={1}>
+        <Text style={shared.muted} numberOfLines={lines(1)}>
           {choice.artwork.source}
         </Text>
       </View>
-      <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+      {large ? null : <Ionicons name="chevron-forward" size={18} color={colors.muted} {...DECORATIVE} />}
     </Pressable>
   );
 }
@@ -217,13 +344,15 @@ function Candidates({ candidates, settings, device, onPick, onNone }: { candidat
   return (
     <>
       <Text style={shared.eyebrow}>Not sure</Text>
-      <Text style={shared.title}>Not sure. Is it one of these?</Text>
+      <Text style={shared.title} accessibilityRole="header">
+        Not sure. Is it one of these?
+      </Text>
       <Text style={shared.muted}>Tap the one in front of you.</Text>
       {candidates.slice(0, MAX_CHOICES).map((choice, index) => (
         <ChoiceCard key={choice.artwork.id} choice={choice} settings={settings} device={device} onPick={() => onPick(index)} />
       ))}
       <View style={styles.hint}>
-        <Ionicons name="resize-outline" size={20} color={colors.accent} />
+        <Ionicons name="resize-outline" size={20} color={colors.accent} {...DECORATIVE} />
         <Text style={[shared.body, styles.fill]}>None of these? Step back a little so the whole artwork fits in the frame, then scan again.</Text>
       </View>
       <Button label="None of these, scan again" variant="secondary" icon="scan-outline" onPress={onNone} />
@@ -241,15 +370,16 @@ const TIPS: { icon: 'resize-outline' | 'crop-outline' | 'sunny-outline' | 'phone
 /** The closest artwork on a no-match: a picture and a label, never presented as the answer. */
 function Nearest({ choice, settings, device }: { choice: Choice } & Pick<ArtworkProps, 'settings' | 'device'>) {
   const byline = artistLine(choice.artist);
+  const large = useLargeText();
   return (
     <View testID="nearest" style={styles.nearest} accessibilityRole="summary">
       <Text style={shared.body}>
         We couldn&apos;t confirm this artwork. The closest one we have is <Text style={styles.choiceTitle}>{choice.artwork.title}</Text>
         {byline ? ` by ${byline}` : ''} — it&apos;s probably a different artwork.
       </Text>
-      <View style={styles.nearestRow}>
-        <Image testID={`nearest-image-${choice.artwork.id}`} accessible={false} source={resultImage(settings, choice.artwork, device, false)} style={styles.thumb} resizeMode="cover" accessibilityIgnoresInvertColors />
-        <Text style={[shared.muted, styles.fill]} numberOfLines={2}>
+      <View style={[styles.nearestRow, large && styles.stacked]}>
+        <Thumb testID={`nearest-image-${choice.artwork.id}`} source={resultImage(settings, choice.artwork, device, false)} />
+        <Text style={[shared.muted, !large && styles.fill]} numberOfLines={large ? undefined : 2}>
           {choice.artwork.source}
         </Text>
       </View>
@@ -260,15 +390,17 @@ function Nearest({ choice, settings, device }: { choice: Choice } & Pick<Artwork
 function NoMatch({ nearest, settings, device }: { nearest?: Choice } & Pick<ArtworkProps, 'settings' | 'device'>) {
   return (
     <View style={styles.noMatch}>
-      <Ionicons name="search-outline" size={44} color={colors.muted} />
-      <Text style={[shared.title, styles.centered]}>No match</Text>
+      <Ionicons name="search-outline" size={44} color={colors.muted} {...DECORATIVE} />
+      <Text style={[shared.title, styles.centered]} accessibilityRole="header">
+        No match
+      </Text>
       <Text style={[shared.body, styles.centered]}>Not found. Try stepping back a little.</Text>
       <Text style={[shared.muted, styles.centered]}>The artwork may not be in ArtLens yet, or the photo was unclear.</Text>
       {nearest ? <Nearest choice={nearest} settings={settings} device={device} /> : null}
       <View style={styles.tips}>
         {TIPS.map((tip) => (
           <View key={tip.text} style={styles.tip}>
-            <Ionicons name={tip.icon} size={20} color={colors.accent} />
+            <Ionicons name={tip.icon} size={20} color={colors.accent} {...DECORATIVE} />
             <Text style={shared.body}>{tip.text}</Text>
           </View>
         ))}
@@ -361,6 +493,12 @@ const styles = StyleSheet.create({
   },
   choicePressed: { backgroundColor: colors.wall, borderColor: colors.accent },
   thumb: { width: 88, height: 88, borderRadius: radius.sm, backgroundColor: colors.wall },
+  thumbFailed: { alignItems: 'center', justifyContent: 'center' },
+  imageFailed: { alignItems: 'center', justifyContent: 'center', gap: space.sm },
+  loading: { right: space.lg, aspectRatio: 1, alignItems: 'center', justifyContent: 'center' },
+  stacked: { flexDirection: 'column', alignItems: 'flex-start' },
+  stackedText: { flex: 0, alignSelf: 'stretch' },
+  error: { fontSize: 14, lineHeight: 20, color: colors.accent },
   choiceText: { flex: 1, gap: 2 },
   choiceTitle: { fontFamily: fonts.serif, fontSize: 18, lineHeight: 23, color: colors.ink },
   artistSmall: { fontFamily: fonts.serif, fontSize: 15, color: colors.ink, fontStyle: 'italic' },
