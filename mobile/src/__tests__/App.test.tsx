@@ -193,3 +193,20 @@ it('uploads artworks to an event picked from a gallery, then shows the gallery a
   await fireEvent.press(await screen.findByLabelText('Back to the gallery'));
   expect(await screen.findByText('Kolam and Form')).toBeTruthy();
 });
+
+it('previews every sample result screen in a development build, then returns to settings', async () => {
+  jest.mocked(loadSettings).mockResolvedValue(settings);
+  await render(<App />);
+  await fireEvent.press(await screen.findByLabelText('Settings'));
+  await fireEvent.press(await screen.findByText('Preview result screens'));
+  expect(await screen.findByText('Recognised')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Scan another'));
+  expect(await screen.findByText('Not sure. Is it one of these?')).toBeTruthy();
+  await fireEvent.press(screen.getByText('None of these, scan again'));
+  expect(await screen.findByText('No match')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Scan another'));
+  expect(await screen.findByText('Recognised')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Scan another'));
+  expect(await screen.findByText('Preview result screens')).toBeTruthy();
+  expect(scan).not.toHaveBeenCalled();
+});

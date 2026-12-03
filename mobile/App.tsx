@@ -19,6 +19,10 @@ import { type Settings, loadSettings, saveSettings } from './src/settings';
 import { styles } from './src/theme';
 import { useScanQueue } from './src/useScanQueue';
 
+// Sample results for the development-only preview; left out of release builds.
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- a static import would bundle the samples into release builds
+const DEV_SAMPLES: (typeof import('./src/devSamples'))['DEV_SAMPLES'] = __DEV__ ? require('./src/devSamples').DEV_SAMPLES : [];
+
 type Screen = 'loading' | 'settings' | 'camera' | 'result' | 'galleries' | 'gallery' | 'upload';
 
 export default function App() {
@@ -30,6 +34,8 @@ export default function App() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [device, setDevice] = useState<Record<string, string>>({});
+  // Development builds only: which sample result is being previewed.
+  const [preview, setPreview] = useState<number | null>(null);
   const queue = useScanQueue(settings, device);
 
   useEffect(() => {
@@ -40,6 +46,23 @@ export default function App() {
       })
       .catch(() => setScreen('settings'));
   }, []);
+
+  function showPreview(index: number) {
+    setPreview(index);
+    setResult(DEV_SAMPLES[index].result);
+    setScreen('result');
+  }
+
+  function handleResultDone() {
+    if (preview === null) {
+      setScreen('camera');
+    } else if (preview + 1 < DEV_SAMPLES.length) {
+      showPreview(preview + 1);
+    } else {
+      setPreview(null);
+      setScreen('settings');
+    }
+  }
 
   async function handleSave(next: Settings) {
     await saveSettings(next);
@@ -78,7 +101,7 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style={screen === 'camera' ? 'light' : 'dark'} />
       {screen === 'loading' ? <View style={styles.screen} /> : null}
-      {screen === 'settings' ? <SettingsScreen initial={settings} onSave={handleSave} /> : null}
+      {screen === 'settings' ? <SettingsScreen initial={settings} onSave={handleSave} onPreviewResults={__DEV__ && settings ? () => showPreview(0) : undefined} /> : null}
       {screen === 'camera' ? (
         <CameraScreen
           busy={busy}
@@ -100,7 +123,7 @@ export default function App() {
         />
       ) : null}
       {screen === 'result' && result && settings ? (
-        <ResultScreen result={result} settings={settings} device={device} onDone={() => setScreen('camera')} />
+        <ResultScreen key={preview ?? 'scan'} result={result} settings={settings} device={device} onDone={handleResultDone} />
       ) : null}
       {screen === 'galleries' && settings ? (
         <GalleryMapScreen

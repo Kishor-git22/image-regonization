@@ -747,3 +747,122 @@ describe('ResultScreen images', () => {
     expect(screen.queryByText('View full size')).toBeNull();
   });
 });
+
+describe('ResultScreen polish (#27)', () => {
+  const match: ScanResult = { status: 'match', artwork, artist: null, duplicates: [] };
+  const second = { ...artwork, id: 'aic:2', title: 'A very long second title that would be cut short', source: 'Art Institute of Chicago' };
+  const candidates: ScanResult = {
+    status: 'candidates',
+    candidates: [
+      { artwork, artist: { name: 'Vincent van Gogh', life: '1853–1890' } },
+      { artwork: second, artist: null },
+    ],
+  };
+  const show = (result: ScanResult) => render(<ResultScreen result={result} settings={settings} onDone={jest.fn()} />);
+  const textSize = (fontScale: number) =>
+    jest.spyOn(jest.requireActual('react-native/Libraries/Utilities/Dimensions').default, 'get').mockReturnValue({ width: 390, height: 844, scale: 3, fontScale });
+
+  beforeEach(() => textSize(1));
+  afterEach(() => jest.restoreAllMocks());
+
+  it('shows a spinner until the artwork image loads', async () => {
+    await show(match);
+    expect(screen.getByTestId('image-loading')).toBeTruthy();
+    await fireEvent(screen.getByLabelText('Wheat Field with Cypresses'), 'load', { nativeEvent: { source: { width: 10, height: 10 } } });
+    expect(screen.queryByTestId('image-loading')).toBeNull();
+  });
+
+  it('shows "Image unavailable" instead of a blank box when the image fails', async () => {
+    await show(match);
+    await fireEvent(screen.getByLabelText('Wheat Field with Cypresses'), 'error');
+    expect(screen.getByTestId('image-failed')).toBeTruthy();
+    expect(screen.getByLabelText('Image of Wheat Field with Cypresses unavailable')).toBeTruthy();
+    expect(screen.getByText('Image unavailable')).toBeTruthy();
+  });
+
+  it('shows an icon in place of a choice picture that fails', async () => {
+    await show(candidates);
+    await fireEvent(screen.getByTestId('choice-image-met:1'), 'error');
+    expect(screen.getByTestId('choice-image-met:1-failed', { includeHiddenElements: true })).toBeTruthy(); // hidden: the button label says it
+    expect(screen.getByTestId('choice-image-aic:2')).toBeTruthy();
+  });
+
+  it('offers the artwork again when the full-size image fails', async () => {
+    await show(match);
+    await fireEvent(screen.getByLabelText('Wheat Field with Cypresses'), 'load', { nativeEvent: { source: { width: 10, height: 10 } } });
+    await fireEvent.press(screen.getByText('View full size'));
+    await fireEvent(screen.getByLabelText('Wheat Field with Cypresses'), 'error');
+    expect(screen.getByTestId('image-failed')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Show the artwork' }));
+    expect(screen.queryByTestId('image-failed')).toBeNull();
+    expect(screen.getByLabelText('Wheat Field with Cypresses').props.source.uri).toContain('?w=');
+  });
+
+  it('offers the artwork again when the skeleton drawing fails', async () => {
+    const upload = { ...artwork, id: 'gallery:abc', imageUrl: '/v1/artworks/gallery:abc/image', gallery: { event: null, price: null, palette: [], skeletonUrl: '/v1/artworks/gallery:abc/skeleton' } };
+    await show({ status: 'match', artwork: upload, artist: null, duplicates: [] });
+    await fireEvent.press(screen.getByLabelText('Skeleton view'));
+    await fireEvent(screen.getByLabelText(/^Skeleton drawing of/), 'error');
+    await fireEvent.press(screen.getByRole('button', { name: 'Show the artwork' }));
+    expect(screen.queryByLabelText(/^Skeleton drawing of/)).toBeNull();
+    expect(screen.getByLabelText('Wheat Field with Cypresses')).toBeTruthy();
+  });
+
+  it('says so when the museum page cannot be opened', async () => {
+    jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error('no browser'));
+    await show(match);
+    const link = screen.getByRole('link', { name: 'View at the museum' });
+    expect(link.props.accessibilityHint).toBe('Opens in your browser');
+    await fireEvent.press(link);
+    expect(await screen.findByTestId('link-failed')).toBeTruthy();
+  });
+
+  it('marks the result titles as headings', async () => {
+    await show(match);
+    expect(screen.queryByRole('header', { name: 'Recognised' })).toBeNull(); // a status label, not a heading
+    expect(screen.getByRole('header', { name: 'Wheat Field with Cypresses' })).toBeTruthy();
+    await show(candidates);
+    expect(screen.getByRole('header', { name: 'Not sure. Is it one of these?' })).toBeTruthy();
+    await show({ status: 'no_match' });
+    expect(screen.getByRole('header', { name: 'No match' })).toBeTruthy();
+  });
+
+  it('cuts long choice text at normal text size, and shows it whole at large text sizes', async () => {
+    await show(candidates);
+    expect(screen.getByText(second.title).props.numberOfLines).toBe(2);
+    textSize(2);
+    await show(candidates);
+    expect(screen.getByText(second.title).props.numberOfLines).toBeUndefined();
+    expect(screen.getByText('Art Institute of Chicago').props.numberOfLines).toBeUndefined();
+  });
+});
+
+describe('Result screen preview (development builds only)', () => {
+  const dev = (globalThis as unknown as { __DEV__: boolean }).__DEV__;
+  afterEach(() => {
+    (globalThis as unknown as { __DEV__: boolean }).__DEV__ = dev;
+  });
+
+  it('offers the preview in a development build and opens it', async () => {
+    (globalThis as unknown as { __DEV__: boolean }).__DEV__ = true;
+    const onPreview = jest.fn();
+    await render(<SettingsScreen initial={settings} onSave={jest.fn()} onPreviewResults={onPreview} />);
+    await fireEvent.press(screen.getByText('Preview result screens'));
+    expect(onPreview).toHaveBeenCalled();
+  });
+
+  it('never shows the preview in a release build', async () => {
+    (globalThis as unknown as { __DEV__: boolean }).__DEV__ = false;
+    await render(<SettingsScreen initial={settings} onSave={jest.fn()} onPreviewResults={jest.fn()} />);
+    expect(screen.queryByText('Preview result screens')).toBeNull();
+  });
+
+  it('has a sample for every result state, each rendering on the result screen', async () => {
+    const { DEV_SAMPLES } = jest.requireActual('../devSamples') as typeof import('../devSamples');
+    expect(DEV_SAMPLES.map((sample) => sample.result.status)).toEqual(['match', 'candidates', 'no_match', 'match']);
+    for (const sample of DEV_SAMPLES) {
+      await render(<ResultScreen result={sample.result} settings={settings} onDone={jest.fn()} />);
+      expect(screen.getAllByRole('header').length).toBeGreaterThan(0);
+    }
+  });
+});

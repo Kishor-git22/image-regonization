@@ -10,9 +10,11 @@ import { Button } from '../ui/Button';
 interface SettingsScreenProps {
   initial: Settings | null;
   onSave: (settings: Settings) => Promise<void>;
+  /** Development builds only: open the result screen with sample results. */
+  onPreviewResults?: () => void;
 }
 
-export function SettingsScreen({ initial, onSave }: SettingsScreenProps) {
+export function SettingsScreen({ initial, onSave, onPreviewResults }: SettingsScreenProps) {
   const [apiUrl, setApiUrl] = useState(initial?.apiUrl ?? '');
   const [apiKey, setApiKey] = useState(initial?.apiKey ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +84,7 @@ export function SettingsScreen({ initial, onSave }: SettingsScreenProps) {
           ) : null}
 
           <Button label={saving ? 'Saving…' : 'Save'} onPress={save} loading={saving} />
+          {__DEV__ && onPreviewResults ? <Button label="Preview result screens" variant="quiet" icon="eye-outline" onPress={onPreviewResults} /> : null}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
