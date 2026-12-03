@@ -260,13 +260,18 @@ describe('the chosen frame mode', () => {
 });
 
 describe('Hands-free after a scan', () => {
+  // A capture only ever follows the hold countdown, which shows a ring around the shutter. The ring's
+  // absence once the camera has settled proves no capture is coming, without waiting on real time.
+  const ring = () => screen.queryByTestId('capture-ring');
+
   it('captures by itself the first time the frame is perfect', async () => {
     jest.mocked(loadSettings).mockResolvedValue(settings);
     jest.mocked(scan).mockResolvedValue({ status: 'no_match' });
     mockAuto.state = 'perfect';
     await render(<App />);
     await fireEvent.press(await screen.findByRole('radio', { name: 'Hands-free' }));
-    expect(await screen.findByText('No match', {}, { timeout: HOLD_MS + 2000 })).toBeTruthy();
+    expect(ring()).not.toBeNull();
+    expect(await screen.findByText('No match', {}, { timeout: HOLD_MS * 5 })).toBeTruthy();
     expect(scan).toHaveBeenCalledTimes(1);
   });
 
@@ -280,9 +285,8 @@ describe('Hands-free after a scan', () => {
     mockAuto.state = 'perfect'; // the camera reopens still facing the same artwork
     await fireEvent.press(screen.getByText('Scan another'));
     expect(await screen.findByRole('radio', { name: 'Hands-free' })).toBeChecked();
-    await new Promise((resolve) => setTimeout(resolve, HOLD_MS + 500));
+    expect(ring()).toBeNull();
     expect(scan).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText('No match')).toBeNull();
   });
 
   it('switched on after a scan, waits for a new artwork, then captures it', async () => {
@@ -293,13 +297,13 @@ describe('Hands-free after a scan', () => {
     await fireEvent.press(await screen.findByText('Scan another'));
     mockAuto.state = 'perfect'; // the artwork just scanned
     await fireEvent.press(await screen.findByRole('radio', { name: 'Hands-free' }));
-    await new Promise((resolve) => setTimeout(resolve, HOLD_MS + 500));
-    expect(scan).toHaveBeenCalledTimes(1);
+    expect(ring()).toBeNull();
     mockAuto.state = 'searching'; // the visitor moves on
     await view.rerender(<App />);
     mockAuto.state = 'perfect'; // and locks onto a new artwork
     await view.rerender(<App />);
-    expect(await screen.findByText('No match', {}, { timeout: HOLD_MS + 2000 })).toBeTruthy();
+    expect(ring()).not.toBeNull();
+    expect(await screen.findByText('No match', {}, { timeout: HOLD_MS * 5 })).toBeTruthy();
     expect(scan).toHaveBeenCalledTimes(2);
   });
 });

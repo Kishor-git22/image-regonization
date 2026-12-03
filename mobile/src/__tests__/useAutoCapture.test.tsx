@@ -93,4 +93,37 @@ describe('after a scan (waitForNewArtwork)', () => {
     await act(async () => jest.advanceTimersByTime(HOLD_MS));
     expect(onCapture).toHaveBeenCalledTimes(1);
   });
+
+  it('still captures only once per lock after the wait is over', async () => {
+    const { rerender, onCapture, props } = await setup({ waitForNewArtwork: true });
+    await rerender({ ...props, state: 'searching' });
+    await rerender({ ...props, state: 'perfect' });
+    await act(async () => jest.advanceTimersByTime(HOLD_MS));
+    expect(onCapture).toHaveBeenCalledTimes(1);
+    await rerender({ ...props });
+    await act(async () => jest.advanceTimersByTime(HOLD_MS * 3));
+    expect(onCapture).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['switched off', { enabled: false }],
+    ['busy', { busy: true }],
+  ])('counts a lock found and lost while %s as moving on', async (_why, override) => {
+    const { rerender, onCapture, props } = await setup({ waitForNewArtwork: true, ...override });
+    await rerender({ ...props, state: 'searching' });
+    await rerender({ ...props, state: 'perfect', enabled: true, busy: false });
+    await act(async () => jest.advanceTimersByTime(HOLD_MS));
+    expect(onCapture).toHaveBeenCalledTimes(1);
+  });
+
+  it('is read when the camera opens: switching it on later changes nothing', async () => {
+    const { rerender, onCapture, props } = await setup();
+    await act(async () => jest.advanceTimersByTime(HOLD_MS));
+    expect(onCapture).toHaveBeenCalledTimes(1);
+    // A failed scan keeps the camera open; App then sets waitForNewArtwork. The usual rule still applies.
+    await rerender({ ...props, waitForNewArtwork: true, state: 'searching' });
+    await rerender({ ...props, waitForNewArtwork: true, state: 'perfect' });
+    await act(async () => jest.advanceTimersByTime(HOLD_MS));
+    expect(onCapture).toHaveBeenCalledTimes(2);
+  });
 });

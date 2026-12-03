@@ -15,6 +15,8 @@ import type { AutoState } from './judge';
  *   still in view: it first waits for a lock to be found and lost, as when the visitor moves on.
  *   It cannot tell artworks apart, so a visitor who walked to a new one while the result was
  *   showing must move a little (or tap the shutter) before it captures.
+ *   It is read once, when the camera opens; changing it later has no effect, and the usual
+ *   once-per-lock rule applies (as after a failed scan, which keeps the camera open).
  */
 
 /** How long the shot must stay perfect before the photo is taken. */
