@@ -7,9 +7,11 @@ name: KPI report
 # docs/kpi/recognition.csv shows up at once), and on demand with an optional date range.
 # Its own commit uses the default token, which never starts another workflow run.
 
-# Where jobs run: the repo variable CI_RUNNER. "github" uses GitHub-hosted runners (free monthly
-# minutes); anything else, or unset, uses the self-hosted Mac runner (free, no limit). Switch with
-#   gh variable set CI_RUNNER --body github        # or: --body self-hosted
+# Where jobs run: GitHub-hosted runners (free monthly minutes) when the "Pick runner" job can run;
+# otherwise the self-hosted Mac runner (free, no limit). The repo variable CI_RUNNER overrides:
+#   gh variable set CI_RUNNER --body self-hosted   # always the Mac
+#   gh variable set CI_RUNNER --body github        # always GitHub
+#   gh variable delete CI_RUNNER                   # automatic (default)
 on:
   schedule:
     - cron: "0 6 * * *"
@@ -38,10 +40,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # GitHub's runners first; the Mac when they can't run (free minutes used up, or GitHub down).
+  # If this job runs, GitHub-hosted runners are available; if it fails or can't start, the first
+  # jobs fall back to the Mac, and later jobs follow the runner their earlier job used.
+  pick:
+    name: Pick runner
+    if: vars.CI_RUNNER != 'self-hosted'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - run: echo "GitHub-hosted runners are available."
+
   # Runs the report script with read-only access: it never holds a token that can write.
   report:
     name: Build the KPI report
-    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
+    needs: pick
+    if: ${{ !cancelled() && (needs.pick.result == 'success' || vars.CI_RUNNER == 'self-hosted' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ${{ (vars.CI_RUNNER == 'github' || needs.pick.result == 'success') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
+    outputs:
+      on_github: ${{ runner.environment == 'github-hosted' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -90,7 +108,7 @@ jobs:
     name: Commit the KPI report
     needs: report
     if: inputs.period == '' && inputs.since == '' && inputs.until == ''
-    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
+    runs-on: ${{ (needs.report.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 5
     permissions:
       contents: write   # push README.md and docs/kpi/

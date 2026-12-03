@@ -11,15 +11,17 @@ name: CI
 #   5 Coverage: full runs only. Merges the modules' coverage and checks the threshold in
 #               pyproject.toml.
 #   CI status:  the single required check for branch protection.
-# On the self-hosted Mac runner (see CI_RUNNER above), Docker is Colima.
+# On the self-hosted Mac runner (see "Where jobs run" below), Docker is Colima.
 # The tests start their own data services, named and numbered per runner (artlens-ci-1 on 15433,
 # 16380, 16333; artlens-ci-2 ten ports up; ...), so runners testing side by side never clash and
 # never touch the Mac's own artlens services or their data.
 # Each stage passes the detected targets on to the next, so the run graph stays one line.
 
-# Where jobs run: the repo variable CI_RUNNER. "github" uses GitHub-hosted runners (free monthly
-# minutes); anything else, or unset, uses the self-hosted Mac runner (free, no limit). Switch with
-#   gh variable set CI_RUNNER --body github        # or: --body self-hosted
+# Where jobs run: GitHub-hosted runners (free monthly minutes) when the "Pick runner" job can run;
+# otherwise the self-hosted Mac runner (free, no limit). The repo variable CI_RUNNER overrides:
+#   gh variable set CI_RUNNER --body self-hosted   # always the Mac
+#   gh variable set CI_RUNNER --body github        # always GitHub
+#   gh variable delete CI_RUNNER                   # automatic (default)
 on:
   push:
     branches: [main]
@@ -30,8 +32,8 @@ permissions:
   contents: read
 
 # The Mac's Docker is Colima (Docker Desktop is not running); GitHub's runners use the default.
+# DOCKER_CONTEXT is set per job, from the runner the job actually got.
 env:
-  DOCKER_CONTEXT: ${{ vars.CI_RUNNER == 'github' && 'default' || 'colima' }}
   # The project name (COMPOSE_PROJECT_NAME) is set per runner by the test job.
   CI_COMPOSE: docker compose --env-file .env -f infra/docker-compose.yml
 
@@ -40,11 +42,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # GitHub's runners first; the Mac when they can't run (free minutes used up, or GitHub down).
+  # If this job runs, GitHub-hosted runners are available; if it fails or can't start, the first
+  # jobs fall back to the Mac, and later jobs follow the runner their earlier job used.
+  pick:
+    name: Pick runner
+    if: vars.CI_RUNNER != 'self-hosted'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - run: echo "GitHub-hosted runners are available."
+
   changes:
     name: "1 · Detect changes"
-    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
+    needs: pick
+    if: ${{ !cancelled() && (needs.pick.result == 'success' || vars.CI_RUNNER == 'self-hosted' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ${{ (vars.CI_RUNNER == 'github' || needs.pick.result == 'success') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 5
     outputs:
+      on_github: ${{ runner.environment == 'github-hosted' }}
       run_full: ${{ steps.detect.outputs.run_full }}
       targets: ${{ steps.detect.outputs.targets }}
       has_tests: ${{ steps.detect.outputs.has_tests }}
@@ -71,18 +88,21 @@ jobs:
   quality:
     name: "2 · Lint & format"
     needs: changes
-    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
+    runs-on: ${{ (needs.changes.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 10
     outputs:
+      on_github: ${{ runner.environment == 'github-hosted' }}
       run_full: ${{ needs.changes.outputs.run_full }}
       targets: ${{ needs.changes.outputs.targets }}
       has_tests: ${{ needs.changes.outputs.has_tests }}
+    env:
+      DOCKER_CONTEXT: ${{ needs.changes.outputs.on_github == 'true' && 'default' || 'colima' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           # The Mac keeps uv's cache on disk; only GitHub's empty runners need the GitHub cache.
-          enable-cache: ${{ vars.CI_RUNNER == 'github' }}
+          enable-cache: ${{ runner.environment == 'github-hosted' }}
 
       # --locked fails if uv.lock does not match pyproject.toml
       - name: Install dependencies
@@ -97,12 +117,15 @@ jobs:
   security:
     name: "3 · Security"
     needs: quality
-    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
+    runs-on: ${{ (needs.quality.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 15
     outputs:
+      on_github: ${{ runner.environment == 'github-hosted' }}
       run_full: ${{ needs.quality.outputs.run_full }}
       targets: ${{ needs.quality.outputs.targets }}
       has_tests: ${{ needs.quality.outputs.has_tests }}
+    env:
+      DOCKER_CONTEXT: ${{ needs.quality.outputs.on_github == 'true' && 'default' || 'colima' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -110,7 +133,7 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           # The Mac keeps uv's cache on disk; only GitHub's empty runners need the GitHub cache.
-          enable-cache: ${{ vars.CI_RUNNER == 'github' }}
+          enable-cache: ${{ runner.environment == 'github-hosted' }}
       - run: uv sync --all-packages --locked
 
       # Fails on any known vulnerability not on .audit-allowlist.json, and fails closed if
@@ -169,11 +192,13 @@ jobs:
     name: "4 · Tests"
     needs: security
     if: needs.security.outputs.has_tests == 'true'
-    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
+    runs-on: ${{ (needs.security.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 20
     outputs:
+      on_github: ${{ runner.environment == 'github-hosted' }}
       run_full: ${{ needs.security.outputs.run_full }}
     env:
+      DOCKER_CONTEXT: ${{ needs.security.outputs.on_github == 'true' && 'default' || 'colima' }}
       TARGETS: ${{ needs.security.outputs.targets }}
       ARTLENS_INTEGRATION: "1"
       # Every target with a "Test <target>" step below; keep in sync when adding a module.
@@ -193,7 +218,7 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           # The Mac keeps uv's cache on disk; only GitHub's empty runners need the GitHub cache.
-          enable-cache: ${{ vars.CI_RUNNER == 'github' }}
+          enable-cache: ${{ runner.environment == 'github-hosted' }}
 
       - name: Write a throwaway .env
         # Secrets are generated per run, never printed, and die with the job.
@@ -280,18 +305,20 @@ jobs:
     name: "4 · Mobile app"
     needs: security
     if: contains(fromJson(needs.security.outputs.targets), 'mobile')
-    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
+    runs-on: ${{ (needs.security.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 15
     defaults:
       run:
         working-directory: mobile
+    env:
+      DOCKER_CONTEXT: ${{ needs.security.outputs.on_github == 'true' && 'default' || 'colima' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
           # The Mac keeps ~/.npm on disk; only GitHub's empty runners need the GitHub cache.
-          cache: ${{ vars.CI_RUNNER == 'github' && 'npm' || '' }}
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
           cache-dependency-path: mobile/package-lock.json
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
@@ -314,14 +341,16 @@ jobs:
     name: "5 · Coverage (merged)"
     needs: test
     if: needs.test.outputs.run_full == 'true'
-    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
+    runs-on: ${{ (needs.test.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 10
+    env:
+      DOCKER_CONTEXT: ${{ needs.test.outputs.on_github == 'true' && 'default' || 'colima' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           # The Mac keeps uv's cache on disk; only GitHub's empty runners need the GitHub cache.
-          enable-cache: ${{ vars.CI_RUNNER == 'github' }}
+          enable-cache: ${{ runner.environment == 'github-hosted' }}
       - run: uv sync --all-packages --locked
 
       - name: Download module coverage
@@ -357,13 +386,17 @@ jobs:
     name: "CI status"
     if: always()
     needs: [changes, quality, security, test, mobile, coverage]
-    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
+    runs-on: ${{ (needs.changes.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     steps:
       - name: Check job results
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          FIRST: ${{ needs.changes.result }}
         run: |
           echo "Job results: $RESULTS"
+          if [ "$FIRST" != "success" ]; then
+            echo "The first stage did not run ($FIRST), so nothing was checked."; exit 1
+          fi
           for r in $RESULTS; do
             if [ "$r" = "failure" ] || [ "$r" = "cancelled" ]; then
               echo "One or more CI jobs failed."; exit 1
