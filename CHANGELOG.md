@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.30.2](https://github.com/Kishor-git22/image-regonization/compare/v1.30.1...v1.30.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **app:** keep the chosen frame mode between scans ([20df2a4](https://github.com/Kishor-git22/image-regonization/commit/20df2a4e52406a8c30d7f1e3d2bc6e84dc909601))
+* **app:** keep the chosen frame mode between scans ([5f44bc5](https://github.com/Kishor-git22/image-regonization/commit/5f44bc543cea787923b82cfd87f75398a064e6d7))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([72297dd](https://github.com/Kishor-git22/image-regonization/commit/72297dd83f1d9c62f166de712ae8c212df5134a8))
+
 ## [1.30.1](https://github.com/Kishor-git22/image-regonization/compare/v1.30.0...v1.30.1) (2026-12-03)
 
 
