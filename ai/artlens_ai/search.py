@@ -88,6 +88,18 @@ CANDIDATE_INLIERS = 12
 # works, the tightest right match (a zoom) covered 10.5%, and the one genuine wrong match
 # covered 0%: two different works sharing a mount. 2% leaves a 5x margin below real zooms.
 MIN_COVERAGE = 0.02
+# Stop checking the shortlist once a candidate is this sure (#219): most of a matched scan's time
+# went on proving the other ~200 candidates wrong. It equals FULL_CONFIDENCE_INLIERS, so the
+# shown confidence is already 1.0. The first sure candidate wins: a later one with more inliers
+# is not checked, so the artwork, region and area can differ from a full check. In practice that
+# later one is another record of the same picture. 6 Dec 2026:
+# - 600 photos (seed 11), wrong candidates with MIN_COVERAGE: at most 11 inliers on unknown
+#   artworks, 19 on known ones, apart from other records of the same picture.
+# - 400 photos (seed 7, half unknown): 0 results changed; p50 1129 -> 944 ms, p95 unchanged.
+# - 616 photos of the 88 artworks with duplicate records: the record changed on 129, all within
+#   the same duplicate group but one, where the stop picked the right artwork and a full check a
+#   wrong one; right matches 492 -> 493.
+SURE_INLIERS = FULL_CONFIDENCE_INLIERS
 # The least evidence for showing a nearest artwork on a no-match: the fewest matches a
 # homography can be built from. Weaker than this is noise, and no artwork is better than a
 # random one. 23 Nov 2026, 1,976 photos: 16 of 714 no-matches got a nearest (2%); 12 of 574
@@ -144,7 +156,7 @@ def as_fractions(region: list[list[float]] | None, size: tuple[int, int]) -> lis
 def _verified(
     settings: Settings, print_: Fingerprint, artwork_ids: list[str], scores: dict[str, float]
 ) -> list[Candidate]:
-    """Run geometry against each candidate, best first."""
+    """Run geometry against each candidate, best first, until one is a sure match."""
     checked = []
     sample = print_.descriptors[::PREFILTER_STEP]
     for artwork_id in artwork_ids:
@@ -169,6 +181,8 @@ def _verified(
                 area=as_fractions(outcome.region, stored.size),
             )
         )
+        if outcome.inliers >= SURE_INLIERS and checked[-1].coverage >= MIN_COVERAGE:
+            break
     return sorted(checked, key=lambda candidate: (-candidate.inliers, -candidate.score))
 
 
