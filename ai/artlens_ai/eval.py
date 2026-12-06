@@ -27,7 +27,7 @@ from pathlib import Path
 import cv2
 import httpx
 
-from artlens_ai import duplicates, index, search, views
+from artlens_ai import duplicates, index, search, timing, views
 from artlens_ai.db import connect
 from artlens_ai.images import DownloadError, download_image
 from artlens_ai.ingest import IMAGE_DELAY_SECONDS, LOADERS
@@ -63,6 +63,25 @@ def _percentile(values: list[float], fraction: float) -> float:
     ordered = sorted(values)
     position = min(len(ordered) - 1, round(fraction * (len(ordered) - 1)))
     return round(ordered[position], 1)
+
+
+# The stages search() times (see artlens_ai.timing), in the order a scan runs them. "light" and
+# "lowres" contain the others when they run, so the rows do not add up to the total.
+STAGES = ("decode", "fingerprint", "phash", "words", "crops", "load", "prefilter", "verify", "light", "lowres")
+
+
+def stage_summary(stage_times: dict[str, list[float]]) -> dict[str, dict[str, float]]:
+    """How many queries ran each stage, and its p50, p95 and mean ms over those queries only."""
+    return {
+        name: {
+            "runs": len(values),
+            "p50_ms": _percentile(values, 0.5),
+            "p95_ms": _percentile(values, 0.95),
+            "mean_ms": round(sum(values) / len(values), 1),
+        }
+        for name, values in stage_times.items()
+        if values
+    }
 
 
 def synthetic_queries(settings: Settings, count: int, seed: int) -> list[tuple[str, str, bytes]]:
@@ -155,13 +174,15 @@ def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings, groups: 
     cache = index.valkey(settings)
     by_view: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     latencies: dict[str, list[float]] = defaultdict(list)
+    stage_times: dict[str, list[float]] = defaultdict(list)
     wrong_matches = []
     records = []
 
     for expected_id, view_type, image_bytes in queries:
         started = time.perf_counter()
         try:
-            result = search.search(image_bytes, settings, client, cache)
+            with timing.collect() as stages:
+                result = search.search(image_bytes, settings, client, cache)
         except Exception as exc:  # noqa: BLE001 - a failed query is a result, not a crash
             logger.warning("query for %s failed: %s", expected_id, type(exc).__name__)
             by_view[view_type]["error"] += 1
@@ -169,6 +190,9 @@ def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings, groups: 
             continue
         elapsed = (time.perf_counter() - started) * 1000
         latencies[view_type].append(elapsed)
+        for name in STAGES:
+            if name in stages:
+                stage_times[name].append(stages[name])
         bucket = by_view[view_type]
         bucket["queries"] += 1
         known = is_known(expected_id)
@@ -285,6 +309,7 @@ def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings, groups: 
             "p95_ms": _percentile(all_latencies, 0.95),
         },
         "by_view": summary,
+        "stages": stage_summary(stage_times),
         "wrong_matches": wrong_matches[:20],
         "queries": records,
     }
@@ -363,6 +388,16 @@ def report(result: dict) -> str:
             f"{view_type:10s} {row['queries']:5d} "
             f"{row.get('recall_1', '-')!s:>9s} {row.get('recall_5', '-')!s:>9s} "
             f"{row['false_matches']:6d} {row['p50_ms']:8.1f} {row['p95_ms']:8.1f}"
+        )
+    if result.get("stages"):
+        lines += ["", f"{'stage':12s} {'runs':>5s} {'p50 ms':>8s} {'p95 ms':>8s} {'mean ms':>8s}"]
+        lines += [
+            f"{name:12s} {row.get('runs', '-')!s:>5s} {row['p50_ms']:8.1f} {row['p95_ms']:8.1f} {row['mean_ms']:8.1f}"
+            for name, row in result["stages"].items()
+        ]
+        lines.append(
+            "times are over the queries that ran the stage; the light retry adds to the first pass's "
+            "stages, and failed queries are left out"
         )
     return "\n".join(lines)
 

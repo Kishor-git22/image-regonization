@@ -55,6 +55,28 @@ def test_a_match_logs_the_artwork(client, auth, lines, monkeypatch):
     assert any("event=scan result=match artwork=met:1 status=200" in line for line in lines())
 
 
+def test_a_scan_line_carries_the_stage_times(client, auth, lines, monkeypatch):
+    def timed_search(*_):
+        with main.timing.stage("decode"):
+            pass
+        with main.timing.stage("words"):
+            pass
+        return Result(status="no_match", confidence=0.0)
+
+    monkeypatch.setattr(main.search, "search", timed_search)
+    scan(client, auth | PHONE)
+    line = next(line for line in lines() if line.startswith("event=scan"))
+    assert "status=200 ms=" in line
+    stages = next(part for part in line.split() if part.startswith("stages="))
+    assert [field.split(":")[0] for field in stages.removeprefix("stages=").split(",")] == ["decode", "words"]
+    assert all(field.split(":")[1].isdigit() for field in stages.removeprefix("stages=").split(","))
+
+
+def test_a_scan_with_no_timed_stage_logs_a_dash(client, auth, lines, no_match):
+    scan(client, auth | PHONE)
+    assert any(" stages=- " in line for line in lines() if line.startswith("event=scan"))
+
+
 @pytest.mark.parametrize(
     ("headers", "image", "reason", "status"),
     [

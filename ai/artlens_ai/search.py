@@ -24,7 +24,7 @@ import numpy as np
 import redis
 from qdrant_client import QdrantClient
 
-from artlens_ai import index, vocabulary
+from artlens_ai import index, timing, vocabulary
 from artlens_ai.fingerprint import (
     LOWRES_KEYPOINTS,
     LOWRES_SIDE,
@@ -148,13 +148,17 @@ def _verified(
     checked = []
     sample = print_.descriptors[::PREFILTER_STEP]
     for artwork_id in artwork_ids:
-        stored = index.load_keypoints(settings, artwork_id)
+        with timing.stage("load"):
+            stored = index.load_keypoints(settings, artwork_id)
         if stored is None:
             logger.warning("no keypoints stored for %s", artwork_id)
             continue
-        if len(ratio_test_pairs(sample, stored.descriptors)[0]) < PREFILTER_MATCHES:
+        with timing.stage("prefilter"):
+            close = len(ratio_test_pairs(sample, stored.descriptors)[0])
+        if close < PREFILTER_MATCHES:
             continue
-        outcome = verify(print_.keypoints, print_.descriptors, stored.points, stored.descriptors, print_.size)
+        with timing.stage("verify"):
+            outcome = verify(print_.keypoints, print_.descriptors, stored.points, stored.descriptors, print_.size)
         checked.append(
             Candidate(
                 artwork_id=artwork_id,
@@ -224,16 +228,20 @@ def search(
     with its light evened out, so a good photo is never changed, and a dim, flat or
     washed-out one from a poor camera gets a second chance.
     """
-    image = decode(image_bytes)
-    print_ = fingerprint(image, QUERY_KEYPOINTS)
+    with timing.stage("decode"):
+        image = decode(image_bytes)
+    with timing.stage("fingerprint"):
+        print_ = fingerprint(image, QUERY_KEYPOINTS)
     first = _search(image, settings, client, cache, VERIFY_TOP, print_)
     if first.status == "match":
         return first
-    second = _search(even_out_light(image), settings, client, cache, RETRY_VERIFY_TOP)
+    with timing.stage("light"):
+        second = _search(even_out_light(image), settings, client, cache, RETRY_VERIFY_TOP)
     if second.status == "match":
         return replace(second, route=f"{second.route}+light")
     if len(print_.keypoints) < LOWRES_GATE_POINTS:
-        small = _lowres(image, settings, client)
+        with timing.stage("lowres"):
+            small = _lowres(image, settings, client)
         if small is not None:
             return small
     if first.status == "no_match" and second.status == "candidates":
@@ -295,10 +303,13 @@ def _search(
     verify_top: int = VERIFY_TOP,
     print_: Fingerprint | None = None,
 ) -> Result:
-    print_ = print_ or fingerprint(image, QUERY_KEYPOINTS)
+    if print_ is None:
+        with timing.stage("fingerprint"):
+            print_ = fingerprint(image, QUERY_KEYPOINTS)
 
     # Fast path: a screenshot or a saved copy hashes to the same value as the stored image.
-    exact = index.phash_lookup(cache, print_.phash)
+    with timing.stage("phash"):
+        exact = index.phash_lookup(cache, print_.phash)
     if exact:
         checked = _verified(settings, print_, exact[:verify_top], {})
         result = _decide(checked, route="phash")
@@ -307,11 +318,13 @@ def _search(
 
     words = _vocabulary(settings)
     if words is not None:
-        ranked = index.search_words(client, *vocabulary.weights(print_.descriptors, words), verify_top)
-        crop_lists = [
-            index.search_words(client, *vocabulary.weights(descriptors, words), CROP_VERIFY)
-            for descriptors in _centre_descriptors(image)
-        ]
+        with timing.stage("words"):
+            ranked = index.search_words(client, *vocabulary.weights(print_.descriptors, words), verify_top)
+        with timing.stage("crops"):
+            crop_lists = [
+                index.search_words(client, *vocabulary.weights(descriptors, words), CROP_VERIFY)
+                for descriptors in _centre_descriptors(image)
+            ]
         route = "words"
     else:
         global _warned_no_vocabulary

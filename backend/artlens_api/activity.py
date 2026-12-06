@@ -1,7 +1,7 @@
 """One log line per API request: which phone, what happened, and why it failed.
 
     2026-11-12 16:40:02 device=new install=3f2a9c1e model="iPhone 13" app=1.0.0 ip=192.168.68.105
-    2026-11-12 16:40:03 event=scan result=match artwork=met:436535 status=200 ms=342 install=3f2a9c1e ...
+    2026-11-12 16:40:03 event=scan result=match artwork=met:436535 status=200 ms=342 stages=decode:9,... install=...
     2026-11-12 16:40:09 event=error reason="wrong API key" status=401 ms=2 install=3f2a9c1e ...
 
 Never logged: the photo, the API key, or the phone's own name (personal data). Values sent by
@@ -14,6 +14,7 @@ import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+from artlens_ai import timing
 from fastapi import Request
 
 logger = logging.getLogger("artlens.activity")
@@ -79,7 +80,16 @@ def record(request: Request, status: int, started: float) -> None:
     scan = getattr(request.state, "scan", None)
     if status < 400 and scan:
         result, artwork = scan
-        logger.info("event=scan result=%s artwork=%s status=%s ms=%s %s", result, artwork or "-", status, elapsed, tail)
+        stages = timing.as_field(getattr(request.state, "stages", {}) or {}) or "-"
+        logger.info(
+            "event=scan result=%s artwork=%s status=%s ms=%s stages=%s %s",
+            result,
+            artwork or "-",
+            status,
+            elapsed,
+            stages,
+            tail,
+        )
     elif status < 400:
         logger.info("event=%s status=%s ms=%s %s", _event(request), status, elapsed, tail)
     else:

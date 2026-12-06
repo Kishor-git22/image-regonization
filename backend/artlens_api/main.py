@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager, contextmanager
 from typing import Annotated, Literal
 
 import psycopg
-from artlens_ai import build_index, index, search
+from artlens_ai import build_index, index, search, timing
 from artlens_ai.fingerprint import ImageError
 from artlens_ai.settings import Settings as AiSettings
 from fastapi import (
@@ -454,7 +454,9 @@ def scan(
     with decode_slot():
         data = read_image(image)
         try:
-            result = search.search(data, clients["ai"], clients["qdrant"], clients["valkey"])
+            with timing.collect() as stages:
+                result = search.search(data, clients["ai"], clients["qdrant"], clients["valkey"])
+            request.state.stages = stages
         except ImageError as exc:
             raise HTTPException(status_code=422, detail="Image could not be processed") from exc
     wanted = [result.artwork_id] if result.artwork_id else [c.artwork_id for c in result.candidates]

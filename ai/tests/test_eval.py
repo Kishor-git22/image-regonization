@@ -620,3 +620,49 @@ def test_an_unknown_artwork_refused_without_a_nearest_is_not_counted(monkeypatch
 
 def test_the_report_of_an_older_result_has_no_nearest_line():
     assert "nearest shown" not in evaluation.report(_result())
+
+
+def test_stage_summary_is_over_the_queries_that_ran_the_stage():
+    summary = evaluation.stage_summary({"words": [10.0, 30.0], "light": [40.0], "lowres": []})
+    assert summary["words"] == {
+        "runs": 2,
+        "p50_ms": _percentile([10.0, 30.0], 0.5),
+        "p95_ms": _percentile([10.0, 30.0], 0.95),
+        "mean_ms": 20.0,
+    }
+    assert (summary["light"]["runs"], summary["light"]["p50_ms"], summary["light"]["mean_ms"]) == (1, 40.0, 40.0)
+    assert "lowres" not in summary
+
+
+def test_evaluate_reports_stage_times_for_every_query(monkeypatch, tmp_path):
+    def timed(*_):
+        with evaluation.timing.stage("words"):
+            pass
+        return Result(status="match", confidence=1.0, artwork_id="met:1")
+
+    _match(monkeypatch, "met:1")
+    monkeypatch.setattr(evaluation.search, "search", timed)
+    outcome = evaluation.evaluate([("met:1", "full", b"x"), ("met:1", "full", b"y")], _settings(tmp_path), groups={})
+    assert set(outcome["stages"]) == {"words"}  # stages a query skipped are not counted as 0 ms
+    assert outcome["stages"]["words"]["runs"] == 2
+    assert outcome["stages"]["words"]["p95_ms"] >= 0
+
+
+def test_a_failed_query_is_left_out_of_the_stage_table(monkeypatch, tmp_path):
+    def broken(*_):
+        with evaluation.timing.stage("decode"):
+            raise ValueError("bad image")
+
+    _match(monkeypatch, "met:1")
+    monkeypatch.setattr(evaluation.search, "search", broken)
+    outcome = evaluation.evaluate([("met:1", "full", b"x")], _settings(tmp_path), groups={})
+    assert outcome["stages"] == {}
+
+
+def test_report_prints_the_stage_table_only_when_there_is_one():
+    base = {"totals": {"queries": 1, "recall_1": 1.0, "false_matches": 0, "p50_ms": 1.0, "p95_ms": 2.0}, "by_view": {}}
+    assert "mean ms" not in report(base)
+    text = report(base | {"stages": {"words": {"runs": 180, "p50_ms": 95.0, "p95_ms": 210.5, "mean_ms": 120.0}}})
+    row = next(line for line in text.splitlines() if line.startswith("words"))
+    assert row.split() == ["words", "180", "95.0", "210.5", "120.0"]
+    assert "over the queries that ran the stage" in text
