@@ -657,8 +657,9 @@ def test_stage_times_are_recorded_and_the_result_is_unchanged(with_words):
     with search.timing.collect() as stages:
         timed = run_search(jpeg(image), None, FakeQdrant([], word_hits=[("met:1", 0.8)]), FakeValkey())
     assert timed == untimed
-    assert {"decode", "fingerprint", "phash", "words", "crops", "load", "prefilter", "verify"} <= set(stages)
-    assert "light" not in stages  # a sure match on the first try skips the light retry
+    assert {"decode", "fingerprint", "phash", "words", "load", "prefilter", "verify"} <= set(stages)
+    assert "crops" not in stages  # a sure match on the whole photo skips the centre crops
+    assert "light" not in stages  # and the light retry
     assert all(ms >= 0 for ms in stages.values())
 
 
@@ -797,3 +798,113 @@ def test_the_weakest_possible_stop_still_shows_full_confidence(geometry):
     result = search._decide(geometry.run(["a", "b"]), "words")
     assert geometry.checked == ["a"]
     assert (result.status, result.artwork_id, result.confidence) == ("match", "a", 1.0)
+
+
+# Centre crops only when the whole photo has no sure match (#219 step 3).
+
+
+@pytest.fixture
+def crops(monkeypatch, geometry):
+    """The whole photo's and each crop's word hits are set by the test; records crop searches."""
+    hits = SimpleNamespace(whole=[], crops=[], crop_searches=0, word_searches=0)
+
+    def search_words(client, indices, values, limit):
+        # Within one _search: the first word search is the whole photo's, any later ones the crops'.
+        hits.word_searches += 1
+        return hits.whole[:limit] if hits.word_searches == 1 else hits.crops.pop(0)
+
+    def centre(image):
+        hits.crop_searches += 1
+        return [np.zeros((4, 128), np.float32) for _ in hits.crops]
+
+    monkeypatch.setattr(search, "_vocabulary", lambda settings: object())
+    monkeypatch.setattr(search.vocabulary, "weights", lambda descriptors, words: (np.array([1]), np.array([1.0])))
+    monkeypatch.setattr(search.index, "search_words", search_words)
+    monkeypatch.setattr(search.index, "phash_lookup", lambda cache, phash, **kw: [])
+    monkeypatch.setattr(search, "_centre_descriptors", centre)
+    print_ = SimpleNamespace(phash=0, descriptors=np.zeros((8, 128), np.float32), keypoints=None, size=(100, 100))
+
+    def run():
+        hits.word_searches = 0
+        return search._search(np.zeros((100, 100, 3), np.uint8), None, None, None, print_=print_)
+
+    hits.run = run
+    return hits
+
+
+def test_a_sure_match_on_the_whole_photo_skips_the_centre_crops(crops, geometry):
+    geometry.proofs.update({"a": (3, 0.5), "b": (search.SURE_INLIERS, 0.9), "c1": (500, 0.9)})
+    crops.whole = [("a", 0.9), ("b", 0.8)]
+    crops.crops = [[("c1", 0.7)]]
+    result = crops.run()
+    assert crops.crop_searches == 0
+    assert geometry.checked == ["a", "b"]
+    assert (result.status, result.artwork_id) == ("match", "b")
+
+
+def test_without_a_sure_match_the_crops_are_searched_and_checked(crops, geometry):
+    geometry.proofs.update({"a": (search.MATCH_INLIERS, 0.9), "c1": (3, 0.5), "c2": (200, 0.9)})
+    crops.whole = [("a", 0.9)]
+    crops.crops = [[("c1", 0.7)], [("c2", 0.6)]]
+    result = crops.run()
+    assert crops.crop_searches == 1
+    assert geometry.checked == ["a", "c1", "c2"]
+    assert (result.status, result.artwork_id) == ("match", "c2")
+
+
+def test_a_crop_candidate_already_checked_is_not_checked_again(crops, geometry):
+    geometry.proofs.update({"a": (search.MATCH_INLIERS, 0.9), "b": (3, 0.5), "c": (4, 0.5)})
+    crops.whole = [("a", 0.9), ("b", 0.8)]
+    crops.crops = [[("b", 0.7), ("c", 0.6)], [("a", 0.5)]]
+    crops.run()
+    assert geometry.checked == ["a", "b", "c"]
+
+
+def test_the_answer_is_the_same_as_checking_the_old_merged_shortlist(crops, geometry):
+    geometry.proofs.update(
+        {"a": (20, 0.9), "b": (search.MATCH_INLIERS, 0.8), "c": (search.SURE_INLIERS, 0.9), "d": (400, 0.9)}
+    )
+    crops.whole = [("a", 0.9), ("b", 0.8)]
+    crops.crops = [[("c", 0.7)], [("d", 0.6), ("a", 0.5)]]
+    lazy = crops.run()
+    lazy_checked = list(geometry.checked)
+    geometry.checked.clear()
+    merged = search._merge(["a", "b"], [[("c", 0.7)], [("d", 0.6), ("a", 0.5)]])
+    old = search._decide(geometry.run(merged), "words")
+    assert lazy == old
+    assert lazy_checked == geometry.checked == ["a", "b", "c"]  # c is sure, so d is never reached
+    assert lazy.artwork_id == "c"
+
+
+def test_a_tie_between_whole_photo_and_crop_candidates_resolves_as_before(crops, geometry):
+    geometry.proofs.update({"a": (40, 0.9), "b": (3, 0.5), "c": (40, 0.9)})
+    crops.whole = [("a", 0.0), ("b", 0.0)]
+    crops.crops = [[("c", 0.0)], []]
+    lazy = crops.run()
+    geometry.checked.clear()
+    old = search._decide(geometry.run(search._merge(["a", "b"], [[("c", 0.0)], []])), "words")
+    assert lazy == old
+    assert lazy.artwork_id == "a"  # equal inliers and score: the whole photo's candidate stays first
+
+
+def test_many_inliers_with_too_little_coverage_still_search_the_crops(crops, geometry):
+    geometry.proofs.update({"a": (500, search.MIN_COVERAGE / 2), "c": (search.MATCH_INLIERS, 0.9)})
+    crops.whole = [("a", 0.9)]
+    crops.crops = [[("c", 0.7)]]
+    result = crops.run()
+    assert crops.crop_searches == 1
+    assert (result.status, result.artwork_id) == ("match", "c")
+
+
+def test_nothing_on_either_list_is_a_no_match(crops, geometry):
+    result = crops.run()
+    assert (result.status, result.route, crops.crop_searches) == ("no_match", "words", 1)
+
+
+def test_without_a_vocabulary_no_crops_are_searched(crops, geometry, monkeypatch):
+    geometry.proofs.update({"a": (search.MATCH_INLIERS, 0.9)})
+    monkeypatch.setattr(search, "_vocabulary", lambda settings: None)
+    monkeypatch.setattr(search.index, "search_vectors", lambda client, print_, limit: [("a", 0.9, 0.9)])
+    result = crops.run()
+    assert crops.crop_searches == 0
+    assert (result.status, result.artwork_id, result.route) == ("match", "a", "vector")

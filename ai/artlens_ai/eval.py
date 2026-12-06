@@ -65,9 +65,11 @@ def _percentile(values: list[float], fraction: float) -> float:
     return round(ordered[position], 1)
 
 
-# The stages search() times (see artlens_ai.timing), in the order a scan runs them. "light" and
-# "lowres" contain the others when they run, so the rows do not add up to the total.
-STAGES = ("decode", "fingerprint", "phash", "words", "crops", "load", "prefilter", "verify", "light", "lowres")
+# The stages search() times (see artlens_ai.timing), in the order a scan runs them. "crops" runs
+# only when the whole photo has no sure match (fewer runs than in reports before Dec 2026), and
+# its candidates are then loaded and verified too. "light" and "lowres" contain the others when
+# they run, so the rows do not add up to the total.
+STAGES = ("decode", "fingerprint", "phash", "words", "load", "prefilter", "verify", "crops", "light", "lowres")
 
 
 def stage_summary(stage_times: dict[str, list[float]]) -> dict[str, dict[str, float]]:
