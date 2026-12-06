@@ -713,11 +713,18 @@ def geometry(monkeypatch):
         return SimpleNamespace(inliers=proofs[current["id"]][0], region=None)
 
     monkeypatch.setattr(search.index, "load_keypoints", load)
-    monkeypatch.setattr(search, "ratio_test_pairs", lambda *_: (range(search.PREFILTER_MATCHES), None))
+    weak: set[str] = set()  # candidates the cheap prefilter drops before the full proof
+
+    def pairs(*_):
+        return (range(0 if current["id"] in weak else search.PREFILTER_MATCHES), None)
+
+    monkeypatch.setattr(search, "ratio_test_pairs", pairs)
     monkeypatch.setattr(search, "verify", prove)
     monkeypatch.setattr(search, "coverage", lambda region, size: proofs[current["id"]][1])
     print_ = SimpleNamespace(descriptors=np.zeros((8, 128), np.float32), keypoints=None, size=(100, 100))
-    return SimpleNamespace(proofs=proofs, checked=checked, run=lambda ids: search._verified(None, print_, ids, {}))
+    return SimpleNamespace(
+        proofs=proofs, checked=checked, weak=weak, run=lambda ids: search._verified(None, print_, ids, {})
+    )
 
 
 def test_a_sure_match_stops_the_rest_of_the_shortlist(geometry):
@@ -751,15 +758,42 @@ def test_stopping_early_picks_the_same_artwork_as_a_full_check(geometry, monkeyp
     assert (early.status, early.artwork_id, early.confidence) == (full.status, full.artwork_id, full.confidence)
 
 
-def test_stopping_never_shows_lower_confidence_than_a_full_check(geometry, monkeypatch):
+def test_the_first_sure_candidate_wins_even_if_a_later_one_has_more_inliers(geometry, monkeypatch):
+    # The price of stopping early: a later candidate with more inliers is never checked. In
+    # practice that is another record of the same picture (see SURE_INLIERS); the confidence
+    # shown is 1.0 either way, but the artwork, region and area come from the first one.
     geometry.proofs.update({"a": (search.SURE_INLIERS, 0.9), "b": (search.SURE_INLIERS * 3, 0.9)})
     early = search._decide(geometry.run(["a", "b"]), "words")
     monkeypatch.setattr(search, "SURE_INLIERS", 10**6)
     full = search._decide(geometry.run(["a", "b"]), "words")
+    assert (early.artwork_id, full.artwork_id) == ("a", "b")
     assert (early.status, early.confidence) == (full.status, full.confidence) == ("match", 1.0)
 
 
-def test_a_sure_stop_always_ends_in_a_fully_confident_match():
-    assert search.SURE_INLIERS >= search.MATCH_INLIERS
-    # Equal today; guards a later edit that sets SURE_INLIERS to its own, lower number.
-    assert search.SURE_INLIERS >= search.FULL_CONFIDENCE_INLIERS
+def test_a_sure_first_candidate_is_the_only_one_checked(geometry):
+    geometry.proofs.update({"a": (search.SURE_INLIERS, 0.9), "b": (500, 0.9)})
+    geometry.run(["a", "b"])
+    assert geometry.checked == ["a"]
+
+
+def test_coverage_of_exactly_the_minimum_is_enough_to_stop(geometry):
+    geometry.proofs.update({"a": (search.SURE_INLIERS, search.MIN_COVERAGE), "b": (500, 0.9)})
+    geometry.run(["a", "b"])
+    assert geometry.checked == ["a"]
+
+
+def test_a_candidate_dropped_by_the_prefilter_does_not_stop_the_check(geometry):
+    geometry.proofs.update({"a": (500, 0.9), "b": (3, 0.5), "c": (search.SURE_INLIERS, 0.9), "d": (500, 0.9)})
+    geometry.weak.add("a")
+    found = geometry.run(["a", "b", "c", "d"])
+    assert geometry.checked == ["b", "c"]
+    assert [candidate.artwork_id for candidate in found] == ["c", "b"]
+
+
+def test_the_weakest_possible_stop_still_shows_full_confidence(geometry):
+    # A stop at exactly SURE_INLIERS must already read 1.0, or stopping would lower the confidence
+    # a full check could show; setting SURE_INLIERS below FULL_CONFIDENCE_INLIERS fails here.
+    geometry.proofs.update({"a": (search.SURE_INLIERS, 0.9), "b": (500, 0.9)})
+    result = search._decide(geometry.run(["a", "b"]), "words")
+    assert geometry.checked == ["a"]
+    assert (result.status, result.artwork_id, result.confidence) == ("match", "a", 1.0)

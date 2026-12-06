@@ -90,11 +90,15 @@ CANDIDATE_INLIERS = 12
 MIN_COVERAGE = 0.02
 # Stop checking the shortlist once a candidate is this sure (#219): most of a matched scan's time
 # went on proving the other ~200 candidates wrong. It equals FULL_CONFIDENCE_INLIERS, so the
-# shown confidence is already 1.0 and stopping cannot lower it. 6 Dec 2026, 600 photos (seed 11),
-# wrong candidates with MIN_COVERAGE: at most 11 inliers on 300 unknown artworks, 19 on 300 known
-# ones, apart from second records of the same picture. Side by side on 400 photos (seed 7, half
-# unknown): 0 of 400 results changed in any field, p50 1129 -> 944 ms; p95 is unchanged, since
-# misses still check every candidate.
+# shown confidence is already 1.0. The first sure candidate wins: a later one with more inliers
+# is not checked, so the artwork, region and area can differ from a full check. In practice that
+# later one is another record of the same picture. 6 Dec 2026:
+# - 600 photos (seed 11), wrong candidates with MIN_COVERAGE: at most 11 inliers on unknown
+#   artworks, 19 on known ones, apart from other records of the same picture.
+# - 400 photos (seed 7, half unknown): 0 results changed; p50 1129 -> 944 ms, p95 unchanged.
+# - 616 photos of the 88 artworks with duplicate records: the record changed on 129, all within
+#   the same duplicate group but one, where the stop picked the right artwork and a full check a
+#   wrong one; right matches 492 -> 493.
 SURE_INLIERS = FULL_CONFIDENCE_INLIERS
 # The least evidence for showing a nearest artwork on a no-match: the fewest matches a
 # homography can be built from. Weaker than this is noise, and no artwork is better than a
