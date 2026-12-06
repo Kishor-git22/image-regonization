@@ -88,6 +88,14 @@ CANDIDATE_INLIERS = 12
 # works, the tightest right match (a zoom) covered 10.5%, and the one genuine wrong match
 # covered 0%: two different works sharing a mount. 2% leaves a 5x margin below real zooms.
 MIN_COVERAGE = 0.02
+# Stop checking the shortlist once a candidate is this sure (#219): most of a matched scan's time
+# went on proving the other ~200 candidates wrong. It equals FULL_CONFIDENCE_INLIERS, so the
+# shown confidence is already 1.0 and stopping cannot lower it. 6 Dec 2026, 600 photos (seed 11),
+# wrong candidates with MIN_COVERAGE: at most 11 inliers on 300 unknown artworks, 19 on 300 known
+# ones, apart from second records of the same picture. Side by side on 400 photos (seed 7, half
+# unknown): 0 of 400 results changed in any field, p50 1129 -> 944 ms; p95 is unchanged, since
+# misses still check every candidate.
+SURE_INLIERS = FULL_CONFIDENCE_INLIERS
 # The least evidence for showing a nearest artwork on a no-match: the fewest matches a
 # homography can be built from. Weaker than this is noise, and no artwork is better than a
 # random one. 23 Nov 2026, 1,976 photos: 16 of 714 no-matches got a nearest (2%); 12 of 574
@@ -144,7 +152,7 @@ def as_fractions(region: list[list[float]] | None, size: tuple[int, int]) -> lis
 def _verified(
     settings: Settings, print_: Fingerprint, artwork_ids: list[str], scores: dict[str, float]
 ) -> list[Candidate]:
-    """Run geometry against each candidate, best first."""
+    """Run geometry against each candidate, best first, until one is a sure match."""
     checked = []
     sample = print_.descriptors[::PREFILTER_STEP]
     for artwork_id in artwork_ids:
@@ -169,6 +177,8 @@ def _verified(
                 area=as_fractions(outcome.region, stored.size),
             )
         )
+        if outcome.inliers >= SURE_INLIERS and checked[-1].coverage >= MIN_COVERAGE:
+            break
     return sorted(checked, key=lambda candidate: (-candidate.inliers, -candidate.score))
 
 

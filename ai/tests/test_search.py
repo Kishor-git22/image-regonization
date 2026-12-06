@@ -1,5 +1,7 @@
 """The decision logic, driven by fake index results so no services are needed."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 from artlens_ai import search
@@ -689,3 +691,75 @@ def test_every_stage_a_scan_records_is_in_the_eval_table(with_words):
         run_search(jpeg(artwork(1, (600, 500))), None, FakeQdrant([], word_hits=[("met:1", 0.8)]), FakeValkey())
     assert "light" in stages  # a refusal, so the retry runs too
     assert set(stages) <= set(STAGES)
+
+
+# Stopping at a sure match (#219): the rest of the shortlist is not proven wrong one by one.
+
+
+@pytest.fixture
+def geometry(monkeypatch):
+    """Each candidate's inliers and coverage are set by the test; records which were checked."""
+    proofs: dict[str, tuple[int, float]] = {}
+    checked: list[str] = []
+    current = {}
+    stored = search.index.Keypoints(np.zeros((1, 2)), np.zeros((1, 128), np.float32), (100, 100))
+
+    def load(settings, artwork_id):
+        current["id"] = artwork_id
+        return stored
+
+    def prove(*_):
+        checked.append(current["id"])
+        return SimpleNamespace(inliers=proofs[current["id"]][0], region=None)
+
+    monkeypatch.setattr(search.index, "load_keypoints", load)
+    monkeypatch.setattr(search, "ratio_test_pairs", lambda *_: (range(search.PREFILTER_MATCHES), None))
+    monkeypatch.setattr(search, "verify", prove)
+    monkeypatch.setattr(search, "coverage", lambda region, size: proofs[current["id"]][1])
+    print_ = SimpleNamespace(descriptors=np.zeros((8, 128), np.float32), keypoints=None, size=(100, 100))
+    return SimpleNamespace(proofs=proofs, checked=checked, run=lambda ids: search._verified(None, print_, ids, {}))
+
+
+def test_a_sure_match_stops_the_rest_of_the_shortlist(geometry):
+    geometry.proofs.update({"a": (3, 0.5), "b": (search.SURE_INLIERS, 0.9), "c": (400, 0.9)})
+    found = geometry.run(["a", "b", "c"])
+    assert geometry.checked == ["a", "b"]
+    assert [candidate.artwork_id for candidate in found] == ["b", "a"]
+
+
+def test_a_match_below_sure_still_checks_every_candidate(geometry):
+    geometry.proofs.update(
+        {"a": (search.MATCH_INLIERS, 0.9), "b": (search.MATCH_INLIERS + 1, 0.9), "c": (search.SURE_INLIERS - 1, 0.9)}
+    )
+    found = geometry.run(["a", "b", "c"])
+    assert geometry.checked == ["a", "b", "c"]
+    assert found[0].artwork_id == "c"
+
+
+def test_many_inliers_without_coverage_do_not_stop_the_check(geometry):
+    geometry.proofs.update({"a": (300, search.MIN_COVERAGE / 2), "b": (80, 0.9)})
+    found = geometry.run(["a", "b"])
+    assert geometry.checked == ["a", "b"]
+    assert search._decide(found, "words").artwork_id == "b"
+
+
+def test_stopping_early_picks_the_same_artwork_as_a_full_check(geometry, monkeypatch):
+    geometry.proofs.update({"a": (5, 0.3), "b": (120, 0.95), "c": (8, 0.4), "d": (2, 0.1)})
+    early = search._decide(geometry.run(["a", "b", "c", "d"]), "words")
+    monkeypatch.setattr(search, "SURE_INLIERS", 10**6)
+    full = search._decide(geometry.run(["a", "b", "c", "d"]), "words")
+    assert (early.status, early.artwork_id, early.confidence) == (full.status, full.artwork_id, full.confidence)
+
+
+def test_stopping_never_shows_lower_confidence_than_a_full_check(geometry, monkeypatch):
+    geometry.proofs.update({"a": (search.SURE_INLIERS, 0.9), "b": (search.SURE_INLIERS * 3, 0.9)})
+    early = search._decide(geometry.run(["a", "b"]), "words")
+    monkeypatch.setattr(search, "SURE_INLIERS", 10**6)
+    full = search._decide(geometry.run(["a", "b"]), "words")
+    assert (early.status, early.confidence) == (full.status, full.confidence) == ("match", 1.0)
+
+
+def test_a_sure_stop_always_ends_in_a_fully_confident_match():
+    assert search.SURE_INLIERS >= search.MATCH_INLIERS
+    # Equal today; guards a later edit that sets SURE_INLIERS to its own, lower number.
+    assert search.SURE_INLIERS >= search.FULL_CONFIDENCE_INLIERS
