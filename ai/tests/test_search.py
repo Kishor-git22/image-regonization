@@ -836,8 +836,10 @@ def test_a_sure_match_on_the_whole_photo_skips_the_centre_crops(crops, geometry)
     geometry.proofs.update({"a": (3, 0.5), "b": (search.SURE_INLIERS, 0.9), "c1": (500, 0.9)})
     crops.whole = [("a", 0.9), ("b", 0.8)]
     crops.crops = [[("c1", 0.7)]]
-    result = crops.run()
+    with search.timing.collect() as stages:
+        result = crops.run()
     assert crops.crop_searches == 0
+    assert "crops" not in stages
     assert geometry.checked == ["a", "b"]
     assert (result.status, result.artwork_id) == ("match", "b")
 
@@ -846,8 +848,10 @@ def test_without_a_sure_match_the_crops_are_searched_and_checked(crops, geometry
     geometry.proofs.update({"a": (search.MATCH_INLIERS, 0.9), "c1": (3, 0.5), "c2": (200, 0.9)})
     crops.whole = [("a", 0.9)]
     crops.crops = [[("c1", 0.7)], [("c2", 0.6)]]
-    result = crops.run()
+    with search.timing.collect() as stages:
+        result = crops.run()
     assert crops.crop_searches == 1
+    assert "crops" in stages  # the eval's stage table depends on this name
     assert geometry.checked == ["a", "c1", "c2"]
     assert (result.status, result.artwork_id) == ("match", "c2")
 
