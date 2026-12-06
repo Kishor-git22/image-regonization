@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.30.5](https://github.com/Kishor-git22/image-regonization/compare/v1.30.4...v1.30.5) (2026-12-06)
+
+
+### Performance
+
+* **matcher:** stop the geometry check at a sure match ([a7627cc](https://github.com/Kishor-git22/image-regonization/commit/a7627cc8ddffb936bdd116e3eb8b56ed8358f234))
+* **matcher:** stop the geometry check at a sure match ([931181c](https://github.com/Kishor-git22/image-regonization/commit/931181c13e4cb4cc20ffbb558d3fb9cc0059321d))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([44811a2](https://github.com/Kishor-git22/image-regonization/commit/44811a26b8eea14a788df26d4cd0c0b27610fe5c))
+
 ## [1.30.4](https://github.com/Kishor-git22/image-regonization/compare/v1.30.3...v1.30.4) (2026-12-06)
 
 
