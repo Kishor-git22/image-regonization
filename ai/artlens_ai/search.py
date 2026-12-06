@@ -181,8 +181,17 @@ def _verified(
                 area=as_fractions(outcome.region, stored.size),
             )
         )
-        if outcome.inliers >= SURE_INLIERS and checked[-1].coverage >= MIN_COVERAGE:
+        if _is_sure(checked[-1]):
             break
+    return _best_first(checked)
+
+
+def _is_sure(candidate: Candidate) -> bool:
+    """Sure enough that the rest of the shortlist need not be checked (see SURE_INLIERS)."""
+    return candidate.inliers >= SURE_INLIERS and candidate.coverage >= MIN_COVERAGE
+
+
+def _best_first(checked: list[Candidate]) -> list[Candidate]:
     return sorted(checked, key=lambda candidate: (-candidate.inliers, -candidate.score))
 
 
@@ -334,11 +343,6 @@ def _search(
     if words is not None:
         with timing.stage("words"):
             ranked = index.search_words(client, *vocabulary.weights(print_.descriptors, words), verify_top)
-        with timing.stage("crops"):
-            crop_lists = [
-                index.search_words(client, *vocabulary.weights(descriptors, words), CROP_VERIFY)
-                for descriptors in _centre_descriptors(image)
-            ]
         route = "words"
     else:
         global _warned_no_vocabulary
@@ -353,12 +357,20 @@ def _search(
             ),
             key=lambda pair: -pair[1],
         )
-        crop_lists = []
         route = "vector"
-    shortlist = _merge([artwork_id for artwork_id, _ in ranked[:verify_top]], crop_lists)
-    if not shortlist:
-        return Result(status="no_match", confidence=0.0, route=route)
-    checked = _verified(settings, print_, shortlist, dict(ranked))
+    whole = _merge([artwork_id for artwork_id, _ in ranked[:verify_top]], [])
+    scores = dict(ranked)
+    checked = _verified(settings, print_, whole, scores)
+    # The centre crops' candidates come after the whole photo's, so a sure match among those
+    # would stop the check before reaching them: search the crops only when there is none.
+    if words is not None and not any(_is_sure(candidate) for candidate in checked):
+        with timing.stage("crops"):
+            crop_lists = [
+                index.search_words(client, *vocabulary.weights(descriptors, words), CROP_VERIFY)
+                for descriptors in _centre_descriptors(image)
+            ]
+        extra = _merge(whole, crop_lists)[len(whole) :]
+        checked = _best_first(checked + _verified(settings, print_, extra, scores))
     return _decide(checked, route=route)
 
 
