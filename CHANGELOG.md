@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.30.3](https://github.com/Kishor-git22/image-regonization/compare/v1.30.2...v1.30.3) (2026-12-06)
+
+
+### Maintenance
+
+* **deps:** upgrade filelock to 4.3.3 to clear 30 advisories ([2924d23](https://github.com/Kishor-git22/image-regonization/commit/2924d23a67ff5d586a9b85c8fbb02672a8eb3f3b))
+* **deps:** upgrade filelock to 4.3.3 to clear 30 advisories ([a2a7fa2](https://github.com/Kishor-git22/image-regonization/commit/a2a7fa2b37573f7089b7e6ed22375f47f26a648c))
+* **kpi:** update the KPI report ([24a530e](https://github.com/Kishor-git22/image-regonization/commit/24a530e489f1ecd39ec01567de2c0e61237fe48c))
+* **kpi:** update the KPI report ([30fefe9](https://github.com/Kishor-git22/image-regonization/commit/30fefe9e219dc834a984b243e9f6c477ad17deaa))
+* **kpi:** update the KPI report ([91bf0d4](https://github.com/Kishor-git22/image-regonization/commit/91bf0d4cfb2f593686ec67ff8a63ab13e211a9af))
+* **kpi:** update the KPI report ([4ab1a99](https://github.com/Kishor-git22/image-regonization/commit/4ab1a9920805b9b105a953e7769f65d88eca61e0))
+
 ## [1.30.2](https://github.com/Kishor-git22/image-regonization/compare/v1.30.1...v1.30.2) (2026-12-03)
 
 
