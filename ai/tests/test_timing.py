@@ -1,30 +1,44 @@
 """Stage timings for a scan (#219): where the time goes, without changing what is found."""
 
-import time
+from types import SimpleNamespace
 
+import pytest
 from artlens_ai import timing
 
 
-def test_collects_each_stage_and_adds_up_repeats():
+@pytest.fixture
+def clock(monkeypatch):
+    """A fake perf_counter: each call returns the next time, in seconds."""
+
+    def use(*seconds: float) -> None:
+        ticks = iter(seconds)
+        monkeypatch.setattr(timing, "time", SimpleNamespace(perf_counter=lambda: next(ticks)))
+
+    return use
+
+
+def test_collects_each_stage_and_adds_up_repeats(clock):
+    clock(0.000, 0.002, 0.010, 0.011, 0.020, 0.023)  # words 2 ms, verify 1 ms, words 3 ms
     with timing.collect() as stages:
         with timing.stage("words"):
-            time.sleep(0.002)
+            pass
         with timing.stage("verify"):
             pass
         with timing.stage("words"):
-            time.sleep(0.002)
+            pass
     assert list(stages) == ["words", "verify"]
-    assert stages["words"] >= 4
-    assert stages["verify"] >= 0
+    assert stages == pytest.approx({"words": 5.0, "verify": 1.0})
 
 
-def test_a_stage_inside_another_counts_in_both():
+def test_a_stage_inside_another_counts_in_both(clock):
+    clock(0.000, 0.001, 0.004, 0.006)  # light starts, words 3 ms, light ends at 6 ms
     with timing.collect() as stages, timing.stage("light"), timing.stage("words"):
-        time.sleep(0.002)
-    assert stages["light"] >= stages["words"] >= 2
+        pass
+    assert stages == pytest.approx({"light": 6.0, "words": 3.0})
 
 
-def test_outside_a_collection_nothing_is_measured_or_kept():
+def test_outside_a_collection_nothing_is_measured_or_kept(clock):
+    clock()  # any call to the clock would raise StopIteration
     with timing.stage("words"):
         pass
     with timing.collect() as stages:
@@ -32,17 +46,15 @@ def test_outside_a_collection_nothing_is_measured_or_kept():
     assert stages == {}
 
 
-def test_a_failing_stage_is_still_timed_and_the_error_kept():
-    with timing.collect() as stages:
-        try:
-            with timing.stage("decode"):
-                raise ValueError("bad image")
-        except ValueError:
-            pass
-    assert "decode" in stages
+def test_a_failing_stage_is_still_timed_and_the_error_kept(clock):
+    clock(0.000, 0.004)
+    with timing.collect() as stages, pytest.raises(ValueError, match="bad image"), timing.stage("decode"):
+        raise ValueError("bad image")
+    assert stages == pytest.approx({"decode": 4.0})
 
 
-def test_collections_do_not_leak_into_each_other():
+def test_collections_do_not_leak_into_each_other(clock):
+    clock(0.000, 0.001, 0.002, 0.003)
     with timing.collect() as outer:
         with timing.collect() as inner, timing.stage("words"):
             pass
