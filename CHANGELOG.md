@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.30.4](https://github.com/Kishor-git22/image-regonization/compare/v1.30.3...v1.30.4) (2026-12-06)
+
+
+### Performance
+
+* **matcher:** log per-stage scan timings ([166a8e2](https://github.com/Kishor-git22/image-regonization/commit/166a8e29d15d537ec3d3f2c54f36c63787e25e03))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([f672ea3](https://github.com/Kishor-git22/image-regonization/commit/f672ea32f48cffc5472ddada81ec5d9dd69ffd9b))
+
 ## [1.30.3](https://github.com/Kishor-git22/image-regonization/compare/v1.30.2...v1.30.3) (2026-12-06)
 
 
