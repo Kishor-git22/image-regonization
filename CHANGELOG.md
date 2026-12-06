@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.30.6](https://github.com/Kishor-git22/image-regonization/compare/v1.30.5...v1.30.6) (2026-12-06)
+
+
+### Performance
+
+* **matcher:** search the centre crops only without a sure match ([54d9340](https://github.com/Kishor-git22/image-regonization/commit/54d934037d756b5739dbda3a10e6ee7f50eee1aa))
+* **matcher:** search the centre crops only without a sure match ([2bb772e](https://github.com/Kishor-git22/image-regonization/commit/2bb772edb63298da53523da2004affc7f07429e1))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([9e9ee44](https://github.com/Kishor-git22/image-regonization/commit/9e9ee444e6bf1821548e978ac3b8b23a6218afc0))
+
 ## [1.30.5](https://github.com/Kishor-git22/image-regonization/compare/v1.30.4...v1.30.5) (2026-12-06)
 
 
