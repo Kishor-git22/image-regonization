@@ -1,18 +1,18 @@
 # ArtLens KPI report
 
-Updated 06 Dec 2026, 16:49 UTC by the daily KPI job · covering 09 Nov 2026 to 06 Dec 2026.
+Updated 06 Dec 2026, 17:03 UTC by the daily KPI job · covering 09 Nov 2026 to 06 Dec 2026.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **94%** 🟢 | **0** 🟢 | **1,687 ms** 🔴 | **10,046** | **632** | **94%** 🟢 | **6 min** 🟢 | **157** | **69** | **5%** | **5.1 h** | **64** |
+| **94%** 🟢 | **0** 🟢 | **1,687 ms** 🔴 | **10,046** | **649** | **94%** 🟢 | **7 min** 🟢 | **158** | **69** | **5%** | **5.1 h** | **64** |
 
 ## For the CEO
 
 - **Running cost:** $0 a month. Everything is free and runs locally.
 - **Catalog:** 10,046 artworks indexed, 20% of the 50,000 cap.
 - **Recognition:** 94% of test photos recognised, 0 wrong answers.
-- **Delivery:** 157 changes merged, 69 releases.
+- **Delivery:** 158 changes merged, 69 releases.
 
 **Top risks**
 
@@ -53,7 +53,7 @@ the matcher; real phone photos will replace them.
 
 ## API
 
-10 endpoints, 200 API tests. These are internal targets (SLOs). An SLA, a promise to
+10 endpoints, 202 API tests. These are internal targets (SLOs). An SLA, a promise to
 paying customers, comes only once the app is live.
 
 | Endpoint | Method |
@@ -94,7 +94,7 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 | DORA metric | Value | How it is measured |
 |---|--:|---|
 | Release frequency | 69 | Published GitHub releases |
-| Lead time for changes | 6 min | Pull request opened to merged, median |
+| Lead time for changes | 7 min | Pull request opened to merged, median |
 | Change failure rate | 5% | Share of CI runs on main that failed |
 | Time to recover | 5.1 h | Failed CI run on main to the next passing one, median |
 
@@ -114,13 +114,13 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 | Weeks 6–8 – Matcher fixes | 2027-01-06 | 22 | 0 | ██████████ 100% |
 | ArtLens-1 – Our own model | 2027-01-20 | 0 | 4 | ░░░░░░░░░░ 0% |
 | Weeks 9–10 – Catalog to 50k works | 2027-01-20 | 3 | 0 | ██████████ 100% |
-| Weeks 11–12 – Polish and harden | 2027-02-03 | 65 | 5 | █████████░ 93% |
+| Weeks 11–12 – Polish and harden | 2027-02-03 | 66 | 5 | █████████░ 93% |
 
 ## Daily
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Sun 06 Dec | 2 | 6 min | 2 | 100% | 4.0 min | 1 | 1 | 632 |
+| Sun 06 Dec | 3 | 10 min | 5 | 100% | 3.8 min | 1 | 1 | 649 |
 | Sat 05 Dec | 0 | — | 0 | — | — | 0 | 0 | 632 |
 | Fri 04 Dec | 1 | — | 1 | 100% | 3.6 min | 1 | 0 | 632 |
 | Thu 03 Dec | 7 | 27 min | 14 | 100% | 4.7 min | 3 | 4 | 632 |
@@ -149,7 +149,7 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 30 Nov – 06 Dec | 25 | 37 min | 44 | 93% | 5.3 min | 11 | 13 | 632 |
+| 30 Nov – 06 Dec | 26 | 27 min | 47 | 94% | 5.0 min | 11 | 13 | 649 |
 | 23 Nov – 29 Nov | 38 | 30 min | 66 | 92% | 3.8 min | 16 | 12 | 556 |
 | 16 Nov – 22 Nov | 26 | 5 min | 34 | 100% | 3.2 min | 11 | 9 | 438 |
 | 09 Nov – 15 Nov | 68 | 3 min | 89 | 94% | 2.8 min | 31 | 30 | 392 |
@@ -158,14 +158,14 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 23 Nov – 06 Dec | 63 | 31 min | 110 | 93% | 4.5 min | 27 | 25 | 632 |
+| 23 Nov – 06 Dec | 64 | 27 min | 113 | 93% | 4.5 min | 27 | 25 | 649 |
 | 09 Nov – 22 Nov | 94 | 4 min | 123 | 96% | 2.9 min | 42 | 39 | 438 |
 
 ## Monthly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Dec 2026 | 12 | 27 min | 21 | 90% | 4.0 min | 6 | 6 | 632 |
+| Dec 2026 | 13 | 26 min | 24 | 92% | 3.9 min | 6 | 6 | 649 |
 | Nov 2026 | 145 | 6 min | 212 | 95% | 3.2 min | 63 | 58 | 601 |
 
 ## Definitions
