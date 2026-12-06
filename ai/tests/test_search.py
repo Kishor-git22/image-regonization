@@ -646,3 +646,46 @@ def test_the_stronger_nearest_of_the_two_tries_is_kept(two_tries):
     assert result.route == "words, nearest from words+light"
     two_tries(strong, weak)
     assert search.search(b"x", None, None, None).nearest.artwork_id == "b"
+
+
+def test_stage_times_are_recorded_and_the_result_is_unchanged(with_words):
+    image = artwork(1, (600, 500))
+    register(with_words, "met:1", image)
+    untimed = run_search(jpeg(image), None, FakeQdrant([], word_hits=[("met:1", 0.8)]), FakeValkey())
+    with search.timing.collect() as stages:
+        timed = run_search(jpeg(image), None, FakeQdrant([], word_hits=[("met:1", 0.8)]), FakeValkey())
+    assert timed == untimed
+    assert {"decode", "fingerprint", "phash", "words", "crops", "load", "prefilter", "verify"} <= set(stages)
+    assert "light" not in stages  # a sure match on the first try skips the light retry
+    assert all(ms >= 0 for ms in stages.values())
+
+
+def test_a_refusal_times_the_light_retry_too(with_words):
+    image = artwork(1, (600, 500))
+    register(with_words, "met:1", artwork(2, (600, 500)))
+    untimed = run_search(jpeg(image), None, FakeQdrant([], word_hits=[("met:1", 0.8)]), FakeValkey())
+    with search.timing.collect() as stages:
+        result = run_search(jpeg(image), None, FakeQdrant([], word_hits=[("met:1", 0.8)]), FakeValkey())
+    assert result == untimed
+    assert result.status != "match"
+    assert "light" in stages
+
+
+def test_the_small_reference_pass_gives_the_same_result_when_timed(small_references):
+    image = artwork(31, (900, 1200))
+    small_references("met:1", image)
+    untimed = search._lowres(dim_and_blurred(image), None, WordHits([("met:1", 0.9)]))
+    with search.timing.collect():
+        timed = search._lowres(dim_and_blurred(image), None, WordHits([("met:1", 0.9)]))
+    assert timed == untimed
+    assert timed.status == "match"
+
+
+def test_every_stage_a_scan_records_is_in_the_eval_table(with_words):
+    from artlens_ai.eval import STAGES
+
+    register(with_words, "met:1", artwork(2, (600, 500)))
+    with search.timing.collect() as stages:
+        run_search(jpeg(artwork(1, (600, 500))), None, FakeQdrant([], word_hits=[("met:1", 0.8)]), FakeValkey())
+    assert "light" in stages  # a refusal, so the retry runs too
+    assert set(stages) <= set(STAGES)

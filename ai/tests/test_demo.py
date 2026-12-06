@@ -35,6 +35,17 @@ def test_reads_only_scans_from_the_start_time_in_order(tmp_path: Path):
     assert [(s.result, s.artwork, s.ms) for s in scans] == [("match", "met:1", 800), ("no_match", None, 700)]
 
 
+def test_reads_scan_lines_that_carry_stage_times(tmp_path: Path):
+    log = tmp_path / "api.log"
+    log.write_text(
+        "2026-12-03 11:00:01 event=scan result=match artwork=met:1 status=200 ms=800 "
+        'stages=decode:9,words:95 install=a model="iPhone" app=1.0.0 ip=x\n'
+    )
+    assert [(s.result, s.artwork, s.ms) for s in read_scans(log, "2026-12-03 11:00:00", install="a")] == [
+        ("match", "met:1", 800)
+    ]
+
+
 def test_keeps_only_the_demo_phone_and_stops_at_until(tmp_path: Path):
     log = tmp_path / "api.log"
     log.write_text(LOG)
