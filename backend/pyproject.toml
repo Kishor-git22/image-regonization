@@ -5,7 +5,7 @@ description = "ArtLens HTTP API"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.165.1",
-    "uvicorn[standard]>=0.54.0",
+    "uvicorn[standard]>=0.55.0",
     "pydantic-settings>=2.6",
     "python-multipart>=0.0.18",
     "pillow>=11",
