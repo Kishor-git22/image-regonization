@@ -42,6 +42,8 @@ export default function App() {
   const [frameMode, setFrameMode] = useState<FrameMode>('portrait');
   // After the first scan, Hands-free must not re-scan the artwork still in front of the camera.
   const [hasScanned, setHasScanned] = useState(false);
+  // Hands-free re-scanned the artwork already shown: stay on the camera and keep watching.
+  const [sameArtwork, setSameArtwork] = useState(false);
   const queue = useScanQueue(settings, device);
 
   useEffect(() => {
@@ -76,10 +78,11 @@ export default function App() {
     setScreen('camera');
   }
 
-  async function handleCapture(photo: Photo, crop: ReturnType<typeof cropForFrame>) {
+  async function handleCapture(photo: Photo, crop: ReturnType<typeof cropForFrame>, automatic = false) {
     if (!settings) return;
     setHasScanned(true);
     setError(null);
+    setSameArtwork(false);
     let small: Photo | null = null;
     const timer = startScanTimer();
     try {
@@ -91,6 +94,10 @@ export default function App() {
       setDevice(labels);
       const answer = await scan(small, settings, { device: labels });
       timer.answered();
+      if (automatic && answer.status === 'match' && result?.status === 'match' && answer.artwork.id === result.artwork.id) {
+        setSameArtwork(true);
+        return;
+      }
       setResult(answer);
       setScreen('result');
       if (__DEV__) requestAnimationFrame(() => timer.shown(answer));
@@ -123,6 +130,7 @@ export default function App() {
           mode={frameMode}
           onModeChange={setFrameMode}
           waitForNewArtwork={hasScanned}
+          sameArtwork={sameArtwork}
           banner={
             <QueueBanner
               waiting={queue.waiting}

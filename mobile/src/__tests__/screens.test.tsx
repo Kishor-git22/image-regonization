@@ -159,7 +159,7 @@ describe('CameraScreen', () => {
     const onCapture = jest.fn();
     await render(<CameraScreen busy={null} error={null} onCapture={onCapture} onSettings={jest.fn()} />);
     await fireEvent.press(screen.getByLabelText('Scan'));
-    await waitFor(() => expect(onCapture).toHaveBeenCalledWith({ uri: 'file:///tmp/p.jpg', width: 4032, height: 3024 }, null));
+    await waitFor(() => expect(onCapture).toHaveBeenCalledWith({ uri: 'file:///tmp/p.jpg', width: 4032, height: 3024 }, null, false));
     expect(Image.getSize).toHaveBeenCalledWith('file:///tmp/p.jpg');
   });
 
@@ -176,6 +176,7 @@ describe('CameraScreen', () => {
       expect(onCapture).toHaveBeenCalledWith(
         { uri: 'file:///tmp/p.jpg', width: 3024, height: 4032 },
         { originX: 605, originY: 806, width: 1814, height: 2420 },
+        false,
       ),
     );
   });
@@ -195,6 +196,7 @@ describe('CameraScreen', () => {
       expect(onCapture).toHaveBeenCalledWith(
         { uri: 'file:///tmp/p.jpg', width: 3024, height: 4032 },
         { originX: 605, originY: 1336, width: 1814, height: 1360 },
+        false,
       ),
     );
   });
@@ -450,7 +452,7 @@ describe('CameraScreen', () => {
     const viewSize = { width: 400, height: 800 };
     const photo = { uri: 'file:///tmp/p.jpg', width: 3024, height: 4032 };
     const expected = cropForFrame(photo, viewSize, toPreview(mockAuto.detection, mockAuto.frameSize, viewSize));
-    expect(onCapture).toHaveBeenCalledWith(photo, expected);
+    expect(onCapture).toHaveBeenCalledWith(photo, expected, false);
     expect(expected).not.toEqual(cropForFrame(photo, viewSize, frameFor(viewSize, 'portrait')));
   });
 
@@ -469,7 +471,7 @@ describe('CameraScreen', () => {
     const viewSize = { width: 400, height: 800 };
     const photo = { uri: 'file:///tmp/p.jpg', width: 3024, height: 4032 };
     const tight = toPreview(mockAuto.detection, mockAuto.frameSize, viewSize);
-    expect(onCapture).toHaveBeenCalledWith(photo, cropForFrame(photo, viewSize, widen(tight, viewSize)));
+    expect(onCapture).toHaveBeenCalledWith(photo, cropForFrame(photo, viewSize, widen(tight, viewSize)), false);
   });
 
   it('widens a frame on every side but never past the camera view', () => {
@@ -493,6 +495,41 @@ describe('CameraScreen', () => {
     await act(async () => jest.advanceTimersByTime(1000));
     jest.useRealTimers();
     await waitFor(() => expect(onCapture).toHaveBeenCalledTimes(1));
+  });
+
+  it('in Hands-free, marks its own photo as automatic and a tap as not', async () => {
+    jest.useFakeTimers();
+    photoOf(3024, 4032);
+    mockAuto.state = 'perfect';
+    mockAuto.frameSize = { width: 480, height: 640 };
+    mockAuto.detection = { x: 0.2, y: 0.2, width: 0.6, height: 0.6, score: 0.9 };
+    const onCapture = jest.fn();
+    await render(<CameraScreen busy={null} error={null} onCapture={onCapture} onSettings={jest.fn()} />);
+    await fireEvent(screen.getByTestId('camera-area'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 800 } } });
+    await fireEvent.press(screen.getByRole('radio', { name: 'Hands-free' }));
+    await act(async () => jest.advanceTimersByTime(1000));
+    jest.useRealTimers();
+    await waitFor(() => expect(onCapture).toHaveBeenCalledTimes(1));
+    expect(onCapture.mock.calls[0][2]).toBe(true);
+    await fireEvent.press(screen.getByLabelText('Scan'));
+    await waitFor(() => expect(onCapture).toHaveBeenCalledTimes(2));
+    expect(onCapture.mock.calls[1][2]).toBe(false);
+  });
+
+  it.each([
+    [false, 'Hands-free: waiting for the next artwork…'],
+    [true, 'Same artwork — point at the next one'],
+  ])('in Hands-free after a scan (same artwork %s), says it is waiting instead of asking for a tap', async (sameArtwork, hint) => {
+    mockAuto.state = 'perfect';
+    mockAuto.frameSize = { width: 480, height: 640 };
+    mockAuto.detection = { x: 0.2, y: 0.2, width: 0.6, height: 0.6, score: 0.9 };
+    await render(
+      <CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} mode="hands-free" onModeChange={jest.fn()} waitForNewArtwork sameArtwork={sameArtwork} />,
+    );
+    await fireEvent(screen.getByTestId('camera-area'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 800 } } });
+    expect(screen.getByText(new RegExp(hint))).toBeTruthy();
+    expect(screen.queryByText(/please scan/)).toBeNull();
+    expect(screen.queryByTestId('capture-ring')).toBeNull();
   });
 
   it('in Auto, waits for a tap even when the shot is perfect', async () => {
