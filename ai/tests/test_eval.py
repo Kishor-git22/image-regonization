@@ -234,8 +234,11 @@ def test_kpi_rows_are_appended_with_one_header(tmp_path):
     assert '"A, with a comma"' in lines[1]  # quoted, so the CSV stays valid
 
 
-def _run_main(monkeypatch, tmp_path, argv: list[str]) -> list[dict]:
-    """Run the eval command with the matcher, index and KPI file replaced; returns KPI rows written."""
+def _run_main(
+    monkeypatch, tmp_path, argv: list[str], result: dict | None = None, speed_rows: list | None = None
+) -> list[dict]:
+    """Run the eval command with the matcher, index and KPI file replaced; returns KPI rows written.
+    With `speed_rows`, speed rows go there instead of into the returned list."""
     written: list[dict] = []
 
     class Count:
@@ -248,10 +251,10 @@ def _run_main(monkeypatch, tmp_path, argv: list[str]) -> list[dict]:
     monkeypatch.setattr("sys.argv", ["eval", *argv])
     monkeypatch.setattr(evaluation, "Settings", lambda: _settings(tmp_path))
     monkeypatch.setattr(evaluation, "synthetic_queries", lambda settings, count, seed: [("met:1", "full", b"x")])
-    monkeypatch.setattr(evaluation, "evaluate", lambda queries, settings: _result())
+    monkeypatch.setattr(evaluation, "evaluate", lambda queries, settings: result or _result())
     monkeypatch.setattr(evaluation.index, "qdrant", lambda settings: Client())
     monkeypatch.setattr(evaluation, "append_kpi", written.append)
-    monkeypatch.setattr(evaluation.speed, "append", written.append)
+    monkeypatch.setattr(evaluation.speed, "append", (written if speed_rows is None else speed_rows).append)
     evaluation.main()
     return written
 
@@ -710,7 +713,22 @@ def test_eval_stages_are_listed_in_scan_order():
         "stages": {
             "verify": {"p50_ms": 6.4},
             "decode": {"p50_ms": 3.0},
-            "words": {"p50_ms": 70.5},
+            "words": {"p50_ms": 70.4},
+            "light": {"p50_ms": 70.6},
         }
     }
-    assert evaluation.speed_row(result, "x")["stages_p50"] == "decode:3,words:70,verify:6"
+    assert evaluation.speed_row(result, "x")["stages_p50"] == "decode:3,words:70,verify:6,light:71"
+
+
+def test_kpi_with_no_timed_query_writes_the_recognition_row_only(monkeypatch, tmp_path):
+    speeds: list[dict] = []
+    untimed = _result() | {"queries": [{"outcome": "error"}]}
+    rows = _run_main(monkeypatch, tmp_path, ["--synthetic", "1", "--kpi", "x"], result=untimed, speed_rows=speeds)
+    assert len(rows) == 1 and rows[0]["stage"] == "x"
+    assert speeds == []
+
+
+def test_without_kpi_neither_row_is_written(monkeypatch, tmp_path):
+    speeds: list[dict] = []
+    assert _run_main(monkeypatch, tmp_path, ["--synthetic", "1"], result=_timed_result(), speed_rows=speeds) == []
+    assert speeds == []

@@ -41,6 +41,7 @@ lead_time_hours = 24
 scan_p50_ms = 100       # recognised scans, server side (#219)
 ci_failure_rate = 0.10
 flaky_rate = 0.05
+test_time_s = 600       # all test suites, summed
 
 [ceo]
 monthly_cost_usd = 0

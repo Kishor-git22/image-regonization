@@ -183,7 +183,7 @@ def _jobs_of(base: str, runs: list[dict], token: str) -> dict:
     for run in runs:
         try:
             jobs[run["id"]] = _paged(f"{base}/actions/runs/{int(run['id'])}/jobs?per_page=100", token, key="jobs")
-        except (urllib.error.URLError, TimeoutError) as error:
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, KeyError) as error:
             print(f"jobs of CI run {int(run['id'])} skipped: {type(error).__name__}", file=sys.stderr)
     return jobs
 
@@ -382,7 +382,11 @@ def upsert_daily(rows: list[dict], new: list[dict], keys: tuple[str, ...]) -> li
 
 
 def _num(value: str | None) -> float | None:
-    return float(value) if value not in (None, "") else None
+    """A CSV cell as a number; empty or unreadable cells (a hand edit, "n/a") count as missing."""
+    try:
+        return float(value) if value not in (None, "") else None
+    except ValueError:
+        return None
 
 
 def median(values: list[float]) -> float | None:
@@ -426,7 +430,8 @@ def tool_stats(steps: list[dict]) -> list[dict]:
 def live_rows(speed: list[dict]) -> list[dict]:
     """Live phone rows with a recognised p50, oldest first."""
     return sorted(
-        (r for r in speed if r.get("source") in LIVE_SOURCES and r.get("match_p50_ms")), key=lambda r: r["at"]
+        (r for r in speed if r.get("source") in LIVE_SOURCES and _num(r.get("match_p50_ms")) is not None),
+        key=lambda r: r.get("at", ""),
     )
 
 
@@ -438,12 +443,12 @@ def latest_speed(speed: list[dict]) -> float | None:
 
 def before_after(speed: list[dict]) -> str | None:
     """First vs newest live session, both with enough recognised scans; None when not comparable."""
-    rows = [r for r in live_rows(speed) if int(r.get("matched") or 0) >= MIN_COMPARE_SCANS]
+    rows = [r for r in live_rows(speed) if (_num(r.get("matched")) or 0) >= MIN_COMPARE_SCANS]
     if len(rows) < 2:
         return None
     first, last = rows[0], rows[-1]
-    before, after = float(first["match_p50_ms"]), float(last["match_p50_ms"])
-    if before <= 0:
+    before, after = _num(first["match_p50_ms"]), _num(last["match_p50_ms"])
+    if before is None or after is None or before <= 0:
         return None
     return (
         f"Live phone scans, recognised p50: **{before:,.0f} ms → {after:,.0f} ms** ({(after - before) / before:+.0%}), "
@@ -637,12 +642,16 @@ def weekly_tool_series(steps: list[dict], group: str, start: date, since: date) 
 
 
 def speed_chart(speed: list[dict], target: float | None) -> str:
-    rows = sorted(speed, key=lambda r: r["at"])
-    labels = [f"{i} · {r['date'][5:]}" for i, r in enumerate(rows, 1)]
+    rows = sorted(speed, key=lambda r: r.get("at", ""))
+    labels = [f"{i} · {r.get('date', '')[5:]}" for i, r in enumerate(rows, 1)]
     pairs = list(zip(labels, rows, strict=True))
 
     def points(column: str, live: bool) -> list[tuple[str, float]]:
-        return [(lab, float(r[column])) for lab, r in pairs if r.get(column) and (r["source"] in LIVE_SOURCES) == live]
+        return [
+            (lab, value)
+            for lab, r in pairs
+            if (value := _num(r.get(column))) is not None and (r.get("source") in LIVE_SOURCES) == live
+        ]
 
     series = {
         "Phone, recognised p50": points("match_p50_ms", True),

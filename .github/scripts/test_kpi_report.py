@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -590,3 +591,39 @@ def test_a_bad_speed_row_cannot_break_the_report():
     section = "\n".join(kpi.speed_section([rows[0], broken], {}))
     assert "verify 6 ms" in section and "light" not in section and "a \\| b" in section
     assert kpi.before_after([rows[0] | {"match_p50_ms": "0"}, rows[1]]) is None
+
+
+@pytest.mark.parametrize("error", [json.JSONDecodeError("cut short", "{", 1), KeyError("jobs")])
+def test_a_run_with_an_unreadable_jobs_reply_is_skipped(monkeypatch, capsys, error):
+    def paged(path, token, key=None):
+        if key == "workflow_runs":
+            return [{"id": 1, "status": "completed"}]
+        if "/jobs" in path:
+            raise error
+        return []
+
+    monkeypatch.setattr(kpi, "_paged", paged)
+    assert kpi.fetch("owner/repo", "token")["jobs"] == {}
+    assert f"jobs of CI run 1 skipped: {type(error).__name__}" in capsys.readouterr().err
+
+
+def test_speed_rows_with_no_source_or_unreadable_numbers_are_left_out():
+    import csv
+    import io
+
+    rows = list(csv.DictReader(io.StringIO(SPEED_CSV)))
+    no_source = {k: v for k, v in rows[1].items() if k != "source"}
+    unreadable = rows[1] | {"match_p50_ms": "n/a", "matched": "many"}
+    all_bad = rows[1] | {column: "n/a" for column in rows[1] if column.endswith("_ms")}
+    points = kpi.speed_chart([rows[0], no_source, all_bad], 100).count("<circle")
+    assert points == kpi.speed_chart([rows[0], no_source], 100).count("<circle")  # the bad row draws nothing
+    assert kpi.live_rows([no_source, unreadable]) == []
+    assert kpi.before_after([unreadable, rows[1]]) is None
+    assert kpi._num("12.0") == 12.0 and kpi._num("n/a") is None and kpi._num("") is None
+
+
+def test_the_summed_test_time_has_a_target():
+    targets = kpi.load_settings(REAL_SETTINGS)["targets"]
+    assert targets["test_time_s"] == 600
+    assert kpi.status("test_time", 300.0, targets) == "🟢"
+    assert kpi.status("test_time", 900.0, targets) == "🔴"

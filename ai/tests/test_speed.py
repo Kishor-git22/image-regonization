@@ -1,6 +1,7 @@
 """Scan speed rows for docs/kpi/speed.csv, from the API's activity log or an evaluation."""
 
 import csv
+import time
 from datetime import UTC, datetime
 
 import pytest
@@ -156,11 +157,12 @@ def test_an_empty_window_is_an_error(log):
         speed.main(["phone", "--since", "2030-01-01", "--label", "x", "--log", str(log)])
 
 
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="needs time.tzset (POSIX)")
 def test_a_row_is_dated_by_its_last_scan_in_utc(log, monkeypatch):
     monkeypatch.setenv("TZ", "Asia/Kolkata")
-    import time
-
     time.tzset()
+    if time.localtime(0).tm_gmtoff != 19800:
+        pytest.skip("no tz database entry for Asia/Kolkata")
     try:
         new = speed.row("phone", "x", speed.read_scans(log, "2026-12-07", "2026-12-07 23:59"))
     finally:
@@ -197,3 +199,27 @@ def test_window_times_are_written_the_way_the_log_writes_them(given, kept):
 def test_a_window_time_that_is_not_a_date_is_refused(log):
     with pytest.raises(SystemExit):
         speed.main(["phone", "--since", "yesterday", "--label", "x", "--log", str(log)])
+
+
+def test_scans_with_no_time_are_dated_now():
+    before = datetime.now(UTC).replace(microsecond=0)
+    new = speed.row("phone", "x", [{"matched": True, "ms": 5, "stages": {}}])
+    stamp = datetime.strptime(new["at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    assert before <= stamp <= datetime.now(UTC)
+
+
+@pytest.mark.parametrize(
+    ("since", "until", "kept"),
+    [
+        ("2026-12-07", "2026-12-07", [378, 270, 1600, 1696]),  # a date-only until takes the whole day
+        ("2026-12-07 11:15:30", None, [270, 1600, 1696, 150]),  # a scan exactly at since counts
+        ("2026-12-07", "2026-12-07 23:59:59", [378, 270, 1600, 1696]),  # the next day is outside
+    ],
+)
+def test_window_edges(log, since, until, kept):
+    assert [s["ms"] for s in speed.read_scans(log, since, until)] == kept
+
+
+def test_a_scan_with_an_unexpected_stage_name_keeps_its_time_without_stages():
+    line = "2026-12-07 11:14:58 event=scan result=match artwork=aic:1 status=200 ms=378 stages=low_res:12"
+    assert speed.parse_scan(line) == {"at": "2026-12-07 11:14:58", "matched": True, "ms": 378, "stages": {}}
