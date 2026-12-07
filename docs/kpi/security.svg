@@ -14,8 +14,8 @@
 <text x="48.0" y="236" text-anchor="middle" fill="#555">23 Nov</text>
 <text x="336.0" y="236" text-anchor="middle" fill="#555">30 Nov</text>
 <text x="624.0" y="236" text-anchor="end" fill="#555">07 Dec</text>
-<path d="M48.0,198.2 L336.0,203.6 L624.0,209.1" fill="none" stroke="#2f6fdf" stroke-width="2"/>
-<circle cx="48.0" cy="198.2" r="3" fill="#2f6fdf"/>
+<path d="M48.0,195.5 L336.0,203.6 L624.0,209.1" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+<circle cx="48.0" cy="195.5" r="3" fill="#2f6fdf"/>
 <circle cx="336.0" cy="203.6" r="3" fill="#2f6fdf"/>
 <circle cx="624.0" cy="209.1" r="3" fill="#2f6fdf"/>
 <rect x="48" y="246" width="10" height="10" fill="#2f6fdf"/>
