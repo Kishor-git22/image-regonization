@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { Image } from 'react-native';
 
 import App from '../../App';
-import { HOLD_MS } from '../autoFrame/useAutoCapture';
+import { HOLD_MS, SAME_ARTWORK_WAIT_MS } from '../autoFrame/useAutoCapture';
+import { DEV_SAMPLES } from '../devSamples';
 import { ScanError, scan } from '../api';
 import { uploadArtworks } from '../uploads';
 import { prepareForUpload } from '../photo';
@@ -304,6 +305,54 @@ describe('Hands-free after a scan', () => {
     await view.rerender(<App />);
     expect(ring()).not.toBeNull();
     expect(await screen.findByText('No match', {}, { timeout: HOLD_MS * 5 })).toBeTruthy();
+    expect(scan).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('Hands-free in front of a screen that does not move', () => {
+  const wheatField = DEV_SAMPLES[0].result;
+  const other = DEV_SAMPLES[3].result;
+  const autoCapture = { timeout: (SAME_ARTWORK_WAIT_MS + HOLD_MS) * 2 };
+
+  beforeEach(() => jest.mocked(scan).mockReset());
+
+  async function scanThenReopen() {
+    jest.mocked(loadSettings).mockResolvedValue(settings);
+    await render(<App />);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Hands-free' }));
+    await fireEvent.press(screen.getByLabelText('Scan'));
+    expect(await screen.findByText('Wheat Field with Cypresses')).toBeTruthy();
+    mockAuto.state = 'perfect'; // the camera reopens facing the screen, which never moves
+    await fireEvent.press(screen.getByText('Scan another'));
+    expect(await screen.findByRole('radio', { name: 'Hands-free' })).toBeChecked();
+    expect(screen.queryByTestId('capture-ring')).toBeNull();
+  }
+
+  it('captures the next artwork shown in the same place, without a tap', async () => {
+    jest.mocked(scan).mockResolvedValueOnce(wheatField).mockResolvedValueOnce(other);
+    await scanThenReopen();
+    expect(await screen.findByText('Sample with a missing image', {}, autoCapture)).toBeTruthy();
+    expect(scan).toHaveBeenCalledTimes(2);
+  }, 15_000);
+
+  it('stays on the camera when the capture is the artwork just shown', async () => {
+    jest.mocked(scan).mockResolvedValue(wheatField);
+    await scanThenReopen();
+    await waitFor(() => expect(scan).toHaveBeenCalledTimes(2), autoCapture);
+    expect(await screen.findByRole('radio', { name: 'Hands-free' })).toBeChecked();
+    expect(screen.queryByText('Wheat Field with Cypresses')).toBeNull();
+    expect(screen.queryByText('Scan another')).toBeNull();
+  }, 15_000);
+
+  it('shows the result of a tap even when it is the artwork just shown', async () => {
+    jest.mocked(loadSettings).mockResolvedValue(settings);
+    jest.mocked(scan).mockResolvedValue(wheatField);
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    expect(await screen.findByText('Wheat Field with Cypresses')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Scan another'));
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    expect(await screen.findByText('Wheat Field with Cypresses')).toBeTruthy();
     expect(scan).toHaveBeenCalledTimes(2);
   });
 });

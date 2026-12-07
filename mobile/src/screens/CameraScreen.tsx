@@ -31,7 +31,8 @@ import { FrameModePicker } from './FrameModePicker';
 interface CameraScreenBaseProps {
   busy: string | null;
   error: string | null;
-  onCapture: (photo: Photo, crop: ReturnType<typeof cropForFrame>) => void;
+  /** `auto` is true when Hands-free took the photo, false for a tap on the shutter. */
+  onCapture: (photo: Photo, crop: ReturnType<typeof cropForFrame>, auto: boolean) => void;
   onSettings: () => void;
   /** Opens the galleries map; the button is hidden when this is missing or switched off. */
   onGalleries?: () => void;
@@ -39,6 +40,8 @@ interface CameraScreenBaseProps {
   banner?: ReactNode;
   /** After a scan: Hands-free waits for the visitor to move to a new artwork before it captures again. */
   waitForNewArtwork?: boolean;
+  /** Hands-free's last capture was the artwork just shown: keep trying while the shot stays perfect. */
+  sameArtwork?: boolean;
 }
 
 /** The frame mode, kept by the parent so it survives leaving the camera (for example to see a result); both or neither. */
@@ -46,7 +49,7 @@ type FrameModeProps = { mode: FrameMode; onModeChange: (mode: FrameMode) => void
 
 type CameraScreenProps = CameraScreenBaseProps & FrameModeProps;
 
-export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, banner, waitForNewArtwork, mode: chosenMode, onModeChange }: CameraScreenProps) {
+export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, banner, waitForNewArtwork, sameArtwork = false, mode: chosenMode, onModeChange }: CameraScreenProps) {
   const { hasPermission, requestPermission } = useCameraPermission();
   // The multi-lens camera where there is one: 0.5× (ultra-wide) to zoom out, switching lenses smoothly as it zooms.
   // A phone with a single lens still gets its normal back camera.
@@ -167,7 +170,7 @@ export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, 
     };
   }, [range]);
 
-  async function capture() {
+  async function capture(automatic = false) {
     setCaptureError(null);
     try {
       const file = await photoOutput.capturePhotoToFile({}, {});
@@ -180,7 +183,7 @@ export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, 
       const cropUsable = view && !(autoOn && gliding);
       const frame = view ? currentFrame(view, mode, autoRect) : null;
       const area = view && frame && autoOn && auto.state !== 'perfect' ? widen(frame, view) : frame;
-      onCapture(photo, cropUsable && view && area ? cropForFrame(photo, view, area) : null);
+      onCapture(photo, cropUsable && view && area ? cropForFrame(photo, view, area) : null, automatic);
     } catch {
       setCaptureError('The photo could not be taken. Try again.');
     }
@@ -192,8 +195,9 @@ export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, 
     state: auto.state,
     // Never while the zoom moves: the frame is from before the zoom, and the shot is not settled.
     busy: !!busy || gliding,
-    onCapture: () => void capture(),
+    onCapture: () => void capture(true),
     waitForNewArtwork,
+    keepWatching: sameArtwork,
   });
 
   if (!hasPermission) {
@@ -220,7 +224,15 @@ export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, 
 
   const message = error ?? captureError;
   const frame = view ? currentFrame(view, mode, autoRect) : null;
-  const hint = autoCapture.counting ? 'The frame is perfect — hold still…' : autoOn ? hintForAuto(auto.state) : hintFor(mode);
+  const hint = autoCapture.counting
+    ? 'The frame is perfect — hold still…'
+    : autoCapture.waiting
+      ? sameArtwork
+        ? 'Same artwork — point at the next one'
+        : 'Hands-free: waiting for the next artwork…'
+      : autoOn
+        ? hintForAuto(auto.state)
+        : hintFor(mode);
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <View style={styles.topBar}>
@@ -296,7 +308,7 @@ export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, 
           accessibilityRole="button"
           accessibilityLabel="Scan"
           accessibilityState={{ busy: !!busy, disabled: !!busy }}
-          onPress={capture}
+          onPress={() => void capture()}
           disabled={!!busy}
           style={({ pressed }) => [styles.shutterRing, pressed && styles.shutterPressed]}
         >

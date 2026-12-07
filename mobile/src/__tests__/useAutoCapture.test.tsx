@@ -1,9 +1,9 @@
 import { act, renderHook } from '@testing-library/react-native';
 
 import type { AutoState } from '../autoFrame/judge';
-import { HOLD_MS, useAutoCapture } from '../autoFrame/useAutoCapture';
+import { HOLD_MS, SAME_ARTWORK_RETRIES, SAME_ARTWORK_WAIT_MS, useAutoCapture } from '../autoFrame/useAutoCapture';
 
-type Props = { enabled: boolean; state: AutoState; busy: boolean; onCapture: () => void; waitForNewArtwork?: boolean };
+type Props = { enabled: boolean; state: AutoState; busy: boolean; onCapture: () => void; waitForNewArtwork?: boolean; keepWatching?: boolean };
 
 // The first render loads React Native's animation code; on a busy CI machine that alone can pass Jest's 5 s default.
 jest.setTimeout(15_000);
@@ -125,5 +125,70 @@ describe('after a scan (waitForNewArtwork)', () => {
     await rerender({ ...props, waitForNewArtwork: true, state: 'perfect' });
     await act(async () => jest.advanceTimersByTime(HOLD_MS));
     expect(onCapture).toHaveBeenCalledTimes(2);
+  });
+
+  it('captures anyway, once, when the shot stays perfect (a screen where the next artwork appears in place)', async () => {
+    const { result, onCapture } = await setup({ waitForNewArtwork: true });
+    expect(result.current.waiting).toBe(true);
+    await act(async () => jest.advanceTimersByTime(SAME_ARTWORK_WAIT_MS - 1));
+    expect(onCapture).not.toHaveBeenCalled();
+    await act(async () => jest.advanceTimersByTime(1));
+    expect(result.current.waiting).toBe(false);
+    expect(result.current.counting).toBe(true);
+    await act(async () => jest.advanceTimersByTime(HOLD_MS));
+    expect(onCapture).toHaveBeenCalledTimes(1);
+    for (let step = 0; step < 6; step += 1) await act(async () => jest.advanceTimersByTime(SAME_ARTWORK_WAIT_MS));
+    expect(onCapture).toHaveBeenCalledTimes(1);
+  });
+
+  it('restarts the wait when the shot moves before it ends', async () => {
+    const { rerender, onCapture, props } = await setup({ waitForNewArtwork: true, state: 'searching' });
+    await rerender({ ...props, state: 'perfect' });
+    await act(async () => jest.advanceTimersByTime(SAME_ARTWORK_WAIT_MS - 500));
+    await rerender({ ...props, state: 'adjusting' });
+    await act(async () => jest.advanceTimersByTime(SAME_ARTWORK_WAIT_MS * 2));
+    expect(onCapture).not.toHaveBeenCalled();
+  });
+
+  it('does not wait-and-capture while a scan is running', async () => {
+    const { onCapture } = await setup({ waitForNewArtwork: true, busy: true });
+    for (let step = 0; step < 6; step += 1) await act(async () => jest.advanceTimersByTime(SAME_ARTWORK_WAIT_MS));
+    expect(onCapture).not.toHaveBeenCalled();
+  });
+
+  it('with keepWatching, keeps trying every wait while the same artwork stays in view', async () => {
+    const { rerender, onCapture, props } = await setup({ waitForNewArtwork: true });
+    await act(async () => jest.advanceTimersByTime(SAME_ARTWORK_WAIT_MS));
+    await act(async () => jest.advanceTimersByTime(HOLD_MS));
+    expect(onCapture).toHaveBeenCalledTimes(1);
+    // The parent found it was the artwork just shown.
+    await rerender({ ...props, busy: true, keepWatching: true });
+    await rerender({ ...props, keepWatching: true });
+    await act(async () => jest.advanceTimersByTime(SAME_ARTWORK_WAIT_MS));
+    await act(async () => jest.advanceTimersByTime(HOLD_MS));
+    expect(onCapture).toHaveBeenCalledTimes(2);
+  });
+
+  it('is not waiting when the camera opens fresh', async () => {
+    const { result } = await setup();
+    expect(result.current.waiting).toBe(false);
+  });
+
+  it(`stops after ${SAME_ARTWORK_RETRIES} retries of the same artwork, until the shot is lost and found again`, async () => {
+    const { rerender, onCapture, props } = await setup({ waitForNewArtwork: true });
+    const cycle = async () => {
+      await act(async () => jest.advanceTimersByTime(SAME_ARTWORK_WAIT_MS));
+      await act(async () => jest.advanceTimersByTime(HOLD_MS));
+      // The scan runs, comes back the same artwork, and the camera keeps watching.
+      await rerender({ ...props, busy: true, keepWatching: true });
+      await rerender({ ...props, keepWatching: true });
+    };
+    for (let step = 0; step < SAME_ARTWORK_RETRIES + 3; step += 1) await cycle();
+    expect(onCapture).toHaveBeenCalledTimes(1 + SAME_ARTWORK_RETRIES);
+    // The visitor moves on and locks onto something: it captures again.
+    await rerender({ ...props, keepWatching: true, state: 'searching' });
+    await rerender({ ...props, keepWatching: true, state: 'perfect' });
+    await act(async () => jest.advanceTimersByTime(HOLD_MS));
+    expect(onCapture).toHaveBeenCalledTimes(2 + SAME_ARTWORK_RETRIES);
   });
 });
