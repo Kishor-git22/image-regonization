@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.30.7](https://github.com/Kishor-git22/image-regonization/compare/v1.30.6...v1.30.7) (2026-12-07)
+
+
+### Bug Fixes
+
+* **kpi:** skip unreadable speed rows and job replies; add test time target ([f467d21](https://github.com/Kishor-git22/image-regonization/commit/f467d21954e863d8e311b86e857314f3252b14f1))
+* **mobile:** Hands-free re-arms and skips the same artwork ([f04fb0e](https://github.com/Kishor-git22/image-regonization/commit/f04fb0e2a7118ab577af1d6d7fd70652c4e1fc21))
+* **mobile:** Hands-free re-arms and skips the same artwork ([fcbb560](https://github.com/Kishor-git22/image-regonization/commit/fcbb56000598319ab938b82d15cd7d58abf739b6)), closes [#239](https://github.com/Kishor-git22/image-regonization/issues/239)
+
+
+### Performance
+
+* **mobile:** log scan timing in dev builds ([36c861c](https://github.com/Kishor-git22/image-regonization/commit/36c861c86c0774fcbf0ff12d55c7dcfc690330cb))
+* **mobile:** log scan timing in dev builds ([85b972e](https://github.com/Kishor-git22/image-regonization/commit/85b972e69abd619ed65d02e225332673db7d5784)), closes [#241](https://github.com/Kishor-git22/image-regonization/issues/241)
+* **mobile:** time scans only in dev builds; tighten timing tests ([2bf7d0f](https://github.com/Kishor-git22/image-regonization/commit/2bf7d0f0fe4b2f5a0e9f396da2c219631bc9483b))
+
+
+### Maintenance
+
+* **kpi:** track scan speed, tool and test times, failure and flaky rates ([c21b127](https://github.com/Kishor-git22/image-regonization/commit/c21b1277664e925e910910f2d2c3b941e27df580))
+* **kpi:** track scan speed, tool and test times, failure and flaky rates ([a941149](https://github.com/Kishor-git22/image-regonization/commit/a941149b04848444e8d6f28bb0ba90f90cd5a008)), closes [#240](https://github.com/Kishor-git22/image-regonization/issues/240)
+* **kpi:** update the KPI report ([f258ee5](https://github.com/Kishor-git22/image-regonization/commit/f258ee5be5eb83031a5c7769dbfbf9c7c802b87d))
+* **kpi:** update the KPI report ([614ae07](https://github.com/Kishor-git22/image-regonization/commit/614ae078922cf7d41c769d12d25e7823d1eaf400))
+* **kpi:** update the KPI report ([bbdd28b](https://github.com/Kishor-git22/image-regonization/commit/bbdd28bd7cb2493d4fe800e0eac1c009d0cf88fc))
+
 ## [1.30.6](https://github.com/Kishor-git22/image-regonization/compare/v1.30.5...v1.30.6) (2026-12-06)
 
 
