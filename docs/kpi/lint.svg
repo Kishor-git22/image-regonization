@@ -26,8 +26,8 @@
 <circle cx="624.0" cy="220.0" r="3" fill="#c2410c"/>
 <rect x="155" y="246" width="10" height="10" fill="#c2410c"/>
 <text x="169" y="255" fill="#333">Ruff lint</text>
-<path d="M48.0,99.2 L336.0,50.9 L624.0,50.9" fill="none" stroke="#15803d" stroke-width="2"/>
-<circle cx="48.0" cy="99.2" r="3" fill="#15803d"/>
+<path d="M48.0,123.4 L336.0,50.9 L624.0,50.9" fill="none" stroke="#15803d" stroke-width="2"/>
+<circle cx="48.0" cy="123.4" r="3" fill="#15803d"/>
 <circle cx="336.0" cy="50.9" r="3" fill="#15803d"/>
 <circle cx="624.0" cy="50.9" r="3" fill="#15803d"/>
 <rect x="248" y="246" width="10" height="10" fill="#15803d"/>
