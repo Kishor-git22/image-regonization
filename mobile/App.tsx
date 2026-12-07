@@ -18,6 +18,7 @@ import { SettingsScreen } from './src/screens/SettingsScreen';
 import { UploadScreen } from './src/screens/UploadScreen';
 import { type Settings, loadSettings, saveSettings } from './src/settings';
 import { styles } from './src/theme';
+import { startScanTimer } from './src/scanTiming';
 import { useScanQueue } from './src/useScanQueue';
 
 // Sample results for the development-only preview; left out of release builds.
@@ -80,15 +81,19 @@ export default function App() {
     setHasScanned(true);
     setError(null);
     let small: Photo | null = null;
+    const timer = startScanTimer();
     try {
       setBusy('Preparing the photo…');
       small = await prepareForUpload(photo, crop);
+      timer.prepared();
       setBusy('Sending to ArtLens… this can take a while on a weak signal');
       const labels = await deviceHeaders();
       setDevice(labels);
       const answer = await scan(small, settings, { device: labels });
+      timer.answered();
       setResult(answer);
       setScreen('result');
+      requestAnimationFrame(() => timer.shown(answer));
     } catch (failure: unknown) {
       if (queue.enabled && small && shouldQueue(failure)) {
         await queue.keep(small).then(

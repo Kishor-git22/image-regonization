@@ -307,3 +307,28 @@ describe('Hands-free after a scan', () => {
     expect(scan).toHaveBeenCalledTimes(2);
   });
 });
+
+it('logs the phone-side timing of a scan once the result is shown', async () => {
+  const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+  jest.mocked(loadSettings).mockResolvedValue(settings);
+  jest.mocked(scan).mockResolvedValue({ status: 'no_match' });
+  await render(<App />);
+  await fireEvent.press(await screen.findByLabelText('Scan'));
+  expect(await screen.findByText('No match')).toBeTruthy();
+  await waitFor(() =>
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/^scan timing result=no_match prepare=\d+ms request=\d+ms shown=\d+ms total=\d+ms$/)),
+  );
+  log.mockRestore();
+});
+
+it('logs no timing when a scan fails', async () => {
+  mockQueue.enabled = false;
+  const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+  jest.mocked(loadSettings).mockResolvedValue(settings);
+  jest.mocked(scan).mockRejectedValue(new ScanError('No connection to ArtLens at x.', true));
+  await render(<App />);
+  await fireEvent.press(await screen.findByLabelText('Scan'));
+  expect(await screen.findByText('No connection to ArtLens at x.')).toBeTruthy();
+  expect(log).not.toHaveBeenCalledWith(expect.stringContaining('scan timing'));
+  log.mockRestore();
+});
