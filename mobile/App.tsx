@@ -93,7 +93,7 @@ export default function App() {
       timer.answered();
       setResult(answer);
       setScreen('result');
-      requestAnimationFrame(() => timer.shown(answer));
+      if (__DEV__) requestAnimationFrame(() => timer.shown(answer));
     } catch (failure: unknown) {
       if (queue.enabled && small && shouldQueue(failure)) {
         await queue.keep(small).then(
