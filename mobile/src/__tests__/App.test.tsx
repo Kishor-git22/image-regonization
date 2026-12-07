@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Image } from 'react-native';
 
 import App from '../../App';
@@ -314,12 +314,14 @@ describe('Hands-free in front of a screen that does not move', () => {
   const artwork = (id: string, title: string) => ({ ...sample.artwork, id, title });
   const shown: ScanResult = { status: 'match', artwork: artwork('aic:1', 'The artwork on screen'), artist: null, duplicates: [] };
   const next: ScanResult = { status: 'match', artwork: artwork('aic:2', 'The next artwork'), artist: null, duplicates: [] };
-  // Real time: under fake timers the camera's animations never settle. The hook's own tests
-  // check the wait and retry timing on a fake clock; these check the App's decisions.
-  const autoCapture = { timeout: (SAME_ARTWORK_WAIT_MS + HOLD_MS) * 2 };
-
-  jest.setTimeout(20_000);
   beforeEach(() => jest.mocked(scan).mockReset());
+  afterEach(() => jest.useRealTimers());
+  // The same-artwork wait and the hold run on a fake clock. Animation frames stay real, or the
+  // camera's animations never settle.
+  const waitOut = () =>
+    act(async () => {
+      jest.advanceTimersByTime(SAME_ARTWORK_WAIT_MS + HOLD_MS);
+    });
 
   async function scanThenReopen(firstTitle = 'The artwork on screen') {
     jest.mocked(loadSettings).mockResolvedValue(settings);
@@ -328,6 +330,7 @@ describe('Hands-free in front of a screen that does not move', () => {
     await fireEvent.press(screen.getByLabelText('Scan'));
     expect(await screen.findByText(firstTitle)).toBeTruthy();
     mockAuto.state = 'perfect'; // the camera reopens facing the screen, which never moves
+    jest.useFakeTimers({ doNotFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'nextTick', 'setImmediate', 'queueMicrotask'] });
     await fireEvent.press(screen.getByText('Scan another'));
     expect(await screen.findByRole('radio', { name: 'Hands-free' })).toBeChecked();
     expect(screen.queryByTestId('capture-ring')).toBeNull();
@@ -336,14 +339,16 @@ describe('Hands-free in front of a screen that does not move', () => {
   it('captures the next artwork shown in the same place, without a tap', async () => {
     jest.mocked(scan).mockResolvedValueOnce(shown).mockResolvedValueOnce(next);
     await scanThenReopen();
-    expect(await screen.findByText('The next artwork', {}, autoCapture)).toBeTruthy();
+    await waitOut();
+    expect(await screen.findByText('The next artwork')).toBeTruthy();
     expect(scan).toHaveBeenCalledTimes(2);
   });
 
   it('stays on the camera when the capture is the artwork just shown', async () => {
     jest.mocked(scan).mockResolvedValue(shown);
     await scanThenReopen();
-    await waitFor(() => expect(scan).toHaveBeenCalledTimes(2), autoCapture);
+    await waitOut();
+    await waitFor(() => expect(scan).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole('radio', { name: 'Hands-free' })).toBeChecked();
     expect(screen.queryByText('The artwork on screen')).toBeNull();
     expect(screen.queryByText('Scan another')).toBeNull();
@@ -352,13 +357,15 @@ describe('Hands-free in front of a screen that does not move', () => {
   it('shows a miss that follows a match', async () => {
     jest.mocked(scan).mockResolvedValueOnce(shown).mockResolvedValueOnce({ status: 'no_match' });
     await scanThenReopen();
-    expect(await screen.findByText('No match', {}, autoCapture)).toBeTruthy();
+    await waitOut();
+    expect(await screen.findByText('No match')).toBeTruthy();
   });
 
   it('shows a match that follows a miss', async () => {
     jest.mocked(scan).mockResolvedValueOnce({ status: 'no_match' }).mockResolvedValueOnce(shown);
     await scanThenReopen('No match');
-    expect(await screen.findByText('The artwork on screen', {}, autoCapture)).toBeTruthy();
+    await waitOut();
+    expect(await screen.findByText('The artwork on screen')).toBeTruthy();
   });
 
   it('after the same artwork, keeps watching and explains a failed scan', async () => {
@@ -369,7 +376,10 @@ describe('Hands-free in front of a screen that does not move', () => {
       .mockResolvedValueOnce(shown)
       .mockRejectedValueOnce(new ScanError('No connection to ArtLens at x.', true));
     await scanThenReopen();
-    expect(await screen.findByText('No connection to ArtLens at x.', {}, { timeout: (SAME_ARTWORK_WAIT_MS + HOLD_MS) * 3 })).toBeTruthy();
+    await waitOut();
+    await waitFor(() => expect(scan).toHaveBeenCalledTimes(2));
+    await waitOut();
+    expect(await screen.findByText('No connection to ArtLens at x.')).toBeTruthy();
     expect(scan).toHaveBeenCalledTimes(3);
     expect(screen.queryByText('The artwork on screen')).toBeNull();
   });
