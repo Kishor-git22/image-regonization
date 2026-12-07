@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.30.8](https://github.com/Kishor-git22/image-regonization/compare/v1.30.7...v1.30.8) (2026-12-07)
+
+
+### Maintenance
+
+* **deps:** bump actions/setup-node from 7.1.0 to 7.2.0 ([d72d86b](https://github.com/Kishor-git22/image-regonization/commit/d72d86b31870be097119459d1a909a2d96df236f))
+* **deps:** bump anthropics/claude-code-action from 1.0.290 to 1.0.294 ([6203c62](https://github.com/Kishor-git22/image-regonization/commit/6203c629efbdf60445d0cc6a993850eb1e156aa3))
+* **deps:** bump astral-sh/setup-uv from 10.4.0 to 10.4.2 ([d1e83b9](https://github.com/Kishor-git22/image-regonization/commit/d1e83b9400ee6fc36318fea66f6f5a8fed2e1f17))
+* **deps:** bump the runtime-patch-minor group with 2 updates ([ecfaa3f](https://github.com/Kishor-git22/image-regonization/commit/ecfaa3f11a4c9b876d984ffbc2103a33b2c3f327))
+* **deps:** update uvicorn[standard] requirement ([2e29523](https://github.com/Kishor-git22/image-regonization/commit/2e2952330db2b1c34e206d1dd837af73710715cf))
+* **deps:** update uvicorn[standard] requirement from &gt;=0.54.0 to &gt;=0.55.0 ([c415fac](https://github.com/Kishor-git22/image-regonization/commit/c415fac1ed7a6541df52b1d0b74348447fdabea7))
+* **kpi:** update the KPI report ([4f03479](https://github.com/Kishor-git22/image-regonization/commit/4f03479c52c33149393cd64fe681bdb6c87a3a43))
+* **kpi:** update the KPI report ([76775ac](https://github.com/Kishor-git22/image-regonization/commit/76775ac2fdf346483503ffd0b453bdde7825dd40))
+* **kpi:** update the KPI report ([4682111](https://github.com/Kishor-git22/image-regonization/commit/4682111ddc3114670e5ac7598884a4db1aa7d4f9))
+* **kpi:** update the KPI report ([12b52d4](https://github.com/Kishor-git22/image-regonization/commit/12b52d436a1177ec468424e372077fcc32d15efe))
+
 ## [1.30.7](https://github.com/Kishor-git22/image-regonization/compare/v1.30.6...v1.30.7) (2026-12-07)
 
 
