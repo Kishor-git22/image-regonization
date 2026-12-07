@@ -23,7 +23,7 @@
 <text x="451.2" y="236" text-anchor="middle" fill="#555">15</text>
 <text x="508.8" y="236" text-anchor="middle" fill="#555">17</text>
 <text x="566.4" y="236" text-anchor="middle" fill="#555">19</text>
-<text x="624.0" y="236" text-anchor="middle" fill="#555">21</text>
+<text x="624.0" y="236" text-anchor="end" fill="#555">21</text>
 <path d="M48.0,119.6 L76.8,126.1 L105.6,126.1 L134.4,138.2 L163.2,86.1 L192.0,85.5 L220.8,84.2 L249.6,93.3 L278.4,76.6 L307.2,74.7 L336.0,82.7 L364.8,74.7 L393.6,69.0 L422.4,66.7 L451.2,58.4 L480.0,59.9 L508.8,59.7 L537.6,55.6 L566.4,52.8 L595.2,52.8 L624.0,45.2" fill="none" stroke="#2f6fdf" stroke-width="2"/>
 <circle cx="48.0" cy="119.6" r="3" fill="#2f6fdf"/>
 <circle cx="76.8" cy="126.1" r="3" fill="#2f6fdf"/>

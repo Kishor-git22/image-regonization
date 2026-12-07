@@ -14,7 +14,9 @@ Writes:
   README.md                    only the part between the KPI markers
 
 Recognition figures come from docs/kpi/recognition.csv, which `artlens_ai.eval --kpi` appends
-to: the evaluation needs the image index, which only exists on a developer machine.
+to: the evaluation needs the image index, which only exists on a developer machine. Scan speed
+comes from docs/kpi/speed.csv (`artlens_ai.speed` and `eval --kpi`). CI tool and test-suite
+times come from each CI run's jobs and steps.
 """
 
 import argparse
@@ -27,8 +29,9 @@ import re
 import statistics
 import sys
 import tomllib
+import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -38,11 +41,12 @@ START_MARK = "<!-- KPI:START -->"
 END_MARK = "<!-- KPI:END -->"
 API = "https://api.github.com"
 PERIODS = ("daily", "weekly", "biweekly", "monthly")
-SECTIONS = ("ceo", "product", "api", "cto", "delivery")
+SECTIONS = ("ceo", "product", "speed", "api", "cto", "tools", "delivery")
 ENDPOINT = re.compile(r"@(?:app|router)\.(get|post|put|patch|delete)\(\s*\"([^\"]+)\"")
 METRICS = (
     "recall", "wrong_matches", "p95_ms", "catalog", "tests", "ci_pass_rate", "lead_time",
     "prs_merged", "releases", "change_failure_rate", "recovery_time", "issues_closed",
+    "scan_p50_ms", "test_time", "ci_failure_rate", "flaky_rate",
 )  # fmt: skip
 VIEWS = ("full", "angled", "screen", "partial", "zoomed", "cluttered", "oldcam")
 VIEW_LABELS = {"oldcam": "Old camera"}
@@ -50,6 +54,30 @@ SOURCE_DIRS = ("backend/artlens_api", "ai/artlens_ai")
 RELEASE_BOT_BRANCH = "release-please--"
 TEST_DIRS = ("backend/tests", "ai/tests", ".github/scripts")
 MAX_PAGES = 20
+# CI runs whose jobs and steps are fetched for tool and test times: one API call each.
+MAX_JOB_RUNS = 100
+# Each CI step we time, by step name: (group, label). "Lint" and "Dependency audit" exist in two
+# jobs, so the mobile job's are told apart in tool_for().
+TOOLS = {
+    "Formatting": ("Lint", "Ruff format"),
+    "Lint": ("Lint", "Ruff lint"),
+    "Type-check": ("Lint", "Mobile type-check"),
+    "Dependency audit": ("Security", "pip-audit"),
+    "Static analysis (bandit)": ("Security", "Bandit"),
+    "Scan pull request commits for secrets": ("Security", "Gitleaks"),
+    "Static analysis (Semgrep)": ("Security", "Semgrep"),
+    "Test api": ("Tests", "API tests"),
+    "Test ai": ("Tests", "AI tests"),
+    "Test ci": ("Tests", "CI script tests"),
+    "Tests (coverage threshold in package.json)": ("Tests", "Mobile tests"),
+    "Merge coverage and check the threshold": ("Tests", "Coverage merge"),
+}
+# Speed rows scanned live on a phone against the server. Evaluations run offline, so they are charted
+# and compared apart and never feed the README tile or the before/after line.
+LIVE_SOURCES = ("phone", "demo")
+# Fewer recognised scans than this on either side and the before/after line is left out.
+MIN_COMPARE_SCANS = 10
+MOBILE_TOOLS = {"Lint": ("Lint", "Mobile lint"), "Dependency audit": ("Security", "npm audit")}
 
 
 class SettingsError(ValueError):
@@ -149,14 +177,28 @@ def _paged(path: str, token: str, key: str | None = None) -> list[dict]:
     return items
 
 
+def _jobs_of(base: str, runs: list[dict], token: str) -> dict:
+    """Each run's jobs and steps. A run whose jobs cannot be read is left out, not the whole report."""
+    jobs = {}
+    for run in runs:
+        try:
+            jobs[run["id"]] = _paged(f"{base}/actions/runs/{int(run['id'])}/jobs?per_page=100", token, key="jobs")
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, KeyError) as error:
+            print(f"jobs of CI run {int(run['id'])} skipped: {type(error).__name__}", file=sys.stderr)
+    return jobs
+
+
 def fetch(repo: str, token: str) -> dict:
     """Everything the report needs from GitHub, as plain lists."""
     if not re.fullmatch(r"[\w-][\w.-]*/[\w-][\w.-]*", repo):
         raise ValueError("GITHUB_REPOSITORY must look like owner/name")
     base = f"/repos/{repo}"
+    runs = _paged(f"{base}/actions/workflows/ci.yml/runs?per_page=100", token, key="workflow_runs")
+    recent = [r for r in runs if r.get("status") == "completed"][:MAX_JOB_RUNS]
     return {
         "pulls": _paged(f"{base}/pulls?state=closed&per_page=100", token),
-        "runs": _paged(f"{base}/actions/workflows/ci.yml/runs?per_page=100", token, key="workflow_runs"),
+        "runs": runs,
+        "jobs": _jobs_of(base, recent, token),
         "issues": [i for i in _paged(f"{base}/issues?state=all&per_page=100", token) if "pull_request" not in i],
         "milestones": _paged(f"{base}/milestones?state=all&per_page=100", token),
         "releases": _paged(f"{base}/releases?per_page=100", token),
@@ -187,6 +229,39 @@ class Data:
     issues: list[dict]
     milestones: list[dict]
     releases: list[dict]
+    steps: list[dict] = field(default_factory=list)
+    timed_runs: int = 0
+
+
+def tool_for(job_name: str, step_name: str) -> tuple[str, str] | None:
+    """(group, label) of a CI step we time, or None for set-up steps."""
+    if "mobile" in job_name.lower() and step_name in MOBILE_TOOLS:
+        return MOBILE_TOOLS[step_name]
+    return TOOLS.get(step_name)
+
+
+def shape_steps(jobs: dict) -> list[dict]:
+    """Every timed CI step that passed or failed; skipped and cancelled ones say nothing."""
+    steps = []
+    for job_list in jobs.values():
+        for job in job_list:
+            for step in job.get("steps") or []:
+                tool = tool_for(job.get("name", ""), step.get("name", ""))
+                started, ended = _when(step.get("started_at")), _when(step.get("completed_at"))
+                if not tool or step.get("conclusion") not in ("success", "failure") or not started or not ended:
+                    continue
+                steps.append(
+                    {
+                        "at": started,
+                        "day": started.date(),
+                        "group": tool[0],
+                        "tool": tool[1],
+                        "ok": step["conclusion"] == "success",
+                        "seconds": max(0.0, (ended - started).total_seconds()),
+                    }
+                )
+    steps.sort(key=lambda s: s["at"])
+    return steps
 
 
 def shape(raw: dict) -> Data:
@@ -217,6 +292,8 @@ def shape(raw: dict) -> Data:
                 "day": started.date(),
                 "ok": run["conclusion"] == "success",
                 "main": run.get("head_branch") == "main" and run.get("event") == "push",
+                # Passed only on a re-run of the same commit: a flaky failure before it.
+                "flaky": run["conclusion"] == "success" and int(run.get("run_attempt") or 1) > 1,
                 "minutes": max(0.0, (ended - started).total_seconds() / 60),
             }
         )
@@ -236,7 +313,8 @@ def shape(raw: dict) -> Data:
         {"tag": r["tag_name"], "day": _when(r["published_at"]).date()} for r in raw["releases"] if r.get("published_at")
     ]
     releases.sort(key=lambda r: r["day"])
-    return Data(prs, runs, issues, milestones, releases)
+    jobs = raw.get("jobs", {})
+    return Data(prs, runs, issues, milestones, releases, shape_steps(jobs), len(jobs))
 
 
 # ---------- reading the repository ----------
@@ -304,7 +382,11 @@ def upsert_daily(rows: list[dict], new: list[dict], keys: tuple[str, ...]) -> li
 
 
 def _num(value: str | None) -> float | None:
-    return float(value) if value not in (None, "") else None
+    """A CSV cell as a number; empty or unreadable cells (a hand edit, "n/a") count as missing."""
+    try:
+        return float(value) if value not in (None, "") else None
+    except ValueError:
+        return None
 
 
 def median(values: list[float]) -> float | None:
@@ -323,23 +405,88 @@ def recovery_hours(runs: list[dict]) -> list[float]:
     return gaps
 
 
-def headline(data: Data, recognition: list[dict], tests_now: int) -> dict:
+def tool_stats(steps: list[dict]) -> list[dict]:
+    """Per tool: runs, failure rate, median / p95 / slowest seconds and the latest result."""
+    out = []
+    for group, tool in dict.fromkeys((s["group"], s["tool"]) for s in steps):
+        mine = [s for s in steps if s["tool"] == tool]
+        seconds = sorted(s["seconds"] for s in mine)
+        out.append(
+            {
+                "group": group,
+                "tool": tool,
+                "runs": len(mine),
+                "fail_rate": sum(not s["ok"] for s in mine) / len(mine),
+                "median_s": statistics.median(seconds),
+                "p95_s": seconds[min(len(seconds) - 1, round(0.95 * (len(seconds) - 1)))],
+                "max_s": seconds[-1],
+                "latest_ok": mine[-1]["ok"],
+            }
+        )
+    order = {"Lint": 0, "Security": 1, "Tests": 2}
+    return sorted(out, key=lambda r: (order.get(r["group"], 9), r["tool"]))
+
+
+def live_rows(speed: list[dict]) -> list[dict]:
+    """Live phone rows with a recognised p50, oldest first."""
+    return sorted(
+        (r for r in speed if r.get("source") in LIVE_SOURCES and _num(r.get("match_p50_ms")) is not None),
+        key=lambda r: r.get("at", ""),
+    )
+
+
+def latest_speed(speed: list[dict]) -> float | None:
+    """Recognised-scan p50 of the newest live phone session; evaluation rows never count."""
+    rows = live_rows(speed)
+    return _num(rows[-1]["match_p50_ms"]) if rows else None
+
+
+def before_after(speed: list[dict]) -> str | None:
+    """First vs newest live session, both with enough recognised scans; None when not comparable."""
+    rows = [r for r in live_rows(speed) if (_num(r.get("matched")) or 0) >= MIN_COMPARE_SCANS]
+    if len(rows) < 2:
+        return None
+    first, last = rows[0], rows[-1]
+    before, after = _num(first["match_p50_ms"]), _num(last["match_p50_ms"])
+    if before is None or after is None or before <= 0:
+        return None
+    return (
+        f"Live phone scans, recognised p50: **{before:,.0f} ms → {after:,.0f} ms** ({(after - before) / before:+.0%}), "
+        f"{first['date']} ({first['matched']} scans) to {last['date']} ({last['matched']} scans). "
+        "Evaluation rows are left out: they run offline."
+    )
+
+
+def headline(data: Data, recognition: list[dict], tests_now: int, speed: list[dict] | None = None) -> dict:
     last = recognition[-1] if recognition else {}
     main_runs = [r for r in data.runs if r["main"]]
+    suites = [row for row in tool_stats(data.steps) if row["group"] == "Tests"]
+    pass_rate = (sum(r["ok"] for r in data.runs) / len(data.runs)) if data.runs else None
     return {
         "recall": _num(last.get("recall_overall")),
         "wrong_matches": _num(last.get("false_matches")),
         "p95_ms": _num(last.get("p95_ms")),
         "catalog": _num(last.get("indexed_artworks")),
         "tests": tests_now,
-        "ci_pass_rate": (sum(r["ok"] for r in data.runs) / len(data.runs)) if data.runs else None,
+        "ci_pass_rate": pass_rate,
         "lead_time": median([p["lead_hours"] for p in data.prs if p["kind"] != "Release"]),
         "prs_merged": len(data.prs),
         "releases": len(data.releases),
         "change_failure_rate": (sum(not r["ok"] for r in main_runs) / len(main_runs)) if main_runs else None,
         "recovery_time": median(recovery_hours(data.runs)),
         "issues_closed": len(data.issues),
+        "scan_p50_ms": latest_speed(speed or []),
+        "test_time": sum(row["median_s"] for row in suites) if suites else None,
+        "ci_failure_rate": None if pass_rate is None else 1 - pass_rate,
+        "flaky_rate": (sum(r.get("flaky", False) for r in data.runs) / len(data.runs)) if data.runs else None,
     }
+
+
+def _seconds(value: float) -> str:
+    # GitHub times steps to the whole second, so anything shorter reads "< 1 s", not a made-up ms.
+    if value < 1:
+        return "< 1 s"
+    return f"{value:.0f} s" if value < 120 else f"{value / 60:.1f} min"
 
 
 def _hours(value: float) -> str:
@@ -359,11 +506,17 @@ LABELS = {
     "change_failure_rate": ("Change failure rate", lambda v: f"{v:.0%}"),
     "recovery_time": ("Time to recover, median", lambda v: _hours(v)),
     "issues_closed": ("Issues closed", lambda v: f"{v:,}"),
+    "scan_p50_ms": ("Scan time, p50 (recognised)", lambda v: f"{v:,.0f} ms"),
+    "test_time": ("Test suites, summed time", lambda v: _seconds(v)),
+    "ci_failure_rate": ("CI failure rate", lambda v: f"{v:.0%}"),
+    "flaky_rate": ("Flaky CI runs", lambda v: f"{v:.0%}"),
 }
 # Whether a bigger number is better, for comparing against a target.
 HIGHER_BETTER = frozenset({"recall", "ci_pass_rate"})
-LOWER_BETTER = frozenset({"wrong_matches", "p95_ms", "lead_time"})
-TARGET_KEY = {"lead_time": "lead_time_hours"}
+LOWER_BETTER = frozenset(
+    {"wrong_matches", "p95_ms", "lead_time", "scan_p50_ms", "test_time", "ci_failure_rate", "flaky_rate"}
+)
+TARGET_KEY = {"lead_time": "lead_time_hours", "test_time": "test_time_s"}
 
 
 def status(name: str, value: float | None, targets: dict) -> str:
@@ -458,8 +611,10 @@ def svg_line(
     every = max(1, len(labels) // 8)
     for i, label in enumerate(labels):
         if i % every == 0 or i == len(labels) - 1:
+            # The last label ends at the right edge instead of being cut off by it.
+            anchor = "end" if i == len(labels) - 1 and len(labels) > 1 else "middle"
             out.append(
-                f'<text x="{x(label):.1f}" y="{height - bottom + 16}" text-anchor="middle" fill="#555">'
+                f'<text x="{x(label):.1f}" y="{height - bottom + 16}" text-anchor="{anchor}" fill="#555">'
                 f"{html.escape(label)}</text>"
             )
     legend_x = left
@@ -474,8 +629,49 @@ def svg_line(
     return "\n".join(out) + "\n"
 
 
+def weekly_tool_series(steps: list[dict], group: str, start: date, since: date) -> dict[str, list[tuple[str, float]]]:
+    """Median seconds per week of each tool in `group`, oldest week first."""
+    series: dict[str, list[tuple[str, float]]] = {}
+    for tool in dict.fromkeys(s["tool"] for s in steps if s["group"] == group):
+        weeks: dict[date, list[float]] = {}
+        for step in steps:
+            if step["tool"] == tool and step["day"] >= since:
+                weeks.setdefault(bucket(step["day"], "weekly", start), []).append(step["seconds"])
+        series[tool] = [(f"{week:%d %b}", statistics.median(weeks[week])) for week in sorted(weeks)]
+    return {name: points for name, points in series.items() if points}
+
+
+def speed_chart(speed: list[dict], target: float | None) -> str:
+    rows = sorted(speed, key=lambda r: r.get("at", ""))
+    labels = [f"{i} · {r.get('date', '')[5:]}" for i, r in enumerate(rows, 1)]
+    pairs = list(zip(labels, rows, strict=True))
+
+    def points(column: str, live: bool) -> list[tuple[str, float]]:
+        return [
+            (lab, value)
+            for lab, r in pairs
+            if (value := _num(r.get(column))) is not None and (r.get("source") in LIVE_SOURCES) == live
+        ]
+
+    series = {
+        "Phone, recognised p50": points("match_p50_ms", True),
+        "Phone, recognised p95": points("match_p95_ms", True),
+        "Phone, not recognised p50": points("miss_p50_ms", True),
+        "Eval, recognised p50": points("match_p50_ms", False),
+    }
+    return svg_line(
+        {k: v for k, v in series.items() if v}, "Scan time on the server (ms), each test run", target=target
+    )
+
+
 def charts(
-    data: Data, recognition: list[dict], tests_rows: list[dict], targets: dict, start: date, since: date
+    data: Data,
+    recognition: list[dict],
+    tests_rows: list[dict],
+    targets: dict,
+    start: date,
+    since: date,
+    speed: list[dict] | None = None,
 ) -> dict[str, str]:
     steps = [(f"{i + 1}", r) for i, r in enumerate(recognition)]
     recall = {
@@ -504,6 +700,40 @@ def charts(
         ),
         "tests.svg": svg_line(tests, "Automated test functions on main, by day"),
         "delivery.svg": svg_line(delivery, "Delivery per week"),
+        **({"speed.svg": speed_chart(speed, targets.get("scan_p50_ms"))} if speed else {}),
+        **(
+            {
+                "suites.svg": svg_line(
+                    weekly_tool_series(data.steps, "Tests", start, since), "Test suite time per week (s, median)"
+                ),
+                "lint.svg": svg_line(
+                    weekly_tool_series(data.steps, "Lint", start, since), "Lint tool time per week (s, median)"
+                ),
+                "security.svg": svg_line(
+                    weekly_tool_series(data.steps, "Security", start, since),
+                    "Security tool time per week (s, median)",
+                ),
+            }
+            if data.steps
+            else {}
+        ),
+        "reliability.svg": svg_line(
+            {
+                "CI failure rate": [
+                    (f"{w['first']:%d %b}", sum(not r["ok"] for r in w["runs"]) / len(w["runs"]))
+                    for w in weekly
+                    if w["runs"]
+                ],
+                "Flaky runs": [
+                    (f"{w['first']:%d %b}", sum(r.get("flaky", False) for r in w["runs"]) / len(w["runs"]))
+                    for w in weekly
+                    if w["runs"]
+                ],
+            },
+            "CI failure and flaky rate per week",
+            percent=True,
+            target=targets.get("ci_failure_rate"),
+        ),
     }
 
 
@@ -608,6 +838,8 @@ def full_report(
                 + f" | {r['false_matches']} | {f'{float(r["p95_ms"]):.0f} ms' if r.get('p95_ms') else '—'} |"
             )
         out.append("")
+    if sections["speed"]:
+        out += speed_section(settings.get("_speed", []), targets)
     if sections["api"]:
         out += api_section(settings["slo"], recognition, root_endpoints(settings), settings.get("_api_tests", 0))
         out += network_section(settings.get("_network", []))
@@ -634,6 +866,8 @@ def full_report(
             "![Test functions](tests.svg)",
             "",
         ]
+    if sections["tools"]:
+        out += tools_section(data, values, targets)
     if sections["delivery"]:
         out += ["## Delivery", "", "![Delivery per week](delivery.svg)", "", "**Milestones**", ""]
         out += ["| Milestone | Due | Closed | Open | Progress |", "|---|---|--:|--:|---|"]
@@ -655,9 +889,109 @@ def full_report(
         '- **Wrong match:** a confident answer naming a different artwork. "Not sure" answers ask the user instead.',
         "- **CI pass rate:** completed CI runs that passed, on every branch.",
         "- **Lead time:** pull request opened to merged; release pull requests are left out.",
+        (
+            "- **Scan time (recognised):** server time of scans answered with a match (a wrong match counts too); "
+            "misses are counted apart. The README tile and the before/after line use live phone sessions only."
+        ),
+        (
+            "- **CI failure rate:** completed CI runs whose latest attempt failed. **Flaky:** passed only on a "
+            "re-run of the same commit; GitHub keeps only the latest attempt, so a run never re-run is not counted."
+        ),
+        (
+            "- **Test suites, summed time:** the median of each test step added up; "
+            "jobs run in parallel, so CI itself is shorter."
+        ),
+        "- **Tool and suite time:** how long each CI step took, from GitHub's step timings.",
         "",
     ]
     return "\n".join(out)
+
+
+def speed_section(rows: list[dict], targets: dict) -> list[str]:
+    """Every recorded test run's scan times, from docs/kpi/speed.csv."""
+    if not rows:
+        return []
+    target = targets.get("scan_p50_ms")
+
+    def ms(row: dict, name: str) -> str:
+        return f"{int(float(row[name])):,} ms" if row.get(name) else "—"
+
+    out = [
+        "## Scan speed",
+        "",
+        (
+            "Server time per scan, for every test run: live phone sessions (`artlens_ai.speed phone`), "
+            "demos and evaluations (`eval --kpi`). Recognised and not-recognised scans are kept apart."
+        ),
+        "",
+        "![Scan time](speed.svg)",
+        "",
+        (
+            "| Run | Date | Source | What was tested | Ref | Scans | Recognised p50 | p95 "
+            "| Not recognised p50 | p95 | Slowest stages (median) |"
+        ),
+        "|--:|---|---|---|---|--:|--:|--:|--:|--:|---|",
+    ]
+    for i, r in enumerate(sorted(rows, key=lambda row: row["at"]), 1):
+        stages = sorted(
+            (
+                pair
+                for pair in (part.split(":") for part in r.get("stages_p50", "").split(","))
+                if len(pair) == 2 and pair[1].isdigit()
+            ),
+            key=lambda pair: -int(pair[1]),
+        )[:3]
+        slowest = md(", ".join(f"{n} {v} ms" for n, v in stages)) or "—"
+        p50 = ms(r, "match_p50_ms")
+        if r.get("match_p50_ms") and target is not None:
+            p50 += " 🟢" if float(r["match_p50_ms"]) <= target else " 🔴"
+        out.append(
+            f"| {i} | {md(r.get('date', ''))} | {md(r.get('source', ''))} | {md(r.get('what_changed', ''))} "
+            f"| {md(r.get('ref', ''))} | {md(r.get('scans', ''))} ({md(r.get('matched', ''))} recognised) "
+            f"| {p50} | {ms(r, 'match_p95_ms')} "
+            f"| {ms(r, 'miss_p50_ms')} | {ms(r, 'miss_p95_ms')} | {slowest} |"
+        )
+    comparison = before_after(rows)
+    if comparison:
+        out += ["", comparison]
+    return [*out, ""]
+
+
+def tools_section(data: Data, values: dict, targets: dict) -> list[str]:
+    """How long each CI tool and test suite takes, and how often it fails."""
+    stats = tool_stats(data.steps)
+    minutes = sorted(r["minutes"] for r in data.runs if r["ok"])
+    out = [
+        "## CI tools and tests",
+        "",
+        (
+            f"From the last {data.timed_runs} CI runs' step timings. CI failure rate "
+            f"{fmt('ci_failure_rate', values['ci_failure_rate'])}, "
+            f"flaky runs {fmt('flaky_rate', values['flaky_rate'])}, "
+            f"passing pipeline median {f'{statistics.median(minutes):.1f} min' if minutes else '—'}."
+        ),
+        "",
+    ]
+    if not stats:
+        return [*out, "No step timings yet.", ""]
+    out += [
+        "![Test suite time](suites.svg)",
+        "",
+        "![Lint tool time](lint.svg)",
+        "",
+        "![Security tool time](security.svg)",
+        "",
+        "![CI failure and flaky rate](reliability.svg)",
+        "",
+        "| Group | Tool or suite | Runs | Failed | Median | p95 | Slowest | Latest |",
+        "|---|---|--:|--:|--:|--:|--:|---|",
+    ]
+    for r in stats:
+        out.append(
+            f"| {r['group']} | {md(r['tool'])} | {r['runs']} | {r['fail_rate']:.0%} | {_seconds(r['median_s'])} "
+            f"| {_seconds(r['p95_s'])} | {_seconds(r['max_s'])} | {'✅' if r['latest_ok'] else '❌'} |"
+        )
+    return [*out, ""]
 
 
 def root_endpoints(settings: dict) -> list[tuple[str, str]]:
@@ -764,6 +1098,15 @@ def readme_block(settings: dict, values: dict, now: datetime) -> str:
         lines += [*tiles(names, values, settings["targets"]), ""]
     if settings["sections"]["product"]:
         lines += ["![Recognition by view](docs/kpi/recall.svg)", ""]
+    if settings["sections"]["speed"] and settings.get("_speed"):
+        lines += ["![Scan time](docs/kpi/speed.svg)", ""]
+    if settings["sections"]["tools"] and settings.get("_has_steps"):
+        lines += [
+            "![Test suite time](docs/kpi/suites.svg)",
+            "",
+            "![CI failure and flaky rate](docs/kpi/reliability.svg)",
+            "",
+        ]
     if settings["sections"]["delivery"]:
         lines += ["![Delivery per week](docs/kpi/delivery.svg)", ""]
     lines.append(END_MARK)
@@ -824,16 +1167,19 @@ def build(
         ("date", "milestone"),
     )
     recognition = read_csv(kpi_dir / "recognition.csv")
-    values = headline(data, recognition, tests_now)
+    speed = read_csv(kpi_dir / "speed.csv")
+    values = headline(data, recognition, tests_now, speed)
     settings = settings | {
         "_endpoints": endpoints(root),
         "_api_tests": count_api_tests(root),
         "_network": read_csv(kpi_dir / "network.csv"),
+        "_speed": speed,
+        "_has_steps": bool(data.steps),
     }
     files = {
         kpi_dir / name: svg
         for name, svg in charts(
-            data, recognition, tests_rows, settings["targets"], settings["project_start"], since
+            data, recognition, tests_rows, settings["targets"], settings["project_start"], since, speed
         ).items()
     }
     files[kpi_dir / "README.md"] = full_report(settings, data, recognition, tests_rows, values, since, until, now)

@@ -1,18 +1,18 @@
 # ArtLens KPI report
 
-Updated 06 Dec 2026, 19:25 UTC by the daily KPI job · covering 09 Nov 2026 to 06 Dec 2026.
+Updated 07 Dec 2026, 11:48 UTC by the daily KPI job · covering 09 Nov 2026 to 07 Dec 2026.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
-| Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| **94%** 🟢 | **0** 🟢 | **1,687 ms** 🔴 | **10,046** | **666** | **95%** 🟢 | **7 min** 🟢 | **163** | **72** | **5%** | **5.1 h** | **64** |
+| Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed | Scan time, p50 (recognised) | Test suites, summed time | CI failure rate | Flaky CI runs |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **94%** 🟢 | **0** 🟢 | **1,687 ms** 🔴 | **10,046** | **711** | **95%** 🟢 | **7 min** 🟢 | **164** | **72** | **5%** | **5.1 h** | **67** | **274 ms** 🔴 | **99 s** 🟢 | **5%** 🟢 | **1%** 🟢 |
 
 ## For the CEO
 
 - **Running cost:** $0 a month. Everything is free and runs locally.
 - **Catalog:** 10,046 artworks indexed, 20% of the 50,000 cap.
 - **Recognition:** 94% of test photos recognised, 0 wrong answers.
-- **Delivery:** 163 changes merged, 72 releases.
+- **Delivery:** 164 changes merged, 72 releases.
 
 **Top risks**
 
@@ -50,6 +50,20 @@ the matcher; real phone photos will replace them.
 | 19 | 2026-11-16 | Small reference for poor cameras | 10,045 | 90% | 99% | 98% | 100% | 90% | 64% | 96% | 82% | 3% | 1 | 3496 ms |
 | 20 | 2026-11-25 | Nearest artwork measured | 10,045 | 90% | 99% | 98% | 100% | 90% | 64% | 96% | 82% | 3% | 1 | 2866 ms |
 | 21 | 2026-12-03 | Demo: 50 real photos | 10,046 | 94% | — | — | 94% | — | — | — | — | 2% | 0 | 1687 ms |
+
+## Scan speed
+
+Server time per scan, for every test run: live phone sessions (`artlens_ai.speed phone`), demos and evaluations (`eval --kpi`). Recognised and not-recognised scans are kept apart.
+
+![Scan time](speed.svg)
+
+| Run | Date | Source | What was tested | Ref | Scans | Recognised p50 | p95 | Not recognised p50 | p95 | Slowest stages (median) |
+|--:|---|---|---|---|--:|--:|--:|--:|--:|---|
+| 1 | 2026-12-03 | demo | 50-artwork phone demo (before \#234, \#236) | \#221 | 62 (50 recognised) | 949 ms 🔴 | 1,687 ms | 1,294 ms | 1,636 ms | — |
+| 2 | 2026-12-07 | phone | Live phone scans, tapped (after \#231, \#234, \#236) | \#236 | 12 (12 recognised) | 227 ms 🔴 | 378 ms | — | — | fingerprint 78 ms, words 77 ms, crops 36 ms |
+| 3 | 2026-12-07 | phone | Live phone scans, Hands-free slideshow | \#239 | 21 (17 recognised) | 274 ms 🔴 | 533 ms | 1,696 ms | 1,724 ms | light 403 ms, crops 109 ms, words 92 ms |
+
+Live phone scans, recognised p50: **949 ms → 274 ms** (-71%), 2026-12-03 (50 scans) to 2026-12-07 (17 scans). Evaluation rows are left out: they run offline.
 
 ## API
 
@@ -100,6 +114,35 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 ![Test functions](tests.svg)
 
+## CI tools and tests
+
+From the last 100 CI runs' step timings. CI failure rate 5%, flaky runs 1%, passing pipeline median 3.3 min.
+
+![Test suite time](suites.svg)
+
+![Lint tool time](lint.svg)
+
+![Security tool time](security.svg)
+
+![CI failure and flaky rate](reliability.svg)
+
+| Group | Tool or suite | Runs | Failed | Median | p95 | Slowest | Latest |
+|---|---|--:|--:|--:|--:|--:|---|
+| Lint | Mobile lint | 73 | 0% | 7 s | 10 s | 18 s | ✅ |
+| Lint | Mobile type-check | 73 | 0% | 4 s | 6 s | 9 s | ✅ |
+| Lint | Ruff format | 96 | 0% | < 1 s | 2 s | 2 s | ✅ |
+| Lint | Ruff lint | 96 | 0% | < 1 s | 1 s | 1 s | ✅ |
+| Security | Bandit | 96 | 0% | 1 s | 3 s | 4 s | ✅ |
+| Security | Gitleaks | 63 | 0% | 1 s | 2 s | 3 s | ✅ |
+| Security | Semgrep | 96 | 0% | 21 s | 39 s | 50 s | ✅ |
+| Security | npm audit | 73 | 1% | 1 s | 3 s | 6 s | ✅ |
+| Security | pip-audit | 96 | 0% | 3 s | 10 s | 14 s | ✅ |
+| Tests | AI tests | 67 | 0% | 39 s | 80 s | 2.2 min | ✅ |
+| Tests | API tests | 67 | 0% | 29 s | 73 s | 116 s | ✅ |
+| Tests | CI script tests | 61 | 0% | 3 s | 5 s | 8 s | ✅ |
+| Tests | Coverage merge | 61 | 0% | 2 s | 4 s | 4 s | ✅ |
+| Tests | Mobile tests | 73 | 0% | 26 s | 37 s | 59 s | ✅ |
+
 ## Delivery
 
 ![Delivery per week](delivery.svg)
@@ -112,15 +155,16 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 | Weeks 2–4 – Thin phone app | 2026-12-09 | 26 | 0 | ██████████ 100% |
 | Week 5 – Hard conditions | 2026-12-16 | 7 | 0 | ██████████ 100% |
 | Weeks 6–8 – Matcher fixes | 2027-01-06 | 22 | 0 | ██████████ 100% |
-| ArtLens-1 – Our own model | 2027-01-20 | 0 | 4 | ░░░░░░░░░░ 0% |
+| ArtLens-1 – Our own model | 2027-01-20 | 0 | 5 | ░░░░░░░░░░ 0% |
 | Weeks 9–10 – Catalog to 50k works | 2027-01-20 | 3 | 0 | ██████████ 100% |
-| Weeks 11–12 – Polish and harden | 2027-02-03 | 68 | 6 | █████████░ 92% |
+| Weeks 11–12 – Polish and harden | 2027-02-03 | 73 | 7 | █████████░ 91% |
 
 ## Daily
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Sun 06 Dec | 8 | 15 min | 14 | 100% | 3.7 min | 4 | 1 | 666 |
+| Mon 07 Dec | 1 | 34 min | 11 | 100% | 3.7 min | 0 | 3 | 711 |
+| Sun 06 Dec | 8 | 15 min | 15 | 100% | 3.7 min | 4 | 1 | 666 |
 | Sat 05 Dec | 0 | — | 0 | — | — | 0 | 0 | 632 |
 | Fri 04 Dec | 1 | — | 1 | 100% | 3.6 min | 1 | 0 | 632 |
 | Thu 03 Dec | 7 | 27 min | 14 | 100% | 4.7 min | 3 | 4 | 632 |
@@ -149,7 +193,8 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 30 Nov – 06 Dec | 31 | 26 min | 56 | 95% | 4.7 min | 14 | 13 | 666 |
+| 07 Dec – 13 Dec | 1 | 34 min | 11 | 100% | 3.7 min | 0 | 3 | 711 |
+| 30 Nov – 06 Dec | 31 | 26 min | 57 | 95% | 4.6 min | 14 | 13 | 666 |
 | 23 Nov – 29 Nov | 38 | 30 min | 66 | 92% | 3.8 min | 16 | 12 | 556 |
 | 16 Nov – 22 Nov | 26 | 5 min | 34 | 100% | 3.2 min | 11 | 9 | 438 |
 | 09 Nov – 15 Nov | 68 | 3 min | 89 | 94% | 2.8 min | 31 | 30 | 392 |
@@ -158,14 +203,15 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 23 Nov – 06 Dec | 69 | 26 min | 122 | 93% | 4.2 min | 30 | 25 | 666 |
+| 07 Dec – 20 Dec | 1 | 34 min | 11 | 100% | 3.7 min | 0 | 3 | 711 |
+| 23 Nov – 06 Dec | 69 | 26 min | 123 | 93% | 4.1 min | 30 | 25 | 666 |
 | 09 Nov – 22 Nov | 94 | 4 min | 123 | 96% | 2.9 min | 42 | 39 | 438 |
 
 ## Monthly
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Dec 2026 | 18 | 26 min | 33 | 94% | 3.7 min | 9 | 6 | 666 |
+| Dec 2026 | 19 | 26 min | 45 | 96% | 3.7 min | 9 | 9 | 711 |
 | Nov 2026 | 145 | 6 min | 212 | 95% | 3.2 min | 63 | 58 | 601 |
 
 ## Definitions
@@ -174,3 +220,7 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 - **Wrong match:** a confident answer naming a different artwork. "Not sure" answers ask the user instead.
 - **CI pass rate:** completed CI runs that passed, on every branch.
 - **Lead time:** pull request opened to merged; release pull requests are left out.
+- **Scan time (recognised):** server time of scans answered with a match (a wrong match counts too); misses are counted apart. The README tile and the before/after line use live phone sessions only.
+- **CI failure rate:** completed CI runs whose latest attempt failed. **Flaky:** passed only on a re-run of the same commit; GitHub keeps only the latest attempt, so a run never re-run is not counted.
+- **Test suites, summed time:** the median of each test step added up; jobs run in parallel, so CI itself is shorter.
+- **Tool and suite time:** how long each CI step took, from GitHub's step timings.

@@ -35,11 +35,23 @@ Run from the repository root, with the data services up (`make up`).
 |---|---|
 | `uv run python -m artlens_ai.ingest --source met --limit 200` | Adds up to 200 **new** CC0 works and their images. `--source aic` for the Art Institute of Chicago. Safe to stop and re-run |
 | `uv run python -m artlens_ai.build_index` | Fingerprints every stored artwork, trains the vocabulary the first time, stores every artwork's words. Resumable. `--rebuild` redoes everything; `--rebuild-vocabulary` retrains the words |
-| `uv run python -m artlens_ai.eval --synthetic 1400 --unknown 200` | Measures recall, wrong matches and speed on generated phone-like views: 200 per view type, plus 200 views of artworks we do not hold, where any match is a mistake (fetch those once with `--fetch-unknown 200`). Every scan's outcome is saved, and `--compare before.json after.json` lists the photos that changed between two runs. Add `--kpi "What changed" --kpi-note "one line"` to record the run in the [KPI report](../docs/kpi/README.md) once it is merged |
+| `uv run python -m artlens_ai.eval --synthetic 1400 --unknown 200` | Measures recall, wrong matches and speed on generated phone-like views: 200 per view type, plus 200 views of artworks we do not hold, where any match is a mistake (fetch those once with `--fetch-unknown 200`). Every scan's outcome is saved, and `--compare before.json after.json` lists the photos that changed between two runs. Add `--kpi "What changed" --kpi-note "one line"` to record the run in the [KPI report](../docs/kpi/README.md) once it is merged; it also adds a scan-speed row |
+| `uv run python -m artlens_ai.speed phone --since "2026-12-07 11:14" --label "What was tested" --ref "#239"` | Records a live phone session's scan times from the API's activity log in [`docs/kpi/speed.csv`](../docs/kpi/speed.csv): recognised and not-recognised p50/p95 and each stage's median. `--until` ends the window; `--dry-run` only prints. Keeps timings and results only, never keys, install ids, IPs or devices |
 | `uv run python -m artlens_ai.duplicates` | Groups records that show the same artwork (pHash close, ≥ 40 inliers, ≥ 90% coverage, and the middles of the two pictures correlate at ≥ 0.9, so a shared mount, border or colour strip cannot join different works). `build_index` also runs it |
 | `uv run python -m artlens_ai.withdraw_stamped` | Lists stored museum images that carry the caption "Not for publication". With `--apply` it withdraws them: out of the index, image file deleted, the record left without an image. Gallery uploads are never looked at |
 | `uv run python -m artlens_ai.migrate` | Applies pending database migrations |
 | `uv run python -m artlens_ai.setup_api_user` | Creates or refreshes the read-only database role the API uses (migrates first) |
+
+## Recording speed
+
+Record the scan times of **every** test and iteration, so the KPI report and the README chart them:
+
+- an evaluation: add `--kpi "What changed"` to `artlens_ai.eval`;
+- a live phone session: run `artlens_ai.speed phone` with the time the session started;
+- a before/after comparison: record both runs, with the PR or issue in `--ref`.
+
+The KPI report's [Scan speed](../docs/kpi/README.md#scan-speed) section lists every row and charts recognised and
+not-recognised times. CI tool and test-suite times, failure and flaky rates are collected by the daily KPI job.
 
 ## Current numbers
 

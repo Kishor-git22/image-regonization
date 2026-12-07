@@ -27,7 +27,7 @@ from pathlib import Path
 import cv2
 import httpx
 
-from artlens_ai import duplicates, index, search, timing, views
+from artlens_ai import duplicates, index, search, speed, timing, views
 from artlens_ai.db import connect
 from artlens_ai.images import DownloadError, download_image
 from artlens_ai.ingest import IMAGE_DELAY_SECONDS, LOADERS
@@ -456,6 +456,22 @@ def _nearest_columns(totals: dict) -> dict:
     }
 
 
+def speed_row(result: dict, stage: str, what_changed: str = "") -> dict | None:
+    """One row of docs/kpi/speed.csv from an evaluation result: matched and missed scans apart.
+    None when no query was timed (every one failed)."""
+    scans = [
+        {"matched": record["status"] == "match", "ms": record["ms"], "stages": {}}
+        for record in result.get("queries", [])
+        if "ms" in record
+    ]
+    if not scans:
+        return None
+    new = speed.row("eval", f"{stage}: {what_changed}" if what_changed else stage, scans, evidence="saved eval run")
+    stages = result.get("stages", {})
+    new["stages_p50"] = ",".join(f"{name}:{round(stages[name]['p50_ms'])}" for name in speed.ordered(stages))
+    return new
+
+
 def append_kpi(row: dict, path: Path = KPI_FILE) -> None:
     """Add a row to the KPI recognition history; the daily KPI job charts it once it reaches main."""
     new = not path.exists()
@@ -485,7 +501,9 @@ def main() -> None:
     parser.add_argument("--fetch-unknown", type=int, metavar="N", help="download N artworks we do not hold, then stop")
     parser.add_argument("--compare", nargs=2, type=Path, metavar="RUN", help="list what changed between two saved runs")
     parser.add_argument("--seed", type=int, default=7)
-    parser.add_argument("--kpi", metavar="STAGE", help="also add this run to docs/kpi/recognition.csv under this name")
+    parser.add_argument(
+        "--kpi", metavar="STAGE", help="also add this run to docs/kpi/recognition.csv and speed.csv under this name"
+    )
     parser.add_argument("--kpi-note", default="", help="one line on what changed, for the KPI report")
     arguments = parser.parse_args()
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(message)s")
@@ -522,6 +540,10 @@ def main() -> None:
         indexed = index.qdrant(settings).count(index.WORDS_COLLECTION, exact=True).count
         append_kpi(kpi_row(result, arguments.kpi, arguments.kpi_note, indexed))
         print(f"added to {KPI_FILE}")
+        timed = speed_row(result, arguments.kpi, arguments.kpi_note)
+        if timed is not None:
+            speed.append(timed)
+            print(f"added to {speed.SPEED_FILE}")
 
 
 if __name__ == "__main__":

@@ -3,8 +3,8 @@ import { Image } from 'react-native';
 
 import App from '../../App';
 import { HOLD_MS, SAME_ARTWORK_WAIT_MS } from '../autoFrame/useAutoCapture';
-import { DEV_SAMPLES } from '../devSamples';
 import { ScanError, type ScanResult, scan } from '../api';
+import { DEV_SAMPLES } from '../devSamples';
 import { uploadArtworks } from '../uploads';
 import { prepareForUpload } from '../photo';
 import { loadSettings, saveSettings } from '../settings';
@@ -395,4 +395,79 @@ describe('Hands-free in front of a screen that does not move', () => {
     expect(await screen.findByText('The artwork on screen')).toBeTruthy();
     expect(scan).toHaveBeenCalledTimes(2);
   });
+});
+
+const nextFrame = () =>
+  act(async () => {
+    await new Promise((done) => requestAnimationFrame(() => done(null)));
+  });
+
+it('logs the phone-side timing of a missed scan once the result is shown', async () => {
+  const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+  try {
+    jest.mocked(loadSettings).mockResolvedValue(settings);
+    jest.mocked(scan).mockResolvedValue({ status: 'no_match' });
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    expect(await screen.findByText('No match')).toBeTruthy();
+    await waitFor(() =>
+      expect(log).toHaveBeenCalledWith(expect.stringMatching(/^scan timing result=no_match prepare=\d+ms request=\d+ms shown=\d+ms total=\d+ms$/)),
+    );
+  } finally {
+    log.mockRestore();
+  }
+});
+
+it('logs one timing line with the artwork for a match', async () => {
+  const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+  try {
+    const match = DEV_SAMPLES.find((sample) => sample.name === 'Match')!.result;
+    jest.mocked(loadSettings).mockResolvedValue(settings);
+    jest.mocked(scan).mockResolvedValue(match);
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    await waitFor(() => expect(log).toHaveBeenCalledWith(expect.stringMatching(/^scan timing result=match artwork=\S+ prepare=/)));
+    await nextFrame();
+    expect(log.mock.calls.filter(([line]) => String(line).startsWith('scan timing'))).toHaveLength(1);
+  } finally {
+    log.mockRestore();
+  }
+});
+
+it('logs no timing when a scan fails', async () => {
+  mockQueue.enabled = false;
+  const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+  try {
+    jest.mocked(loadSettings).mockResolvedValue(settings);
+    jest.mocked(scan).mockRejectedValue(new ScanError('No connection to ArtLens at x.', true));
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    expect(await screen.findByText('No connection to ArtLens at x.')).toBeTruthy();
+    await nextFrame();
+    expect(log).not.toHaveBeenCalledWith(expect.stringContaining('scan timing'));
+  } finally {
+    log.mockRestore();
+  }
+});
+
+it('does no timing in a release build', async () => {
+  const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+  const frame = jest.spyOn(globalThis, 'requestAnimationFrame');
+  const dev = (globalThis as { __DEV__?: boolean }).__DEV__;
+  (globalThis as { __DEV__?: boolean }).__DEV__ = false;
+  try {
+    jest.mocked(loadSettings).mockResolvedValue(settings);
+    jest.mocked(scan).mockResolvedValue(DEV_SAMPLES.find((sample) => sample.name === 'Match')!.result);
+    await render(<App />);
+    frame.mockClear();
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    expect(await screen.findByText('Scan another')).toBeTruthy();
+    await nextFrame();
+    expect(log).not.toHaveBeenCalledWith(expect.stringContaining('scan timing'));
+    expect(frame).toHaveBeenCalledTimes(1); // only nextFrame's own
+  } finally {
+    (globalThis as { __DEV__?: boolean }).__DEV__ = dev;
+    frame.mockRestore();
+    log.mockRestore();
+  }
 });

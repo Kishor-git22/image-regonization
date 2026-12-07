@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -362,3 +363,267 @@ def test_the_network_section_shows_the_latest_day_with_targets():
 
 def test_no_network_runs_means_no_network_section():
     assert kpi.network_section([]) == []
+
+
+# ---------- scan speed, CI tools and tests ----------
+
+
+def _step(name: str, start: str, seconds: int, conclusion: str = "success") -> dict:
+    began = datetime.fromisoformat(start.replace("Z", "+00:00"))
+    return {
+        "name": name,
+        "conclusion": conclusion,
+        "started_at": start,
+        "completed_at": (began + timedelta(seconds=seconds)).isoformat().replace("+00:00", "Z"),
+    }
+
+
+def _jobs() -> dict:
+    """Two CI runs: ruff and the ai tests in both, a failed ai test run, mobile lint and npm audit once."""
+    return {
+        1: [
+            {"name": "2 · Lint & format", "steps": [
+                _step("Set up job", "2026-11-10T10:00:00Z", 2),
+                _step("Formatting", "2026-11-10T10:00:05Z", 4),
+                _step("Lint", "2026-11-10T10:00:10Z", 6),
+            ]},
+            {"name": "4 · Tests", "steps": [_step("Test ai", "2026-11-10T10:01:00Z", 100, "failure")]},
+        ],
+        2: [
+            {"name": "2 · Lint & format", "steps": [
+                _step("Formatting", "2026-11-10T12:00:05Z", 2),
+                _step("Lint", "2026-11-10T12:00:10Z", 8, "skipped"),
+            ]},
+            {"name": "4 · Tests", "steps": [_step("Test ai", "2026-11-10T12:01:00Z", 60)]},
+            {"name": "4 · Mobile app", "steps": [
+                _step("Lint", "2026-11-10T12:02:00Z", 20),
+                _step("Dependency audit", "2026-11-10T12:03:00Z", 5, "cancelled"),
+            ]},
+        ],
+    }  # fmt: skip
+
+
+SPEED_CSV = (
+    "at,date,source,what_changed,ref,scans,matched,match_p50_ms,match_p95_ms,miss_p50_ms,miss_p95_ms,"
+    "all_p50_ms,all_p95_ms,stages_p50,evidence\n"
+    "2026-11-10T09:00:00Z,2026-11-10,demo,Before | early stop,#221,62,50,951,1687,1294,1636,970,1687,,log\n"
+    "2026-11-11T06:00:00Z,2026-11-11,phone,After,#236,12,12,250,378,,,250,378,"
+    '"decode:4,fingerprint:81,words:75,verify:6",log\n'
+)
+
+
+@pytest.mark.parametrize(
+    ("job", "step", "tool"),
+    [
+        ("2 · Lint & format", "Lint", ("Lint", "Ruff lint")),
+        ("4 · Mobile app", "Lint", ("Lint", "Mobile lint")),
+        ("3 · Security", "Dependency audit", ("Security", "pip-audit")),
+        ("4 · Mobile app", "Dependency audit", ("Security", "npm audit")),
+        ("3 · Security", "Scan pull request commits for secrets", ("Security", "Gitleaks")),
+        ("4 · Tests", "Test api", ("Tests", "API tests")),
+        ("4 · Tests", "Set up job", None),
+    ],
+)
+def test_each_ci_step_is_named_after_its_tool(job, step, tool):
+    assert kpi.tool_for(job, step) == tool
+
+
+def test_only_steps_that_passed_or_failed_are_timed():
+    steps = kpi.shape_steps(_jobs())
+    assert [(s["tool"], s["ok"], s["seconds"]) for s in steps] == [
+        ("Ruff format", True, 4.0),
+        ("Ruff lint", True, 6.0),
+        ("AI tests", False, 100.0),
+        ("Ruff format", True, 2.0),
+        ("AI tests", True, 60.0),
+        ("Mobile lint", True, 20.0),
+    ]
+
+
+def test_tool_figures_give_runs_failures_times_and_the_latest_result():
+    stats = {r["tool"]: r for r in kpi.tool_stats(kpi.shape_steps(_jobs()))}
+    assert [r["group"] for r in kpi.tool_stats(kpi.shape_steps(_jobs()))] == ["Lint", "Lint", "Lint", "Tests"]
+    ai = stats["AI tests"]
+    assert (ai["runs"], ai["fail_rate"], ai["median_s"], ai["p95_s"], ai["max_s"], ai["latest_ok"]) == (
+        2, 0.5, 80.0, 100.0, 100.0, True,
+    )  # fmt: skip
+    assert stats["Ruff format"]["fail_rate"] == 0.0
+
+
+def test_a_run_that_passed_only_on_a_re_run_is_flaky():
+    raw = _raw()
+    raw["runs"][1] |= {"run_attempt": 2}
+    raw["runs"][0] |= {"run_attempt": 2}  # failed again on the re-run: not flaky, just failing
+    data = kpi.shape(raw)
+    assert [r["flaky"] for r in data.runs] == [False, True]
+    assert kpi.headline(data, [], 0)["flaky_rate"] == 0.5
+
+
+def test_headline_speed_tests_and_failure_rate():
+    import csv
+    import io
+
+    speed = list(csv.DictReader(io.StringIO(SPEED_CSV)))
+    values = kpi.headline(kpi.shape(_raw() | {"jobs": _jobs()}), [], 0, speed)
+    assert values["scan_p50_ms"] == 250.0  # the newest run
+    assert values["test_time"] == 80.0  # the AI tests' median; the only suite here
+    assert values["ci_failure_rate"] == 0.5
+    assert kpi.fmt("scan_p50_ms", 250.0) == "250 ms" and kpi.fmt("test_time", 150.0) == "2.5 min"
+    assert (kpi.fmt("test_time", 0.4), kpi.fmt("test_time", 38.0)) == ("< 1 s", "38 s")
+    assert kpi.status("scan_p50_ms", 250.0, {"scan_p50_ms": 100}) == "🔴"
+    assert kpi.status("ci_failure_rate", 0.05, {"ci_failure_rate": 0.1}) == "🟢"
+    empty = kpi.headline(kpi.shape({"pulls": [], "runs": [], "issues": [], "milestones": [], "releases": []}), [], 0)
+    assert (empty["scan_p50_ms"], empty["test_time"], empty["ci_failure_rate"], empty["flaky_rate"]) == (
+        None, None, None, None,
+    )  # fmt: skip
+
+
+def test_jobs_are_fetched_only_for_recent_finished_runs(monkeypatch):
+    runs = [{"id": i, "status": "completed"} for i in range(kpi.MAX_JOB_RUNS + 5)] + [{"id": 999, "status": "queued"}]
+    asked = []
+
+    def paged(path, token, key=None):
+        asked.append(path)
+        return runs if key == "workflow_runs" else []
+
+    monkeypatch.setattr(kpi, "_paged", paged)
+    raw = kpi.fetch("owner/repo", "token")
+    job_calls = [p for p in asked if p.endswith("/jobs?per_page=100")]
+    assert len(job_calls) == kpi.MAX_JOB_RUNS == len(raw["jobs"])
+    assert "/repos/owner/repo/actions/runs/999/jobs?per_page=100" not in job_calls
+
+
+def test_the_report_charts_scan_speed_and_ci_tools(tmp_path):
+    root = _repo(tmp_path)
+    (root / "docs" / "kpi" / "speed.csv").write_text(SPEED_CSV)
+    files = kpi.build(kpi.load_settings(REAL_SETTINGS), _raw() | {"jobs": _jobs()}, root, NOW)
+    report, readme = files[root / "docs" / "kpi" / "README.md"], files[root / "README.md"]
+    names = {p.name for p in files if isinstance(p, Path)}
+    assert {"speed.svg", "suites.svg", "lint.svg", "security.svg", "reliability.svg"} <= names
+    assert "## Scan speed" in report and "Before \\| early stop" in report
+    assert "| 951 ms 🔴 | 1,687 ms | 1,294 ms | 1,636 ms |" in report
+    assert "fingerprint 81 ms, words 75 ms, verify 6 ms" in report
+    assert "**951 ms → 250 ms** (-74%)" in report
+    assert "## CI tools and tests" in report
+    assert "| Tests | AI tests | 2 | 50% | 80 s | 100 s | 100 s | ✅ |" in report
+    assert "Scan time, p50 (recognised)" in readme and "**250 ms** 🔴" in readme
+    assert "docs/kpi/speed.svg" in readme and "docs/kpi/suites.svg" in readme
+    assert "Scan time on the server" in files[root / "docs" / "kpi" / "speed.svg"]
+
+
+def test_without_speed_rows_or_step_timings_the_sections_say_so(tmp_path):
+    root = _repo(tmp_path)
+    files = kpi.build(kpi.load_settings(REAL_SETTINGS), _raw(), root, NOW)
+    report, readme = files[root / "docs" / "kpi" / "README.md"], files[root / "README.md"]
+    assert "## Scan speed" not in report
+    assert "No step timings yet." in report
+    assert not {"speed.svg", "suites.svg", "lint.svg", "security.svg"} & {p.name for p in files if isinstance(p, Path)}
+    assert "speed.svg" not in readme and "suites.svg" not in readme
+
+
+def test_every_line_of_a_chart_gets_its_own_colour():
+    """Charts draw at most six lines; each group of CI tools stays within that."""
+    tools = [*kpi.TOOLS.values(), *kpi.MOBILE_TOOLS.values()]
+    assert all(sum(1 for group, _ in tools if group == g) <= 6 for g in ("Lint", "Security", "Tests"))
+
+
+def test_the_last_axis_label_is_not_cut_off():
+    svg = kpi.svg_line({"a": [("first", 1.0), ("last", 2.0)]}, "t")
+    assert 'text-anchor="end" fill="#555">last</text>' in svg
+    assert 'text-anchor="middle" fill="#555">first</text>' in svg
+
+
+def test_an_eval_row_never_feeds_the_tile_or_the_before_after_line():
+    import csv
+    import io
+
+    rows = list(csv.DictReader(io.StringIO(SPEED_CSV)))
+    newest_eval = rows[1] | {"at": "2026-11-12T06:00:00Z", "source": "eval", "match_p50_ms": "40", "matched": "300"}
+    speed = [*rows, newest_eval]
+    assert kpi.latest_speed(speed) == 250.0
+    assert kpi.before_after(speed).startswith("Live phone scans, recognised p50: **951 ms → 250 ms** (-74%)")
+    chart = kpi.speed_chart(speed, 100)
+    assert "Eval, recognised p50" in chart and "Phone, recognised p50" in chart
+
+
+def test_no_before_after_line_from_too_few_scans():
+    import csv
+    import io
+
+    rows = list(csv.DictReader(io.StringIO(SPEED_CSV)))
+    assert kpi.before_after([rows[0], rows[1] | {"matched": str(kpi.MIN_COMPARE_SCANS - 1)}]) is None
+    assert kpi.before_after(rows[:1]) is None
+
+
+def test_the_tools_section_counts_the_runs_it_really_timed(tmp_path):
+    root = _repo(tmp_path)
+    files = kpi.build(kpi.load_settings(REAL_SETTINGS), _raw() | {"jobs": _jobs()}, root, NOW)
+    assert "From the last 2 CI runs' step timings" in files[root / "docs" / "kpi" / "README.md"]
+
+
+def test_a_run_whose_jobs_cannot_be_read_is_skipped_not_fatal(monkeypatch, capsys):
+    import urllib.error
+
+    runs = [{"id": 1, "status": "completed"}, {"id": 2, "status": "completed"}]
+
+    def paged(path, token, key=None):
+        if key == "workflow_runs":
+            return runs
+        if "/runs/1/jobs" in path:
+            raise urllib.error.HTTPError(path, 502, "Bad Gateway", {}, None)
+        if "/runs/2/jobs" in path:
+            return [{"name": "4 · Tests", "steps": []}]
+        return []
+
+    monkeypatch.setattr(kpi, "_paged", paged)
+    raw = kpi.fetch("owner/repo", "token")
+    assert list(raw["jobs"]) == [2]
+    assert kpi.shape(raw).timed_runs == 1
+    assert "jobs of CI run 1 skipped: HTTPError" in capsys.readouterr().err
+
+
+def test_a_bad_speed_row_cannot_break_the_report():
+    import csv
+    import io
+
+    rows = list(csv.DictReader(io.StringIO(SPEED_CSV)))
+    broken = rows[1] | {"stages_p50": "light:,words:12.5,verify:6,|x", "what_changed": "a | b"}
+    section = "\n".join(kpi.speed_section([rows[0], broken], {}))
+    assert "verify 6 ms" in section and "light" not in section and "a \\| b" in section
+    assert kpi.before_after([rows[0] | {"match_p50_ms": "0"}, rows[1]]) is None
+
+
+@pytest.mark.parametrize("error", [json.JSONDecodeError("cut short", "{", 1), KeyError("jobs")])
+def test_a_run_with_an_unreadable_jobs_reply_is_skipped(monkeypatch, capsys, error):
+    def paged(path, token, key=None):
+        if key == "workflow_runs":
+            return [{"id": 1, "status": "completed"}]
+        if "/jobs" in path:
+            raise error
+        return []
+
+    monkeypatch.setattr(kpi, "_paged", paged)
+    assert kpi.fetch("owner/repo", "token")["jobs"] == {}
+    assert f"jobs of CI run 1 skipped: {type(error).__name__}" in capsys.readouterr().err
+
+
+def test_speed_rows_with_no_source_or_unreadable_numbers_are_left_out():
+    import csv
+    import io
+
+    rows = list(csv.DictReader(io.StringIO(SPEED_CSV)))
+    no_source = {k: v for k, v in rows[1].items() if k != "source"}
+    unreadable = rows[1] | {"match_p50_ms": "n/a", "matched": "many"}
+    all_bad = rows[1] | {column: "n/a" for column in rows[1] if column.endswith("_ms")}
+    points = kpi.speed_chart([rows[0], no_source, all_bad], 100).count("<circle")
+    assert points == kpi.speed_chart([rows[0], no_source], 100).count("<circle")  # the bad row draws nothing
+    assert kpi.live_rows([no_source, unreadable]) == []
+    assert kpi.before_after([unreadable, rows[1]]) is None
+    assert kpi._num("12.0") == 12.0 and kpi._num("n/a") is None and kpi._num("") is None
+
+
+def test_the_summed_test_time_has_a_target():
+    targets = kpi.load_settings(REAL_SETTINGS)["targets"]
+    assert targets["test_time_s"] == 600
+    assert kpi.status("test_time", 300.0, targets) == "🟢"
+    assert kpi.status("test_time", 900.0, targets) == "🔴"

@@ -15,13 +15,19 @@ Point a phone at an artwork (full, angled, zoomed, partial or on a screen) and s
 <!-- KPI:START -->
 ## KPIs
 
-Updated daily by a GitHub Action · last run 06 Dec 2026, 19:25 UTC · [full report](docs/kpi/README.md)
+Updated daily by a GitHub Action · last run 07 Dec 2026, 11:48 UTC · [full report](docs/kpi/README.md)
 
-| Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Releases |
-|---|---|---|---|---|---|---|---|
-| **94%** 🟢 | **0** 🟢 | **1,687 ms** 🔴 | **10,046** | **666** | **95%** 🟢 | **7 min** 🟢 | **72** |
+| Recognition (overall) | Wrong matches shown | Scan time, p50 (recognised) | Scan time, p95 | Artworks indexed | Automated tests | Test suites, summed time | CI failure rate | Flaky CI runs | PR lead time, median | Releases |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **94%** 🟢 | **0** 🟢 | **274 ms** 🔴 | **1,687 ms** 🔴 | **10,046** | **711** | **99 s** 🟢 | **5%** 🟢 | **1%** 🟢 | **7 min** 🟢 | **72** |
 
 ![Recognition by view](docs/kpi/recall.svg)
+
+![Scan time](docs/kpi/speed.svg)
+
+![Test suite time](docs/kpi/suites.svg)
+
+![CI failure and flaky rate](docs/kpi/reliability.svg)
 
 ![Delivery per week](docs/kpi/delivery.svg)
 

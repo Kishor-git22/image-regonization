@@ -13,15 +13,21 @@ project_start = 2026-11-09
 
 # Headline figures in the main README, in this order. Any of:
 # recall, wrong_matches, p95_ms, catalog, tests, ci_pass_rate, lead_time,
-# prs_merged, releases, change_failure_rate, recovery_time, issues_closed
-readme_metrics = ["recall", "wrong_matches", "p95_ms", "catalog", "tests", "ci_pass_rate", "lead_time", "releases"]
+# prs_merged, releases, change_failure_rate, recovery_time, issues_closed,
+# scan_p50_ms, test_time, ci_failure_rate, flaky_rate
+readme_metrics = [
+  "recall", "wrong_matches", "scan_p50_ms", "p95_ms", "catalog", "tests", "test_time",
+  "ci_failure_rate", "flaky_rate", "lead_time", "releases",
+]
 
 # Turn whole sections of the full report on or off.
 [sections]
 ceo = true        # running cost, catalog size against the cap, top risks
 product = true    # recognition by view, "not sure" and missed rates
+speed = true      # scan time of every test run, from docs/kpi/speed.csv
 api = true        # endpoints, API tests, scan time and SLO targets
 cto = true        # DORA metrics, CI time, test growth
+tools = true      # time and failure rate of each CI tool and test suite
 delivery = true   # pull requests, issues closed, milestone progress
 
 # Goals. Charts draw them as lines; tiles turn green or red against them.
@@ -32,6 +38,10 @@ p95_ms = 1500
 catalog = 50000
 ci_pass_rate = 0.90
 lead_time_hours = 24
+scan_p50_ms = 100       # recognised scans, server side (#219)
+ci_failure_rate = 0.10
+flaky_rate = 0.05
+test_time_s = 600       # all test suites, summed
 
 [ceo]
 monthly_cost_usd = 0
