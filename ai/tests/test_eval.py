@@ -198,6 +198,11 @@ def _result() -> dict:
             "oldcam": {"queries": 4, "recall_1": 0.5, "shown_as_candidate": 0, **_timing()},
             "unknown": {"queries": 2, "unknown_queries": 2, **_timing()},
         },
+        "queries": [
+            {"expected": "met:1", "status": "match", "ms": 30.0},
+            {"expected": "met:2", "status": "match", "ms": 40.0},
+            {"expected": "none:1", "status": "no_match", "ms": 80.0},
+        ],
     }
 
 
@@ -229,8 +234,11 @@ def test_kpi_rows_are_appended_with_one_header(tmp_path):
     assert '"A, with a comma"' in lines[1]  # quoted, so the CSV stays valid
 
 
-def _run_main(monkeypatch, tmp_path, argv: list[str]) -> list[dict]:
-    """Run the eval command with the matcher, index and KPI file replaced; returns KPI rows written."""
+def _run_main(
+    monkeypatch, tmp_path, argv: list[str], result: dict | None = None, speed_rows: list | None = None
+) -> list[dict]:
+    """Run the eval command with the matcher, index and KPI file replaced; returns KPI rows written.
+    With `speed_rows`, speed rows go there instead of into the returned list."""
     written: list[dict] = []
 
     class Count:
@@ -243,9 +251,10 @@ def _run_main(monkeypatch, tmp_path, argv: list[str]) -> list[dict]:
     monkeypatch.setattr("sys.argv", ["eval", *argv])
     monkeypatch.setattr(evaluation, "Settings", lambda: _settings(tmp_path))
     monkeypatch.setattr(evaluation, "synthetic_queries", lambda settings, count, seed: [("met:1", "full", b"x")])
-    monkeypatch.setattr(evaluation, "evaluate", lambda queries, settings: _result())
+    monkeypatch.setattr(evaluation, "evaluate", lambda queries, settings: result or _result())
     monkeypatch.setattr(evaluation.index, "qdrant", lambda settings: Client())
     monkeypatch.setattr(evaluation, "append_kpi", written.append)
+    monkeypatch.setattr(evaluation.speed, "append", (written if speed_rows is None else speed_rows).append)
     evaluation.main()
     return written
 
@@ -258,7 +267,13 @@ def test_the_eval_command_writes_its_result(monkeypatch, tmp_path, capsys):
 
 def test_the_eval_command_adds_a_kpi_row_when_asked(monkeypatch, tmp_path):
     rows = _run_main(monkeypatch, tmp_path, ["--synthetic", "1", "--kpi", "Visual words", "--kpi-note", "why"])
-    assert [(r["stage"], r["what_changed"], r["indexed_artworks"]) for r in rows] == [("Visual words", "why", 10088)]
+    recognition, timed = rows
+    assert (recognition["stage"], recognition["what_changed"], recognition["indexed_artworks"]) == (
+        "Visual words",
+        "why",
+        10088,
+    )
+    assert (timed["source"], timed["what_changed"], timed["scans"]) == ("eval", "Visual words: why", "3")
 
 
 def test_the_eval_command_needs_a_number_of_synthetic_views(monkeypatch, tmp_path):
@@ -666,3 +681,54 @@ def test_report_prints_the_stage_table_only_when_there_is_one():
     row = next(line for line in text.splitlines() if line.startswith("words"))
     assert row.split() == ["words", "180", "95.0", "210.5", "120.0"]
     assert "over the queries that ran the stage" in text
+
+
+def _timed_result() -> dict:
+    return _result() | {
+        "queries": [
+            {"expected": "met:1", "status": "match", "ms": 100.0},
+            {"expected": "met:2", "status": "match", "ms": 300.0},
+            {"expected": "none:1", "status": "no_match", "ms": 900.0},
+            {"expected": "met:3", "outcome": "error"},
+        ],
+        "stages": {"fingerprint": {"runs": 3, "p50_ms": 70.4, "p95_ms": 90.0, "mean_ms": 75.0}},
+    }
+
+
+def test_an_evaluation_becomes_one_speed_row_with_matches_and_misses_apart():
+    row = evaluation.speed_row(_timed_result(), "Lazy crops", "#236")
+    assert (row["source"], row["what_changed"]) == ("eval", "Lazy crops: #236")
+    assert (row["scans"], row["matched"]) == ("3", "2")
+    assert (row["match_p50_ms"], row["match_p95_ms"]) == ("100", "300")
+    assert (row["miss_p50_ms"], row["all_p50_ms"]) == ("900", "300")
+    assert row["stages_p50"] == "fingerprint:70"
+
+
+def test_an_evaluation_with_no_timed_query_adds_no_speed_row():
+    assert evaluation.speed_row(_result() | {"queries": [{"outcome": "error"}]}, "x") is None
+
+
+def test_eval_stages_are_listed_in_scan_order():
+    result = _timed_result() | {
+        "stages": {
+            "verify": {"p50_ms": 6.4},
+            "decode": {"p50_ms": 3.0},
+            "words": {"p50_ms": 70.4},
+            "light": {"p50_ms": 70.6},
+        }
+    }
+    assert evaluation.speed_row(result, "x")["stages_p50"] == "decode:3,words:70,verify:6,light:71"
+
+
+def test_kpi_with_no_timed_query_writes_the_recognition_row_only(monkeypatch, tmp_path):
+    speeds: list[dict] = []
+    untimed = _result() | {"queries": [{"outcome": "error"}]}
+    rows = _run_main(monkeypatch, tmp_path, ["--synthetic", "1", "--kpi", "x"], result=untimed, speed_rows=speeds)
+    assert len(rows) == 1 and rows[0]["stage"] == "x"
+    assert speeds == []
+
+
+def test_without_kpi_neither_row_is_written(monkeypatch, tmp_path):
+    speeds: list[dict] = []
+    assert _run_main(monkeypatch, tmp_path, ["--synthetic", "1"], result=_timed_result(), speed_rows=speeds) == []
+    assert speeds == []
