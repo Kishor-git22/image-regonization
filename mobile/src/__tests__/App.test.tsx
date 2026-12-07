@@ -4,7 +4,7 @@ import { Image } from 'react-native';
 import App from '../../App';
 import { HOLD_MS, SAME_ARTWORK_WAIT_MS } from '../autoFrame/useAutoCapture';
 import { DEV_SAMPLES } from '../devSamples';
-import { ScanError, scan } from '../api';
+import { ScanError, type ScanResult, scan } from '../api';
 import { uploadArtworks } from '../uploads';
 import { prepareForUpload } from '../photo';
 import { loadSettings, saveSettings } from '../settings';
@@ -310,18 +310,23 @@ describe('Hands-free after a scan', () => {
 });
 
 describe('Hands-free in front of a screen that does not move', () => {
-  const wheatField = DEV_SAMPLES[0].result;
-  const other = DEV_SAMPLES[3].result;
+  const sample = DEV_SAMPLES.find((one) => one.name === 'Match')!.result as Extract<ScanResult, { status: 'match' }>;
+  const artwork = (id: string, title: string) => ({ ...sample.artwork, id, title });
+  const shown: ScanResult = { status: 'match', artwork: artwork('aic:1', 'The artwork on screen'), artist: null, duplicates: [] };
+  const next: ScanResult = { status: 'match', artwork: artwork('aic:2', 'The next artwork'), artist: null, duplicates: [] };
+  // Real time: under fake timers the camera's animations never settle. The hook's own tests
+  // check the wait and retry timing on a fake clock; these check the App's decisions.
   const autoCapture = { timeout: (SAME_ARTWORK_WAIT_MS + HOLD_MS) * 2 };
 
+  jest.setTimeout(20_000);
   beforeEach(() => jest.mocked(scan).mockReset());
 
-  async function scanThenReopen() {
+  async function scanThenReopen(firstTitle = 'The artwork on screen') {
     jest.mocked(loadSettings).mockResolvedValue(settings);
     await render(<App />);
     await fireEvent.press(await screen.findByRole('radio', { name: 'Hands-free' }));
     await fireEvent.press(screen.getByLabelText('Scan'));
-    expect(await screen.findByText('Wheat Field with Cypresses')).toBeTruthy();
+    expect(await screen.findByText(firstTitle)).toBeTruthy();
     mockAuto.state = 'perfect'; // the camera reopens facing the screen, which never moves
     await fireEvent.press(screen.getByText('Scan another'));
     expect(await screen.findByRole('radio', { name: 'Hands-free' })).toBeChecked();
@@ -329,30 +334,55 @@ describe('Hands-free in front of a screen that does not move', () => {
   }
 
   it('captures the next artwork shown in the same place, without a tap', async () => {
-    jest.mocked(scan).mockResolvedValueOnce(wheatField).mockResolvedValueOnce(other);
+    jest.mocked(scan).mockResolvedValueOnce(shown).mockResolvedValueOnce(next);
     await scanThenReopen();
-    expect(await screen.findByText('Sample with a missing image', {}, autoCapture)).toBeTruthy();
+    expect(await screen.findByText('The next artwork', {}, autoCapture)).toBeTruthy();
     expect(scan).toHaveBeenCalledTimes(2);
-  }, 15_000);
+  });
 
   it('stays on the camera when the capture is the artwork just shown', async () => {
-    jest.mocked(scan).mockResolvedValue(wheatField);
+    jest.mocked(scan).mockResolvedValue(shown);
     await scanThenReopen();
     await waitFor(() => expect(scan).toHaveBeenCalledTimes(2), autoCapture);
     expect(await screen.findByRole('radio', { name: 'Hands-free' })).toBeChecked();
-    expect(screen.queryByText('Wheat Field with Cypresses')).toBeNull();
+    expect(screen.queryByText('The artwork on screen')).toBeNull();
     expect(screen.queryByText('Scan another')).toBeNull();
-  }, 15_000);
+  });
+
+  it('shows a miss that follows a match', async () => {
+    jest.mocked(scan).mockResolvedValueOnce(shown).mockResolvedValueOnce({ status: 'no_match' });
+    await scanThenReopen();
+    expect(await screen.findByText('No match', {}, autoCapture)).toBeTruthy();
+  });
+
+  it('shows a match that follows a miss', async () => {
+    jest.mocked(scan).mockResolvedValueOnce({ status: 'no_match' }).mockResolvedValueOnce(shown);
+    await scanThenReopen('No match');
+    expect(await screen.findByText('The artwork on screen', {}, autoCapture)).toBeTruthy();
+  });
+
+  it('after the same artwork, keeps watching and explains a failed scan', async () => {
+    mockQueue.enabled = false;
+    jest
+      .mocked(scan)
+      .mockResolvedValueOnce(shown)
+      .mockResolvedValueOnce(shown)
+      .mockRejectedValueOnce(new ScanError('No connection to ArtLens at x.', true));
+    await scanThenReopen();
+    expect(await screen.findByText('No connection to ArtLens at x.', {}, { timeout: (SAME_ARTWORK_WAIT_MS + HOLD_MS) * 3 })).toBeTruthy();
+    expect(scan).toHaveBeenCalledTimes(3);
+    expect(screen.queryByText('The artwork on screen')).toBeNull();
+  });
 
   it('shows the result of a tap even when it is the artwork just shown', async () => {
     jest.mocked(loadSettings).mockResolvedValue(settings);
-    jest.mocked(scan).mockResolvedValue(wheatField);
+    jest.mocked(scan).mockResolvedValue(shown);
     await render(<App />);
     await fireEvent.press(await screen.findByLabelText('Scan'));
-    expect(await screen.findByText('Wheat Field with Cypresses')).toBeTruthy();
+    expect(await screen.findByText('The artwork on screen')).toBeTruthy();
     await fireEvent.press(screen.getByText('Scan another'));
     await fireEvent.press(await screen.findByLabelText('Scan'));
-    expect(await screen.findByText('Wheat Field with Cypresses')).toBeTruthy();
+    expect(await screen.findByText('The artwork on screen')).toBeTruthy();
     expect(scan).toHaveBeenCalledTimes(2);
   });
 });

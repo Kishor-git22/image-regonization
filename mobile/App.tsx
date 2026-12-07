@@ -77,7 +77,7 @@ export default function App() {
     setScreen('camera');
   }
 
-  async function handleCapture(photo: Photo, crop: ReturnType<typeof cropForFrame>, auto = false) {
+  async function handleCapture(photo: Photo, crop: ReturnType<typeof cropForFrame>, automatic = false) {
     if (!settings) return;
     setHasScanned(true);
     setError(null);
@@ -90,7 +90,7 @@ export default function App() {
       const labels = await deviceHeaders();
       setDevice(labels);
       const answer = await scan(small, settings, { device: labels });
-      if (auto && answer.status === 'match' && result?.status === 'match' && answer.artwork.id === result.artwork.id) {
+      if (automatic && answer.status === 'match' && result?.status === 'match' && answer.artwork.id === result.artwork.id) {
         setSameArtwork(true);
         return;
       }

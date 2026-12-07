@@ -31,8 +31,8 @@ import { FrameModePicker } from './FrameModePicker';
 interface CameraScreenBaseProps {
   busy: string | null;
   error: string | null;
-  /** `auto` is true when Hands-free took the photo, false for a tap on the shutter. */
-  onCapture: (photo: Photo, crop: ReturnType<typeof cropForFrame>, auto: boolean) => void;
+  /** `automatic` is true when Hands-free took the photo, false for a tap on the shutter. */
+  onCapture: (photo: Photo, crop: ReturnType<typeof cropForFrame>, automatic: boolean) => void;
   onSettings: () => void;
   /** Opens the galleries map; the button is hidden when this is missing or switched off. */
   onGalleries?: () => void;
