@@ -75,7 +75,7 @@ jobs:
           ref: ${{ needs.release-please.outputs.tag_name }}
           # Nothing here uses git credentials (the upload uses gh with GH_TOKEN).
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       # The release version is stamped into the packages here only, so pyproject.toml and
       # uv.lock in the repository never change on a release (CI's --locked stays valid).
