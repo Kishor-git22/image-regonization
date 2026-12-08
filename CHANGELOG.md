@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.33.0](https://github.com/Kishor-git22/image-regonization/compare/v1.32.0...v1.33.0) (2026-12-08)
+
+
+### Features
+
+* run ArtLens on a free InstaBox machine (runbook, systemd unit, deploy script) ([029813c](https://github.com/Kishor-git22/image-regonization/commit/029813c8917caf57e34f6bad861578b8c9dce699))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([daee162](https://github.com/Kishor-git22/image-regonization/commit/daee1626a7af507a012ed7895c9b2c680c483382))
+
 ## [1.32.0](https://github.com/Kishor-git22/image-regonization/compare/v1.31.0...v1.32.0) (2026-12-08)
 
 
