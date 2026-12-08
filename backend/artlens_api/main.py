@@ -454,10 +454,18 @@ def _artlens_status(clients: dict) -> dict:
     return {"model": "loaded" if model else "missing", "vectors": stored, "artworks": total, "in_use": in_use}
 
 
+# Headers a reverse proxy adds. Without HEALTH_TOKEN, /health refuses any request carrying one, so
+# a proxy that connects from loopback still can't expose it if the token was forgotten (#263).
+FORWARDING_HEADERS = ("x-forwarded-for", "forwarded", "x-real-ip")
+
+
 def has_health_token(request: Request, settings: Settings) -> bool:
-    """True when no token is configured, or the request carries it. Constant-time compare."""
+    """With a token configured: the request carries it (constant-time compare).
+
+    Without one: only a direct call, with no proxy headers, gets through (fail closed).
+    """
     if settings.health_token is None:
-        return True
+        return not any(name in request.headers for name in FORWARDING_HEADERS)
     given = request.headers.get("x-health-token", "")
     return hmac.compare_digest(given.encode(), settings.health_token.get_secret_value().encode())
 
