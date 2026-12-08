@@ -47,9 +47,12 @@ export default function App() {
   const [hasScanned, setHasScanned] = useState(false);
   // Hands-free re-scanned the artwork already shown: stay on the camera and keep watching.
   const [sameArtwork, setSameArtwork] = useState(false);
-  const queue = useScanQueue(settings, device);
   // One renewal at a time: two scans refused together share it, so only one new key is made.
   const renewing = useRef<Promise<Settings> | null>(null);
+  // The server refused to renew (cut off, already set up, or too many sign-ups): don't ask again
+  // this session, so a refused phone doesn't keep using up the sign-up limits.
+  const renewRefused = useRef(false);
+  const queue = useScanQueue(settings, device, scanWithRenewal);
 
   useEffect(() => {
     loadSettings()
@@ -82,18 +85,23 @@ export default function App() {
     }
   }
 
-  /** Scan; if the built-in server refuses this install's key (revoked), get a new one once and retry. */
+  /** Scan; if the saved server is the built-in one and it refuses the key, get a new key once and retry. */
   async function scanWithRenewal(photo: Photo, current: Settings, labels: Record<string, string>): Promise<ScanResult> {
     try {
       return await scan(photo, current, { device: labels });
     } catch (failure: unknown) {
       if (!(failure instanceof ScanError && failure.status === 401 && current.apiUrl === builtInApiUrl())) throw failure;
+      if (renewRefused.current) throw failure;
       if (!renewing.current) {
         renewing.current = register(current.apiUrl, labels)
           .then(async (renewed) => {
             await saveSettings(renewed);
             setSettings(renewed);
             return renewed;
+          })
+          .catch((refused: unknown) => {
+            if (refused instanceof ScanError && [403, 409, 429].includes(refused.status ?? 0)) renewRefused.current = true;
+            throw refused;
           })
           .finally(() => {
             renewing.current = null;

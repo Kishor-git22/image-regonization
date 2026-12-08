@@ -1,4 +1,5 @@
 import { ScanError } from '../api';
+import { REQUEST_TIMEOUT_MS } from '../config';
 import { builtInApiUrl, register } from '../register';
 
 const URL = 'https://artlens.example.org';
@@ -39,7 +40,16 @@ describe('the built-in server', () => {
   });
 
   it('reads EXPO_PUBLIC_API_URL by default', () => {
-    expect(builtInApiUrl()).toBe(builtInApiUrl(process.env.EXPO_PUBLIC_API_URL));
+    const was = process.env.EXPO_PUBLIC_API_URL;
+    try {
+      process.env.EXPO_PUBLIC_API_URL = 'https://box.example';
+      expect(builtInApiUrl()).toBe('https://box.example');
+      delete process.env.EXPO_PUBLIC_API_URL;
+      expect(builtInApiUrl()).toBeNull();
+    } finally {
+      if (was === undefined) delete process.env.EXPO_PUBLIC_API_URL;
+      else process.env.EXPO_PUBLIC_API_URL = was;
+    }
   });
 });
 
@@ -51,6 +61,39 @@ describe('register', () => {
       `${URL}/v1/register`,
       expect.objectContaining({ method: 'POST', headers: { ...DEVICE, Accept: 'application/json' } }),
     );
+    const init = (fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('gives up on a hung request after the timeout and says there is no connection', async () => {
+    jest.useFakeTimers();
+    try {
+      const fetchImpl = jest.fn(
+        (_url: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))),
+      );
+      const outcome = expect(register(URL, DEVICE, fetchImpl)).rejects.toThrow('No connection to ArtLens');
+      await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 1);
+      expect((fetchImpl.mock.calls[0][1] as RequestInit).signal?.aborted).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+      await outcome;
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('clears its timer once answered', async () => {
+    const clear = jest.spyOn(globalThis, 'clearTimeout');
+    await register(URL, DEVICE, answer(201, { api_key: KEY }));
+    expect(clear).toHaveBeenCalled();
+    clear.mockRestore();
+  });
+
+  it('says when the server already has a key for this phone (409)', async () => {
+    const failure = (await register(URL, DEVICE, answer(409)).catch((e: unknown) => e)) as ScanError;
+    expect(failure.message).toBe('ArtLens could not renew this phone’s access. Contact the ArtLens team.');
+    expect(failure.status).toBe(409);
+    expect(failure.retry).toBe(false);
   });
 
   it('sends no API key', async () => {

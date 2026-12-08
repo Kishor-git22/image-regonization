@@ -566,6 +566,10 @@ def register(
                 logger.info("registration refused: install=%s was revoked, from %s", install, client)
                 raise HTTPException(status_code=403, detail="This phone can't use ArtLens. Contact the ArtLens team.")
             key_id, key = keys.new_install_key(connection, install)
+    except psycopg.errors.UniqueViolation as exc:
+        # One live key per install (migration 008): this install already has one.
+        logger.info("registration refused: install=%s already has a key, from %s", install, client)
+        raise HTTPException(status_code=409, detail="This phone is already set up. Contact the ArtLens team.") from exc
     except psycopg.Error as exc:
         logger.warning("key store unavailable: %s", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Service unavailable. Try again shortly.") from exc

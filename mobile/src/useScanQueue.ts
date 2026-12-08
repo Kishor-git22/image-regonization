@@ -9,6 +9,11 @@ import type { Photo } from './photo';
 import { type Finished, enqueue, flush, readQueue } from './queue';
 import type { Settings } from './settings';
 
+/** Sends one scan. The app passes one that renews a refused key (#272); plain `scan` otherwise. */
+export type SendScan = (photo: Photo, settings: Settings, device: Record<string, string>) => Promise<ScanResult>;
+
+const plainSend: SendScan = (photo, settings, device) => scan(photo, settings, { device });
+
 export interface ScanQueue {
   enabled: boolean;
   waiting: number;
@@ -21,21 +26,22 @@ export interface ScanQueue {
 export const RETRY_EVERY_MS = 30_000;
 
 /** Sends waiting scans when the phone comes back online, the app is reopened, and every so often while any wait. */
-export function useScanQueue(settings: Settings | null, device: Record<string, string>): ScanQueue {
+export function useScanQueue(settings: Settings | null, device: Record<string, string>, sendScan: SendScan = plainSend): ScanQueue {
   const enabled = features.offlineQueue;
   const [waiting, setWaiting] = useState(0);
   const [ready, setReady] = useState<Finished[]>([]);
-  const latest = useRef({ settings, device });
+  const latest = useRef({ settings, device, sendScan });
   useEffect(() => {
-    latest.current = { settings, device };
-  }, [settings, device]);
+    latest.current = { settings, device, sendScan };
+  }, [settings, device, sendScan]);
 
   const sendWaiting = useCallback(async () => {
     const current = latest.current.settings;
     if (!enabled || !current) return;
     // Labels for the API log; scans saved before any normal scan this session still get them.
     const labels = Object.keys(latest.current.device).length ? latest.current.device : await deviceHeaders();
-    const send = (photo: Photo): Promise<ScanResult> => scan(photo, current, { device: labels });
+    const sendOne = latest.current.sendScan;
+    const send = (photo: Photo): Promise<ScanResult> => sendOne(photo, current, labels);
     const finished = await flush(send);
     if (finished.length) setReady((before) => [...before, ...finished]);
     setWaiting((await readQueue()).length);

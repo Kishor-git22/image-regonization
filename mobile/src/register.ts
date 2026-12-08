@@ -39,6 +39,9 @@ export async function register(apiUrl: string, device: Record<string, string>, f
   if (response.status === 403) {
     throw new ScanError('This phone can no longer use ArtLens. Contact the ArtLens team.', false, 403);
   }
+  if (response.status === 409) {
+    throw new ScanError('ArtLens could not renew this phone’s access. Contact the ArtLens team.', false, 409);
+  }
   if (response.status === 429) {
     throw new ScanError('Too many phones signed up from this network just now. Try again later.', false, 429);
   }

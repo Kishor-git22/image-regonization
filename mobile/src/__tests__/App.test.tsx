@@ -24,14 +24,21 @@ jest.mock('expo-image-picker', () => ({
 jest.mock('../register', () => ({ builtInApiUrl: jest.fn(() => null), register: jest.fn() }));
 jest.mock('../api', () => ({ ...jest.requireActual('../api'), scan: jest.fn() }));
 jest.mock('../device', () => ({ deviceHeaders: jest.fn(async () => ({ 'X-Install-Id': 'id-1' })) }));
+type QueueSend = (photo: { uri: string; width: number; height: number }, settings: unknown, device: Record<string, string>) => Promise<unknown>;
 const mockQueue = {
+  send: null as QueueSend | null,
   enabled: true,
   waiting: 0,
   ready: [] as { id: string; createdAt: number; result: { status: 'no_match' } }[],
   keep: jest.fn(async () => undefined),
   dismiss: jest.fn(),
 };
-jest.mock('../useScanQueue', () => ({ useScanQueue: () => mockQueue }));
+jest.mock('../useScanQueue', () => ({
+  useScanQueue: (_settings: unknown, _device: unknown, send: QueueSend) => {
+    mockQueue.send = send;
+    return mockQueue;
+  },
+}));
 
 const mockCapture = jest.fn(async () => ({ filePath: '/tmp/p.jpg' }));
 jest.mock('react-native-vision-camera', () => {
@@ -593,5 +600,99 @@ describe('with a built-in server (#272)', () => {
     await fireEvent.press(await screen.findByLabelText('Scan'));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Too many scans/);
     expect(register).not.toHaveBeenCalled();
+  });
+});
+
+describe('renewing a refused key (#272 review)', () => {
+  const BUILT_IN = 'https://box.example';
+  const own = { apiUrl: BUILT_IN, apiKey: 'a'.repeat(43) };
+  const renewed = { apiUrl: BUILT_IN, apiKey: 'b'.repeat(43) };
+  const PHOTO = { uri: 'file:///q.jpg', width: 1, height: 1 };
+  const refused = () => new ScanError('The API key was refused. Check it in Settings.', false, 401);
+
+  beforeEach(() => {
+    mockQueue.enabled = false;
+    jest.mocked(builtInApiUrl).mockReturnValue(BUILT_IN);
+    jest.mocked(loadSettings).mockResolvedValue(own);
+  });
+  afterEach(() => jest.mocked(builtInApiUrl).mockReturnValue(null));
+
+  /** Runs `work` inside act and waits for it to finish, passing its result or error through. */
+  async function settle<T>(work: () => Promise<T>): Promise<T> {
+    type Outcome = { ok: true; value: T } | { ok: false; error: unknown };
+    const box: { outcome: Outcome } = { outcome: { ok: false, error: new Error('not run') } };
+    await act(async () => {
+      box.outcome = await work().then(
+        (value): Outcome => ({ ok: true, value }),
+        (error: unknown): Outcome => ({ ok: false, error }),
+      );
+    });
+    if (box.outcome.ok) return box.outcome.value;
+    throw box.outcome.error;
+  }
+
+  async function opened() {
+    await render(<App />);
+    expect(await screen.findByLabelText('Scan')).toBeTruthy();
+    return mockQueue.send as QueueSend;
+  }
+
+  it('queued scans renew a refused key too', async () => {
+    jest.mocked(register).mockResolvedValue(renewed);
+    jest.mocked(scan).mockRejectedValueOnce(refused()).mockResolvedValueOnce({ status: 'no_match' });
+    const send = await opened();
+    await expect(settle(() => send(PHOTO, own, {}))).resolves.toEqual({ status: 'no_match' });
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(scan).mock.calls[1][1]).toEqual(renewed);
+  });
+
+  it('two scans refused together share one renewal and both retry with the new key', async () => {
+    let finish: (value: typeof renewed) => void = () => undefined;
+    jest.mocked(register).mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    jest.mocked(scan)
+      .mockRejectedValueOnce(refused())
+      .mockRejectedValueOnce(refused())
+      .mockResolvedValue({ status: 'no_match' });
+    const send = await opened();
+    let both: Promise<unknown[]> = Promise.resolve([]);
+    await act(async () => {
+      both = Promise.all([send(PHOTO, own, {}), send(PHOTO, own, {})]);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      finish(renewed);
+      await both;
+    });
+    await expect(both).resolves.toEqual([{ status: 'no_match' }, { status: 'no_match' }]);
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(scan).mock.calls.slice(2).map((call) => call[1])).toEqual([renewed, renewed]);
+  });
+
+  it.each([403, 409, 429])('after the server refuses to renew (%i), it does not ask again this session', async (status) => {
+    jest.mocked(register).mockRejectedValue(new ScanError('refused', false, status));
+    jest.mocked(scan).mockRejectedValue(refused());
+    const send = await opened();
+    await expect(settle(() => send(PHOTO, own, {}))).rejects.toThrow('refused');
+    await expect(settle(() => send(PHOTO, own, {}))).rejects.toThrow('API key was refused');
+    expect(register).toHaveBeenCalledTimes(1);
+  });
+
+  it('a renewal that failed for another reason (no signal) may be tried again later', async () => {
+    jest.mocked(register).mockRejectedValueOnce(new ScanError('No connection to ArtLens.', true)).mockResolvedValueOnce(renewed);
+    jest.mocked(scan).mockRejectedValueOnce(refused()).mockRejectedValueOnce(refused()).mockResolvedValueOnce({ status: 'no_match' });
+    const send = await opened();
+    await expect(settle(() => send(PHOTO, own, {}))).rejects.toThrow('No connection');
+    await expect(settle(() => send(PHOTO, own, {}))).resolves.toEqual({ status: 'no_match' });
+    expect(register).toHaveBeenCalledTimes(2);
+  });
+
+  it('a failed save during renewal is reported, and a later refusal can renew again', async () => {
+    jest.mocked(register).mockResolvedValue(renewed);
+    jest.mocked(saveSettings).mockRejectedValueOnce(new Error('keychain locked'));
+    jest.mocked(scan).mockRejectedValueOnce(refused()).mockRejectedValueOnce(refused()).mockResolvedValueOnce({ status: 'no_match' });
+    const send = await opened();
+    await expect(settle(() => send(PHOTO, own, {}))).rejects.toThrow('keychain locked');
+    await expect(settle(() => send(PHOTO, own, {}))).resolves.toEqual({ status: 'no_match' });
+    expect(register).toHaveBeenCalledTimes(2);
   });
 });

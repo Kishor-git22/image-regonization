@@ -81,10 +81,12 @@ def test_every_registration_gets_a_different_key(client, registry):
     assert first != second
 
 
-def test_the_insert_never_sets_a_gallery(client, registry):
-    """A self-registered key is scan-only: the statement can't write gallery_id."""
-    client.post("/v1/register", headers=HEADERS)
-    assert "gallery_id" not in registry.inserts[0][0]
+def test_the_insert_writes_exactly_the_label_and_hash(client, registry):
+    """A self-registered key is scan-only: the exact statement, with two parameters, never gallery_id."""
+    key = client.post("/v1/register", headers=HEADERS).json()["api_key"]
+    assert registry.inserts == [
+        ("INSERT INTO api_keys (label, key_hash) VALUES (%s, %s) RETURNING id", (f"auto: {INSTALL}", hash_key(key)))
+    ]
 
 
 def test_a_registered_key_cannot_upload_to_a_gallery(client, registry):
@@ -115,6 +117,8 @@ def test_switched_off_by_default_it_is_not_there(client, monkeypatch):
         INSTALL + "0",
         "z" * 36,
         "3f2a9c1e-1b2c-4d5e-8f90-0123456789a\n",
+        "a" * 65,  # over the header's 64-character cap
+        INSTALL + " " * 30,  # within 64 once padded, but not a UUID: only outer spaces are trimmed
     ],
 )
 def test_a_missing_or_malformed_install_id_is_refused_before_counting(client, registry, monkeypatch, install):
@@ -123,6 +127,12 @@ def test_a_missing_or_malformed_install_id_is_refused_before_counting(client, re
     response = client.post("/v1/register", headers=headers)
     assert response.status_code == 422
     assert registry.inserts == []
+
+
+def test_outer_spaces_around_the_install_id_are_trimmed(client, registry):
+    response = client.post("/v1/register", headers={"X-Install-Id": f"  {INSTALL}  "})
+    assert response.status_code == 201
+    assert registry.inserts[0][1][0] == f"auto: {INSTALL}"
 
 
 def test_an_uppercase_install_id_is_accepted_as_lowercase(client, registry):
@@ -224,6 +234,11 @@ def test_the_api_role_can_add_an_install_key_but_never_a_gallery_or_revoke():
             owner.commit()
         with REAL_CATALOG_CONNECTION(settings) as api:
             assert keys.install_was_revoked(api, INSTALL)
+        # Once revoked, the install may hold a new live key again (the API refuses it with 403 first).
+        with REAL_CATALOG_CONNECTION(settings) as api:
+            keys.new_install_key(api, INSTALL)
+        with REAL_CATALOG_CONNECTION(settings) as api, pytest.raises(psycopg.errors.UniqueViolation):
+            keys.new_install_key(api, INSTALL)  # but never two live ones
         for statement, params in [
             ("INSERT INTO api_keys (label, key_hash, gallery_id) VALUES (%s, %s, 1)", ("x", "a" * 64)),
             ("UPDATE api_keys SET revoked_at = now() WHERE id = %s", (key_id,)),
@@ -233,7 +248,7 @@ def test_the_api_role_can_add_an_install_key_but_never_a_gallery_or_revoke():
                 api.execute(statement, params)
     finally:
         with connect(settings) as owner:
-            owner.execute("DELETE FROM api_keys WHERE id = %s", (key_id,))
+            owner.execute("DELETE FROM api_keys WHERE label = %s", (f"auto: {INSTALL}",))
             owner.commit()
 
 
@@ -285,3 +300,27 @@ def test_the_local_fallback_uses_the_given_window():
         assert ratelimit._allow_locally("b", 1, now=3600.0, window=3600)
     finally:
         ratelimit.clear_local()
+
+
+def test_an_install_that_already_has_a_live_key_gets_409(client, registry, monkeypatch, caplog):
+    """One live key per install (migration 008): the database refuses a second one."""
+
+    def duplicate(_connection, _install):
+        raise psycopg.errors.UniqueViolation("duplicate key value violates unique constraint")
+
+    monkeypatch.setattr(keys, "new_install_key", duplicate)
+    with caplog.at_level(logging.INFO):
+        response = client.post("/v1/register", headers=HEADERS)
+    assert response.status_code == 409
+    assert "api_key" not in response.text
+    assert "duplicate key" not in response.text
+    assert f"install={INSTALL} already has a key" in caplog.text
+
+
+def test_the_migration_allows_one_live_key_per_install_only():
+    from pathlib import Path
+
+    sql = (Path(__file__).parents[2] / "ai/artlens_ai/migrations/008_one_install_key.sql").read_text()
+    assert "CREATE UNIQUE INDEX" in sql
+    assert "ON api_keys (label)" in sql
+    assert "WHERE revoked_at IS NULL AND label LIKE 'auto: %'" in sql
