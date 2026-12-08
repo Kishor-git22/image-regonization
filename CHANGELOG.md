@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.32.0](https://github.com/Kishor-git22/image-regonization/compare/v1.31.0...v1.32.0) (2026-12-08)
+
+
+### Features
+
+* **kpi:** annotate the scan-time history: seconds, target, phases and what changed ([9f67f47](https://github.com/Kishor-git22/image-regonization/commit/9f67f4722f85ece0ef043bbf0d8a1f4dd2b69990))
+* **kpi:** chart scan time from the first evaluation to now ([56daf92](https://github.com/Kishor-git22/image-regonization/commit/56daf927bf5c769f146a962e6a9369f59c8ed3c7))
+* **kpi:** chart scan time from the first evaluation to now ([afdb081](https://github.com/Kishor-git22/image-regonization/commit/afdb08196db90c1284457985c2d832d20bdfcec3))
+
+
+### Bug Fixes
+
+* **kpi:** keep the scan-time history in run order and gated like the speed chart ([3ec2c85](https://github.com/Kishor-git22/image-regonization/commit/3ec2c85648499f6848e74afac627594a776f50fc))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([75af071](https://github.com/Kishor-git22/image-regonization/commit/75af071d7542a1decf00631f2d64ba0071f78aeb))
+
 ## [1.31.0](https://github.com/Kishor-git22/image-regonization/compare/v1.30.9...v1.31.0) (2026-12-08)
 
 
