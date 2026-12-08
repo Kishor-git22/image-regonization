@@ -32,13 +32,25 @@ docker compose version; uv --version
 
 ## 2. Get the code
 
+The repo is private, so the box needs a GitHub login. Don't use a full `gh auth login`: the box is on the internet, and that token could reach all your repos. Make a token that can only read this one repo.
+
+**GitHub, in the browser:** Settings → Developer settings → Fine-grained tokens → Generate new token:
+- Repository access: only `Kishor-git22/image-regonization`;
+- Permissions: Contents **read-only** and Checks **read-only** (Metadata read-only comes with them); nothing else;
+- an expiry date (90 days, for example); make a new token when it runs out.
+
+That covers the clone, every `git fetch`, the model download (`make model` reads a release) and the deploy script's CI check (it reads check runs). It can't push, open pull requests or touch your other repos.
+
 **box:**
 ```bash
-gh auth login                           # the repo is private; a GitHub login on the box
+read -rs GH_TOKEN_IN && printf '%s' "$GH_TOKEN_IN" | gh auth login --with-token && unset GH_TOKEN_IN
+gh auth setup-git                       # git fetch uses the same read-only token
 cd /data/home
 gh repo clone Kishor-git22/image-regonization artlens
 cd artlens
 ```
+
+Paste the token at the silent prompt, so it stays out of the shell history.
 
 ## 3. Secrets: made on the box, never copied
 
@@ -75,20 +87,27 @@ docker compose --env-file .env -f infra/docker-compose.yml exec -T postgres \
 
 The catalogue is about 11 GB. `instabox push` takes a folder only up to 1 GiB, so send split archives of under 4 GiB each. Uploads into the machine aren't speed-limited. `data/eval` is left out: it's only past evaluation results.
 
-**Mac**, the database and the files. They hold the whole catalogue and the API-key hashes, so they go in a private folder:
+**Mac**, the database and the files. The API keys' data stays behind: the box gets its own keys in step 10. The rest is the whole catalogue, so it still goes in a private folder:
 ```bash
 umask 077
 out=$(mktemp -d)
 docker compose --env-file .env -f infra/docker-compose.yml exec -T postgres \
-  sh -c 'pg_dump -U "$POSTGRES_USER" -Fc --no-owner --no-privileges "$POSTGRES_DB"' > "$out/artlens.dump"
+  sh -c 'pg_dump -U "$POSTGRES_USER" -Fc --no-owner --no-privileges --exclude-table-data=api_keys "$POSTGRES_DB"' \
+  > "$out/artlens.dump"
 tar -cf - data/images data/keypoints data/keypoints-lowres data/vocabulary data/sources data/gallery \
   | split -b 3900m - "$out/artlens-data.part."
 instabox push artlens "$out/artlens.dump"
 for part in "$out"/artlens-data.part.*; do instabox push artlens "$part"; done
 ```
 
-**box**, put the files in place, then restore the database. `/data` is only 20 GiB, and the parts plus the unpacked data would need about 22 GB. So each part is deleted as soon as it has been read; the peak is about 15 GB:
+**box**, first make the copies readable only by you. Don't take a snapshot until they're deleted below:
 ```bash
+chmod 600 /data/home/artlens.dump /data/home/artlens-data.part.*
+```
+
+Then put the files in place and restore the database. `/data` is only 20 GiB, and the parts plus the unpacked data would need about 22 GB. So each part is deleted as soon as it has been read; the peak is about 15 GB:
+```bash
+umask 077
 df -h /data                             # the parts take ~11 GB; need ~4 GB more free to unpack
 cd /data/home/artlens
 for part in /data/home/artlens-data.part.*; do cat "$part" && rm "$part"; done | tar -xf -
@@ -137,7 +156,9 @@ instabox-port publish 8099 --name probe
 
 **Mac:** open the printed URL, or run `curl -s <url>`, then read the `client:` line on the box.
 
-**box:** `kill %1; instabox-port unpublish 8099`
+**box:** `kill %1`
+
+**Mac:** `instabox port unpublish artlens 8099`
 
 Decide from the address:
 
@@ -149,15 +170,18 @@ Decide from the address:
 
 ## 8. Run the API as a service
 
-**box**, with `HOST` set from step 7 (`0.0.0.0` in the safe case):
+**box**, with `HOST` set from step 7 (`0.0.0.0` in the safe case). The whole install runs in one `set -e` subshell, so if a check fails, nothing after it runs:
 ```bash
 HOST=0.0.0.0
-case "$HOST" in 0.0.0.0|127.0.0.1) ;; *) echo "HOST must be 0.0.0.0 or 127.0.0.1"; false ;; esac &&
-case "$PWD$(whoami)" in *[!A-Za-z0-9/._-]*) echo "unexpected characters in the path or user name"; false ;; esac &&
-sed "s#@USER@#$(whoami)#g; s#@DIR@#$PWD#g; s#@HOST@#$HOST#g" infra/instabox/artlens-api.service \
-  | sudo tee /etc/systemd/system/artlens-api.service >/dev/null
-sudo systemctl daemon-reload
-sudo systemctl enable --now artlens-api
+(
+  set -euo pipefail
+  case "$HOST" in 0.0.0.0|127.0.0.1) ;; *) echo "HOST must be 0.0.0.0 or 127.0.0.1"; exit 1 ;; esac
+  case "$PWD$(whoami)" in *[!A-Za-z0-9/._-]*) echo "unexpected characters in the path or user name"; exit 1 ;; esac
+  sed "s#@USER@#$(whoami)#g; s#@DIR@#$PWD#g; s#@HOST@#$HOST#g" infra/instabox/artlens-api.service \
+    | sudo tee /etc/systemd/system/artlens-api.service >/dev/null
+  sudo systemctl daemon-reload
+  sudo systemctl enable --now artlens-api
+)
 curl -s localhost:8000/status           # {"status":"ok"}
 curl -s localhost:8000/health           # services up, and ArtLens-1 loaded, in_use true
 ```
@@ -166,7 +190,7 @@ Logs: `journalctl -u artlens-api -f`.
 
 ## 9. Publish the API, and check what the world can see
 
-**box:** `instabox-port publish 8000 --name api`, which prints `https://8000-<id>.<domain>/`.
+**box:** `instabox-port publish 8000 --name api`, which prints `https://8000-<id>.<domain>/`. To take it down again, on the Mac: `instabox port unpublish artlens 8000`.
 
 **Mac**, every line must match:
 ```bash
@@ -189,6 +213,8 @@ In the app, enter `https://8000-<id>.<domain>` as the API address and paste the 
 
 In [UptimeRobot](https://uptimerobot.com) (free plan), add an HTTP(s) monitor for `https://8000-<id>.<domain>/status`, every 5 minutes, alerting on anything but 200. It emails you when the API is down and keeps the machine from idling off. It can't stop the free plan's 2–8 h pauses.
 
+Add a second monitor that keeps checking `/health` stays hidden, because step 7 looked at the proxy only once: a **Keyword** monitor on `https://8000-<id>.<domain>/health`, every 5 minutes, alerting when the keyword `services` **exists**. `/health` answers `{"detail":"Not Found"}` to outside callers, so `services` showing up means the details are public: unpublish port 8000 at once (Mac: `instabox port unpublish artlens 8000`) and report it on #255. Every deploy checks the same when you pass `PUBLIC_URL` (below).
+
 ## 12. Snapshot
 
 Take one once everything works.
@@ -200,25 +226,26 @@ instabox snapshot save artlens --name artlens-ready
 instabox start artlens
 ```
 
-The snapshot holds `.env` and the data, so never share it or make a machine from it for anyone else. The free plan keeps 5.
+The snapshot holds `.env`, the data and the GitHub token from step 2, so never share it or make a machine from it for anyone else. The free plan keeps 5. If a snapshot might have leaked, revoke the token on GitHub and change every value in `.env`.
 
 ## Deploy a new version
 
 **box:**
 ```bash
-cd /data/home/artlens && bash infra/instabox/deploy.sh
+cd /data/home/artlens && PUBLIC_URL=https://8000-<id>.<domain> bash infra/instabox/deploy.sh
 ```
 
-It runs the same steps as `.github/workflows/deploy.yml`:
-- update to `origin/main`;
-- `uv sync`, migrations, the tests against the live services;
-- restart `artlens-api`, then check `/status`.
+It:
+- moves to the newest of the last 20 `origin/main` commits whose **CI status** check passed (the KPI bot's commits have no CI run, so it skips past them);
+- runs `uv sync` and the migrations;
+- restarts `artlens-api`, then checks `/status`;
+- with `PUBLIC_URL`, checks that `/health` still answers 404 from outside, and fails loudly if not.
 
-If any step after the update fails, it goes back to the commit that was running and restarts it. If it can't even fetch or merge `origin/main`, it stops and leaves the running API alone.
+It doesn't run the tests: CI already ran them on that exact commit, and on the box they'd run against the only copy of the data.
 
-Two things to know:
-- A rollback doesn't undo migrations, so write migrations the previous code can still run on.
-- The tests run against the **live** services on the box, as on the Mac (`deploy.yml`). They're meant to clean up only the rows they create, but this is the only copy of the data, so take a snapshot before a risky deploy.
+If any step after the move fails, it goes back to the commit that was running and restarts it. If it can't fetch, finds no commit that passed CI, or can't move to it (a checkout that has its own commits), it stops and leaves the running API alone.
+
+A rollback doesn't undo migrations, so write migrations the previous code can still run on. Take a snapshot before a risky deploy.
 
 ## Roll back further, or start over
 
@@ -235,4 +262,4 @@ Docker restarts the databases on its own (`restart: unless-stopped`), and system
 
 - InstaBox docs: [quickstart](https://instabox.sh/docs/quickstart.md), [CLI](https://instabox.sh/docs/reference/cli.md), [ports](https://instabox.sh/docs/access/ports.md), [files](https://instabox.sh/docs/machines/files.md), [snapshots](https://instabox.sh/docs/machines/snapshots.md), [limits](https://instabox.sh/docs/account/limits.md)
 - [backend/README.md](../backend/README.md): `/status` and `/health`
-- [docs/ci-cd.md](ci-cd.md): the Mac deploy this mirrors
+- [docs/ci-cd.md](ci-cd.md): the CI checks a deploy relies on, and the Mac deploy
