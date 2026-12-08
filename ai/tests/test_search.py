@@ -967,16 +967,22 @@ def test_the_embedding_nearest_come_first_then_the_words_without_repeats_keeping
     assert merged == [("c", 0.0), ("a", 3.0), ("b", 2.0)]
 
 
-def test_crops_reuse_the_photo_keypoints_inside_each_centre_box():
-    points = np.array([[50, 50], [10, 10], [55, 45], [30, 50]], np.float32)
-    descriptors = np.arange(4)[:, None].repeat(2, 1)
-    print_ = SimpleNamespace(size=(100, 100), keypoints=points, descriptors=descriptors)
-    inside = search._inside_centre(print_)
-    # 70% box spans 15-85: points 0, 2, 3. 50% box spans 25-75: the same three.
-    assert [list(found[:, 0]) for found in inside] == [[0, 2, 3], [0, 2, 3]]
-    print_.keypoints = np.array([[1, 1]], np.float32)
-    print_.descriptors = descriptors[:1]
-    assert search._inside_centre(print_) == []
+def test_with_artlens_the_crops_are_fingerprinted_again_and_searched_ten_deep(with_artlens, monkeypatch):
+    image = artwork(43, (600, 500))
+    register(with_artlens.stored, "met:1", image)
+    cropped = []
+
+    def centre(photo):
+        cropped.append(photo.shape)
+        return [np.zeros((5, 128), np.float32)]
+
+    monkeypatch.setattr(search, "_centre_descriptors", centre)
+    words = [(f"met:decoy{n}", 0.9) for n in range(30)]
+    client = artlens_client(words, [])
+    client.word_hits = words  # the crops find nothing new either
+    run_search(jpeg(image), None, client, FakeValkey())
+    assert cropped, "the crops were not fingerprinted again"
+    assert ("words", search.CROP_VERIFY) in with_artlens.asked
 
 
 def test_light_range_is_the_lightness_span_of_the_photo():
@@ -991,16 +997,16 @@ def gated(monkeypatch):
     """Two tries as in `two_tries`, with ArtLens-1 on and a chosen light range."""
     tries = []
 
-    def arrange(vector, light: float):
-        answers = iter([NOTHING, MATCH])
+    def arrange(vector, light: float, answers=(NOTHING, MATCH)):
+        answers = iter(answers)
         monkeypatch.setattr(search, "decode", lambda data: np.zeros((10, 10, 3), np.uint8))
         monkeypatch.setattr(search, "even_out_light", lambda image: "lifted")
         monkeypatch.setattr(search, "_embedded", lambda image, settings, client: vector)
         monkeypatch.setattr(search, "light_range", lambda image: light)
         monkeypatch.setattr(search, "_lowres", lambda *_: None)
 
-        def fake(image, *_, **__):
-            tries.append(image if isinstance(image, str) else "original")
+        def fake(image, settings, client, cache, verify_top=search.VERIFY_TOP, print_=None, vector=None):
+            tries.append((image if isinstance(image, str) else "original", verify_top, vector))
             return next(answers)
 
         monkeypatch.setattr(search, "_search", fake)
@@ -1009,22 +1015,29 @@ def gated(monkeypatch):
     return arrange
 
 
-def test_with_artlens_a_well_lit_miss_is_not_retried_with_even_light(gated):
-    tries = gated(np.ones(4), search.LIGHT_GATE)
-    assert search.search(b"x", None, None, None) == NOTHING
-    assert tries == ["original"]
+def test_with_artlens_a_well_lit_miss_gets_a_wider_words_only_check_not_even_light(gated):
+    vector = np.ones(4)
+    tries = gated(vector, search.LIGHT_GATE)
+    result = search.search(b"x", None, None, None)
+    assert (result.status, result.route) == ("match", f"{MATCH.route}+wide")
+    assert tries[0][:2] == ("original", search.VERIFY_TOP) and tries[0][2] is vector
+    assert tries[1] == ("original", search.RETRY_VERIFY_TOP, None)
 
 
-def test_with_artlens_a_dim_miss_just_below_the_gate_is_still_retried(gated):
-    tries = gated(np.ones(4), search.LIGHT_GATE - 0.1)
-    assert search.search(b"x", None, None, None).status == "match"
-    assert tries == ["original", "lifted"]
+def test_with_artlens_a_dim_miss_just_below_the_gate_is_retried_with_its_vector(gated):
+    vector = np.ones(4)
+    tries = gated(vector, search.LIGHT_GATE - 0.1)
+    assert search.search(b"x", None, None, None).route == f"{MATCH.route}+light"
+    assert tries[1][:2] == ("lifted", search.RETRY_VERIFY_TOP) and tries[1][2] is vector
 
 
 def test_without_artlens_every_miss_is_retried_as_before(gated):
     tries = gated(None, 255)
     assert search.search(b"x", None, None, None).status == "match"
-    assert tries == ["original", "lifted"]
+    assert [(image, top) for image, top, _ in tries] == [
+        ("original", search.VERIFY_TOP),
+        ("lifted", search.RETRY_VERIFY_TOP),
+    ]
 
 
 def test_without_the_model_no_embedding_is_made(monkeypatch):
@@ -1053,6 +1066,7 @@ def model_loaded(monkeypatch):
     monkeypatch.setattr(search.embedding, "available", lambda settings: True)
     monkeypatch.setattr(search.embedding, "embed", lambda settings, image: np.ones(3))
     monkeypatch.setattr(search, "_ready_checked_at", -search.READY_CHECK_S)
+    monkeypatch.setattr(search, "_ready", False)
     return np.zeros((10, 10, 3), np.uint8)
 
 
@@ -1069,11 +1083,14 @@ def test_artlens_is_used_only_once_nearly_every_artwork_has_a_vector(model_loade
 
 def test_readiness_is_checked_once_a_minute_not_on_every_scan(model_loaded, monkeypatch):
     client = CountingQdrant(1000)
-    clock = iter([100.0, 130.0, 161.0])
-    monkeypatch.setattr(search.time, "monotonic", lambda: next(clock))
-    for _ in range(3):
+    clock = SimpleNamespace(now=100.0)
+    monkeypatch.setattr(search, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    asked = []
+    for now in (100.0, 130.0, 100.0 + search.READY_CHECK_S - 0.001, 100.0 + search.READY_CHECK_S):
+        clock.now = now
         search._embedded(model_loaded, None, client)
-    assert client.asked == 4  # two questions, at 100 s and 161 s
+        asked.append(client.asked)
+    assert asked == [2, 2, 2, 4]  # two counts per check: at 100 s, then exactly a minute later
 
 
 def test_a_model_failure_falls_back_to_words_instead_of_failing_the_scan(model_loaded, monkeypatch, caplog):
@@ -1100,7 +1117,7 @@ def test_with_artlens_a_well_lit_low_detail_miss_still_gets_the_small_reference_
     monkeypatch.setattr(search, "LOWRES_GATE_POINTS", 10**6)
     monkeypatch.setattr(search, "_lowres", lambda *a: calls.append("lowres") or small)
     assert search.search(b"x", None, None, None) == small
-    assert calls == ["search", "lowres"]
+    assert calls == ["search", "search", "lowres"]
 
 
 def test_an_unanswered_readiness_check_falls_back_to_words(model_loaded, caplog):

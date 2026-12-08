@@ -456,21 +456,26 @@ def test_build_index_counts_an_artwork_it_cannot_embed_and_carries_on(services, 
 
 @integration
 @pytest.mark.parametrize("model", [True, False], ids=["artlens", "words-alone"])
-def test_search_finds_a_phone_view_with_and_without_artlens(services, catalog, monkeypatch, model):
+def test_search_finds_a_phone_view_with_and_without_artlens(services, catalog, monkeypatch, request, model):
     from artlens_ai import search, views
     from helpers_ai import jpeg
 
     settings, client, cache = services
     catalog([5, 6, 7])
     if model:
-        monkeypatch.setattr(embedding, "available", lambda settings: True)
-        monkeypatch.setattr(embedding, "embed", lambda settings, image: unit(int(image.sum()) % 1000))
+        request.getfixturevalue("fake_model")  # each picture's vector is nearest its own artwork's
     build_index.run(settings, words=64)
     monkeypatch.setattr(search, "_ready_checked_at", -search.READY_CHECK_S)
-    embedded = []
+    monkeypatch.setattr(search, "_ready", False)
+    vectors = []
     real_embedded = search._embedded
-    monkeypatch.setattr(search, "_embedded", lambda *a: embedded.append(1) or real_embedded(*a))
+    monkeypatch.setattr(search, "_embedded", lambda *a: vectors.append(real_embedded(*a)) or vectors[-1])
     view = views.make(artwork(6, (600, 500)), "angled", 1)
     result = search.search(jpeg(view), settings, client, cache)
     assert (result.status, result.artwork_id) == ("match", "met:6")
     assert client.collection_exists(index.EMBEDDINGS_COLLECTION) is model
+    assert (vectors[0] is not None) is model
+    assert search._ready is model
+    assert result.route.startswith("words") and ("artlens" in result.route) is model
+    if model:
+        assert index.search_embeddings(client, vectors[0], 1)[0][0] == "met:6"

@@ -84,7 +84,11 @@ def _load(path: Path, expected: str, version: int | None):
         return None
     import onnxruntime
 
-    return onnxruntime.InferenceSession(model, providers=["CPUExecutionProvider"])
+    try:
+        return onnxruntime.InferenceSession(model, providers=["CPUExecutionProvider"])
+    except Exception as exc:  # noqa: BLE001 - a model that will not load must not fail scans; cached per file version
+        logger.error("ArtLens-1 model at %s failed to load (%s); not using it", path, type(exc).__name__)
+        return None
 
 
 def available(settings: Settings) -> bool:

@@ -26,7 +26,7 @@ photo ─► fingerprint (resize to 1 024 px; pHash; SIFT keypoints)
 - **Visual words** build the shortlist. Each SIFT keypoint is mapped to its nearest "word" in a 32 768-word vocabulary learned from our own artworks, and every artwork becomes a sparse tf-idf vector. A zoomed or cropped photo still shares many words with the full work.
 - **Centre crops** keep a busy background (a wall, a keyboard, a frame) from drowning the artwork: people aim at what they photograph. On the first real iPhone scan the artwork wasn't in the whole photo's top 50, but ranked 9th in the 50% crop.
 - **SIFT + RANSAC** is the proof: a homography with many consistent keypoints only exists between two views of the same flat surface. Vectors shortlist; geometry decides.
-- **ArtLens-1** shortlists by what the whole picture looks like, so ~20 candidates are checked instead of 200 and a miss is about 3× faster. With it, the centre crops reuse the photo's own keypoints, and the even-light retry runs only on photos whose light spans less than 150 of 255. Without the model or its stored vectors, everything works as before.
+- **ArtLens-1** shortlists by what the whole picture looks like, so ~20 candidates are checked instead of 200 and a miss is about 1.6× faster (p50 1071 → 660 ms on held-out seed 41). With it, the even-light retry runs only on photos whose light spans less than 150 of 255; brighter misses get the retry's wider words-only shortlist instead. Without the model or its stored vectors, everything works as before.
 - Until a vocabulary has been built, the shortlist falls back to the older skeleton (edge) vector.
 
 ## Commands
@@ -92,8 +92,8 @@ not-recognised times. CI tool and test-suite times, failure and flaky rates are 
 | `PREFILTER_STEP` / `PREFILTER_MATCHES` | every 4th point / 5 | Full matching is ~7 ms per candidate; the first pass is ~2 ms and drops ~90% of wrong candidates, so 200 candidates cost no more at p95 than 50 did |
 | `LOWRES_SIDE` / `LOWRES_GATE_POINTS` | 384 px / 250 | Poor-camera photos that failed had a median of 28 SIFT points at 1,024 px. At 384 px against a 384 px reference: poor camera 71% → 82%, none lost, 0 wrong on unknown artworks, p95 unchanged |
 | `LOWRES_MIN_COVERAGE` | 50% | Wrong small-reference candidates covered 0% of the artwork, right ones 96–100% |
-| `EMBEDDING_TOP` | 10 | With ArtLens-1, words and embedding each shortlist 10. On held-out seed 41: 177 right, 0 wrong (`main`: 176, 1), misses p50 1 317 → 366 ms. 5 lost a match; 20 gained none |
-| `LIGHT_GATE` | 150 | With ArtLens-1, the even-light retry only for photos whose light spans less; every match it rescued on both seeds was below |
+| `EMBEDDING_TOP` | 10 | With ArtLens-1, words and embedding each shortlist 10. On held-out seed 41: 176 right, 0 wrong (`main`: 176, 1), misses p50 1 071 → 660 ms. 5 lost a match; 20 gained none |
+| `LIGHT_GATE` | 150 | With ArtLens-1, the even-light retry only for photos whose light spans less; brighter misses get a words-only top-50 pass instead. Every match the light retry rescued on seeds 41 and 13 was below |
 | `CANDIDATE_INLIERS` | 12 | Low on purpose: candidates are a question to the user |
 | Vocabulary | 32 768 words | 4 096 words gave 82.4% overall and 33% on close-ups; 16 384 gave 85.2% and 43%; 32 768 gave 86.9% and 45% |
 | pHash distance | ≤ 6 of 64 bits | Matches a re-saved copy, not an ordinary photo |

@@ -1,6 +1,7 @@
 """ArtLens-1 loading, checking and input preparation (#238). No model download needed."""
 
 import hashlib
+import os
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +11,11 @@ from artlens_ai import embedding
 from artlens_ai.settings import Settings
 from helpers_ai import artwork
 
-REAL_MODEL = Path("data/models") / embedding.MODEL_NAME
+# The repository's data folder, wherever pytest is started from. With ARTLENS_REQUIRE_MODEL=1 a missing
+# model fails the test instead of skipping it, for a job that has run `make model`.
+DATA = Path(__file__).resolve().parents[2] / "data"
+REAL_MODEL = DATA / "models" / embedding.MODEL_NAME
+REQUIRE_MODEL = os.environ.get("ARTLENS_REQUIRE_MODEL") == "1"
 
 
 @pytest.fixture(autouse=True)
@@ -147,11 +152,11 @@ def test_a_real_onnx_file_runs_through_onnxruntime(settings, monkeypatch):
     assert np.linalg.norm(vector) == pytest.approx(1.0)
 
 
-@pytest.mark.skipif(not REAL_MODEL.exists(), reason="ArtLens-1 not downloaded (make model)")
+@pytest.mark.skipif(not REAL_MODEL.exists() and not REQUIRE_MODEL, reason="ArtLens-1 not downloaded (make model)")
 def test_the_released_model_puts_a_phone_view_next_to_its_artwork_not_another():
     from artlens_ai import views
 
-    settings = Settings(data_dir=Path("data"))
+    settings = Settings(data_dir=DATA)
     assert embedding.check(settings)
     one, other = artwork(4, (600, 500)), artwork(5, (600, 500))
     view = views.make(one, "angled", 3)
@@ -160,13 +165,33 @@ def test_the_released_model_puts_a_phone_view_next_to_its_artwork_not_another():
     assert vectors[2] @ vectors[0] > vectors[2] @ vectors[1]
 
 
-def test_a_replaced_model_releases_the_old_session(settings, monkeypatch):
-    import os
-
+def test_a_replaced_model_is_loaded_again_and_an_unchanged_one_is_not(settings, monkeypatch):
     monkeypatch.setattr(embedding, "MODEL_SHA256", put_model(settings, b"model bytes"))
-    monkeypatch.setattr(onnxruntime, "InferenceSession", lambda model, providers: object())
+    loads = []
+    monkeypatch.setattr(onnxruntime, "InferenceSession", lambda model, providers: loads.append(model) or object())
     assert embedding.available(settings)
-    path = embedding.model_path(settings)
-    os.utime(path, ns=(1, 1))
     assert embedding.available(settings)
-    assert embedding._load.cache_info().currsize == 1
+    assert len(loads) == 1
+    # The cache key is the file's mtime: a replaced file with the very same mtime would not be noticed.
+    os.utime(embedding.model_path(settings), ns=(1, 1))
+    assert embedding.available(settings)
+    assert len(loads) == 2
+    assert embedding._load.cache_info().currsize == 1  # the old session is released
+
+
+def test_a_model_that_will_not_load_is_skipped_once_not_on_every_scan(settings, monkeypatch, caplog):
+    monkeypatch.setattr(embedding, "MODEL_SHA256", put_model(settings, b"model bytes"))
+    tries = []
+
+    def broken(model, providers):
+        tries.append(model)
+        raise RuntimeError("unsupported opset 99")
+
+    monkeypatch.setattr(onnxruntime, "InferenceSession", broken)
+    assert embedding.available(settings) is False
+    assert embedding.available(settings) is False
+    assert len(tries) == 1
+    assert "failed to load (RuntimeError)" in caplog.text
+    assert "opset 99" not in caplog.text
+    with pytest.raises(FileNotFoundError):
+        embedding.embed(settings, artwork(2, (300, 300)))

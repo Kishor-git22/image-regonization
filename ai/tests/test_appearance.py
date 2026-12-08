@@ -160,3 +160,87 @@ def test_an_upload_the_model_cannot_embed_is_still_indexed_by_words(monkeypatch,
     settings = type("S", (), {"data_dir": tmp_path})()
     assert build_index.index_one(settings, object(), object(), "gallery:abc", photo) is True
     assert calls["words"] == ["gallery:abc"]
+
+
+@pytest.fixture
+def embeddings_build(monkeypatch, tmp_path):
+    """index_embeddings over five catalogue rows, with fakes for Qdrant, the database and the model."""
+    rows = [(f"met:{n}", f"images/{n}.jpg") for n in range(1, 6)]
+    stored, recreated = [], []
+
+    class Connection:
+        def execute(self, sql):
+            return self
+
+        def fetchall(self):
+            return rows
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+    def indexed_ids(client, collection=None):
+        return client.embedded if collection == build_index.index.EMBEDDINGS_COLLECTION else client.indexed
+
+    monkeypatch.setattr(build_index, "connect", lambda settings: Connection())
+    monkeypatch.setattr(build_index, "_read", lambda path: np.zeros((4, 4, 3), np.uint8))
+    monkeypatch.setattr(build_index.index, "indexed_ids", indexed_ids)
+    monkeypatch.setattr(
+        build_index.index, "ensure_embeddings_collection", lambda c, recreate: recreated.append(recreate)
+    )
+    monkeypatch.setattr(
+        build_index.index, "store_embeddings", lambda client, items: stored.append([i for i, _ in items])
+    )
+    monkeypatch.setattr(build_index.embedding, "available", lambda settings: True)
+    monkeypatch.setattr(build_index.embedding, "embed", lambda settings, image: np.ones(3, np.float32))
+    monkeypatch.setattr(build_index.index, "WORDS_BATCH", 2)
+    client = type("Client", (), {"indexed": {i for i, _ in rows}, "embedded": set()})()
+    settings = type("S", (), {"data_dir": tmp_path})()
+    return type("Build", (), {"client": client, "settings": settings, "stored": stored, "recreated": recreated})()
+
+
+def test_embeddings_are_stored_in_full_batches_then_the_rest(embeddings_build):
+    b = embeddings_build
+    counts = build_index.index_embeddings(b.settings, b.client, recreate=True)
+    assert counts == {"embeddings_indexed": 5, "embeddings_failed": 0}
+    assert b.stored == [["met:1", "met:2"], ["met:3", "met:4"], ["met:5"]]
+    assert b.recreated == [True]
+
+
+def test_embeddings_skip_artworks_done_already_or_not_indexed(embeddings_build):
+    b = embeddings_build
+    b.client.embedded = {"met:1", "met:2"}
+    b.client.indexed = {"met:1", "met:2", "met:3", "met:5"}
+    assert build_index.index_embeddings(b.settings, b.client)["embeddings_indexed"] == 2
+    assert b.stored == [["met:3", "met:5"]]
+
+
+def test_without_the_model_no_embeddings_are_stored_and_it_says_why(embeddings_build, monkeypatch, caplog):
+    b = embeddings_build
+    monkeypatch.setattr(build_index.embedding, "available", lambda settings: False)
+    assert build_index.index_embeddings(b.settings, b.client) == {"embeddings_indexed": 0, "embeddings_failed": 0}
+    assert "make model" in caplog.text
+    assert b.stored == b.recreated == []
+
+
+def test_with_nothing_indexed_the_model_is_not_even_asked(embeddings_build, monkeypatch):
+    b = embeddings_build
+    b.client.indexed = set()
+    monkeypatch.setattr(build_index.embedding, "available", lambda settings: pytest.fail("asked"))
+    assert build_index.index_embeddings(b.settings, b.client) == {"embeddings_indexed": 0, "embeddings_failed": 0}
+
+
+def test_an_artwork_that_cannot_be_embedded_is_counted_and_the_rest_carry_on(embeddings_build, monkeypatch):
+    b = embeddings_build
+
+    def embed(settings, image):
+        if len(b.stored) == 0 and not getattr(embed, "failed", False):
+            embed.failed = True
+            raise RuntimeError("bad")
+        return np.ones(3, np.float32)
+
+    monkeypatch.setattr(build_index.embedding, "embed", embed)
+    assert build_index.index_embeddings(b.settings, b.client) == {"embeddings_indexed": 4, "embeddings_failed": 1}
+    assert b.stored == [["met:2", "met:3"], ["met:4", "met:5"]]

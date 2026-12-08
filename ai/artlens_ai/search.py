@@ -118,14 +118,15 @@ MIN_LIGHT_RANGE = 8
 PALETTE_WEIGHT = 0.15
 # With ArtLens-1 (#238), each of the words and the embedding shortlist this many, so a miss checks
 # about 20 candidates instead of 200. 8 Dec 2026, 400 photos per seed (200 of artworks we hold, 200
-# we do not), 10,046 artworks; seed 41's artworks were held out of training:
-# - seed 41: 177 right, 0 wrong (main: 176, 1); misses p50 1317 -> 366 ms, p95 525 ms; matched
-#   p50 99 ms. Seed 13: 177 right, 0 wrong, misses p50 395 ms. Embedding a photo adds ~43 ms.
-# - 5 lost 1 right match on seed 41 for 40 ms less; 20 gained none.
+# we do not), 10,046 artworks, the runs recorded in docs/kpi:
+# - seed 41 (held out of training): 176 right, 0 wrong (words alone: 176, 1); misses p50 1071 -> 660
+#   ms, p95 1506 -> 848 ms; matched p50 140 ms.
+# - seed 29 (not held out): 180 right, 0 wrong (words alone: 174, 0); misses p50 1046 -> 686 ms.
+# - 5 lost 1 right match on seed 41 for 40 ms less; 20 gained none. Embedding a photo adds ~43 ms.
 EMBEDDING_TOP = 10
 # With ArtLens-1, the even-light retry runs only on a photo whose light spans less than this (0 to
-# 255, between LIGHT_PERCENTILES). On both seeds every match the retry rescued was below 150; it
-# took a third of the time of a miss.
+# 255, between LIGHT_PERCENTILES); a brighter miss gets the retry's wider words-only shortlist on the
+# photo as it is instead. On seeds 41 and 13 every match the light retry rescued was below 150.
 LIGHT_GATE = 150
 # ArtLens-1 is used only once this share of indexed artworks has a vector (see _embeddings_ready).
 EMBEDDINGS_READY_SHARE = 0.99
@@ -333,22 +334,26 @@ def search(
     if first.status == "match":
         return first
     if vector is not None and light_range(image) >= LIGHT_GATE:
-        # Well lit: evening out the light would not help. The small-reference pass below still may.
-        second = first
+        # Well lit: evening out the light would not help, but the retry's wider words-only
+        # shortlist still might, so check that many on the photo as it is.
+        retry = "wide"
+        with timing.stage("wide"):
+            second = _search(image, settings, client, cache, RETRY_VERIFY_TOP, print_)
     else:
+        retry = "light"
         with timing.stage("light"):
             second = _search(even_out_light(image), settings, client, cache, RETRY_VERIFY_TOP, vector=vector)
     if second.status == "match":
-        return replace(second, route=f"{second.route}+light")
+        return replace(second, route=f"{second.route}+{retry}")
     if len(print_.keypoints) < LOWRES_GATE_POINTS:
         with timing.stage("lowres"):
             small = _lowres(image, settings, client)
         if small is not None:
             return small
     if first.status == "no_match" and second.status == "candidates":
-        return replace(second, route=f"{second.route}+light")
+        return replace(second, route=f"{second.route}+{retry}")
     if first.status == second.status == "no_match" and _stronger(second.nearest, first.nearest):
-        return replace(first, nearest=second.nearest, route=f"{first.route}, nearest from {second.route}+light")
+        return replace(first, nearest=second.nearest, route=f"{first.route}, nearest from {second.route}+{retry}")
     return first
 
 
@@ -456,7 +461,7 @@ def _search(
         with timing.stage("crops"):
             crop_lists = [
                 index.search_words(client, *vocabulary.weights(descriptors, words), CROP_VERIFY)
-                for descriptors in (_centre_descriptors(image) if vector is None else _inside_centre(print_))
+                for descriptors in _centre_descriptors(image)
             ]
         extra = _merge(whole, crop_lists)[len(whole) :]
         checked = _best_first(checked + _verified(settings, print_, extra, scores))
@@ -473,22 +478,6 @@ def _centre_descriptors(image: np.ndarray) -> list[np.ndarray]:
         _, descriptors = keypoints(normalise(image[top : top + crop_height, left : left + crop_width]), QUERY_KEYPOINTS)
         if len(descriptors):
             found.append(descriptors)
-    return found
-
-
-def _inside_centre(print_: Fingerprint) -> list[np.ndarray]:
-    """Descriptors of the photo's own keypoints inside each centre crop.
-
-    Cheaper than fingerprinting each crop again (crops 209 -> 68 ms on a miss), and with the
-    ArtLens-1 shortlist it lost no matches on either seed (#238).
-    """
-    width, height = print_.size
-    x, y = print_.keypoints[:, 0], print_.keypoints[:, 1]
-    found = []
-    for share in CENTRE_CROPS:
-        inside = (np.abs(x - width / 2) <= width * share / 2) & (np.abs(y - height / 2) <= height * share / 2)
-        if inside.any():
-            found.append(print_.descriptors[inside])
     return found
 
 
