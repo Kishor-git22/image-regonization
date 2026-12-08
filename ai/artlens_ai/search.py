@@ -343,7 +343,7 @@ def search(
         # shortlist still might, so check that many on the photo as it is.
         retry = "wide"
         with timing.stage("wide"):
-            second = _search(image, settings, client, cache, RETRY_VERIFY_TOP, print_)
+            second = _search(image, settings, client, cache, RETRY_VERIFY_TOP, print_, phash_checked=True)
     else:
         retry = "light"
         with timing.stage("light"):
