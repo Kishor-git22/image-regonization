@@ -431,7 +431,11 @@ def _service_states(settings: Settings) -> dict[str, str]:
 
 def _artlens_status(clients: dict) -> dict:
     """Whether ArtLens-1 is loaded and how many indexed artworks have its vector (#255)."""
-    model = embedding.available(clients["ai"])
+    try:
+        model = embedding.available(clients["ai"])
+    except Exception as exc:  # noqa: BLE001 - an unreadable model file is "missing", not a 500
+        logger.warning("ArtLens-1 model check failed: %s", type(exc).__name__)
+        model = False
     qdrant = clients["qdrant"]
     try:
         stored = (
@@ -460,8 +464,9 @@ def health(request: Request, settings: SettingsDep, clients: ClientsDep, respons
 
 # /status is public, for uptime monitors (and to keep a sleeping free host awake, #255). It says
 # only ok or degraded, never which service is down, and runs the checks at most once per
-# STATUS_CACHE_SECONDS, so a flood of requests never reaches the database.
+# STATUS_CACHE_SECONDS in each API worker process, so a flood of requests never multiplies them.
 STATUS_CACHE_SECONDS = 30
+_now = time.monotonic  # its own name, so tests can move this clock without freezing everyone's
 _status_lock = threading.Lock()
 _status = {"checked_at": -math.inf, "healthy": False}
 
@@ -472,7 +477,7 @@ def status(settings: SettingsDep, response: Response) -> dict:
     # of holding a worker thread while the checks wait on a hung service (up to ~6 s).
     if _status_lock.acquire(blocking=False):
         try:
-            now = time.monotonic()
+            now = _now()
             if now - _status["checked_at"] >= STATUS_CACHE_SECONDS:
                 # Marked checked and unhealthy first: if a check fails or crashes, the answer is
                 # "degraded" (fail closed) and the next run still waits for the cache to expire.

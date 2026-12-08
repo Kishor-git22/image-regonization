@@ -12,8 +12,8 @@ Rate limits count each caller by its connection address (an IPv6 caller by its /
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| GET | `/health` | this machine only | Reports whether Postgres, Valkey and Qdrant are reachable, and ArtLens-1's status (`model` loaded or missing, `vectors` of `artworks` indexed, `in_use`). 200 when all services are up, 503 otherwise. Other callers get 404 |
-| GET | `/status` | anyone | For uptime monitors: `{"status": "ok"}` (200) or `{"status": "degraded"}` (503), nothing more. The checks run at most once every 30 s, so requests never reach the database |
+| GET | `/health` | this machine only | Reports whether Postgres, Valkey and Qdrant are reachable, and ArtLens-1's status (`model` loaded or missing, `vectors` of `artworks` indexed, `in_use`). Not cached: each call also checks the model file and runs two exact counts in Qdrant. 200 when all services are up, 503 otherwise. Other callers get 404 |
+| GET | `/status` | anyone | For uptime monitors: `{"status": "ok"}` (200) or `{"status": "degraded"}` (503), nothing more. The checks run at most once every 30 s in each API worker, however many requests arrive |
 | POST | `/v1/scan` | `X-API-Key` | Identify the artwork in a photo |
 | GET | `/v1/artworks/{id}/image` | `X-API-Key` | The stored original image (JPEG). `?w=300`, `600` or `1200` returns a reduced copy, never enlarged; any other width is refused with 422 |
 
@@ -74,7 +74,7 @@ Error bodies are generic: no stack traces or internal details.
 
 - Every endpoint except `/health` and `/status` needs an API key issued to that install (`artlens_ai.api_keys`). Only SHA-256 hashes are stored; a key is checked by its hash, and the answer is cached for 60 s, so a revoked key stops working within a minute (each API worker keeps its own cache; restart the API to cut a key off at once). If the key store is unreachable, requests get 503 (fail closed).
 - `/health` answers only callers on this machine (127.0.0.1, ::1), and checks Postgres as the read-only `artlens_api` role. The API needs no database owner credentials.
-- `/status` is public but says only ok or degraded: never which service is down, why, or anything about ArtLens-1. Its answer is cached for 30 s and fails closed (a check that crashes makes it degraded).
+- `/status` is public but says only ok or degraded: never which service is down, why, or anything about ArtLens-1. Its answer is cached for 30 s in each API worker process (so with N workers the checks run up to N times per 30 s) and fails closed (a check that crashes makes it degraded).
 
 ### Uptime monitor (free)
 

@@ -1,3 +1,4 @@
+import math
 import os
 from types import SimpleNamespace
 
@@ -136,7 +137,7 @@ def test_real_services_are_reachable():
 def fresh_status(monkeypatch):
     monkeypatch.setattr(main, "_status", {"checked_at": -float("inf"), "healthy": False})
     clock = SimpleNamespace(now=1000.0)
-    monkeypatch.setattr(main.time, "monotonic", lambda: clock.now)
+    monkeypatch.setattr(main, "_now", lambda: clock.now)
     return clock
 
 
@@ -251,6 +252,7 @@ class FakeQdrant:
     [
         (True, FakeQdrant(1000, 1000), {"model": "loaded", "vectors": 1000, "artworks": 1000, "in_use": True}),
         (True, FakeQdrant(989, 1000), {"model": "loaded", "vectors": 989, "artworks": 1000, "in_use": False}),
+        (True, FakeQdrant(990, 1000), {"model": "loaded", "vectors": 990, "artworks": 1000, "in_use": True}),
         (False, FakeQdrant(1000, 1000), {"model": "missing", "vectors": 1000, "artworks": 1000, "in_use": False}),
         (
             True,
@@ -259,7 +261,7 @@ class FakeQdrant:
         ),
         (True, FakeQdrant(0, 0), {"model": "loaded", "vectors": 0, "artworks": 0, "in_use": False}),
     ],
-    ids=["in-use", "partly-indexed", "no-model", "no-collection", "empty-catalogue"],
+    ids=["in-use", "just-under-the-share", "exactly-the-share", "no-model", "no-collection", "empty-catalogue"],
 )
 def test_health_shows_whether_artlens_is_in_use(local, clients, monkeypatch, model, qdrant, expected):
     monkeypatch.setattr(main, "CHECKS", {})
@@ -286,3 +288,36 @@ def test_status_does_not_expose_artlens_details(client, monkeypatch, fresh_statu
     monkeypatch.setattr(main, "CHECKS", {})
     monkeypatch.setattr(main.embedding, "available", lambda settings: pytest.fail("model checked"))
     assert client.get("/status").json() == {"status": "ok"}
+
+
+def test_the_in_use_boundary_follows_the_matchers_own_share(local, clients, monkeypatch):
+    from artlens_ai import search
+
+    monkeypatch.setattr(main, "CHECKS", {})
+    monkeypatch.setattr(main.embedding, "available", lambda settings: True)
+    total = 10_000
+    at = math.ceil(total * search.EMBEDDINGS_READY_SHARE)
+    for stored, used in ((at - 1, False), (at, True)):
+        clients["qdrant"] = FakeQdrant(stored, total)
+        assert local.get("/health").json()["artlens"]["in_use"] is used
+
+
+def test_an_unreadable_model_file_is_reported_missing_not_a_500(local, clients, monkeypatch, caplog):
+    def unreadable(settings):
+        raise PermissionError("/srv/secret/path/artlens-1.onnx")
+
+    monkeypatch.setattr(main, "CHECKS", {})
+    monkeypatch.setattr(main.embedding, "available", unreadable)
+    clients["qdrant"] = FakeQdrant(1000, 1000)
+    response = local.get("/health")
+    assert response.status_code == 200
+    assert response.json()["artlens"] == {"model": "missing", "vectors": 1000, "artworks": 1000, "in_use": False}
+    assert "PermissionError" in caplog.text and "/srv/secret" not in caplog.text + response.text
+
+
+def test_the_fake_status_clock_leaves_the_real_clock_alone(fresh_status):
+    import time
+
+    fresh_status.now = 5.0
+    assert main._now() == 5.0
+    assert time.monotonic() != 5.0
