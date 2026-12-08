@@ -509,6 +509,8 @@ def test_the_report_charts_scan_speed_and_ci_tools(tmp_path):
     assert "Scan time, p50 (recognised)" in readme and "**250 ms** 🔴" in readme
     assert "docs/kpi/speed.svg" in readme and "docs/kpi/suites.svg" in readme
     assert "Scan time on the server" in files[root / "docs" / "kpi" / "speed.svg"]
+    assert "Scan time since the start" in files[root / "docs" / "kpi" / "speed-history.svg"]
+    assert "docs/kpi/speed-history.svg" in readme and "![Scan time since the start](speed-history.svg)" in report
 
 
 def test_without_speed_rows_or_step_timings_the_sections_say_so(tmp_path):
@@ -627,3 +629,21 @@ def test_the_summed_test_time_has_a_target():
     assert targets["test_time_s"] == 600
     assert kpi.status("test_time", 300.0, targets) == "🟢"
     assert kpi.status("test_time", 900.0, targets) == "🔴"
+
+
+def test_speed_history_draws_p50_and_p95_from_every_evaluation():
+    recognition = [
+        {"date": "2026-11-10", "p50_ms": "", "p95_ms": "156.1"},
+        {"date": "2026-11-16", "p50_ms": "1416.9", "p95_ms": "3496.2"},
+        {"date": "2026-12-08", "p50_ms": "n/a", "p95_ms": "511.8"},
+    ]
+    chart = kpi.speed_history_chart(recognition)
+    assert chart is not None and "Scan time since the start" in chart
+    assert ">p50<" in chart and ">p95<" in chart
+    assert chart.count("<circle") == 4  # three p95 points and the one readable p50
+    assert "1 · 11-10" in chart and "3 · 12-08" in chart
+
+
+def test_no_speed_history_without_timings():
+    assert kpi.speed_history_chart([]) is None
+    assert kpi.speed_history_chart([{"date": "2026-11-10", "p50_ms": "", "p95_ms": ""}]) is None

@@ -664,6 +664,17 @@ def speed_chart(speed: list[dict], target: float | None) -> str:
     )
 
 
+def speed_history_chart(recognition: list[dict]) -> str | None:
+    """Scan time at every matcher evaluation since the start, all scans (recognised or not)."""
+    labels = [f"{i} · {r.get('date', '')[5:]}" for i, r in enumerate(recognition, 1)]
+    series = {
+        name: [(lab, v) for lab, r in zip(labels, recognition, strict=True) if (v := _num(r.get(column))) is not None]
+        for name, column in (("p50", "p50_ms"), ("p95", "p95_ms"))
+    }
+    series = {k: v for k, v in series.items() if v}
+    return svg_line(series, "Scan time since the start (ms), each matcher evaluation") if series else None
+
+
 def charts(
     data: Data,
     recognition: list[dict],
@@ -701,6 +712,7 @@ def charts(
         "tests.svg": svg_line(tests, "Automated test functions on main, by day"),
         "delivery.svg": svg_line(delivery, "Delivery per week"),
         **({"speed.svg": speed_chart(speed, targets.get("scan_p50_ms"))} if speed else {}),
+        **({"speed-history.svg": history} if (history := speed_history_chart(recognition)) else {}),
         **(
             {
                 "suites.svg": svg_line(
@@ -839,7 +851,7 @@ def full_report(
             )
         out.append("")
     if sections["speed"]:
-        out += speed_section(settings.get("_speed", []), targets)
+        out += speed_section(settings.get("_speed", []), targets, bool(settings.get("_speed_history")))
     if sections["api"]:
         out += api_section(settings["slo"], recognition, root_endpoints(settings), settings.get("_api_tests", 0))
         out += network_section(settings.get("_network", []))
@@ -907,7 +919,7 @@ def full_report(
     return "\n".join(out)
 
 
-def speed_section(rows: list[dict], targets: dict) -> list[str]:
+def speed_section(rows: list[dict], targets: dict, history: bool = False) -> list[str]:
     """Every recorded test run's scan times, from docs/kpi/speed.csv."""
     if not rows:
         return []
@@ -926,6 +938,7 @@ def speed_section(rows: list[dict], targets: dict) -> list[str]:
         "",
         "![Scan time](speed.svg)",
         "",
+        *(["![Scan time since the start](speed-history.svg)", ""] if history else []),
         (
             "| Run | Date | Source | What was tested | Ref | Scans | Recognised p50 | p95 "
             "| Not recognised p50 | p95 | Slowest stages (median) |"
@@ -1100,6 +1113,8 @@ def readme_block(settings: dict, values: dict, now: datetime) -> str:
         lines += ["![Recognition by view](docs/kpi/recall.svg)", ""]
     if settings["sections"]["speed"] and settings.get("_speed"):
         lines += ["![Scan time](docs/kpi/speed.svg)", ""]
+    if settings["sections"]["speed"] and settings.get("_speed_history"):
+        lines += ["![Scan time since the start](docs/kpi/speed-history.svg)", ""]
     if settings["sections"]["tools"] and settings.get("_has_steps"):
         lines += [
             "![Test suite time](docs/kpi/suites.svg)",
@@ -1174,6 +1189,7 @@ def build(
         "_api_tests": count_api_tests(root),
         "_network": read_csv(kpi_dir / "network.csv"),
         "_speed": speed,
+        "_speed_history": speed_history_chart(recognition) is not None,
         "_has_steps": bool(data.steps),
     }
     files = {
