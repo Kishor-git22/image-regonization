@@ -33,9 +33,9 @@
 <circle cx="624.0" cy="211.9" r="3" fill="#7c3aed"/>
 <rect x="341" y="246" width="10" height="10" fill="#7c3aed"/>
 <text x="355" y="255" fill="#333">CI script tests</text>
-<path d="M48.0,216.0 L624.0,216.0" fill="none" stroke="#b45309" stroke-width="2"/>
+<path d="M48.0,216.0 L624.0,214.0" fill="none" stroke="#b45309" stroke-width="2"/>
 <circle cx="48.0" cy="216.0" r="3" fill="#b45309"/>
-<circle cx="624.0" cy="216.0" r="3" fill="#b45309"/>
+<circle cx="624.0" cy="214.0" r="3" fill="#b45309"/>
 <rect x="476" y="246" width="10" height="10" fill="#b45309"/>
 <text x="490" y="255" fill="#333">Coverage merge</text>
 </svg>
