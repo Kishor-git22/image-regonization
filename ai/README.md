@@ -1,6 +1,6 @@
 # ArtLens recognition (`artlens_ai`)
 
-Everything that turns a photo into an answer, plus the commands that fill the catalog and the search index. No third-party AI models: every signal is computed by our own code from our own CC0 images.
+Everything that turns a photo into an answer, plus the commands that fill the catalog and the search index. Every signal is computed by our own code from our own CC0 images, except one: the ArtLens-1 embedding, a model we fine-tuned from Meta's DINOv2-small on those images (see [ArtLens-1](#artlens-1)).
 
 ## How a scan is decided
 
@@ -9,6 +9,7 @@ photo ─► fingerprint (resize to 1 024 px; pHash; SIFT keypoints)
    ├─► pHash lookup in Valkey ── near-identical copy? ──► verify ──► match
    ▼
  SIFT keypoints ─► visual words ─► sparse search in Qdrant ─► top 200 (50 on the even-light retry)
+   or, with ArtLens-1: words top 10 + ArtLens-1 top 10 (cosine search in Qdrant)
    + centre crops (70%, 50%) of the photo ─► visual words ─► top 10 each
    ▼
  cheap first pass per candidate (every 4th photo point; ≥ 5 matches to go on)
@@ -25,6 +26,7 @@ photo ─► fingerprint (resize to 1 024 px; pHash; SIFT keypoints)
 - **Visual words** build the shortlist. Each SIFT keypoint is mapped to its nearest "word" in a 32 768-word vocabulary learned from our own artworks, and every artwork becomes a sparse tf-idf vector. A zoomed or cropped photo still shares many words with the full work.
 - **Centre crops** keep a busy background (a wall, a keyboard, a frame) from drowning the artwork: people aim at what they photograph. On the first real iPhone scan the artwork wasn't in the whole photo's top 50, but ranked 9th in the 50% crop.
 - **SIFT + RANSAC** is the proof: a homography with many consistent keypoints only exists between two views of the same flat surface. Vectors shortlist; geometry decides.
+- **ArtLens-1** shortlists by what the whole picture looks like, so ~20 candidates are checked instead of 200 and a miss is about 1.6× faster (p50 1071 → 660 ms on held-out seed 41). With it, the even-light retry runs only on photos whose light spans less than 150 of 255; brighter misses get the retry's wider words-only shortlist instead. Without the model or its stored vectors, everything works as before.
 - Until a vocabulary has been built, the shortlist falls back to the older skeleton (edge) vector.
 
 ## Commands
@@ -34,11 +36,13 @@ Run from the repository root, with the data services up (`make up`).
 | Command | What it does |
 |---|---|
 | `uv run python -m artlens_ai.ingest --source met --limit 200` | Adds up to 200 **new** CC0 works and their images. `--source aic` for the Art Institute of Chicago. Safe to stop and re-run |
-| `uv run python -m artlens_ai.build_index` | Fingerprints every stored artwork, trains the vocabulary the first time, stores every artwork's words. Resumable. `--rebuild` redoes everything; `--rebuild-vocabulary` retrains the words |
+| `make model` | Downloads ArtLens-1 from the repository's `artlens-1` release with your GitHub login (`gh auth login`) into `data/models/` and checks its SHA-256. Run before `build_index` |
+| `uv run python -m artlens_ai.build_index` | Fingerprints every stored artwork, trains the vocabulary the first time, stores every artwork's words and, with the model, its ArtLens-1 vector. Resumable. `--rebuild` redoes everything; `--rebuild-vocabulary` retrains the words |
 | `uv run python -m artlens_ai.eval --synthetic 1400 --unknown 200` | Measures recall, wrong matches and speed on generated phone-like views: 200 per view type, plus 200 views of artworks we do not hold, where any match is a mistake (fetch those once with `--fetch-unknown 200`). Every scan's outcome is saved, and `--compare before.json after.json` lists the photos that changed between two runs. Add `--kpi "What changed" --kpi-note "one line"` to record the run in the [KPI report](../docs/kpi/README.md) once it is merged; it also adds a scan-speed row |
 | `uv run python -m artlens_ai.speed phone --since "2026-12-07 11:14" --label "What was tested" --ref "#239"` | Records a live phone session's scan times from the API's activity log in [`docs/kpi/speed.csv`](../docs/kpi/speed.csv): recognised and not-recognised p50/p95 and each stage's median. `--until` ends the window; `--dry-run` only prints. Keeps timings and results only, never keys, install ids, IPs or devices |
 | `uv run python -m artlens_ai.duplicates` | Groups records that show the same artwork (pHash close, ≥ 40 inliers, ≥ 90% coverage, and the middles of the two pictures correlate at ≥ 0.9, so a shared mount, border or colour strip cannot join different works). `build_index` also runs it |
 | `uv run python -m artlens_ai.withdraw_stamped` | Lists stored museum images that carry the caption "Not for publication". With `--apply` it withdraws them: out of the index, image file deleted, the record left without an image. Gallery uploads are never looked at |
+| `uv sync --all-packages --extra train` then `uv run python -m artlens_ai.train --out data/models/artlens-1.pt --device mps` | Retrains ArtLens-1 (about 75 min on an Apple M4). `--export WEIGHTS --onnx FILE` writes the ONNX file and prints its SHA-256; a new model needs a new release, a new `MODEL_SHA256` and `build_index --rebuild` |
 | `uv run python -m artlens_ai.migrate` | Applies pending database migrations |
 | `uv run python -m artlens_ai.setup_api_user` | Creates or refreshes the read-only database role the API uses (migrates first) |
 
@@ -63,7 +67,9 @@ not-recognised times. CI tool and test-suite times, failure and flaky rates are 
 |---|---|
 | `fingerprint.py` | Decode safely, resize, pHash, skeleton, palette, SIFT keypoints |
 | `vocabulary.py` | RootSIFT, k-means vocabulary, tf-idf weights; saved with `allow_pickle=False` |
-| `index.py` | Qdrant collections (`artworks`, `artwork_words`, `artwork_words_lowres`), pHash buckets in Valkey, keypoints on disk (uncompressed; `build_index --uncompress-keypoints` converts older files) |
+| `embedding.py` | Loads ArtLens-1 (only the pinned SHA-256) and turns an image into its 384-number vector |
+| `train.py` | Fine-tunes and exports ArtLens-1 (needs the `train` extra: torch, transformers, onnx) |
+| `index.py` | Qdrant collections (`artworks`, `artwork_words`, `artwork_words_lowres`, `artwork_embeddings`), pHash buckets in Valkey, keypoints on disk (uncompressed; `build_index --uncompress-keypoints` converts older files) |
 | `verify.py` | SIFT matching, RANSAC homography, inlier count, match region |
 | `search.py` | The match / candidates / no_match decision; a candidate must also cover ≥ 2% of the artwork |
 | `duplicates.py` | Finds and groups records of the same artwork |
@@ -86,6 +92,8 @@ not-recognised times. CI tool and test-suite times, failure and flaky rates are 
 | `PREFILTER_STEP` / `PREFILTER_MATCHES` | every 4th point / 5 | Full matching is ~7 ms per candidate; the first pass is ~2 ms and drops ~90% of wrong candidates, so 200 candidates cost no more at p95 than 50 did |
 | `LOWRES_SIDE` / `LOWRES_GATE_POINTS` | 384 px / 250 | Poor-camera photos that failed had a median of 28 SIFT points at 1,024 px. At 384 px against a 384 px reference: poor camera 71% → 82%, none lost, 0 wrong on unknown artworks, p95 unchanged |
 | `LOWRES_MIN_COVERAGE` | 50% | Wrong small-reference candidates covered 0% of the artwork, right ones 96–100% |
+| `EMBEDDING_TOP` | 10 | With ArtLens-1, words and embedding each shortlist 10. On held-out seed 41: 176 right, 0 wrong (`main`: 176, 1), misses p50 1 071 → 660 ms. 5 lost a match; 20 gained none |
+| `LIGHT_GATE` | 150 | With ArtLens-1, the even-light retry only for photos whose light spans less; brighter misses get a words-only top-50 pass instead. Every match the light retry rescued on seeds 41 and 13 was below |
 | `CANDIDATE_INLIERS` | 12 | Low on purpose: candidates are a question to the user |
 | Vocabulary | 32 768 words | 4 096 words gave 82.4% overall and 33% on close-ups; 16 384 gave 85.2% and 43%; 32 768 gave 86.9% and 45% |
 | pHash distance | ≤ 6 of 64 bits | Matches a re-saved copy, not an ordinary photo |
@@ -94,7 +102,13 @@ not-recognised times. CI tool and test-suite times, failure and flaky rates are 
 
 ## Where data lives
 
-All under the git-ignored `data/` folder: `sources/` (museum data files), `images/` (originals, about 230 MB per 1 000 works), `keypoints/`, `keypoints-lowres/` (the 384 px references, about 66 MB per 1 000 works), `vocabulary/`, `eval/` (results).
+All under the git-ignored `data/` folder: `sources/` (museum data files), `images/` (originals, about 230 MB per 1 000 works), `keypoints/`, `keypoints-lowres/` (the 384 px references, about 66 MB per 1 000 works), `vocabulary/`, `models/` (ArtLens-1, 88 MB), `eval/` (results).
+
+## ArtLens-1
+
+DINOv2-small with its last four layers fine-tuned so that a phone-style view of an artwork lands next to its catalogue image. Trained on our catalogue images only, with the seed-41 eval artworks held out; it shortlists, and SIFT + RANSAC still decide every match. Memory: about 300 MB per API process. Embedding a photo takes about 43 ms on an Apple M4 CPU.
+
+Licence: ArtLens-1 is a modified version of DINOv2 by Meta Platforms, Inc., licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The released file keeps that notice.
 
 ## Tests
 

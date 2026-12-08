@@ -8,6 +8,8 @@ import numpy as np
 import redis
 from qdrant_client import QdrantClient, models
 
+from artlens_ai.embedding import DIM as EMBEDDING_DIM
+from artlens_ai.embedding import MODEL_SHA256 as EMBEDDING_SHA256
 from artlens_ai.fingerprint import (
     PALETTE_DIM,
     PHASH_SIZE,
@@ -26,6 +28,10 @@ WORDS_COLLECTION = "artwork_words"
 # Words of each artwork's small (low-resolution) reference, for poor-camera photos.
 LOWRES_WORDS_COLLECTION = "artwork_words_lowres"
 WORDS = "words"
+# One ArtLens-1 vector per artwork (embedding.py), for the shortlist. Named after the model file, so
+# vectors from different models never mix: a new model (or a rollback) gets its own collection,
+# and search ignores it until build_index has filled it.
+EMBEDDINGS_COLLECTION = f"artwork_embeddings_{EMBEDDING_SHA256[:12]}"
 WORDS_BATCH = 256
 # pHash is split into 4 bands of 16 bits. Two near-identical images share at least one band,
 # so a lookup is a few set reads instead of a scan over every artwork.
@@ -125,7 +131,7 @@ def store(
 
 def remove(client: QdrantClient, cache: redis.Redis, settings: Settings, artwork_id: str) -> None:
     """Take one artwork out of every store. Safe to repeat, and for an artwork never indexed."""
-    for collection in (COLLECTION, WORDS_COLLECTION, LOWRES_WORDS_COLLECTION):
+    for collection in (COLLECTION, WORDS_COLLECTION, LOWRES_WORDS_COLLECTION, EMBEDDINGS_COLLECTION):
         if client.collection_exists(collection):
             client.delete(collection, points_selector=models.PointIdsList(points=[point_id(artwork_id)]), wait=True)
     stored = cache.hget(phash_values_key(), artwork_id)
@@ -289,6 +295,40 @@ def search_words(
         using=WORDS,
         limit=limit,
     ).points
+    return [(hit.payload["artwork_id"], hit.score) for hit in hits]
+
+
+def ensure_embeddings_collection(client: QdrantClient, recreate: bool = False) -> bool:
+    """Create the ArtLens-1 collection. Returns True if it was created now.
+
+    `recreate` empties it first, which a new model needs: its vectors are not comparable with an old one's.
+    """
+    if recreate and client.collection_exists(EMBEDDINGS_COLLECTION):
+        client.delete_collection(EMBEDDINGS_COLLECTION)
+    if client.collection_exists(EMBEDDINGS_COLLECTION):
+        return False
+    client.create_collection(
+        EMBEDDINGS_COLLECTION, vectors_config=models.VectorParams(size=EMBEDDING_DIM, distance=models.Distance.COSINE)
+    )
+    return True
+
+
+def store_embeddings(client: QdrantClient, items: list[tuple[str, np.ndarray]]) -> None:
+    """Save (artwork_id, ArtLens-1 vector) for several artworks at once."""
+    for start in range(0, len(items), WORDS_BATCH):
+        client.upsert(
+            EMBEDDINGS_COLLECTION,
+            points=[
+                models.PointStruct(id=point_id(artwork_id), vector=vector.tolist(), payload={"artwork_id": artwork_id})
+                for artwork_id, vector in items[start : start + WORDS_BATCH]
+            ],
+            wait=True,
+        )
+
+
+def search_embeddings(client: QdrantClient, vector: np.ndarray, limit: int) -> list[tuple[str, float]]:
+    """Artworks whose ArtLens-1 vector is closest to the query's, best first."""
+    hits = client.query_points(EMBEDDINGS_COLLECTION, query=vector.tolist(), limit=limit).points
     return [(hit.payload["artwork_id"], hit.score) for hit in hits]
 
 

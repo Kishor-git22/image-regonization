@@ -2,15 +2,18 @@
 
 import os
 
+import cv2
 import numpy as np
 import pytest
-from artlens_ai import build_index, index
+from artlens_ai import build_index, embedding, index
 from artlens_ai.fingerprint import fingerprint
 from artlens_ai.index import PHASH_BANDS, bands, point_id
 from artlens_ai.settings import Settings
 from helpers_ai import artwork
 
 integration = pytest.mark.skipif(os.getenv("ARTLENS_INTEGRATION") != "1", reason="needs the docker compose services")
+# build_index counts when the ArtLens-1 model is not downloaded, as in CI.
+NO_MODEL = {"embeddings_indexed": 0, "embeddings_failed": 0}
 
 
 def test_point_id_is_stable_and_unique_per_artwork():
@@ -43,10 +46,16 @@ def services(tmp_path, monkeypatch):
     monkeypatch.setattr(index, "COLLECTION", "artworks_test")
     monkeypatch.setattr(index, "WORDS_COLLECTION", "artwork_words_test")
     monkeypatch.setattr(index, "LOWRES_WORDS_COLLECTION", "artwork_words_lowres_test")
+    monkeypatch.setattr(index, "EMBEDDINGS_COLLECTION", "artwork_embeddings_test")
     monkeypatch.setattr(index, "PHASH_PREFIX", "phash-test")
 
     def clean() -> None:
-        for collection in (index.COLLECTION, index.WORDS_COLLECTION, index.LOWRES_WORDS_COLLECTION):
+        for collection in (
+            index.COLLECTION,
+            index.WORDS_COLLECTION,
+            index.LOWRES_WORDS_COLLECTION,
+            index.EMBEDDINGS_COLLECTION,
+        ):
             if client.collection_exists(collection):
                 client.delete_collection(collection)
         for key in cache.scan_iter("phash-test:*", count=1000):
@@ -189,13 +198,13 @@ def test_build_index_is_resumable(services, catalog):
     catalog([5, 6, 7])
     first = build_index.run(settings, words=64)
     no_duplicates = {"duplicate_groups": 0, "duplicate_artworks": 0}
-    small = {"lowres_indexed": 3, "lowres_failed": 0}
+    small = {"lowres_indexed": 3, "lowres_failed": 0} | NO_MODEL
     assert (
         first == {"indexed": 3, "skipped": 0, "failed": 0, "words_indexed": 3, "words_empty": 0} | small | no_duplicates
     )
     # Second pass: fingerprints, words and small references are all there, so nothing is rewritten.
     second = build_index.run(settings, words=64)
-    small = {"lowres_indexed": 0, "lowres_failed": 0}
+    small = {"lowres_indexed": 0, "lowres_failed": 0} | NO_MODEL
     assert (
         second
         == {"indexed": 0, "skipped": 3, "failed": 0, "words_indexed": 0, "words_empty": 0} | small | no_duplicates
@@ -218,6 +227,8 @@ def test_build_index_counts_an_unreadable_file_as_failed_and_carries_on(services
         "words_empty": 0,
         "lowres_indexed": 0,
         "lowres_failed": 0,
+        "embeddings_indexed": 0,
+        "embeddings_failed": 0,
         "duplicate_groups": 0,
         "duplicate_artworks": 0,
     }
@@ -369,3 +380,102 @@ def test_recreating_the_small_reference_words_empties_only_that_collection(servi
     assert index.ensure_words_collection(client, recreate=True, collection=index.LOWRES_WORDS_COLLECTION) is True
     assert index.indexed_ids(client, index.LOWRES_WORDS_COLLECTION) == set()
     assert index.indexed_ids(client, index.WORDS_COLLECTION) == {"aic:9"}
+
+
+# ---------- ArtLens-1 embeddings (#238) ----------
+
+
+def unit(seed: int) -> np.ndarray:
+    vector = np.random.default_rng(seed).standard_normal(embedding.DIM).astype(np.float32)
+    return vector / np.linalg.norm(vector)
+
+
+@integration
+def test_embeddings_are_found_nearest_first_and_removed_with_the_artwork(services):
+    settings, client, cache = services
+    assert index.ensure_embeddings_collection(client) is True
+    assert index.ensure_embeddings_collection(client) is False
+    index.store(client, cache, settings, "aic:1", fingerprint(artwork(1, (600, 500))))
+    index.store_embeddings(client, [("aic:1", unit(1)), ("aic:2", unit(2))])
+    found = index.search_embeddings(client, unit(2), 2)
+    assert [artwork_id for artwork_id, _ in found] == ["aic:2", "aic:1"]
+    assert found[0][1] == pytest.approx(1.0, abs=1e-4)
+
+    index.remove(client, cache, settings, "aic:2")
+
+    assert index.indexed_ids(client, index.EMBEDDINGS_COLLECTION) == {"aic:1"}
+
+
+@integration
+def test_recreating_the_embeddings_empties_only_that_collection(services):
+    _, client, _ = services
+    index.ensure_embeddings_collection(client)
+    index.ensure_words_collection(client)
+    index.store_embeddings(client, [("aic:3", unit(3))])
+    index.store_words(client, [("aic:3", np.array([1]), np.array([1.0], np.float32))])
+    assert index.ensure_embeddings_collection(client, recreate=True) is True
+    assert index.indexed_ids(client, index.EMBEDDINGS_COLLECTION) == set()
+    assert index.indexed_ids(client, index.WORDS_COLLECTION) == {"aic:3"}
+
+
+@pytest.fixture
+def fake_model(monkeypatch):
+    """ArtLens-1 'loaded': each image's vector comes from its pixels, so the same picture is closest."""
+
+    def embed(settings, image):
+        small = cv2.resize(image, (16, 8), interpolation=cv2.INTER_AREA).astype(np.float32).ravel()[: embedding.DIM]
+        small -= small.mean()
+        return small / np.linalg.norm(small)
+
+    monkeypatch.setattr(embedding, "available", lambda settings: True)
+    monkeypatch.setattr(embedding, "embed", embed)
+
+
+@integration
+def test_build_index_stores_every_embedding_and_resumes(services, catalog, fake_model):
+    settings, client, _ = services
+    catalog([5, 6, 7])
+    assert build_index.run(settings, words=64)["embeddings_indexed"] == 3
+    assert build_index.run(settings, words=64)["embeddings_indexed"] == 0
+    assert index.indexed_ids(client, index.EMBEDDINGS_COLLECTION) == {"met:5", "met:6", "met:7"}
+    assert build_index.run(settings, rebuild=True, words=64)["embeddings_indexed"] == 3
+
+
+@integration
+def test_build_index_counts_an_artwork_it_cannot_embed_and_carries_on(services, catalog, fake_model, monkeypatch):
+    settings, _, _ = services
+    catalog([5, 6, 7])
+
+    def embed(settings, image):
+        raise RuntimeError("bad")
+
+    monkeypatch.setattr(embedding, "embed", embed)
+    counts = build_index.run(settings, words=64)
+    assert (counts["indexed"], counts["embeddings_indexed"], counts["embeddings_failed"]) == (3, 0, 3)
+
+
+@integration
+@pytest.mark.parametrize("model", [True, False], ids=["artlens", "words-alone"])
+def test_search_finds_a_phone_view_with_and_without_artlens(services, catalog, monkeypatch, request, model):
+    from artlens_ai import search, views
+    from helpers_ai import jpeg
+
+    settings, client, cache = services
+    catalog([5, 6, 7])
+    if model:
+        request.getfixturevalue("fake_model")  # each picture's vector is nearest its own artwork's
+    build_index.run(settings, words=64)
+    monkeypatch.setattr(search, "_ready_checked_at", -search.READY_CHECK_S)
+    monkeypatch.setattr(search, "_ready", False)
+    vectors = []
+    real_embedded = search._embedded
+    monkeypatch.setattr(search, "_embedded", lambda *a: vectors.append(real_embedded(*a)) or vectors[-1])
+    view = views.make(artwork(6, (600, 500)), "angled", 1)
+    result = search.search(jpeg(view), settings, client, cache)
+    assert (result.status, result.artwork_id) == ("match", "met:6")
+    assert client.collection_exists(index.EMBEDDINGS_COLLECTION) is model
+    assert (vectors[0] is not None) is model
+    assert search._ready is model
+    assert result.route.startswith("words") and ("artlens" in result.route) is model
+    if model:
+        assert index.search_embeddings(client, vectors[0], 1)[0][0] == "met:6"
