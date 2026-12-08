@@ -1,6 +1,6 @@
 # ArtLens KPI report
 
-Updated 08 Dec 2026, 04:28 UTC by the daily KPI job · covering 09 Nov 2026 to 08 Dec 2026.
+Updated 08 Dec 2026, 04:29 UTC by the daily KPI job · covering 09 Nov 2026 to 08 Dec 2026.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed | Scan time, p50 (recognised) | Test suites, summed time | CI failure rate | Flaky CI runs |
@@ -136,20 +136,20 @@ From the last 100 CI runs' step timings. CI failure rate 5%, flaky runs 1%, pass
 
 | Group | Tool or suite | Runs | Failed | Median | p95 | Slowest | Latest |
 |---|---|--:|--:|--:|--:|--:|---|
-| Lint | Mobile lint | 66 | 0% | 7 s | 11 s | 18 s | ✅ |
-| Lint | Mobile type-check | 66 | 0% | 4 s | 6 s | 9 s | ✅ |
-| Lint | Ruff format | 90 | 0% | < 1 s | 2 s | 2 s | ✅ |
-| Lint | Ruff lint | 90 | 0% | < 1 s | 1 s | 1 s | ✅ |
-| Security | Bandit | 88 | 0% | 1 s | 3 s | 4 s | ✅ |
-| Security | Gitleaks | 57 | 0% | 1 s | 2 s | 3 s | ✅ |
-| Security | Semgrep | 88 | 0% | 26 s | 44 s | 50 s | ✅ |
-| Security | npm audit | 66 | 2% | 1 s | 3 s | 6 s | ✅ |
-| Security | pip-audit | 88 | 0% | 2 s | 10 s | 14 s | ✅ |
-| Tests | AI tests | 61 | 0% | 39 s | 80 s | 2.2 min | ✅ |
-| Tests | API tests | 61 | 0% | 28 s | 73 s | 116 s | ✅ |
-| Tests | CI script tests | 55 | 0% | 3 s | 5 s | 8 s | ✅ |
-| Tests | Coverage merge | 55 | 0% | 2 s | 3 s | 4 s | ✅ |
-| Tests | Mobile tests | 66 | 0% | 30 s | 40 s | 59 s | ✅ |
+| Lint | Mobile lint | 65 | 0% | 7 s | 11 s | 18 s | ✅ |
+| Lint | Mobile type-check | 65 | 0% | 4 s | 6 s | 9 s | ✅ |
+| Lint | Ruff format | 89 | 0% | < 1 s | 2 s | 2 s | ✅ |
+| Lint | Ruff lint | 89 | 0% | < 1 s | 1 s | 1 s | ✅ |
+| Security | Bandit | 87 | 0% | 1 s | 2 s | 4 s | ✅ |
+| Security | Gitleaks | 56 | 0% | 1 s | 2 s | 3 s | ✅ |
+| Security | Semgrep | 87 | 0% | 26 s | 44 s | 50 s | ✅ |
+| Security | npm audit | 65 | 2% | 1 s | 3 s | 6 s | ✅ |
+| Security | pip-audit | 87 | 0% | 2 s | 10 s | 14 s | ✅ |
+| Tests | AI tests | 60 | 0% | 39 s | 80 s | 2.2 min | ✅ |
+| Tests | API tests | 60 | 0% | 28 s | 73 s | 116 s | ✅ |
+| Tests | CI script tests | 54 | 0% | 3 s | 5 s | 8 s | ✅ |
+| Tests | Coverage merge | 54 | 0% | 2 s | 3 s | 4 s | ✅ |
+| Tests | Mobile tests | 65 | 0% | 30 s | 40 s | 59 s | ✅ |
 
 ## Delivery
 
