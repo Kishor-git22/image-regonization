@@ -13,9 +13,13 @@ Real photos show more than the artwork: a wall, a frame, a keyboard. Those keypo
 outvote the artwork's own, so it never reaches the shortlist even though geometry would
 prove it (first iPhone scan: 98 inliers, not in the top 50; cropped to the drawing: 1st,
 188 inliers). So centre crops of the photo, where people aim, shortlist too.
+
+With the ArtLens-1 model (embedding.py) the shortlist is much shorter: the visual words' top
+EMBEDDING_TOP plus ArtLens-1's top EMBEDDING_TOP, instead of 200 by words alone (#238).
 """
 
 import logging
+import time
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
@@ -24,7 +28,7 @@ import numpy as np
 import redis
 from qdrant_client import QdrantClient
 
-from artlens_ai import index, timing, vocabulary
+from artlens_ai import embedding, index, timing, vocabulary
 from artlens_ai.fingerprint import (
     LOWRES_KEYPOINTS,
     LOWRES_SIDE,
@@ -112,6 +116,20 @@ SKELETON_WEIGHT = 0.85
 LIGHT_PERCENTILES = (1, 99)
 MIN_LIGHT_RANGE = 8
 PALETTE_WEIGHT = 0.15
+# With ArtLens-1 (#238), each of the words and the embedding shortlist this many, so a miss checks
+# about 20 candidates instead of 200. 8 Dec 2026, 400 photos per seed (200 of artworks we hold, 200
+# we do not), 10,046 artworks; seed 41's artworks were held out of training:
+# - seed 41: 177 right, 0 wrong (main: 176, 1); misses p50 1317 -> 366 ms, p95 525 ms; matched
+#   p50 99 ms. Seed 13: 177 right, 0 wrong, misses p50 395 ms. Embedding a photo adds ~43 ms.
+# - 5 lost 1 right match on seed 41 for 40 ms less; 20 gained none.
+EMBEDDING_TOP = 10
+# With ArtLens-1, the even-light retry runs only on a photo whose light spans less than this (0 to
+# 255, between LIGHT_PERCENTILES). On both seeds every match the retry rescued was below 150; it
+# took a third of the time of a miss.
+LIGHT_GATE = 150
+# ArtLens-1 is used only once this share of indexed artworks has a vector (see _embeddings_ready).
+EMBEDDINGS_READY_SHARE = 0.99
+READY_CHECK_S = 60.0
 
 Status = Literal["match", "candidates", "no_match"]
 
@@ -231,12 +249,67 @@ def even_out_light(image: np.ndarray) -> np.ndarray:
     work = normalise(image)
     lab = cv2.cvtColor(work, cv2.COLOR_BGR2LAB)
     lightness = lab[:, :, 0].astype(np.float32)
-    low, high = np.percentile(lightness, LIGHT_PERCENTILES)
+    low, high = _light_bounds(lightness)
     if high - low < MIN_LIGHT_RANGE:
         # One even colour (a blank wall): nothing to stretch, and stretching would turn it black.
         return work
     lab[:, :, 0] = np.clip((lightness - low) * 255 / (high - low), 0, 255).astype(np.uint8)
     return cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
+
+
+def _light_bounds(lightness: np.ndarray) -> tuple[float, float]:
+    low, high = np.percentile(lightness, LIGHT_PERCENTILES)
+    return float(low), float(high)
+
+
+def light_range(image: np.ndarray) -> float:
+    """How far the photo's lightness spans, darkest 1% to brightest 1%, on 0-255."""
+    lightness = cv2.cvtColor(normalise(image), cv2.COLOR_BGR2LAB)[:, :, 0].astype(np.float32)
+    low, high = _light_bounds(lightness)
+    return high - low
+
+
+def _embeddings_ready(client: QdrantClient) -> bool:
+    """Whether (nearly) every indexed artwork has its ArtLens-1 vector. Checked once a minute.
+
+    A partly filled collection (an interrupted build_index, or only gallery uploads embedded so
+    far) would cut the shortlist from 200 to 10 for every artwork it lacks, so search waits.
+    """
+    global _ready_checked_at, _ready
+    now = time.monotonic()
+    if now - _ready_checked_at < READY_CHECK_S:
+        return _ready
+    _ready_checked_at = now
+    try:
+        if not client.collection_exists(index.EMBEDDINGS_COLLECTION):
+            stored, total = 0, 1
+        else:
+            stored = client.count(index.EMBEDDINGS_COLLECTION, exact=True).count
+            total = client.count(index.COLLECTION, exact=True).count
+    except Exception as exc:  # noqa: BLE001 - an unanswered check must not fail the scan; words still answer
+        logger.error("could not count ArtLens-1 vectors (%s), using visual words alone", type(exc).__name__)
+        _ready = False
+        return _ready
+    _ready = total > 0 and stored >= total * EMBEDDINGS_READY_SHARE
+    if not _ready:
+        logger.warning(
+            "ArtLens-1 vectors for %d of %d artworks, so the shortlist uses visual words alone; run build_index",
+            stored,
+            total,
+        )
+    return _ready
+
+
+def _embedded(image: np.ndarray, settings: Settings, client: QdrantClient) -> np.ndarray | None:
+    """The photo's ArtLens-1 vector, or None (visual words alone) when it cannot be used."""
+    if not embedding.available(settings) or not _embeddings_ready(client):
+        return None
+    try:
+        with timing.stage("embed"):
+            return embedding.embed(settings, image)
+    except Exception as exc:  # noqa: BLE001 - a model failure must not fail the scan; words still answer
+        logger.error("ArtLens-1 failed on a photo (%s), using visual words alone", type(exc).__name__)
+        return None
 
 
 def search(
@@ -255,11 +328,16 @@ def search(
         image = decode(image_bytes)
     with timing.stage("fingerprint"):
         print_ = fingerprint(image, QUERY_KEYPOINTS)
-    first = _search(image, settings, client, cache, VERIFY_TOP, print_)
+    vector = _embedded(image, settings, client)
+    first = _search(image, settings, client, cache, VERIFY_TOP, print_, vector)
     if first.status == "match":
         return first
-    with timing.stage("light"):
-        second = _search(even_out_light(image), settings, client, cache, RETRY_VERIFY_TOP)
+    if vector is not None and light_range(image) >= LIGHT_GATE:
+        # Well lit: evening out the light would not help. The small-reference pass below still may.
+        second = first
+    else:
+        with timing.stage("light"):
+            second = _search(even_out_light(image), settings, client, cache, RETRY_VERIFY_TOP, vector=vector)
     if second.status == "match":
         return replace(second, route=f"{second.route}+light")
     if len(print_.keypoints) < LOWRES_GATE_POINTS:
@@ -325,7 +403,9 @@ def _search(
     cache: redis.Redis,
     verify_top: int = VERIFY_TOP,
     print_: Fingerprint | None = None,
+    vector: np.ndarray | None = None,
 ) -> Result:
+    """One pass. With an ArtLens-1 `vector`, the shortlist is words and embedding top EMBEDDING_TOP each."""
     if print_ is None:
         with timing.stage("fingerprint"):
             print_ = fingerprint(image, QUERY_KEYPOINTS)
@@ -342,8 +422,17 @@ def _search(
     words = _vocabulary(settings)
     if words is not None:
         with timing.stage("words"):
-            ranked = index.search_words(client, *vocabulary.weights(print_.descriptors, words), verify_top)
+            ranked = index.search_words(
+                client,
+                *vocabulary.weights(print_.descriptors, words),
+                verify_top if vector is None else EMBEDDING_TOP,
+            )
         route = "words"
+        if vector is not None:
+            route = "words+artlens"
+            with timing.stage("words"):
+                nearest = index.search_embeddings(client, vector, EMBEDDING_TOP)
+            ranked = _with_nearest(ranked, nearest)
     else:
         global _warned_no_vocabulary
         if not _warned_no_vocabulary:
@@ -367,7 +456,7 @@ def _search(
         with timing.stage("crops"):
             crop_lists = [
                 index.search_words(client, *vocabulary.weights(descriptors, words), CROP_VERIFY)
-                for descriptors in _centre_descriptors(image)
+                for descriptors in (_centre_descriptors(image) if vector is None else _inside_centre(print_))
             ]
         extra = _merge(whole, crop_lists)[len(whole) :]
         checked = _best_first(checked + _verified(settings, print_, extra, scores))
@@ -387,6 +476,29 @@ def _centre_descriptors(image: np.ndarray) -> list[np.ndarray]:
     return found
 
 
+def _inside_centre(print_: Fingerprint) -> list[np.ndarray]:
+    """Descriptors of the photo's own keypoints inside each centre crop.
+
+    Cheaper than fingerprinting each crop again (crops 209 -> 68 ms on a miss), and with the
+    ArtLens-1 shortlist it lost no matches on either seed (#238).
+    """
+    width, height = print_.size
+    x, y = print_.keypoints[:, 0], print_.keypoints[:, 1]
+    found = []
+    for share in CENTRE_CROPS:
+        inside = (np.abs(x - width / 2) <= width * share / 2) & (np.abs(y - height / 2) <= height * share / 2)
+        if inside.any():
+            found.append(print_.descriptors[inside])
+    return found
+
+
+def _with_nearest(words: list[tuple[str, float]], nearest: list[tuple[str, float]]) -> list[tuple[str, float]]:
+    """ArtLens-1's nearest first, then the words' best, without repeats; scores stay the words'."""
+    scores = dict(words)
+    merged = dict.fromkeys([artwork_id for artwork_id, _ in nearest] + [artwork_id for artwork_id, _ in words])
+    return [(artwork_id, scores.get(artwork_id, 0.0)) for artwork_id in merged]
+
+
 def _merge(first: list[str], others: list[list[tuple[str, float]]]) -> list[str]:
     """The whole photo's candidates, then each crop's, in order, without repeats."""
     merged = list(dict.fromkeys(first))
@@ -397,6 +509,8 @@ def _merge(first: list[str], others: list[list[tuple[str, float]]]) -> list[str]
 
 _warned_no_vocabulary = False
 _warned_no_lowres = False
+_ready_checked_at = -READY_CHECK_S
+_ready = False
 
 
 def _vocabulary(settings: Settings) -> vocabulary.Vocabulary | None:

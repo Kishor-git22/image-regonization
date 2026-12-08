@@ -125,3 +125,38 @@ def test_shapes_that_differ_only_in_colour_are_drawn():
     image[50:150, 50:150] = cv2.cvtColor(np.uint8([[[60, 80, 160]]]), cv2.COLOR_LAB2BGR)[0, 0]
     drawing = _decode(appearance.skeleton_png(image))
     assert drawing[100, 48:53].min() == 0
+
+
+def test_with_artlens_a_new_artwork_gets_its_embedding_too(monkeypatch, calls, photo, tmp_path):
+    stored = []
+    monkeypatch.setattr(build_index.embedding, "available", lambda settings: True)
+    monkeypatch.setattr(build_index.embedding, "embed", lambda settings, image: np.ones(3, np.float32))
+    monkeypatch.setattr(build_index.index, "ensure_embeddings_collection", lambda client: None)
+    monkeypatch.setattr(build_index.index, "store_embeddings", lambda client, items: stored.extend(items))
+    monkeypatch.setattr(build_index.vocabulary, "load", lambda source: None)
+    settings = type("S", (), {"data_dir": tmp_path})()
+    build_index.index_one(settings, object(), object(), "gallery:abc", photo)
+    assert [(artwork_id, list(vector)) for artwork_id, vector in stored] == [("gallery:abc", [1, 1, 1])]
+
+
+def test_without_artlens_a_new_artwork_stores_no_embedding(monkeypatch, calls, photo, tmp_path):
+    monkeypatch.setattr(build_index.index, "store_embeddings", lambda client, items: pytest.fail("stored"))
+    monkeypatch.setattr(build_index.vocabulary, "load", lambda source: None)
+    settings = type("S", (), {"data_dir": tmp_path})()
+    assert build_index.index_one(settings, object(), object(), "gallery:abc", photo) is False
+
+
+def test_an_upload_the_model_cannot_embed_is_still_indexed_by_words(monkeypatch, calls, photo, tmp_path):
+    def broken(settings, image):
+        raise RuntimeError("onnx says no")
+
+    monkeypatch.setattr(build_index.embedding, "available", lambda settings: True)
+    monkeypatch.setattr(build_index.embedding, "embed", broken)
+    monkeypatch.setattr(build_index.index, "store_embeddings", lambda client, items: pytest.fail("stored"))
+    monkeypatch.setattr(build_index.vocabulary, "load", lambda source: object())
+    monkeypatch.setattr(
+        build_index.vocabulary, "weights", lambda descriptors, model: (np.array([1, 5]), np.array([0.6, 0.8]))
+    )
+    settings = type("S", (), {"data_dir": tmp_path})()
+    assert build_index.index_one(settings, object(), object(), "gallery:abc", photo) is True
+    assert calls["words"] == ["gallery:abc"]

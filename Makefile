@@ -1,5 +1,5 @@
 # Everything CI runs, runnable locally. `make ci` is the gate before a commit.
-.PHONY: help install format lint test test-all coverage security sast secrets check ci mobile up down index eval
+.PHONY: help install format lint test test-all coverage security sast secrets check ci mobile up down index eval model
 
 PACKAGES := backend ai .github/scripts
 SEMGREP_IMAGE := semgrep/semgrep:1.185.0@sha256:67518c174185a2043fdbed16c70631b79209499b3671178e7194379b48295a0d
@@ -78,6 +78,10 @@ up: ## Start Qdrant, Postgres and Valkey
 
 down: ## Stop them, keeping the data
 	docker compose --env-file .env -f infra/docker-compose.yml down
+
+model: ## Download the ArtLens-1 model from the GitHub release and check its SHA-256 (needs `gh auth login`)
+	gh release download artlens-1 --pattern artlens-1.onnx --dir data/models --clobber
+	uv run python -m artlens_ai.embedding --check
 
 index: ## Fingerprint every stored artwork into the search index
 	uv run python -m artlens_ai.build_index

@@ -2,11 +2,12 @@
 
     uv run python -m artlens_ai.build_index
 
-Four steps. First every artwork is fingerprinted. Then its SIFT keypoints become visual
+Five steps. First every artwork is fingerprinted. Then its SIFT keypoints become visual
 words: a vocabulary is trained from our own artworks' keypoints the first time (or with
 --rebuild-vocabulary), and each artwork's word weights are stored for the shortlist.
 Then each artwork gets a small (low-resolution) reference with its own words, for photos
-from poor cameras. Last, records that show the same artwork are grouped (see duplicates.py).
+from poor cameras. With the ArtLens-1 model (`make model`), each artwork's embedding is stored
+for the shortlist. Last, records that show the same artwork are grouped (see duplicates.py).
 
 Safe to stop and re-run: artworks already in the index are skipped unless --rebuild.
 """
@@ -19,7 +20,7 @@ import time
 import cv2
 import numpy as np
 
-from artlens_ai import duplicates, index, vocabulary
+from artlens_ai import duplicates, embedding, index, vocabulary
 from artlens_ai.db import connect, migrate
 from artlens_ai.search import fingerprint_file
 from artlens_ai.settings import Settings
@@ -62,6 +63,7 @@ def run(
             logger.info("%s, %.1f artworks/s", counts, rate)
     counts |= index_words(settings, client, rebuild_vocabulary or rebuild, words)
     counts |= index_lowres(settings, client, recreate=rebuild_vocabulary or rebuild, refresh=rebuild)
+    counts |= index_embeddings(settings, client, recreate=rebuild)
     groups = duplicates.find(settings, cache, dict(rows))
     save_duplicates(settings, groups)
     return counts | duplicates.summary(groups)
@@ -201,6 +203,42 @@ def index_lowres(settings: Settings, client, recreate: bool = False, refresh: bo
     return result
 
 
+def index_embeddings(settings: Settings, client, recreate: bool = False) -> dict[str, int]:
+    """Store every indexed artwork's ArtLens-1 vector. Skipped, with a warning, without the model."""
+    result = {"embeddings_indexed": 0, "embeddings_failed": 0}
+    indexed = index.indexed_ids(client)
+    if not indexed:
+        return result
+    if not embedding.available(settings):
+        logger.warning("no ArtLens-1 model, so no embeddings stored; run `make model`, then build_index")
+        return result
+    index.ensure_embeddings_collection(client, recreate=recreate)
+    done = index.indexed_ids(client, index.EMBEDDINGS_COLLECTION)
+    with connect(settings) as connection:
+        rows = connection.execute(
+            "SELECT id, image_path FROM artworks WHERE image_path IS NOT NULL ORDER BY id"
+        ).fetchall()
+    batch = []
+    for artwork_id, image_path in rows:
+        if artwork_id not in indexed or artwork_id in done:
+            continue
+        try:
+            batch.append((artwork_id, embedding.embed(settings, _read(settings.data_dir / image_path))))
+        except Exception as exc:  # noqa: BLE001 - one unreadable file must not stop a long build
+            logger.warning("%s embedding failed: %s: %s", artwork_id, type(exc).__name__, exc)
+            result["embeddings_failed"] += 1
+            continue
+        if len(batch) >= index.WORDS_BATCH:
+            index.store_embeddings(client, batch)
+            result["embeddings_indexed"] += len(batch)
+            batch = []
+    if batch:
+        index.store_embeddings(client, batch)
+        result["embeddings_indexed"] += len(batch)
+    logger.info("ArtLens-1 embeddings: %s", result)
+    return result
+
+
 def index_one(settings: Settings, client, cache, artwork_id: str, image_path) -> bool:
     """Make one newly stored artwork findable straight away, without a full rebuild.
 
@@ -210,6 +248,14 @@ def index_one(settings: Settings, client, cache, artwork_id: str, image_path) ->
     index.ensure_collection(client)
     print_ = fingerprint_file(image_path)
     index.store(client, cache, settings, artwork_id, print_)
+    if embedding.available(settings):
+        try:
+            vector = embedding.embed(settings, _read(image_path))
+        except Exception as exc:  # noqa: BLE001 - the upload stays findable by words; build_index retries it
+            logger.warning("%s embedding failed: %s", artwork_id, type(exc).__name__)
+        else:
+            index.ensure_embeddings_collection(client)
+            index.store_embeddings(client, [(artwork_id, vector)])
     model = vocabulary.load(vocabulary.path(settings.data_dir))
     if model is None:
         logger.warning("no vocabulary yet: %s is findable by pHash only until build_index runs", artwork_id)
