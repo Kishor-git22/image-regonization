@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ArtLens — point your phone at a painting</title>
+    <meta name="description" content="ArtLens recognises paintings from a photo. Browse the artworks it knows, see what's new, and get the app." />
+    <meta name="theme-color" content="#16130f" />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#catalogue">Skip to the catalogue</a>
+    <header class="hero">
+      <div class="wrap">
+        <p class="eyebrow">ArtLens</p>
+        <h1>Point your phone at a painting. Know what it is.</h1>
+        <p class="lead">ArtLens recognises artworks from a photo and tells you the title, the artist and the story behind it.</p>
+        <nav aria-label="On this page">
+          <a href="#download">Get the app</a>
+          <a href="#catalogue">Browse the artworks</a>
+          <a href="#updates">What's new</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section id="download" class="wrap section" aria-labelledby="download-title">
+        <h2 id="download-title">Get the app</h2>
+        <div class="downloads">
+          <div class="download">
+            <h3>Android</h3>
+            <p>Download and install ArtLens on your Android phone.</p>
+            <button type="button" disabled aria-describedby="android-soon">Download for Android</button>
+            <p id="android-soon" class="soon">Coming soon</p>
+          </div>
+          <div class="download">
+            <h3>iPhone</h3>
+            <p>Use ArtLens from Safari and add it to your Home Screen.</p>
+            <button type="button" disabled aria-describedby="iphone-soon">Open on iPhone</button>
+            <p id="iphone-soon" class="soon">Coming soon</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="catalogue" class="section" aria-labelledby="catalogue-title">
+        <div class="wrap">
+          <h2 id="catalogue-title">The artworks ArtLens knows</h2>
+          <p class="hint">Tap an artwork to see it large, then point the app at your screen to try a scan.</p>
+          <form class="filters" role="search" aria-label="Find artworks">
+            <label for="search">Search title or artist</label>
+            <input id="search" type="search" autocomplete="off" maxlength="100" placeholder="Monet, water lilies…" />
+            <label class="museum-filter" for="museum" hidden>Museum</label>
+            <select class="museum-filter" id="museum" hidden>
+              <option value="">All museums</option>
+            </select>
+          </form>
+          <p id="count" class="count" role="status" aria-live="polite">Loading the artworks…</p>
+          <ul id="grid" class="grid"></ul>
+          <nav class="pager" aria-label="Pages">
+            <button id="prev" type="button">Previous</button>
+            <span id="page"></span>
+            <button id="next" type="button">Next</button>
+          </nav>
+        </div>
+      </section>
+
+      <section id="updates" class="wrap section" aria-labelledby="updates-title">
+        <h2 id="updates-title">What's new</h2>
+        <ol id="releases" class="releases"></ol>
+      </section>
+    </main>
+
+    <dialog id="viewer" aria-labelledby="viewer-title">
+      <img id="viewer-image" alt="" />
+      <div class="viewer-text">
+        <h3 id="viewer-title"></h3>
+        <p id="viewer-meta"></p>
+        <p><a id="viewer-page" target="_blank" rel="noopener noreferrer">See it on the museum's website</a></p>
+        <button id="viewer-close" type="button">Close</button>
+      </div>
+    </dialog>
+
+    <footer class="wrap footer">
+      <p>Images: The Metropolitan Museum of Art, open access (CC0), shown from the museum's own website.</p>
+    </footer>
+  </body>
+</html>

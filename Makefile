@@ -1,5 +1,5 @@
 # Everything CI runs, runnable locally. `make ci` is the gate before a commit.
-.PHONY: help install format lint test test-all coverage security sast secrets check ci mobile up down index eval model
+.PHONY: help install format lint test test-all coverage security sast secrets check ci mobile website website-data up down index eval model
 
 PACKAGES := backend ai .github/scripts
 SEMGREP_IMAGE := semgrep/semgrep:1.185.0@sha256:67518c174185a2043fdbed16c70631b79209499b3671178e7194379b48295a0d
@@ -41,7 +41,7 @@ sast: ## Semgrep, the same pinned image and rules as CI (needs Docker)
 	docker run --rm -v "$(CURDIR):/src" -w /src $(SEMGREP_IMAGE) semgrep scan \
 		--config p/python --config p/secrets --config p/owasp-top-ten \
 		--exclude '**/tests/**' --exclude '.github/scripts/test_*.py' --exclude '**/__tests__/**' --metrics=off --error \
-		backend ai .github/scripts mobile/App.tsx mobile/src
+		backend ai .github/scripts mobile/App.tsx mobile/src website/app.js
 
 secrets: ## Gitleaks over everything this branch changes vs main, committed or not (needs Docker)
 	{ git diff origin/main; git ls-files --others --exclude-standard -z | xargs -0 cat; } \
@@ -68,11 +68,18 @@ ci: ## Reproduce CI exactly. Run before every commit (needs `make up` and Docker
 	uv run coverage combine -q
 	uv run coverage report
 	$(MAKE) mobile
+	$(MAKE) website
 	@echo "All CI checks passed."
 
 mobile: ## The phone app's CI job: lint, types, tests with coverage, dependency audit (needs Node 22)
 	cd mobile && npm ci --no-audit --no-fund && npm run lint && npm run typecheck && npm test -- --ci \
 		&& npm audit --omit=dev --audit-level=high
+
+website: ## The website's CI job: Playwright tests on desktop and phone, dependency audit (needs Node 22)
+	cd website && npm ci --no-audit --no-fund && npx playwright install --only-shell chromium && npm test && npm audit --audit-level=low
+
+website-data: ## Re-export the website's catalogue and release notes (needs the database), then commit website/data
+	uv run python -m artlens_ai.export_website
 
 up: ## Start Qdrant, Postgres and Valkey
 	docker compose --env-file .env -f infra/docker-compose.yml up -d --wait
