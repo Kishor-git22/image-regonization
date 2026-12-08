@@ -1,3 +1,4 @@
+import hmac
 import io
 import ipaddress
 import logging
@@ -67,7 +68,9 @@ IMAGE_MAGIC = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 # /health reports which services are down and opens a database connection per call, so only
-# this machine may ask (the deploy check). The app reads only the connection's address, never
+# this machine may ask (the deploy check), and, when HEALTH_TOKEN is set, only with that token in
+# X-Health-Token (#263): then even a proxy that connects from loopback can't expose it.
+# The app reads only the connection's address, never
 # X-Forwarded-For itself. Behind a reverse proxy this holds only if the proxy APPENDS the caller
 # to X-Forwarded-For (never passes the client's header through) and uvicorn trusts just that
 # proxy: never run it with --forwarded-allow-ips='*'. Otherwise outside callers look local.
@@ -451,9 +454,26 @@ def _artlens_status(clients: dict) -> dict:
     return {"model": "loaded" if model else "missing", "vectors": stored, "artworks": total, "in_use": in_use}
 
 
+# Headers a reverse proxy adds. Without HEALTH_TOKEN, /health refuses any request carrying one, so
+# a proxy that connects from loopback still can't expose it if the token was forgotten (#263).
+FORWARDING_HEADERS = ("x-forwarded-for", "forwarded", "x-real-ip")
+
+
+def has_health_token(request: Request, settings: Settings) -> bool:
+    """With a token configured: the request carries it (constant-time compare).
+
+    Without one: only a direct call, with no proxy headers, gets through (fail closed).
+    """
+    if settings.health_token is None:
+        return not any(name in request.headers for name in FORWARDING_HEADERS)
+    given = request.headers.get("x-health-token", "")
+    return hmac.compare_digest(given.encode(), settings.health_token.get_secret_value().encode())
+
+
 @app.get("/health")
 def health(request: Request, settings: SettingsDep, clients: ClientsDep, response: Response) -> dict:
-    if not is_local(request):
+    # Every refusal is the same 404, so a caller can't tell a wrong token from a hidden endpoint.
+    if not (is_local(request) and has_health_token(request, settings)):
         raise HTTPException(status_code=404, detail="Not Found")
     services = _service_states(settings)
     healthy = all(state == "up" for state in services.values())

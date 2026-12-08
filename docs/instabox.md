@@ -60,7 +60,7 @@ cp .env.example .env
 chmod 600 .env
 ```
 
-Fill in every empty value. Make each password and key **new** here with `openssl rand -hex 32`. Never reuse the Mac's, and never copy the Mac's `.env`. Set `DATA_DIR=data` and `API_DOCS=false`. `.env` is git-ignored and must never be committed or put in a shared snapshot.
+Fill in every empty value. Make each password and key **new** here with `openssl rand -hex 32`. Never reuse the Mac's, and never copy the Mac's `.env`. Set `DATA_DIR=data` and `API_DOCS=false`. `HEALTH_TOKEN` is required here: it keeps `/health` private even if the proxy looks local (step 7). Write every value unquoted (`HEALTH_TOKEN=3f9a…`), as the step 8 `health` helper reads it as is. `.env` is git-ignored and must never be committed or put in a shared snapshot.
 
 ## 4. Start the services
 
@@ -134,7 +134,7 @@ uv run python -m artlens_ai.build_index # fills Qdrant and Valkey from the copie
 
 ## 7. Find out what address the proxy uses: before publishing the API
 
-`/health` answers only callers on the machine itself (127.0.0.1). InstaBox doesn't document what address its public proxy connects from. If it's a loopback address, every internet caller would look local and could read `/health`. Check with a throwaway server that only prints who called.
+`/health` answers only callers on the machine itself (127.0.0.1) that also send `HEALTH_TOKEN` (step 3). InstaBox doesn't document what address its public proxy connects from. If it's a loopback address, every internet caller looks local, and only the token keeps `/health` private. Check which it is with a throwaway server that only prints who called: it decides the address the API listens on.
 
 **box:**
 ```bash
@@ -164,15 +164,15 @@ Decide from the address:
 
 | The proxy connects from | Listen on | Safe? |
 |---|---|---|
-| a non-loopback address (e.g. `10.x`, `172.x`) | `0.0.0.0` | Yes: outside callers are never "local", so `/health` stays hidden. |
-| `127.0.0.1`, `::1` or `::ffff:127.0.0.1` | — | **No.** Don't publish the API: every caller would reach `/health`. Report it on #255; `/health` needs a token before going public. |
+| a non-loopback address (e.g. `10.x`, `172.x`) | `0.0.0.0` | Yes: outside callers are never "local", and the token is a second lock. |
+| `127.0.0.1`, `::1` or `::ffff:127.0.0.1` | `127.0.0.1` | Yes, **only with `HEALTH_TOKEN` set**: every caller looks local, so the token is the lock. Check `grep -c '^HEALTH_TOKEN=.\{32,\}' .env` prints 1 first. |
 | no `client:` line at all | — | **No.** The probe didn't see the request, so the answer is unknown. Don't publish. |
 
 ## 8. Run the API as a service
 
-**box**, with `HOST` set from step 7 (`0.0.0.0` in the safe case). The whole install runs in one `set -e` subshell, so if a check fails, nothing after it runs:
+**box**, with `HOST` set from step 7. The whole install runs in one `set -e` subshell, so if a check fails, nothing after it runs:
 ```bash
-HOST=0.0.0.0
+HOST=                                   # from step 7: 0.0.0.0 or 127.0.0.1
 (
   set -euo pipefail
   case "$HOST" in 0.0.0.0|127.0.0.1) ;; *) echo "HOST must be 0.0.0.0 or 127.0.0.1"; exit 1 ;; esac
@@ -183,8 +183,12 @@ HOST=0.0.0.0
   sudo systemctl enable --now artlens-api
 )
 curl -s localhost:8000/status           # {"status":"ok"}
-curl -s localhost:8000/health           # services up, and ArtLens-1 loaded, in_use true
+health() { curl -s -H @<(printf 'X-Health-Token: %s\n' "$(sed -n 's/^HEALTH_TOKEN=//p' .env)") localhost:8000/health; }
+health                                  # services up, and ArtLens-1 loaded, in_use true
+curl -s localhost:8000/health           # {"detail":"Not Found"}: no token, no details
 ```
+
+`health` reads the token from `.env` and passes it through a file descriptor, so it never shows up in the shell history or the process list.
 
 Logs: `journalctl -u artlens-api -f`.
 
@@ -197,6 +201,7 @@ Logs: `journalctl -u artlens-api -f`.
 URL=https://8000-<id>.<domain>
 curl -s -o /dev/null -w "%{http_code}\n" $URL/status    # 200
 curl -s -o /dev/null -w "%{http_code}\n" $URL/health    # 404: never the service details
+curl -s -o /dev/null -w "%{http_code}\n" -H "X-Health-Token: wrong" $URL/health  # 404
 curl -s -o /dev/null -w "%{http_code}\n" $URL/docs      # 404
 curl -s -o /dev/null -w "%{http_code}\n" -X POST $URL/v1/scan  # 401: needs an API key
 ```
@@ -256,7 +261,7 @@ A rollback doesn't undo migrations, so write migrations the previous code can st
 
 A machine that paused itself wakes on the next request. One you paused or stopped doesn't: on the Mac, run `instabox resume artlens` or `instabox start artlens`.
 
-Docker restarts the databases on its own (`restart: unless-stopped`), and systemd starts the API. Check with `curl -s localhost:8000/health` on the box.
+Docker restarts the databases on its own (`restart: unless-stopped`), and systemd starts the API. Check with `health` on the box (step 8; define it again in a new shell).
 
 ## References
 

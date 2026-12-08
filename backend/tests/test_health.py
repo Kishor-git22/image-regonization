@@ -321,3 +321,148 @@ def test_the_fake_status_clock_leaves_the_real_clock_alone(fresh_status):
     fresh_status.now = 5.0
     assert main._now() == 5.0
     assert time.monotonic() != 5.0
+
+
+TOKEN = "t" * 32
+
+
+@pytest.fixture
+def with_token(client):
+    """The API with HEALTH_TOKEN set (#263)."""
+    from conftest import test_settings
+
+    main.app.dependency_overrides[main.get_settings] = lambda: test_settings().model_copy(
+        update={"health_token": SecretStr(TOKEN)}
+    )
+
+
+def test_health_with_the_right_token_answers_this_machine(local, with_token, monkeypatch):
+    monkeypatch.setattr(main, "CHECKS", {})
+    response = local.get("/health", headers={"X-Health-Token": TOKEN})
+    assert response.status_code == 200
+    assert TOKEN not in response.text
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"X-Health-Token": ""},
+        {"X-Health-Token": "wrong"},
+        {"X-Health-Token": TOKEN[:-1]},
+        {"X-Health-Token": TOKEN + "x"},
+    ],
+    ids=["missing", "empty", "wrong", "one-short", "one-long"],
+)
+def test_health_without_the_right_token_is_hidden_even_locally(local, with_token, monkeypatch, headers):
+    monkeypatch.setattr(main, "CHECKS", {"postgres": lambda _: pytest.fail("a check ran")})
+    response = local.get("/health", headers=headers)
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not Found"}  # the same answer as for an outside caller
+
+
+def test_a_remote_caller_with_the_right_token_is_still_refused(client, with_token, monkeypatch):
+    monkeypatch.setattr(main, "CHECKS", {"postgres": lambda _: pytest.fail("a check ran")})
+    caller = TestClient(main.app, raise_server_exceptions=False, client=("203.0.113.9", 50000))
+    assert caller.get("/health", headers={"X-Health-Token": TOKEN}).status_code == 404
+
+
+@pytest.mark.parametrize(("given", "expected"), [("wrong", False), (TOKEN, True)])
+def test_the_token_is_compared_only_in_constant_time(monkeypatch, given, expected):
+    seen = []
+    real = main.hmac.compare_digest
+    monkeypatch.setattr(main.hmac, "compare_digest", lambda a, b: seen.append((a, b)) or real(a, b))
+    settings = _settings(health_token=TOKEN)
+    request = SimpleNamespace(headers={"x-health-token": given})
+    assert main.has_health_token(request, settings) is expected
+    assert seen == [(given.encode(), TOKEN.encode())]  # one call, the exact bytes, no shortcut before it
+
+
+@pytest.mark.parametrize("header", ["X-Forwarded-For", "Forwarded", "X-Real-IP"])
+def test_without_a_token_a_proxied_request_is_refused_even_from_loopback(local, monkeypatch, header):
+    # A proxy that connects from 127.0.0.1 adds these; a forgotten HEALTH_TOKEN must not expose /health.
+    monkeypatch.setattr(main, "CHECKS", {"postgres": lambda _: pytest.fail("a check ran")})
+    response = local.get("/health", headers={header: "203.0.113.9"})
+    assert (response.status_code, response.json()) == (404, {"detail": "Not Found"})
+
+
+def test_with_a_token_a_proxied_request_with_it_is_answered(local, with_token, monkeypatch):
+    monkeypatch.setattr(main, "CHECKS", {})
+    headers = {"X-Health-Token": TOKEN, "X-Forwarded-For": "203.0.113.9"}
+    assert local.get("/health", headers=headers).status_code == 200
+
+
+def test_status_never_needs_the_health_token(local, with_token, monkeypatch):
+    monkeypatch.setattr(main, "CHECKS", {name: lambda _: None for name in CHECKS})
+    monkeypatch.setattr(main, "_status", {"checked_at": -math.inf, "healthy": False})
+    response = local.get("/status")  # no X-Health-Token
+    assert (response.status_code, response.json()) == (200, {"status": "ok"})
+
+
+def _settings(**extra):
+    return Settings(
+        _env_file=None,
+        postgres_db="d",
+        api_postgres_password="a",
+        valkey_password="v",
+        valkey_api_password="w",
+        **extra,
+    )
+
+
+def test_no_health_token_by_default(monkeypatch):
+    monkeypatch.delenv("HEALTH_TOKEN", raising=False)
+    assert _settings().health_token is None
+    assert _settings(health_token="").health_token is None
+
+
+def test_an_empty_health_token_in_the_environment_means_unset(monkeypatch):
+    monkeypatch.setenv("HEALTH_TOKEN", "")
+    assert _settings().health_token is None
+
+
+def test_an_empty_health_token_line_in_env_file_means_unset(monkeypatch, tmp_path):
+    monkeypatch.delenv("HEALTH_TOKEN", raising=False)
+    env = tmp_path / ".env"
+    env.write_text("HEALTH_TOKEN=\n")
+    settings = Settings(
+        _env_file=env, postgres_db="d", api_postgres_password="a", valkey_password="v", valkey_api_password="w"
+    )
+    assert settings.health_token is None
+
+
+def test_a_health_token_from_the_environment_is_used(monkeypatch):
+    monkeypatch.setenv("HEALTH_TOKEN", TOKEN)
+    assert _settings().health_token.get_secret_value() == TOKEN
+
+
+def test_a_short_health_token_stops_startup_without_showing_it():
+    with pytest.raises(ValidationError) as error:
+        _settings(health_token="s3cret-but-only-31-chars-long!!")
+    assert "at least 32 characters" in str(error.value)
+    assert "s3cret" not in str(error.value)
+
+
+def test_a_health_token_of_exactly_32_characters_is_accepted():
+    settings = _settings(health_token=TOKEN)
+    assert isinstance(settings.health_token, SecretStr)
+    assert TOKEN not in repr(settings) and TOKEN not in str(settings.model_dump())
+
+
+@pytest.mark.parametrize("value", [" " * 32, TOKEN + " ", " " + TOKEN])
+def test_a_health_token_with_outer_spaces_stops_startup(value):
+    with pytest.raises(ValidationError) as error:
+        _settings(health_token=value)
+    assert "must not start or end with spaces" in str(error.value)
+
+
+def test_a_non_ascii_token_header_is_refused_not_a_crash(local, with_token, monkeypatch):
+    monkeypatch.setattr(main, "CHECKS", {"postgres": lambda _: pytest.fail("a check ran")})
+    response = local.get("/health", headers=[(b"X-Health-Token", "é".encode("latin-1") * 32)])
+    assert (response.status_code, response.json()) == (404, {"detail": "Not Found"})
+
+
+def test_a_second_token_header_cannot_get_in(local, with_token, monkeypatch):
+    monkeypatch.setattr(main, "CHECKS", {"postgres": lambda _: pytest.fail("a check ran")})
+    response = local.get("/health", headers=[("X-Health-Token", "wrong"), ("X-Health-Token", TOKEN)])
+    assert response.status_code == 404
