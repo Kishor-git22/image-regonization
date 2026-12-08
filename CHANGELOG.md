@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.30.9](https://github.com/Kishor-git22/image-regonization/compare/v1.30.8...v1.30.9) (2026-12-08)
+
+
+### Performance
+
+* check pHash before embedding so exact copies skip ArtLens-1 ([e46f4d2](https://github.com/Kishor-git22/image-regonization/commit/e46f4d29c585035566eb12a59608d8293dbff657))
+* **matcher:** check pHash before embedding so exact copies skip ArtLens-1 ([3ec1142](https://github.com/Kishor-git22/image-regonization/commit/3ec11423e2a06342e4d4e3ab10aad26807e83027))
+* **matcher:** skip the repeat pHash check on the wide pass; cover the pHash paths ([1eea016](https://github.com/Kishor-git22/image-regonization/commit/1eea016a652ae61cbdace0cc5b25b739e3a57c65))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([5528da4](https://github.com/Kishor-git22/image-regonization/commit/5528da4e16d51e679e83bc937f45a546dc4dbd63))
+* **kpi:** update the KPI report ([294a085](https://github.com/Kishor-git22/image-regonization/commit/294a085fe7d6494af51bbf5164e083d1479e2f42))
+
 ## [1.30.8](https://github.com/Kishor-git22/image-regonization/compare/v1.30.7...v1.30.8) (2026-12-07)
 
 
