@@ -3,6 +3,7 @@
 __pycache__/
 .pytest_cache/
 data/
+!website/data/
 
 # Test coverage output
 .coverage
