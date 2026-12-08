@@ -361,6 +361,7 @@ def two_tries(monkeypatch):
             return next(answers)
 
         monkeypatch.setattr(search, "_search", fake)
+        monkeypatch.setattr(search, "_exact_match", lambda *a: None)
         monkeypatch.setattr(search, "_embedded", lambda image, settings, client: None)
         # The low-resolution pass has its own tests below; here it never finds anything.
         monkeypatch.setattr(search, "_lowres", lambda *_: None)
@@ -459,11 +460,12 @@ def test_the_first_search_checks_200_candidates_and_the_even_light_retry_50(monk
     monkeypatch.setattr(search, "decode", lambda data: np.zeros((10, 10, 3), np.uint8))
     monkeypatch.setattr(search, "even_out_light", lambda image: image)
 
-    def fake(image, settings, client, cache, verify_top, print_=None, vector=None):
+    def fake(image, settings, client, cache, verify_top, print_=None, vector=None, **_):
         depths.append(verify_top)
         return NOTHING
 
     monkeypatch.setattr(search, "_search", fake)
+    monkeypatch.setattr(search, "_exact_match", lambda *a: None)
     monkeypatch.setattr(search, "_embedded", lambda image, settings, client: None)
     monkeypatch.setattr(search, "_lowres", lambda *_: None)
     search.search(b"x", None, None, None)
@@ -573,6 +575,7 @@ def lowres_calls(monkeypatch):
         answers = iter([first, second])
         monkeypatch.setattr(search, "decode", lambda data: artwork(36, (600, 500)))
         monkeypatch.setattr(search, "_search", lambda *args, **kwargs: next(answers))
+        monkeypatch.setattr(search, "_exact_match", lambda *a: None)
         monkeypatch.setattr(search, "_embedded", lambda image, settings, client: None)
         monkeypatch.setattr(search, "LOWRES_GATE_POINTS", gate)
         monkeypatch.setattr(search, "_lowres", lambda *args: calls.append("lowres") or small)
@@ -1005,11 +1008,14 @@ def gated(monkeypatch):
         monkeypatch.setattr(search, "light_range", lambda image: light)
         monkeypatch.setattr(search, "_lowres", lambda *_: None)
 
-        def fake(image, settings, client, cache, verify_top=search.VERIFY_TOP, print_=None, vector=None):
-            tries.append((image if isinstance(image, str) else "original", verify_top, vector))
+        def fake(image, settings, client, cache, verify_top=search.VERIFY_TOP, print_=None, vector=None, **_):
+            tries.append(
+                (image if isinstance(image, str) else "original", verify_top, vector, _.get("phash_checked", False))
+            )
             return next(answers)
 
         monkeypatch.setattr(search, "_search", fake)
+        monkeypatch.setattr(search, "_exact_match", lambda *a: None)
         return tries
 
     return arrange
@@ -1021,7 +1027,8 @@ def test_with_artlens_a_well_lit_miss_gets_a_wider_words_only_check_not_even_lig
     result = search.search(b"x", None, None, None)
     assert (result.status, result.route) == ("match", f"{MATCH.route}+wide")
     assert tries[0][:2] == ("original", search.VERIFY_TOP) and tries[0][2] is vector
-    assert tries[1] == ("original", search.RETRY_VERIFY_TOP, None)
+    # Same photo, same fingerprint: its pHash was already checked, so the wide pass skips it.
+    assert tries[1] == ("original", search.RETRY_VERIFY_TOP, None, True)
 
 
 def test_with_artlens_a_dim_miss_just_below_the_gate_is_retried_with_its_vector(gated):
@@ -1029,12 +1036,13 @@ def test_with_artlens_a_dim_miss_just_below_the_gate_is_retried_with_its_vector(
     tries = gated(vector, search.LIGHT_GATE - 0.1)
     assert search.search(b"x", None, None, None).route == f"{MATCH.route}+light"
     assert tries[1][:2] == ("lifted", search.RETRY_VERIFY_TOP) and tries[1][2] is vector
+    assert tries[1][3] is False  # a different image, so its own pHash is checked
 
 
 def test_without_artlens_every_miss_is_retried_as_before(gated):
     tries = gated(None, 255)
     assert search.search(b"x", None, None, None).status == "match"
-    assert [(image, top) for image, top, _ in tries] == [
+    assert [(image, top) for image, top, *_ in tries] == [
         ("original", search.VERIFY_TOP),
         ("lifted", search.RETRY_VERIFY_TOP),
     ]
@@ -1114,6 +1122,7 @@ def test_with_artlens_a_well_lit_low_detail_miss_still_gets_the_small_reference_
     monkeypatch.setattr(search, "_embedded", lambda image, settings, client: np.ones(4))
     monkeypatch.setattr(search, "light_range", lambda image: 255.0)
     monkeypatch.setattr(search, "_search", lambda *a, **kw: calls.append("search") or NOTHING)
+    monkeypatch.setattr(search, "_exact_match", lambda *a: None)
     monkeypatch.setattr(search, "LOWRES_GATE_POINTS", 10**6)
     monkeypatch.setattr(search, "_lowres", lambda *a: calls.append("lowres") or small)
     assert search.search(b"x", None, None, None) == small
@@ -1127,3 +1136,64 @@ def test_an_unanswered_readiness_check_falls_back_to_words(model_loaded, caplog)
 
     assert search._embedded(model_loaded, None, Down(1000)) is None
     assert "TimeoutError" in caplog.text
+
+
+def test_an_exact_copy_found_by_phash_is_never_embedded(monkeypatch):
+    exact = Result(status="match", confidence=1.0, artwork_id="met:1", route="phash")
+    monkeypatch.setattr(search, "decode", lambda data: artwork(44, (300, 260)))
+    monkeypatch.setattr(search, "_embedded", lambda *a: pytest.fail("embedded an exact copy"))
+    monkeypatch.setattr(search, "_exact_match", lambda *a: exact)
+    monkeypatch.setattr(search, "_search", lambda *a, **kw: pytest.fail("searched past an exact copy"))
+    assert search.search(b"x", None, None, None) is exact
+
+
+def test_without_a_phash_match_the_vector_reaches_the_search_and_phash_is_not_checked_twice(monkeypatch):
+    vector = np.ones(4, np.float32)
+    seen = []
+    monkeypatch.setattr(search, "decode", lambda data: artwork(45, (300, 260)))
+    monkeypatch.setattr(search, "_embedded", lambda *a: vector)
+    monkeypatch.setattr(search, "_exact_match", lambda *a: None)
+    monkeypatch.setattr(search, "_search", lambda *a, **kw: seen.append((a[6], kw)) or MATCH)
+    assert search.search(b"x", None, None, None) is MATCH
+    assert seen[0][0] is vector and seen[0][1] == {"phash_checked": True}
+
+
+def test_a_phash_hit_that_geometry_rejects_is_not_a_match(monkeypatch):
+    verified = []
+    monkeypatch.setattr(search.index, "phash_lookup", lambda cache, value: ["met:1"])
+    monkeypatch.setattr(search, "_verified", lambda settings, print_, ids, scores: verified.append(ids) or [])
+    assert search._exact_match(None, None, SimpleNamespace(phash=1), search.VERIFY_TOP) is None
+    assert verified == [["met:1"]]
+
+
+@pytest.mark.parametrize("checked", [True, False], ids=["already-checked", "not-yet"])
+def test_the_search_looks_up_the_phash_only_when_not_already_checked(monkeypatch, checked):
+    lookups = []
+    monkeypatch.setattr(search.index, "phash_lookup", lambda cache, value: lookups.append(value) or [])
+    monkeypatch.setattr(search, "_vocabulary", lambda settings: None)
+    monkeypatch.setattr(search.index, "search_vectors", lambda client, print_, top: [])
+    print_ = SimpleNamespace(phash=7, descriptors=np.zeros((0, 128), np.float32))
+    result = search._search(None, None, None, None, search.VERIFY_TOP, print_, phash_checked=checked)
+    assert result.status == "no_match"
+    assert lookups == ([] if checked else [7])
+
+
+def test_a_verified_phash_hit_is_a_match_checked_no_deeper_than_asked(monkeypatch):
+    asked = []
+    hit = search.Candidate("met:1", search.MATCH_INLIERS, 0.0)
+    monkeypatch.setattr(search.index, "phash_lookup", lambda cache, value: [f"met:{n}" for n in range(1, 9)])
+
+    def verified(settings, print_, ids, scores):
+        asked.append(list(ids))
+        return [hit]
+
+    monkeypatch.setattr(search, "_verified", verified)
+    result = search._exact_match(None, None, SimpleNamespace(phash=1), 3)
+    assert (result.status, result.artwork_id, result.route) == ("match", "met:1", "phash")
+    assert asked == [["met:1", "met:2", "met:3"]]
+
+
+def test_no_phash_hit_is_no_exact_match_and_nothing_is_verified(monkeypatch):
+    monkeypatch.setattr(search.index, "phash_lookup", lambda cache, value: [])
+    monkeypatch.setattr(search, "_verified", lambda *a: pytest.fail("verified with no hit"))
+    assert search._exact_match(None, None, SimpleNamespace(phash=1), search.VERIFY_TOP) is None
