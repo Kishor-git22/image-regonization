@@ -1,13 +1,15 @@
 from functools import lru_cache
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+HEALTH_TOKEN_MIN_LENGTH = 32
 
 
 class Settings(BaseSettings):
     """Read from the environment, then from .env. A missing required value stops startup."""
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     # No shared API key: each app install gets its own, stored hashed (artlens_ai.api_keys).
 
@@ -42,6 +44,23 @@ class Settings(BaseSettings):
     # The interactive API docs (/docs, /redoc, /openapi.json). Off: they list every endpoint to
     # anyone. Turn on with API_DOCS=true for local development only.
     api_docs: bool = False
+
+    # /health also needs this in an X-Health-Token header when set (#263). Set it wherever a proxy
+    # could make outside callers look local (InstaBox). Unset: /health is local-only, as before.
+    health_token: SecretStr | None = None
+
+    @field_validator("health_token", mode="before")
+    @classmethod
+    def _health_token_strong(cls, value: object) -> object:
+        if value in (None, ""):
+            return None
+        text = value.get_secret_value() if isinstance(value, SecretStr) else str(value)
+        # The messages never contain the value.
+        if text != text.strip():
+            raise ValueError("HEALTH_TOKEN must not start or end with spaces")
+        if len(text) < HEALTH_TOKEN_MIN_LENGTH:
+            raise ValueError(f"HEALTH_TOKEN must be at least {HEALTH_TOKEN_MIN_LENGTH} characters")
+        return value
 
 
 @lru_cache
