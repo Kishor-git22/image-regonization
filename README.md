@@ -25,6 +25,8 @@ Updated daily by a GitHub Action · last run 08 Dec 2026, 07:49 UTC · [full rep
 
 ![Scan time](docs/kpi/speed.svg)
 
+![Scan time since the start](docs/kpi/speed-history.svg)
+
 ![Test suite time](docs/kpi/suites.svg)
 
 ![CI failure and flaky rate](docs/kpi/reliability.svg)

@@ -61,6 +61,8 @@ Server time per scan, for every test run: live phone sessions (`artlens_ai.speed
 
 ![Scan time](speed.svg)
 
+![Scan time since the start](speed-history.svg)
+
 | Run | Date | Source | What was tested | Ref | Scans | Recognised p50 | p95 | Not recognised p50 | p95 | Slowest stages (median) |
 |--:|---|---|---|---|--:|--:|--:|--:|--:|---|
 | 1 | 2026-12-03 | demo | 50-artwork phone demo (before \#234, \#236) | \#221 | 62 (50 recognised) | 949 ms 🔴 | 1,687 ms | 1,294 ms | 1,636 ms | — |

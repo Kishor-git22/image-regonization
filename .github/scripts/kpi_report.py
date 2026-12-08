@@ -571,11 +571,18 @@ def md(text: object) -> str:
 
 
 def svg_line(
-    series: dict[str, list[tuple[str, float]]], title: str, percent: bool = False, target: float | None = None
+    series: dict[str, list[tuple[str, float]]],
+    title: str,
+    percent: bool = False,
+    target: float | None = None,
+    order: list[str] | None = None,
 ) -> str:
-    """A small line chart; works without any library and on GitHub's light and dark themes."""
+    """A small line chart; works without any library and on GitHub's light and dark themes.
+
+    The x-axis follows `order` when given, else the labels in order of first appearance.
+    """
     width, height, left, right, top, bottom = 640, 260, 48, 16, 34, 40
-    labels = list(dict.fromkeys(label for points in series.values() for label, _ in points))
+    labels = order or list(dict.fromkeys(label for points in series.values() for label, _ in points))
     values = [v for points in series.values() for _, v in points] + ([target] if target is not None else [])
     top_value = max([*values, 1e-09]) * 1.1
     if percent:
@@ -664,6 +671,183 @@ def speed_chart(speed: list[dict], target: float | None) -> str:
     )
 
 
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+HISTORY_JUMP = 0.4  # a p95 change of 40% or more from the run before gets a note naming the change
+
+
+def _short_stage(stage: str, limit: int = 26) -> str:
+    """The first clause of an evaluation's name, short enough to sit on the chart."""
+    text = re.split(r"[(:;\n]", stage or "", maxsplit=1)[0].strip()
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def _secs(ms: float) -> str:
+    return f"{ms / 1000:.2f} s"
+
+
+def speed_history_chart(recognition: list[dict], target: float | None = None) -> str | None:
+    """Server time per scan at every matcher evaluation since the start: p50 and p95 of all scans.
+
+    Every run keeps its place on the x-axis; a run without a value breaks the line instead of
+    bridging it. Runs where p95 moved by HISTORY_JUMP or more are labelled with what changed.
+    """
+    rows = sorted(recognition, key=lambda r: r.get("at") or r.get("date") or "")
+    p50 = [_num(r.get("p50_ms")) for r in rows]
+    p95 = [_num(r.get("p95_ms")) for r in rows]
+    if not any(v is not None for v in p50 + p95):
+        return None
+
+    width, height, left, right, top, bottom = 960, 400, 60, 30, 92, 64
+    values = [v for v in p50 + p95 if v is not None] + ([target] if target is not None else [])
+    top_ms = max(values) * 1.12
+    step_ms = next(s for s in (100, 250, 500, 1000, 2000, 5000, 10**9) if top_ms / s <= 7)
+    plot_w, plot_h = width - left - right, height - top - bottom
+
+    def x(i: int) -> float:
+        return left + plot_w * (i / (len(rows) - 1) if len(rows) > 1 else 0.5)
+
+    def y(ms: float) -> float:
+        return top + plot_h * (1 - ms / top_ms)
+
+    def esc(text: str) -> str:
+        return html.escape(text, quote=True)
+
+    out = [
+        (
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
+            'font-family="sans-serif" font-size="11">'
+        ),
+        f'<rect width="{width}" height="{height}" fill="#ffffff"/>',
+        f'<text x="{left}" y="22" font-size="15" font-weight="bold" fill="#111">Scan time since the start</text>',
+        (
+            f'<text x="{left}" y="40" fill="#555">Server time per scan, all scans (recognised and missed), '
+            "at each matcher evaluation. Hover a point for the run.</text>"
+        ),
+    ]
+
+    peak = max((i for i, v in enumerate(p95) if v is not None), key=lambda i: p95[i], default=None)
+    last = max((i for i, v in enumerate(p95) if v is not None), default=None)
+    if peak is not None and last is not None and last > peak:
+        change = (p95[last] - p95[peak]) / p95[peak]
+        out.append(
+            f'<text x="{width - right}" y="22" text-anchor="end" font-size="14" font-weight="bold" fill="#15803d">'
+            f"p95 {_secs(p95[peak])} → {_secs(p95[last])} ({change:+.0%}) since the slowest run</text>"
+        )
+        # Two phases, both read from the data: slower up to the slowest run, faster after it.
+        for start, end, colour, name in (
+            (0, peak, "#fdf2f2", "Getting slower"),
+            (peak, last, "#f0fdf4", "Faster again"),
+        ):
+            if end > start:
+                out += [
+                    (
+                        f'<rect x="{x(start):.1f}" y="{top}" width="{x(end) - x(start):.1f}" '
+                        f'height="{plot_h}" fill="{colour}"/>'
+                    ),
+                    (
+                        f'<text x="{(x(start) + x(end)) / 2:.1f}" y="{top + 14}" text-anchor="middle" '
+                        f'fill="#777">{name}</text>'
+                    ),
+                ]
+
+    ms = 0
+    while ms <= top_ms:
+        out += [
+            f'<line x1="{left}" x2="{width - right}" y1="{y(ms):.1f}" y2="{y(ms):.1f}" stroke="#e5e5e5"/>',
+            f'<text x="{left - 6}" y="{y(ms) + 4:.1f}" text-anchor="end" fill="#555">{ms / 1000:g} s</text>',
+        ]
+        ms += step_ms
+    if target is not None:
+        out += [
+            (
+                f'<line x1="{left}" x2="{width - right}" y1="{y(target):.1f}" y2="{y(target):.1f}" '
+                'stroke="#b91c1c" stroke-dasharray="6 4"/>'
+            ),
+            (
+                f'<text x="{width - right}" y="{y(target) - 5:.1f}" text-anchor="end" fill="#b91c1c">'
+                f"p95 target {_secs(target)}</text>"
+            ),
+        ]
+
+    shown, shown_x = None, -100.0
+    for i, r in enumerate(rows):
+        day = r.get("date", "")
+        if day and day != shown and x(i) - shown_x >= 48:  # dates too close together would overlap
+            shown, shown_x = day, x(i)
+            out.append(
+                f'<text x="{x(i):.1f}" y="{height - bottom + 16}" text-anchor="middle" fill="#555">'
+                f"{esc(f'{int(day[8:10])} {MONTHS[int(day[5:7]) - 1]}' if len(day) == 10 else day)}</text>"
+            )
+
+    for name, series, colour in (("p50", p50, "#2f6fdf"), ("p95", p95, "#c2410c")):
+        runs, current = [], []
+        for i, v in enumerate(series):
+            if v is None:
+                runs, current = [*runs, current] if current else runs, []
+            else:
+                current.append(i)
+        runs += [current] if current else []
+        for run in runs:
+            d = " ".join(f"{'M' if k == 0 else 'L'}{x(i):.1f},{y(series[i]):.1f}" for k, i in enumerate(run))
+            out.append(f'<path class="{name}" d="{d}" fill="none" stroke="{colour}" stroke-width="2.5"/>')
+        for i, v in enumerate(series):
+            if v is not None:
+                tip = f"{_short_stage(rows[i].get('stage', ''), 80)} · {rows[i].get('date', '')} · {name} {_secs(v)}"
+                out.append(
+                    f'<circle class="{name}" cx="{x(i):.1f}" cy="{y(v):.1f}" r="3.5" fill="{colour}">'
+                    f"<title>{esc(tip)}</title></circle>"
+                )
+
+    first = next((i for i, v in enumerate(p95) if v is not None), None)
+    for i, label in ((first, "start"), (peak, "slowest"), (last, "now")):
+        if i is not None and not (label == "start" and i in (peak, last)):
+            anchor = "start" if i == 0 else "end" if i == len(rows) - 1 else "middle"
+            out.append(
+                f'<text class="value" x="{x(i):.1f}" y="{y(p95[i]) - 9:.1f}" text-anchor="{anchor}" '
+                f'font-weight="bold" fill="#c2410c">{label}: {_secs(p95[i])}</text>'
+            )
+
+    lanes = [-1000.0, -1000.0, -1000.0]  # where the last note in each of three rows ends
+    before = None
+    for i, v in enumerate(p95):
+        if v is None:
+            continue
+        if before is not None and i not in (peak, last) and abs(v - before) / before >= HISTORY_JUMP:
+            text = _short_stage(rows[i].get("stage", ""))
+            half = len(text) * 3.1  # about half the text's width at 11 px
+            anchor, left_edge = "middle", x(i) - half
+            if x(i) + half > width - right:
+                anchor, left_edge = "end", x(i) - 2 * half
+            elif left_edge < left:
+                anchor, left_edge = "start", x(i)
+            lane = next((k for k, end in enumerate(lanes) if end + 8 < left_edge), None)
+            if lane is None:  # no free row: the point's hover text still names the change
+                before = v
+                continue
+            lanes[lane] = left_edge + 2 * half
+            note_y = top - 40 + lane * 13
+            out += [
+                (
+                    f'<line x1="{x(i):.1f}" x2="{x(i):.1f}" y1="{note_y + 3}" y2="{y(v) - 5:.1f}" '
+                    'stroke="#999" stroke-dasharray="2 3"/>'
+                ),
+                (
+                    f'<text class="note" x="{x(i):.1f}" y="{note_y}" text-anchor="{anchor}" fill="#333">'
+                    f"{esc(text)}</text>"
+                ),
+            ]
+        before = v
+
+    for k, (name, colour) in enumerate((("p50 (typical scan)", "#2f6fdf"), ("p95 (slowest 1 in 20)", "#c2410c"))):
+        lx = left + k * 170
+        out += [
+            f'<rect x="{lx}" y="{height - 22}" width="12" height="12" fill="{colour}"/>',
+            f'<text x="{lx + 17}" y="{height - 12}" fill="#333">{name}</text>',
+        ]
+    out.append("</svg>")
+    return "\n".join(out)
+
+
 def charts(
     data: Data,
     recognition: list[dict],
@@ -701,6 +885,11 @@ def charts(
         "tests.svg": svg_line(tests, "Automated test functions on main, by day"),
         "delivery.svg": svg_line(delivery, "Delivery per week"),
         **({"speed.svg": speed_chart(speed, targets.get("scan_p50_ms"))} if speed else {}),
+        **(
+            {"speed-history.svg": history}
+            if speed and (history := speed_history_chart(recognition, targets.get("p95_ms")))
+            else {}
+        ),
         **(
             {
                 "suites.svg": svg_line(
@@ -839,7 +1028,7 @@ def full_report(
             )
         out.append("")
     if sections["speed"]:
-        out += speed_section(settings.get("_speed", []), targets)
+        out += speed_section(settings.get("_speed", []), targets, bool(settings.get("_speed_history")))
     if sections["api"]:
         out += api_section(settings["slo"], recognition, root_endpoints(settings), settings.get("_api_tests", 0))
         out += network_section(settings.get("_network", []))
@@ -907,7 +1096,7 @@ def full_report(
     return "\n".join(out)
 
 
-def speed_section(rows: list[dict], targets: dict) -> list[str]:
+def speed_section(rows: list[dict], targets: dict, history: bool = False) -> list[str]:
     """Every recorded test run's scan times, from docs/kpi/speed.csv."""
     if not rows:
         return []
@@ -926,6 +1115,7 @@ def speed_section(rows: list[dict], targets: dict) -> list[str]:
         "",
         "![Scan time](speed.svg)",
         "",
+        *(["![Scan time since the start](speed-history.svg)", ""] if history else []),
         (
             "| Run | Date | Source | What was tested | Ref | Scans | Recognised p50 | p95 "
             "| Not recognised p50 | p95 | Slowest stages (median) |"
@@ -1100,6 +1290,8 @@ def readme_block(settings: dict, values: dict, now: datetime) -> str:
         lines += ["![Recognition by view](docs/kpi/recall.svg)", ""]
     if settings["sections"]["speed"] and settings.get("_speed"):
         lines += ["![Scan time](docs/kpi/speed.svg)", ""]
+    if settings["sections"]["speed"] and settings.get("_speed_history"):
+        lines += ["![Scan time since the start](docs/kpi/speed-history.svg)", ""]
     if settings["sections"]["tools"] and settings.get("_has_steps"):
         lines += [
             "![Test suite time](docs/kpi/suites.svg)",
@@ -1174,6 +1366,7 @@ def build(
         "_api_tests": count_api_tests(root),
         "_network": read_csv(kpi_dir / "network.csv"),
         "_speed": speed,
+        "_speed_history": bool(speed) and speed_history_chart(recognition) is not None,
         "_has_steps": bool(data.steps),
     }
     files = {
