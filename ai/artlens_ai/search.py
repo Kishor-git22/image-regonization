@@ -329,8 +329,13 @@ def search(
         image = decode(image_bytes)
     with timing.stage("fingerprint"):
         print_ = fingerprint(image, QUERY_KEYPOINTS)
+    # An exact copy is found by pHash without the model, so it is not embedded. (Embedding in a
+    # thread alongside the fingerprint was slower: the two compete for the same cores, #238.)
+    exact = _exact_match(settings, cache, print_, VERIFY_TOP)
+    if exact is not None:
+        return exact
     vector = _embedded(image, settings, client)
-    first = _search(image, settings, client, cache, VERIFY_TOP, print_, vector)
+    first = _search(image, settings, client, cache, VERIFY_TOP, print_, vector, phash_checked=True)
     if first.status == "match":
         return first
     if vector is not None and light_range(image) >= LIGHT_GATE:
@@ -409,20 +414,17 @@ def _search(
     verify_top: int = VERIFY_TOP,
     print_: Fingerprint | None = None,
     vector: np.ndarray | None = None,
+    phash_checked: bool = False,
 ) -> Result:
     """One pass. With an ArtLens-1 `vector`, the shortlist is words and embedding top EMBEDDING_TOP each."""
     if print_ is None:
         with timing.stage("fingerprint"):
             print_ = fingerprint(image, QUERY_KEYPOINTS)
 
-    # Fast path: a screenshot or a saved copy hashes to the same value as the stored image.
-    with timing.stage("phash"):
-        exact = index.phash_lookup(cache, print_.phash)
-    if exact:
-        checked = _verified(settings, print_, exact[:verify_top], {})
-        result = _decide(checked, route="phash")
-        if result.status == "match":
-            return result
+    if not phash_checked:
+        exact = _exact_match(settings, cache, print_, verify_top)
+        if exact is not None:
+            return exact
 
     words = _vocabulary(settings)
     if words is not None:
@@ -466,6 +468,17 @@ def _search(
         extra = _merge(whole, crop_lists)[len(whole) :]
         checked = _best_first(checked + _verified(settings, print_, extra, scores))
     return _decide(checked, route=route)
+
+
+def _exact_match(settings: Settings, cache: redis.Redis, print_: Fingerprint, verify_top: int) -> Result | None:
+    """Fast path: a screenshot or a saved copy hashes to the same value as the stored image."""
+    with timing.stage("phash"):
+        exact = index.phash_lookup(cache, print_.phash)
+    if exact:
+        result = _decide(_verified(settings, print_, exact[:verify_top], {}), route="phash")
+        if result.status == "match":
+            return result
+    return None
 
 
 def _centre_descriptors(image: np.ndarray) -> list[np.ndarray]:

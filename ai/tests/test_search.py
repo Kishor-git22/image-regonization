@@ -361,6 +361,7 @@ def two_tries(monkeypatch):
             return next(answers)
 
         monkeypatch.setattr(search, "_search", fake)
+        monkeypatch.setattr(search, "_exact_match", lambda *a: None)
         monkeypatch.setattr(search, "_embedded", lambda image, settings, client: None)
         # The low-resolution pass has its own tests below; here it never finds anything.
         monkeypatch.setattr(search, "_lowres", lambda *_: None)
@@ -459,11 +460,12 @@ def test_the_first_search_checks_200_candidates_and_the_even_light_retry_50(monk
     monkeypatch.setattr(search, "decode", lambda data: np.zeros((10, 10, 3), np.uint8))
     monkeypatch.setattr(search, "even_out_light", lambda image: image)
 
-    def fake(image, settings, client, cache, verify_top, print_=None, vector=None):
+    def fake(image, settings, client, cache, verify_top, print_=None, vector=None, **_):
         depths.append(verify_top)
         return NOTHING
 
     monkeypatch.setattr(search, "_search", fake)
+    monkeypatch.setattr(search, "_exact_match", lambda *a: None)
     monkeypatch.setattr(search, "_embedded", lambda image, settings, client: None)
     monkeypatch.setattr(search, "_lowres", lambda *_: None)
     search.search(b"x", None, None, None)
@@ -573,6 +575,7 @@ def lowres_calls(monkeypatch):
         answers = iter([first, second])
         monkeypatch.setattr(search, "decode", lambda data: artwork(36, (600, 500)))
         monkeypatch.setattr(search, "_search", lambda *args, **kwargs: next(answers))
+        monkeypatch.setattr(search, "_exact_match", lambda *a: None)
         monkeypatch.setattr(search, "_embedded", lambda image, settings, client: None)
         monkeypatch.setattr(search, "LOWRES_GATE_POINTS", gate)
         monkeypatch.setattr(search, "_lowres", lambda *args: calls.append("lowres") or small)
@@ -1005,11 +1008,12 @@ def gated(monkeypatch):
         monkeypatch.setattr(search, "light_range", lambda image: light)
         monkeypatch.setattr(search, "_lowres", lambda *_: None)
 
-        def fake(image, settings, client, cache, verify_top=search.VERIFY_TOP, print_=None, vector=None):
+        def fake(image, settings, client, cache, verify_top=search.VERIFY_TOP, print_=None, vector=None, **_):
             tries.append((image if isinstance(image, str) else "original", verify_top, vector))
             return next(answers)
 
         monkeypatch.setattr(search, "_search", fake)
+        monkeypatch.setattr(search, "_exact_match", lambda *a: None)
         return tries
 
     return arrange
@@ -1114,6 +1118,7 @@ def test_with_artlens_a_well_lit_low_detail_miss_still_gets_the_small_reference_
     monkeypatch.setattr(search, "_embedded", lambda image, settings, client: np.ones(4))
     monkeypatch.setattr(search, "light_range", lambda image: 255.0)
     monkeypatch.setattr(search, "_search", lambda *a, **kw: calls.append("search") or NOTHING)
+    monkeypatch.setattr(search, "_exact_match", lambda *a: None)
     monkeypatch.setattr(search, "LOWRES_GATE_POINTS", 10**6)
     monkeypatch.setattr(search, "_lowres", lambda *a: calls.append("lowres") or small)
     assert search.search(b"x", None, None, None) == small
@@ -1127,3 +1132,29 @@ def test_an_unanswered_readiness_check_falls_back_to_words(model_loaded, caplog)
 
     assert search._embedded(model_loaded, None, Down(1000)) is None
     assert "TimeoutError" in caplog.text
+
+
+def test_an_exact_copy_found_by_phash_is_never_embedded(monkeypatch):
+    exact = Result(status="match", confidence=1.0, artwork_id="met:1", route="phash")
+    monkeypatch.setattr(search, "decode", lambda data: artwork(44, (300, 260)))
+    monkeypatch.setattr(search, "_embedded", lambda *a: pytest.fail("embedded an exact copy"))
+    monkeypatch.setattr(search, "_exact_match", lambda *a: exact)
+    monkeypatch.setattr(search, "_search", lambda *a, **kw: pytest.fail("searched past an exact copy"))
+    assert search.search(b"x", None, None, None) is exact
+
+
+def test_without_a_phash_match_the_vector_reaches_the_search_and_phash_is_not_checked_twice(monkeypatch):
+    vector = np.ones(4, np.float32)
+    seen = []
+    monkeypatch.setattr(search, "decode", lambda data: artwork(45, (300, 260)))
+    monkeypatch.setattr(search, "_embedded", lambda *a: vector)
+    monkeypatch.setattr(search, "_exact_match", lambda *a: None)
+    monkeypatch.setattr(search, "_search", lambda *a, **kw: seen.append((a[6], kw)) or MATCH)
+    assert search.search(b"x", None, None, None) is MATCH
+    assert seen[0][0] is vector and seen[0][1] == {"phash_checked": True}
+
+
+def test_a_phash_hit_that_geometry_rejects_is_not_a_match(monkeypatch):
+    monkeypatch.setattr(search.index, "phash_lookup", lambda cache, value: ["met:1"])
+    monkeypatch.setattr(search, "_verified", lambda settings, print_, ids, scores: [])
+    assert search._exact_match(None, None, SimpleNamespace(phash=1), search.VERIFY_TOP) is None
