@@ -101,3 +101,33 @@ def test_run_revokes_then_grants_each_gallery_table_exactly_its_privileges(monke
             if s.startswith("GRANT") and f'ON "{table}" TO {gallery}' in s
         )
         assert revoke < grant
+
+
+def test_the_api_role_can_only_add_an_install_key_label_and_hash(monkeypatch):
+    """#272: self-registration writes through the API role. Only label and key_hash: never
+    gallery_id (no upload keys), never UPDATE or DELETE (no changing or revoking keys)."""
+    from artlens_ai import setup_api_user
+    from artlens_ai.settings import Settings
+
+    connection = RecordingConnection()
+    monkeypatch.setattr(setup_api_user, "connect", lambda _settings: connection)
+    monkeypatch.setattr(setup_api_user, "migrate", lambda _connection: [])
+    settings = Settings(
+        _env_file=None,
+        postgres_user="u",
+        postgres_password="p",
+        postgres_db="d",
+        api_postgres_password="a",
+        valkey_password="v",
+        qdrant_api_key="q",
+    )
+    setup_api_user.run(settings)
+    api = f'"{settings.api_postgres_user}"'
+    table_grants = [
+        s
+        for s in connection.statements
+        if s.startswith("GRANT") and s.endswith(f"TO {api}") and " ON DATABASE " not in s and " ON SCHEMA " not in s
+    ]
+    writes = [s for s in table_grants if not s.startswith("GRANT SELECT ")]
+    assert writes == [f'GRANT INSERT ("label", "key_hash") ON api_keys TO {api}']
+    assert all("gallery_id" not in s and "UPDATE" not in s and "DELETE" not in s for s in connection.statements)

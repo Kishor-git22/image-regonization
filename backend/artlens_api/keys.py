@@ -9,12 +9,15 @@ this process allows at most MAX_LOOKUPS_PER_SECOND lookups, kept in memory: it h
 Valkey (the per-IP limit) is down or every caller shares one address behind a proxy.
 """
 
+import re
+import secrets
 import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable
 
-from artlens_ai.api_keys import hash_key
+import psycopg
+from artlens_ai.api_keys import KEY_BYTES, hash_key
 
 CACHE_SECONDS = 60
 MISS_SECONDS = 10
@@ -31,6 +34,35 @@ class TooManyLookups(Exception):
 
 
 LOOKUP = "SELECT id FROM api_keys WHERE key_hash = %s AND revoked_at IS NULL"
+
+# A self-registered install's key: scan-only, because gallery_id is never written (the API role
+# may only insert label and key_hash, see setup_api_user).
+REGISTER = "INSERT INTO api_keys (label, key_hash) VALUES (%s, %s) RETURNING id"
+# The app's install id: a random UUID made once per install (mobile/src/device.ts).
+INSTALL_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+# An install whose own key was revoked: it doesn't get a new one by signing up again.
+REVOKED_INSTALL = "SELECT 1 FROM api_keys WHERE label = %s AND revoked_at IS NOT NULL LIMIT 1"
+
+
+def install_label(install_id: str) -> str:
+    return f"auto: {install_id}"
+
+
+def install_was_revoked(connection: psycopg.Connection, install_id: str) -> bool:
+    return connection.execute(REVOKED_INSTALL, (install_label(install_id),)).fetchone() is not None
+
+
+def new_install_key(connection: psycopg.Connection, install_id: str) -> tuple[int, str]:
+    """Store a new scan key for this install; return its id and the key, which is shown only now."""
+    if not INSTALL_ID.fullmatch(install_id):
+        raise ValueError("the install id must be a lowercase UUID")
+    key = secrets.token_urlsafe(KEY_BYTES)
+    row = connection.execute(REGISTER, (install_label(install_id), hash_key(key))).fetchone()
+    connection.commit()
+    return row[0], key
+
 
 _known: OrderedDict[str, tuple[int, float]] = OrderedDict()
 _unknown: OrderedDict[str, float] = OrderedDict()

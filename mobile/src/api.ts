@@ -52,6 +52,8 @@ export class ScanError extends Error {
   constructor(
     message: string,
     readonly retry: boolean,
+    /** The HTTP status when the server answered, so a refused key (401) can be told apart. */
+    readonly status?: number,
   ) {
     super(message);
     this.name = 'ScanError';
@@ -216,7 +218,7 @@ async function attempt(photo: Photo, settings: Settings, fetchImpl: Fetch, devic
   if (!response.ok) {
     const known = MESSAGES[response.status];
     // Only server errors are worth retrying; a refused request, or the per-minute limit, won't change in seconds.
-    throw new ScanError(known ?? 'ArtLens had a problem. Please try again.', !known);
+    throw new ScanError(known ?? 'ArtLens had a problem. Please try again.', !known, response.status);
   }
   let body: unknown;
   try {

@@ -1,5 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -10,7 +10,9 @@ import { type Photo, cropForFrame, prepareForUpload } from './src/photo';
 import type { Gallery, GalleryEvent } from './src/galleries';
 import { shouldQueue } from './src/queue';
 import { QueueBanner } from './src/screens/QueueBanner';
+import { builtInApiUrl, register } from './src/register';
 import { CameraScreen } from './src/screens/CameraScreen';
+import { ConnectScreen } from './src/screens/ConnectScreen';
 import { GalleryMapScreen } from './src/screens/GalleryMapScreen';
 import { GalleryScreen } from './src/screens/GalleryScreen';
 import { ResultScreen } from './src/screens/ResultScreen';
@@ -25,7 +27,7 @@ import { useScanQueue } from './src/useScanQueue';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- a static import would bundle the samples into release builds
 const DEV_SAMPLES: (typeof import('./src/devSamples'))['DEV_SAMPLES'] = __DEV__ ? require('./src/devSamples').DEV_SAMPLES : [];
 
-type Screen = 'loading' | 'settings' | 'camera' | 'result' | 'galleries' | 'gallery' | 'upload';
+type Screen = 'loading' | 'connecting' | 'settings' | 'camera' | 'result' | 'galleries' | 'gallery' | 'upload';
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>('loading');
@@ -35,6 +37,7 @@ export default function App() {
   const [event, setEvent] = useState<GalleryEvent | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [connectError, setConnectError] = useState<string | null>(null);
   const [device, setDevice] = useState<Record<string, string>>({});
   // Development builds only: which sample result is being previewed.
   const [preview, setPreview] = useState<number | null>(null);
@@ -44,16 +47,70 @@ export default function App() {
   const [hasScanned, setHasScanned] = useState(false);
   // Hands-free re-scanned the artwork already shown: stay on the camera and keep watching.
   const [sameArtwork, setSameArtwork] = useState(false);
-  const queue = useScanQueue(settings, device);
+  // One renewal at a time: two scans refused together share it, so only one new key is made.
+  const renewing = useRef<Promise<Settings> | null>(null);
+  // The server refused to renew (cut off, already set up, or too many sign-ups): don't ask again
+  // this session, so a refused phone doesn't keep using up the sign-up limits.
+  const renewRefused = useRef(false);
+  const queue = useScanQueue(settings, device, scanWithRenewal);
 
   useEffect(() => {
     loadSettings()
       .then((saved) => {
         setSettings(saved);
-        setScreen(saved ? 'camera' : 'settings');
+        if (saved) setScreen('camera');
+        else if (builtInApiUrl()) void connect();
+        else setScreen('settings');
       })
       .catch(() => setScreen('settings'));
   }, []);
+
+  /** First launch with a built-in server: get this install's own key, then open the camera (#272). */
+  async function connect() {
+    const apiUrl = builtInApiUrl();
+    if (!apiUrl) {
+      setScreen('settings');
+      return;
+    }
+    setConnectError(null);
+    setScreen('connecting');
+    try {
+      const labels = await deviceHeaders();
+      const next = await register(apiUrl, labels);
+      await saveSettings(next);
+      setSettings(next);
+      setScreen('camera');
+    } catch (failure: unknown) {
+      setConnectError(failure instanceof ScanError ? failure.message : 'Could not set up ArtLens on this phone. Try again.');
+    }
+  }
+
+  /** Scan; if the saved server is the built-in one and it refuses the key, get a new key once and retry. */
+  async function scanWithRenewal(photo: Photo, current: Settings, labels: Record<string, string>): Promise<ScanResult> {
+    try {
+      return await scan(photo, current, { device: labels });
+    } catch (failure: unknown) {
+      if (!(failure instanceof ScanError && failure.status === 401 && current.apiUrl === builtInApiUrl())) throw failure;
+      if (renewRefused.current) throw failure;
+      if (!renewing.current) {
+        renewing.current = register(current.apiUrl, labels)
+          .then(async (renewed) => {
+            await saveSettings(renewed);
+            setSettings(renewed);
+            return renewed;
+          })
+          .catch((refused: unknown) => {
+            if (refused instanceof ScanError && [403, 409, 429].includes(refused.status ?? 0)) renewRefused.current = true;
+            throw refused;
+          })
+          .finally(() => {
+            renewing.current = null;
+          });
+      }
+      const renewed = await renewing.current;
+      return scan(photo, renewed, { device: labels });
+    }
+  }
 
   function showPreview(index: number) {
     setPreview(index);
@@ -92,7 +149,7 @@ export default function App() {
       setBusy('Sending to ArtLens… this can take a while on a weak signal');
       const labels = await deviceHeaders();
       setDevice(labels);
-      const answer = await scan(small, settings, { device: labels });
+      const answer = await scanWithRenewal(small, settings, labels);
       timer.answered();
       if (automatic && answer.status === 'match' && result?.status === 'match' && answer.artwork.id === result.artwork.id) {
         setSameArtwork(true);
@@ -119,6 +176,7 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style={screen === 'camera' ? 'light' : 'dark'} />
       {screen === 'loading' ? <View style={styles.screen} /> : null}
+      {screen === 'connecting' ? <ConnectScreen error={connectError} onRetry={() => void connect()} onManual={() => setScreen('settings')} /> : null}
       {screen === 'settings' ? <SettingsScreen initial={settings} onSave={handleSave} onPreviewResults={__DEV__ && settings ? () => showPreview(0) : undefined} /> : null}
       {screen === 'camera' ? (
         <CameraScreen

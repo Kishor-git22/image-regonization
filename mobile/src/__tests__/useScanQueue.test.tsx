@@ -46,6 +46,16 @@ it('sends waiting scans on start, and lists the ones that finished', async () =>
   expect(scan).toHaveBeenCalledWith({ uri: 'file:///q.jpg', width: 1, height: 1 }, settings, { device: { 'X-Install-Id': 'id-1' } });
 });
 
+it('sends waiting scans through the sender it is given (the app renews a refused key with it)', async () => {
+  const sendScan = jest.fn(async () => ({ status: 'no_match' as const }));
+  await renderHook(() => useScanQueue(settings, { 'X-Install-Id': 'id-1' }, sendScan));
+  await waitFor(() => expect(flush).toHaveBeenCalled());
+  const send = jest.mocked(flush).mock.calls[0][0];
+  await expect(send({ uri: 'file:///q.jpg', width: 1, height: 1 })).resolves.toEqual({ status: 'no_match' });
+  expect(sendScan).toHaveBeenCalledWith({ uri: 'file:///q.jpg', width: 1, height: 1 }, settings, { 'X-Install-Id': 'id-1' });
+  expect(scan).not.toHaveBeenCalled();
+});
+
 it('sends again when the phone is back online, but not while still offline', async () => {
   await renderHook(() => useScanQueue(settings, {}));
   await waitFor(() => expect(flush).toHaveBeenCalled()); // the send on start has run

@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     # Feature switch: reduced result images (`?w=` on the image endpoint). See thumbnails.py.
     small_images_enabled: bool = True
 
+    # POST /v1/register: a new app install gets its own scan key with nothing to type (#272).
+    # Off unless switched on: it hands out keys without a login, so only where it's wanted.
+    registration_enabled: bool = False
+
     # The interactive API docs (/docs, /redoc, /openapi.json). Off: they list every endpoint to
     # anyone. Turn on with API_DOCS=true for local development only.
     api_docs: bool = False
