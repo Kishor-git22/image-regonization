@@ -77,7 +77,7 @@ def test_a_shared_change_runs_everything(path):
     assert decide([path]) == FULL
 
 
-@pytest.mark.parametrize("path", ["website/index.html", "data/something", "newfolder/x.py", "setup.cfg"])
+@pytest.mark.parametrize("path", ["websites/index.html", "data/something", "newfolder/x.py", "setup.cfg"])
 def test_an_unknown_path_runs_everything_rather_than_nothing(path):
     assert decide([path]) == FULL
 
@@ -113,9 +113,21 @@ def test_output_for_a_docs_only_change_has_no_tests():
 def test_output_with_the_full_flag():
     assert run_script("", "--full") == {
         "run_full": "true",
-        "targets": '["ai","api","ci","mobile"]',
+        "targets": '["ai","api","ci","mobile","website"]',
         "has_tests": "true",
     }
+
+
+def test_a_website_change_tests_the_website_only():
+    assert decide(["website/index.html", "website/data/catalogue.json", "website/tests/site.spec.ts"]) == (
+        False,
+        ["website"],
+    )
+    assert run_script("website/app.js\n") == {"run_full": "false", "targets": '["website"]', "has_tests": "false"}
+
+
+def test_the_website_export_tool_tests_the_ai_package():
+    assert decide(["ai/artlens_ai/export_website.py"]) == (False, ["ai", "api"])
 
 
 def test_a_mobile_change_tests_the_app_only():

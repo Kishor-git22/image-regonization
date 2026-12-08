@@ -1,0 +1,12 @@
+{
+  "name": "artlens-website",
+  "private": true,
+  "type": "module",
+  "description": "The ArtLens website (#273): a static page deployed on Vercel. Playwright is for tests only.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}

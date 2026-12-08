@@ -186,7 +186,7 @@ jobs:
               --exclude '**/__tests__/**' \
               --metrics=off \
               --error \
-              backend ai .github/scripts mobile/App.tsx mobile/src
+              backend ai .github/scripts mobile/App.tsx mobile/src website/app.js
 
   test:
     name: "4 · Tests"
@@ -202,7 +202,7 @@ jobs:
       TARGETS: ${{ needs.security.outputs.targets }}
       ARTLENS_INTEGRATION: "1"
       # Every target with a "Test <target>" step below; keep in sync when adding a module.
-      KNOWN_TARGETS: "ai api ci mobile"
+      KNOWN_TARGETS: "ai api ci mobile website"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -338,6 +338,34 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm audit --omit=dev --audit-level=high
 
+  website:
+    name: "4 · Website"
+    needs: security
+    if: contains(fromJson(needs.security.outputs.targets), 'website')
+    runs-on: ${{ (needs.security.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+          cache-dependency-path: website/package-lock.json
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Install the test browser
+        run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium
+      - name: Playwright tests (desktop and phone)
+        run: npm test
+      - name: Dependency audit
+        if: ${{ !cancelled() }}
+        run: npm audit --audit-level=high
+
   coverage:
     name: "5 · Coverage (merged)"
     needs: test
@@ -386,7 +414,7 @@ jobs:
   ci-status:
     name: "CI status"
     if: always()
-    needs: [changes, quality, security, test, mobile, coverage]
+    needs: [changes, quality, security, test, mobile, website, coverage]
     runs-on: ${{ (needs.changes.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     steps:
       - name: Check job results
