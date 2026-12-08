@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.34.0](https://github.com/Kishor-git22/image-regonization/compare/v1.33.0...v1.34.0) (2026-12-08)
+
+
+### Features
+
+* **api:** require HEALTH_TOKEN on /health when set ([8f3f8f0](https://github.com/Kishor-git22/image-regonization/commit/8f3f8f07cc384f0805f3d5fe71e2bf81261dcc2b))
+* **api:** require HEALTH_TOKEN on /health when set ([77021fd](https://github.com/Kishor-git22/image-regonization/commit/77021fd9d17ea8f5304b7ce11e9417ac230abae4)), closes [#263](https://github.com/Kishor-git22/image-regonization/issues/263)
+
+
+### Bug Fixes
+
+* **api:** fail closed on proxied /health calls without a token; exact compare tests ([7698a0a](https://github.com/Kishor-git22/image-regonization/commit/7698a0a8742e93662714e9beed0379f33097cea0))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([2bd920b](https://github.com/Kishor-git22/image-regonization/commit/2bd920b941a4d8cd8b972dd8e3f23f6b14fe0d7f))
+
 ## [1.33.0](https://github.com/Kishor-git22/image-regonization/compare/v1.32.0...v1.33.0) (2026-12-08)
 
 
