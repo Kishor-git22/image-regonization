@@ -571,11 +571,18 @@ def md(text: object) -> str:
 
 
 def svg_line(
-    series: dict[str, list[tuple[str, float]]], title: str, percent: bool = False, target: float | None = None
+    series: dict[str, list[tuple[str, float]]],
+    title: str,
+    percent: bool = False,
+    target: float | None = None,
+    order: list[str] | None = None,
 ) -> str:
-    """A small line chart; works without any library and on GitHub's light and dark themes."""
+    """A small line chart; works without any library and on GitHub's light and dark themes.
+
+    The x-axis follows `order` when given, else the labels in order of first appearance.
+    """
     width, height, left, right, top, bottom = 640, 260, 48, 16, 34, 40
-    labels = list(dict.fromkeys(label for points in series.values() for label, _ in points))
+    labels = order or list(dict.fromkeys(label for points in series.values() for label, _ in points))
     values = [v for points in series.values() for _, v in points] + ([target] if target is not None else [])
     top_value = max([*values, 1e-09]) * 1.1
     if percent:
@@ -666,13 +673,18 @@ def speed_chart(speed: list[dict], target: float | None) -> str:
 
 def speed_history_chart(recognition: list[dict]) -> str | None:
     """Scan time at every matcher evaluation since the start, all scans (recognised or not)."""
-    labels = [f"{i} · {r.get('date', '')[5:]}" for i, r in enumerate(recognition, 1)]
+    rows = sorted(recognition, key=lambda r: r.get("at") or r.get("date") or "")
+    labels = [f"{i} · {r['date'][5:]}" if r.get("date") else str(i) for i, r in enumerate(rows, 1)]
     series = {
-        name: [(lab, v) for lab, r in zip(labels, recognition, strict=True) if (v := _num(r.get(column))) is not None]
+        name: [(lab, v) for lab, r in zip(labels, rows, strict=True) if (v := _num(r.get(column))) is not None]
         for name, column in (("p50", "p50_ms"), ("p95", "p95_ms"))
     }
     series = {k: v for k, v in series.items() if v}
-    return svg_line(series, "Scan time since the start (ms), each matcher evaluation") if series else None
+    if not series:
+        return None
+    # Every run keeps its place on the x-axis, even one with only a p95 (the first runs had no p50).
+    order = [lab for lab in labels if any(lab == x for points in series.values() for x, _ in points)]
+    return svg_line(series, "Scan time since the start (ms), each matcher evaluation", order=order)
 
 
 def charts(
@@ -712,7 +724,7 @@ def charts(
         "tests.svg": svg_line(tests, "Automated test functions on main, by day"),
         "delivery.svg": svg_line(delivery, "Delivery per week"),
         **({"speed.svg": speed_chart(speed, targets.get("scan_p50_ms"))} if speed else {}),
-        **({"speed-history.svg": history} if (history := speed_history_chart(recognition)) else {}),
+        **({"speed-history.svg": history} if speed and (history := speed_history_chart(recognition)) else {}),
         **(
             {
                 "suites.svg": svg_line(
@@ -1189,7 +1201,7 @@ def build(
         "_api_tests": count_api_tests(root),
         "_network": read_csv(kpi_dir / "network.csv"),
         "_speed": speed,
-        "_speed_history": speed_history_chart(recognition) is not None,
+        "_speed_history": bool(speed) and speed_history_chart(recognition) is not None,
         "_has_steps": bool(data.steps),
     }
     files = {

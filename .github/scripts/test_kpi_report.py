@@ -521,6 +521,9 @@ def test_without_speed_rows_or_step_timings_the_sections_say_so(tmp_path):
     assert "No step timings yet." in report
     assert not {"speed.svg", "suites.svg", "lint.svg", "security.svg"} & {p.name for p in files if isinstance(p, Path)}
     assert "speed.svg" not in readme and "suites.svg" not in readme
+    # recognition.csv has timings, but with no scan-speed section the history is left out everywhere
+    assert "speed-history.svg" not in {p.name for p in files if isinstance(p, Path)}
+    assert "speed-history" not in readme and "speed-history" not in report
 
 
 def test_every_line_of_a_chart_gets_its_own_colour():
@@ -631,17 +634,29 @@ def test_the_summed_test_time_has_a_target():
     assert kpi.status("test_time", 900.0, targets) == "🔴"
 
 
-def test_speed_history_draws_p50_and_p95_from_every_evaluation():
-    recognition = [
-        {"date": "2026-11-10", "p50_ms": "", "p95_ms": "156.1"},
-        {"date": "2026-11-16", "p50_ms": "1416.9", "p95_ms": "3496.2"},
-        {"date": "2026-12-08", "p50_ms": "n/a", "p95_ms": "511.8"},
+def _xs(chart: str, colour: str) -> list[float]:
+    """The x positions of one series' points, in drawing order."""
+    import re
+
+    return [float(x) for x in re.findall(rf'<circle cx="([\d.]+)" cy="[\d.]+" r="3" fill="{colour}"', chart)]
+
+
+def test_speed_history_keeps_every_run_in_order_when_early_runs_have_no_p50():
+    recognition = [  # out of order, as a hand edit could leave it
+        {"at": "2026-12-08T00:00:00Z", "date": "2026-12-08", "p50_ms": "250", "p95_ms": "511.8"},
+        {"at": "2026-11-10T00:00:00Z", "date": "2026-11-10", "p50_ms": "", "p95_ms": "156.1"},
+        {"at": "2026-11-16T00:00:00Z", "date": "2026-11-16", "p50_ms": "1416.9", "p95_ms": "n/a"},
+        {"at": "2026-11-20T00:00:00Z", "date": "", "p50_ms": "900", "p95_ms": "1800"},
     ]
     chart = kpi.speed_history_chart(recognition)
     assert chart is not None and "Scan time since the start" in chart
-    assert ">p50<" in chart and ">p95<" in chart
-    assert chart.count("<circle") == 4  # three p95 points and the one readable p50
-    assert "1 · 11-10" in chart and "3 · 12-08" in chart
+    labels = ["1 · 11-10", "2 · 11-16", ">3<", "4 · 12-08"]
+    positions = [chart.index(label) for label in labels]
+    assert positions == sorted(positions)  # x-axis runs 1…N
+    p50, p95 = _xs(chart, "#2f6fdf"), _xs(chart, "#c2410c")
+    assert len(p50) == 3 and len(p95) == 3  # empty and "n/a" cells draw nothing
+    assert p95[0] == 48.0 and p95 == sorted(p95)  # run 1 sits on the left edge
+    assert p50[0] > 48.0 and p50 == sorted(p50)  # p50 starts at run 2, not at the left
 
 
 def test_no_speed_history_without_timings():
