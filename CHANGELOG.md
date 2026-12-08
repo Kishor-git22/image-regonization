@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.35.0](https://github.com/Kishor-git22/image-regonization/compare/v1.34.0...v1.35.0) (2026-12-08)
+
+
+### Features
+
+* open and scan with no address or key (auto key per install) ([5e26935](https://github.com/Kishor-git22/image-regonization/commit/5e269356b9dd8b7aa7a0405bd4d826aa3889e825))
+* open and scan with no address or key (auto key per install) ([de79206](https://github.com/Kishor-git22/image-regonization/commit/de792066df0a5945528e14674fd4e553ff94eb7f))
+
+
+### Bug Fixes
+
+* one live key per install, remember refused renewals, queued scans renew ([659c67b](https://github.com/Kishor-git22/image-regonization/commit/659c67bc40ad43056f333d2321d673b15cb6d78a))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([bd25fec](https://github.com/Kishor-git22/image-regonization/commit/bd25fec6c927c1b61ced627d38a519875ca1666f))
+
 ## [1.34.0](https://github.com/Kishor-git22/image-regonization/compare/v1.33.0...v1.34.0) (2026-12-08)
 
 
