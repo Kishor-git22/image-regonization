@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -634,29 +635,67 @@ def test_the_summed_test_time_has_a_target():
     assert kpi.status("test_time", 900.0, targets) == "🔴"
 
 
-def _xs(chart: str, colour: str) -> list[float]:
-    """The x positions of one series' points, in drawing order."""
+def _history(rows: list[tuple[str, str, str, str]]) -> list[dict]:
+    return [{"at": d + "T00:00:00Z", "date": d, "stage": st, "p50_ms": a, "p95_ms": b} for d, st, a, b in rows]
+
+
+def _points(chart: str, series: str) -> list[tuple[float, float]]:
     import re
 
-    return [float(x) for x in re.findall(rf'<circle cx="([\d.]+)" cy="[\d.]+" r="3" fill="{colour}"', chart)]
+    found = re.findall(rf'<circle class="{series}" cx="([\d.]+)" cy="([\d.]+)"', chart)
+    return [(float(x), float(y)) for x, y in found]
 
 
-def test_speed_history_keeps_every_run_in_order_when_early_runs_have_no_p50():
-    recognition = [  # out of order, as a hand edit could leave it
-        {"at": "2026-12-08T00:00:00Z", "date": "2026-12-08", "p50_ms": "250", "p95_ms": "511.8"},
-        {"at": "2026-11-10T00:00:00Z", "date": "2026-11-10", "p50_ms": "", "p95_ms": "156.1"},
-        {"at": "2026-11-16T00:00:00Z", "date": "2026-11-16", "p50_ms": "1416.9", "p95_ms": "n/a"},
-        {"at": "2026-11-20T00:00:00Z", "date": "", "p50_ms": "900", "p95_ms": "1800"},
-    ]
+def test_speed_history_keeps_every_run_in_order_and_breaks_the_line_at_gaps():
+    recognition = _history(
+        [
+            ("2026-12-08", "ArtLens-1 shortlist", "250", "511.8"),  # out of order, as a hand edit could leave it
+            ("2026-11-10", "Skeleton baseline", "", "156.1"),
+            ("2026-11-11", "Skeleton at full catalog", "300", ""),
+            ("2026-11-16", "Small reference for poor cameras", "1416.9", "3496.2"),
+        ]
+    )
     chart = kpi.speed_history_chart(recognition)
-    assert chart is not None and "Scan time since the start" in chart
-    labels = ["1 · 11-10", "2 · 11-16", ">3<", "4 · 12-08"]
-    positions = [chart.index(label) for label in labels]
-    assert positions == sorted(positions)  # x-axis runs 1…N
-    p50, p95 = _xs(chart, "#2f6fdf"), _xs(chart, "#c2410c")
-    assert len(p50) == 3 and len(p95) == 3  # empty and "n/a" cells draw nothing
-    assert p95[0] == 48.0 and p95 == sorted(p95)  # run 1 sits on the left edge
-    assert p50[0] > 48.0 and p50 == sorted(p50)  # p50 starts at run 2, not at the left
+    assert chart is not None
+    p50, p95 = _points(chart, "p50"), _points(chart, "p95")
+    assert [x for x, _ in p95] == sorted(x for x, _ in p95) and p95[0][0] == 60.0  # run 1 on the left edge
+    assert len(p50) == 3 and p50[0][0] > 60.0  # p50 starts at run 2
+    assert chart.count('<path class="p95"') == 2  # the missing p95 at run 3 breaks the line
+    days = [chart.index(d) for d in ("10 Nov", "11 Nov", "16 Nov", "8 Dec")]
+    assert days == sorted(days)
+
+
+def test_speed_history_names_the_start_the_slowest_run_now_and_the_big_changes():
+    recognition = _history(
+        [
+            ("2026-11-10", "Skeleton baseline", "", "150"),
+            ("2026-11-12", "Cluttered views added (baseline)", "200", "600"),
+            ("2026-11-13", "Small change", "210", "620"),
+            ("2026-11-16", "Small reference for poor cameras", "1400", "3500"),
+            ("2026-12-08", "ArtLens-1 shortlist (seed 41)", "250", "830"),
+        ]
+    )
+    chart = kpi.speed_history_chart(recognition, target=1500)
+    assert "start: 0.15 s" in chart and "slowest: 3.50 s" in chart and "now: 0.83 s" in chart
+    assert "p95 3.50 s → 0.83 s (-76%) since the slowest run" in chart
+    assert "p95 target 1.50 s" in chart and 'stroke-dasharray="6 4"' in chart
+    assert "Getting slower" in chart and "Faster again" in chart
+    notes = re.findall(r'<text class="note"[^>]*>([^<]*)</text>', chart)
+    assert notes == ["Cluttered views added"]  # +300%; the 3% step gets no note, peak and now have labels
+    assert "0 s" in chart and "1 s" in chart  # the axis is in seconds
+
+
+def test_speed_history_escapes_evaluation_names():
+    recognition = _history(
+        [("2026-11-10", "Base", "", "100"), ("2026-11-11", '<script>alert("x")</script> & more', "", "900")]
+    )
+    chart = kpi.speed_history_chart(recognition)
+    assert "<script>" not in chart and "&lt;script&gt;" in chart
+
+
+def test_speed_history_without_a_slower_then_faster_story_has_no_headline():
+    chart = kpi.speed_history_chart(_history([("2026-11-10", "A", "", "100"), ("2026-11-11", "B", "", "200")]))
+    assert "since the slowest run" not in chart and "Faster again" not in chart
 
 
 def test_no_speed_history_without_timings():
