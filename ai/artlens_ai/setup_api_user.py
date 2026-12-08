@@ -2,8 +2,9 @@
 
     uv run python -m artlens_ai.setup_api_user
 
-- The read-only role: scans and the galleries map only ever read, so they use a role that
-  cannot write.
+- The API role: scans and the galleries map only ever read. Its one write: a new app install's
+  key (POST /v1/register), and only the label and hash columns, so it can never make a
+  gallery upload key, change a key or revoke one.
 - The gallery role, when GALLERY_POSTGRES_PASSWORD is set: artwork uploads to gallery
   events. It can add artists and artworks, and cannot change or delete anything.
 
@@ -21,6 +22,10 @@ logger = logging.getLogger(__name__)
 
 # api_keys: to check the key each request sends (only hashes are stored there).
 READABLE_TABLES = ("artworks", "artists", "galleries", "events", "api_keys")
+
+# The API role's only write: these columns of api_keys, for a self-registered install's key.
+# gallery_id is left out on purpose: such keys can never upload.
+API_KEY_INSERT_COLUMNS = ("label", "key_hash")
 
 # Table -> privileges for the gallery role: it only ever adds.
 GALLERY_GRANTS = {
@@ -74,7 +79,17 @@ def run(settings: Settings) -> None:
         _base_grants(connection, settings, role_name)
         for table in READABLE_TABLES:
             connection.execute(sql.SQL("GRANT SELECT ON {} TO {}").format(sql.Identifier(table), role_name))
-        logger.info("role %s can read %s and nothing else", role, ", ".join(READABLE_TABLES))
+        connection.execute(
+            sql.SQL("GRANT INSERT ({}) ON api_keys TO {}").format(
+                sql.SQL(", ").join(sql.Identifier(column) for column in API_KEY_INSERT_COLUMNS), role_name
+            )
+        )
+        logger.info(
+            "role %s can read %s, and add an install's key (%s) and nothing else",
+            role,
+            ", ".join(READABLE_TABLES),
+            ", ".join(API_KEY_INSERT_COLUMNS),
+        )
 
         if settings.gallery_postgres_password is None:
             logger.info("GALLERY_POSTGRES_PASSWORD is not set: no gallery role, uploads stay off")

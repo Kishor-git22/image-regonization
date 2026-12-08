@@ -55,12 +55,23 @@ def test_two_keys_are_never_the_same():
 
 
 @integration
-def test_the_api_role_can_read_keys_but_not_change_them():
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "INSERT INTO api_keys (label, key_hash, gallery_id) VALUES ('x', repeat('a', 64), 1)",
+        "UPDATE api_keys SET revoked_at = now()",
+        "UPDATE api_keys SET gallery_id = 1",
+        "DELETE FROM api_keys",
+    ],
+)
+def test_the_api_role_can_read_keys_but_not_change_them(statement):
+    """It may add an install's scan key (label and hash only, #272), never an upload key, and never
+    change, revoke or delete one."""
     settings = Settings()
     with connect(settings, user=settings.api_postgres_user, password=settings.api_postgres_password) as connection:
         connection.execute("SELECT id FROM api_keys LIMIT 1")
         with pytest.raises(Exception, match="permission denied"):
-            connection.execute("INSERT INTO api_keys (label, key_hash) VALUES ('x', repeat('a', 64))")
+            connection.execute(statement)
 
 
 def test_a_gallery_id_below_1_is_refused_before_anything_is_stored():

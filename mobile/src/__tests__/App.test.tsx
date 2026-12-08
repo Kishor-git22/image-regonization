@@ -7,6 +7,7 @@ import { ScanError, type ScanResult, scan } from '../api';
 import { DEV_SAMPLES } from '../devSamples';
 import { uploadArtworks } from '../uploads';
 import { prepareForUpload } from '../photo';
+import { builtInApiUrl, register } from '../register';
 import { loadSettings, saveSettings } from '../settings';
 
 jest.mock('../settings', () => ({
@@ -19,6 +20,8 @@ jest.mock('../uploads', () => ({ ...jest.requireActual('../uploads'), uploadArtw
 jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: jest.fn(async () => ({ canceled: false, assets: [{ uri: 'file:///art.jpg', width: 3000, height: 2000 }] })),
 }));
+// No built-in server unless a test sets one: the app then asks for settings, as before.
+jest.mock('../register', () => ({ builtInApiUrl: jest.fn(() => null), register: jest.fn() }));
 jest.mock('../api', () => ({ ...jest.requireActual('../api'), scan: jest.fn() }));
 jest.mock('../device', () => ({ deviceHeaders: jest.fn(async () => ({ 'X-Install-Id': 'id-1' })) }));
 const mockQueue = {
@@ -470,4 +473,125 @@ it('does no timing in a release build', async () => {
     frame.mockRestore();
     log.mockRestore();
   }
+});
+
+describe('with a built-in server (#272)', () => {
+  const BUILT_IN = 'https://box.example';
+  const own = { apiUrl: BUILT_IN, apiKey: 'a'.repeat(43) };
+  const renewed = { apiUrl: BUILT_IN, apiKey: 'b'.repeat(43) };
+
+  beforeEach(() => {
+    mockQueue.enabled = false;
+    jest.mocked(builtInApiUrl).mockReturnValue(BUILT_IN);
+  });
+  afterEach(() => jest.mocked(builtInApiUrl).mockReturnValue(null));
+
+  it('signs up on first launch and opens the camera, with nothing to type', async () => {
+    jest.mocked(loadSettings).mockResolvedValue(null);
+    jest.mocked(register).mockResolvedValue(own);
+    await render(<App />);
+    expect(await screen.findByLabelText('Scan')).toBeTruthy();
+    expect(register).toHaveBeenCalledWith(BUILT_IN, { 'X-Install-Id': 'id-1' });
+    expect(saveSettings).toHaveBeenCalledWith(own);
+    expect(screen.queryByText('Connect to ArtLens')).toBeNull();
+  });
+
+  it('does not sign up again when a key is already saved', async () => {
+    jest.mocked(loadSettings).mockResolvedValue(own);
+    await render(<App />);
+    expect(await screen.findByLabelText('Scan')).toBeTruthy();
+    expect(register).not.toHaveBeenCalled();
+  });
+
+  it('explains a failed sign-up and tries again on request', async () => {
+    jest.mocked(loadSettings).mockResolvedValue(null);
+    jest.mocked(register).mockRejectedValueOnce(new ScanError('No connection to ArtLens. Check your signal or Wi-Fi, then try again.', true));
+    jest.mocked(register).mockResolvedValueOnce(own);
+    await render(<App />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/No connection to ArtLens/);
+    expect(saveSettings).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByText('Try again'));
+    expect(await screen.findByLabelText('Scan')).toBeTruthy();
+    expect(register).toHaveBeenCalledTimes(2);
+    expect(saveSettings).toHaveBeenCalledWith(own);
+  });
+
+  it('gives a general message for an unexpected sign-up failure', async () => {
+    jest.mocked(loadSettings).mockResolvedValue(null);
+    jest.mocked(register).mockRejectedValueOnce(new Error('keychain'));
+    await render(<App />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Could not set up ArtLens/);
+  });
+
+  it('explains when the new key cannot be saved on the phone', async () => {
+    jest.mocked(loadSettings).mockResolvedValue(null);
+    jest.mocked(register).mockResolvedValue(own);
+    jest.mocked(saveSettings).mockRejectedValueOnce(new Error('keychain locked'));
+    await render(<App />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Could not set up ArtLens/);
+    expect(screen.queryByLabelText('Scan')).toBeNull();
+  });
+
+  it('shows a cut-off install why, without asking for a new key again', async () => {
+    jest.mocked(loadSettings).mockResolvedValue(own);
+    jest.mocked(register).mockRejectedValue(new ScanError('This phone can no longer use ArtLens. Contact the ArtLens team.', false, 403));
+    jest.mocked(scan).mockRejectedValue(new ScanError('The API key was refused. Check it in Settings.', false, 401));
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/no longer use ArtLens/);
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(scan).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets the user enter a server by hand instead', async () => {
+    jest.mocked(loadSettings).mockResolvedValue(null);
+    jest.mocked(register).mockRejectedValueOnce(new ScanError('ArtLens could not set up this phone. Try again shortly.', true, 503));
+    await render(<App />);
+    await fireEvent.press(await screen.findByText('Enter a server by hand'));
+    expect(await screen.findByText('Connect to ArtLens')).toBeTruthy();
+  });
+
+  it('gets a new key once when the saved one is refused, and finishes the scan', async () => {
+    jest.mocked(loadSettings).mockResolvedValue(own);
+    jest.mocked(register).mockResolvedValue(renewed);
+    jest.mocked(scan)
+      .mockRejectedValueOnce(new ScanError('The API key was refused. Check it in Settings.', false, 401))
+      .mockResolvedValueOnce({ status: 'no_match' });
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    expect(await screen.findByText('No match')).toBeTruthy();
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(saveSettings).toHaveBeenCalledWith(renewed);
+    expect(jest.mocked(scan).mock.calls[1][1]).toEqual(renewed);
+  });
+
+  it('renews only once: a second refusal is shown', async () => {
+    jest.mocked(loadSettings).mockResolvedValue(own);
+    jest.mocked(register).mockResolvedValue(renewed);
+    jest.mocked(scan).mockRejectedValue(new ScanError('The API key was refused. Check it in Settings.', false, 401));
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/API key was refused/);
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(scan).toHaveBeenCalledTimes(2);
+  });
+
+  it('never renews a key for a server typed in by hand', async () => {
+    const typed = { apiUrl: 'https://other.example', apiKey: 'c'.repeat(43) };
+    jest.mocked(loadSettings).mockResolvedValue(typed);
+    jest.mocked(scan).mockRejectedValue(new ScanError('The API key was refused. Check it in Settings.', false, 401));
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/API key was refused/);
+    expect(register).not.toHaveBeenCalled();
+  });
+
+  it('does not renew on other refusals', async () => {
+    jest.mocked(loadSettings).mockResolvedValue(own);
+    jest.mocked(scan).mockRejectedValue(new ScanError('Too many scans in a minute. Wait a moment and try again.', false, 429));
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Too many scans/);
+    expect(register).not.toHaveBeenCalled();
+  });
 });

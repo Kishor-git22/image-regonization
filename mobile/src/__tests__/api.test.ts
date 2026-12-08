@@ -238,7 +238,11 @@ describe('scan', () => {
     [429, 'Too many scans'],
   ])('does not retry a %i and explains it', async (status, message) => {
     const fetchImpl = jest.fn(async () => reply(status, {}));
-    await expect(scan(photo, settings, { fetchImpl, wait: noWait })).rejects.toThrow(message);
+    const failure = (await scan(photo, settings, { fetchImpl, wait: noWait }).catch((e: unknown) => e)) as ScanError;
+    expect(failure).toBeInstanceOf(ScanError);
+    expect(failure.message).toContain(message);
+    // The status travels with the error, so the app can tell a refused key (401) apart (#272).
+    expect(failure.status).toBe(status);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 

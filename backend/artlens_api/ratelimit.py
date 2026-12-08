@@ -24,7 +24,7 @@ _local: OrderedDict[str, tuple[float, int]] = OrderedDict()  # bucket -> (window
 _local_lock = threading.Lock()
 
 
-def _allow_locally(bucket: str, limit: int, now: float) -> bool:
+def _allow_locally(bucket: str, limit: int, now: float, window: int = WINDOW_SECONDS) -> bool:
     """Count against this process's own window while Valkey is down."""
     with _local_lock:
         if bucket not in _local and len(_local) >= MAX_LOCAL_BUCKETS:
@@ -34,7 +34,7 @@ def _allow_locally(bucket: str, limit: int, now: float) -> bool:
                 return False  # full of live buckets: fail closed for newcomers
         ends, used = _local.get(bucket, (0.0, 0))
         if ends <= now:
-            ends, used = now + WINDOW_SECONDS, 0
+            ends, used = now + window, 0
         used += 1
         _local[bucket] = (ends, used)
     return used <= limit
@@ -45,8 +45,14 @@ def clear_local() -> None:
         _local.clear()
 
 
-def allow(cache: redis.Redis, api_key: str, limit: int = MAX_SCANS_PER_WINDOW, fail_closed: bool = False) -> bool:
-    """Count one request against this key's window. False once the limit is reached.
+def allow(
+    cache: redis.Redis,
+    api_key: str,
+    limit: int = MAX_SCANS_PER_WINDOW,
+    fail_closed: bool = False,
+    window: int = WINDOW_SECONDS,
+) -> bool:
+    """Count one request against this key's window (`window` seconds). False once the limit is reached.
 
     The key is hashed so the secret itself is never written to the cache or kept in memory.
     If Valkey can't be reached, the limit still holds: counted per process in memory, or, with
@@ -56,11 +62,11 @@ def allow(cache: redis.Redis, api_key: str, limit: int = MAX_SCANS_PER_WINDOW, f
     try:
         pipeline = cache.pipeline()
         pipeline.incr(bucket)
-        pipeline.expire(bucket, WINDOW_SECONDS, nx=True)
+        pipeline.expire(bucket, window, nx=True)
         used, _ = pipeline.execute()
     except redis.RedisError as exc:
         logger.warning("rate limit store unavailable: %s", type(exc).__name__)
         if fail_closed:
             raise RateLimitUnavailable from exc
-        return _allow_locally(bucket, limit, time.monotonic())
+        return _allow_locally(bucket, limit, time.monotonic(), window)
     return int(used) <= limit

@@ -515,6 +515,65 @@ def status(settings: SettingsDep, response: Response) -> dict:
     return {"status": "ok" if healthy else "degraded"}
 
 
+# ---------- self-registration: a new install gets its own scan key (#272) ----------
+
+# Counted in this order, so a refused caller never uses up the next, wider limit: per network an
+# hour (a venue's many visitors share one address), per install an hour, then everyone a minute,
+# which caps how fast keys can be made at all, whatever addresses a flood comes from.
+REGISTER_WINDOW_SECONDS = 3600
+REGISTRATIONS_PER_CLIENT_PER_HOUR = 20
+REGISTRATIONS_PER_INSTALL_PER_HOUR = 3
+REGISTRATIONS_PER_MINUTE = 30
+
+
+@app.post("/v1/register", status_code=201)
+def register(
+    request: Request,
+    settings: SettingsDep,
+    clients: ClientsDep,
+    x_install_id: Annotated[str | None, Header(max_length=64)] = None,
+) -> JSONResponse:
+    """Give a new app install its own scan key, so the app needs nothing typed in.
+
+    Only scan keys: never a gallery upload key. Each can be revoked on its own (api_keys revoke).
+    Fails closed: with the rate-limit store down, no key is made.
+    """
+    if not settings.registration_enabled:
+        raise HTTPException(status_code=404, detail="Not Found")
+    install = (x_install_id or "").strip().lower()
+    if not keys.INSTALL_ID.fullmatch(install):
+        raise HTTPException(status_code=422, detail="This app version can't register. Update the app.")
+    client = lookup_bucket(request)
+    cache = clients["valkey"]
+    try:
+        within = allow(
+            cache, f"register-ip:{client}", REGISTRATIONS_PER_CLIENT_PER_HOUR, True, REGISTER_WINDOW_SECONDS
+        ) and allow(
+            cache, f"register-install:{install}", REGISTRATIONS_PER_INSTALL_PER_HOUR, True, REGISTER_WINDOW_SECONDS
+        )
+        if within and not allow(cache, "register-all", REGISTRATIONS_PER_MINUTE, fail_closed=True):
+            # Everyone's limit is full: real first launches are refused too. Worth an alert.
+            logger.warning("registration: the overall limit of %d a minute is reached", REGISTRATIONS_PER_MINUTE)
+            within = False
+    except RateLimitUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Service unavailable. Try again shortly.") from exc
+    if not within:
+        raise HTTPException(status_code=429, detail="Too many sign-ups. Try again later.")
+    try:
+        with catalog_connection(clients["ai"]) as connection:
+            # A revoked install stays cut off: signing up again doesn't give it a new key.
+            if keys.install_was_revoked(connection, install):
+                logger.info("registration refused: install=%s was revoked, from %s", install, client)
+                raise HTTPException(status_code=403, detail="This phone can't use ArtLens. Contact the ArtLens team.")
+            key_id, key = keys.new_install_key(connection, install)
+    except psycopg.Error as exc:
+        logger.warning("key store unavailable: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Service unavailable. Try again shortly.") from exc
+    # An audit line: the key's id and the install, never the key or its hash.
+    logger.info("install registered: id=%s install=%s from %s", key_id, install, client)
+    return JSONResponse({"api_key": key}, status_code=201, headers={"Cache-Control": "no-store"})
+
+
 @app.post("/v1/scan")
 def scan(
     request: Request,
