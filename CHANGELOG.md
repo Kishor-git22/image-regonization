@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.31.0](https://github.com/Kishor-git22/image-regonization/compare/v1.30.9...v1.31.0) (2026-12-08)
+
+
+### Features
+
+* **api:** public /status for uptime monitors; ArtLens-1 status on /health ([257a9ee](https://github.com/Kishor-git22/image-regonization/commit/257a9ee5d12f701b80ba0efc4fffced91b4694c0))
+* public /status for uptime monitors and ArtLens-1 status on /health ([b6b8b40](https://github.com/Kishor-git22/image-regonization/commit/b6b8b404fa1c0539a95b3513ea33d03b18e2040f))
+
+
+### Bug Fixes
+
+* **api:** /health reports an unreadable model as missing; review fixes for /status ([3969ba3](https://github.com/Kishor-git22/image-regonization/commit/3969ba3e474a587870fee4ae30ee7f3b99db53fb))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([56a1cc9](https://github.com/Kishor-git22/image-regonization/commit/56a1cc9c3ec975d3440da25ab05a3a3104abb3f8))
+
 ## [1.30.9](https://github.com/Kishor-git22/image-regonization/compare/v1.30.8...v1.30.9) (2026-12-08)
 
 
