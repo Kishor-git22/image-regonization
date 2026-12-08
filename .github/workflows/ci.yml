@@ -359,7 +359,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
       - name: Install the test browser
-        run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium
+        run: npx playwright install --only-shell chromium
       - name: Playwright tests (desktop and phone)
         run: npm test
       - name: Dependency audit

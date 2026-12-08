@@ -76,7 +76,7 @@ mobile: ## The phone app's CI job: lint, types, tests with coverage, dependency 
 		&& npm audit --omit=dev --audit-level=high
 
 website: ## The website's CI job: Playwright tests on desktop and phone, dependency audit (needs Node 22)
-	cd website && npm ci --no-audit --no-fund && npx playwright install chromium && npm test && npm audit --audit-level=low
+	cd website && npm ci --no-audit --no-fund && npx playwright install --only-shell chromium && npm test && npm audit --audit-level=low
 
 website-data: ## Re-export the website's catalogue and release notes (needs the database), then commit website/data
 	uv run python -m artlens_ai.export_website
