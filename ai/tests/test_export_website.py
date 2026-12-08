@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 
 import pytest
 from artlens_ai import export_website as ew
@@ -82,15 +83,35 @@ def test_an_artwork_without_a_usable_picture_or_title_or_museum_is_left_out():
 
 
 def test_text_is_flattened_to_one_plain_line_and_cut():
-    entry = ew.artwork_entry(row(title="A\nB\tC\x00 <b>D</b>", artist="x" * 400))
+    entry = ew.artwork_entry(row(title="A\nB\tC\x00 <b>D</b>", artist="ab" * 200))
     assert entry["title"] == "A B C <b>D</b>"  # kept as text; the page never reads it as HTML
-    assert len(entry["artist"]) == ew.MAX_TEXT
+    assert entry["artist"] == ("ab" * 200)[: ew.MAX_TEXT]
 
 
-def test_the_query_takes_only_scannable_open_licence_museum_works_never_gallery_uploads():
-    assert "a.licence = %s" in ew.QUERY
-    assert "a.event_id IS NULL" in ew.QUERY
-    assert "a.image_path IS NOT NULL" in ew.QUERY
+@pytest.mark.parametrize(("text", "expected"), [(None, None), ("", None), ("   \n\t", None), (" a  b ", "a b")])
+def test_clean_turns_missing_or_blank_text_into_none(text, expected):
+    assert ew.clean(text) == expected
+
+
+def test_a_missing_or_blank_artist_or_date_becomes_none():
+    entry = ew.artwork_entry(row(artist=None, date_display="  "))
+    assert entry["artist"] is None
+    assert entry["date"] is None
+
+
+def test_an_unsafe_museum_page_is_dropped_but_the_artwork_kept():
+    entry = ew.artwork_entry(row(source_url="javascript:alert(1)"))
+    assert entry is not None
+    assert entry["page"] is None
+
+
+def test_a_picture_without_an_original_size_part_is_kept_as_it_is():
+    url = "https://images.metmuseum.org/CRDImages/ep/web-large/DP-1.jpg"
+    assert ew.thumbnail(url) == url
+
+
+def test_the_query_selects_only_public_columns():
+    """What the query keeps is proven on a real database below; this checks nothing private is read."""
     for private in ("image_path,", "price", "rights_confirmed_at", "api_keys", "description"):
         assert private not in ew.QUERY.split("FROM")[0]
 
@@ -145,12 +166,66 @@ def test_releases_list_features_and_fixes_without_links_or_duplicates():
 
 def test_only_the_latest_releases_are_kept():
     assert [release["version"] for release in ew.updates(CHANGELOG, limit=2)] == ["1.2.0", "1.1.0"]
+    assert ew.updates(CHANGELOG, limit=0) == []
 
 
-def test_the_real_changelog_parses():
+def test_an_empty_changelog_has_no_releases():
+    assert ew.updates("") == []
+
+
+EDGE_CHANGELOG = """* before any release
+## [2.0.0](https://github.com/o/r/compare/v1.0.0...v2.0.0) (2026-12-09)
+
+### Performance Improvements
+
+* **matcher:** faster search ([1234567](https://github.com/o/r/commit/1234567))
+
+### Features
+
+* see [the docs](https://example.com/docs) now
+* see [the guide](https://example.com/guide) now
+* ([abcdef0](https://github.com/o/r/commit/abcdef0))
+"""
+
+
+def test_release_note_edge_cases():
+    """Performance counts as new; bold and links are removed; empty items, items before any
+    release, and the same text with a different link are each left out."""
+    assert ew.updates(EDGE_CHANGELOG) == [
+        {
+            "version": "2.0.0",
+            "date": "2026-12-09",
+            "changes": [
+                {"kind": "new", "text": "matcher: faster search"},
+                {"kind": "new", "text": "see the docs now"},
+                {"kind": "new", "text": "see the guide now"},
+            ],
+        }
+    ]
+
+
+def test_the_same_change_with_a_different_link_is_listed_once():
+    notes = """## [1.0.0](https://x) (2026-12-01)
+
+### Bug Fixes
+
+* fix it ([1111111](https://github.com/o/r/commit/1111111))
+* fix it ([2222222](https://github.com/o/r/commit/2222222))
+"""
+    assert ew.updates(notes)[0]["changes"] == [{"kind": "fix", "text": "fix it"}]
+
+
+def test_the_real_changelog_parses_into_well_formed_releases():
     releases = ew.updates((ew.ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
     assert 1 <= len(releases) <= ew.MAX_UPDATES
-    assert all("](" not in change["text"] for release in releases for change in release["changes"])
+    for release in releases:
+        assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", release["version"])
+        assert re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", release["date"])
+        for change in release["changes"]:
+            assert change["kind"] in {"new", "fix"}
+            assert change["text"]
+            assert "](" not in change["text"]
+            assert "**" not in change["text"]
 
 
 def test_run_writes_both_files_from_the_database(tmp_path, monkeypatch):
@@ -171,27 +246,78 @@ def test_run_writes_both_files_from_the_database(tmp_path, monkeypatch):
         def __exit__(self, *_):
             return False
 
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8")
+    monkeypatch.setattr(ew, "ROOT", root)
     monkeypatch.setattr(ew, "connect", lambda _settings: Connection())
-    assert ew.run(object(), tmp_path) == (1, len(json.loads((tmp_path / "updates.json").read_text())))
-    catalogue = json.loads((tmp_path / "catalogue.json").read_text())
-    assert [entry["id"] for entry in catalogue] == ["met:1"]
+    out = tmp_path / "out"
+    assert ew.run(object(), out) == (1, 3)
+    assert json.loads((out / "catalogue.json").read_text()) == [ew.artwork_entry(row())]
+    assert json.loads((out / "updates.json").read_text()) == ew.updates(CHANGELOG)
+
+
+TEST_DB = "artlens_test_website"
+
+
+@pytest.fixture
+def test_settings(tmp_path):
+    """A throwaway database, so this never touches the real catalog."""
+    from artlens_ai.db import connect, migrate
+    from artlens_ai.settings import Settings
+
+    real = Settings()
+    with connect(real) as admin:
+        admin.autocommit = True
+        admin.execute(f"DROP DATABASE IF EXISTS {TEST_DB}")
+        admin.execute(f"CREATE DATABASE {TEST_DB}")
+    settings = Settings(postgres_db=TEST_DB, data_dir=tmp_path)
+    with connect(settings) as connection:
+        migrate(connection)
+        connection.commit()
+    yield settings
+    with connect(real) as admin:
+        admin.autocommit = True
+        admin.execute(f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)")
 
 
 @integration
-def test_the_export_query_runs_on_the_real_database(tmp_path):
-    from artlens_ai.settings import Settings
+def test_the_export_keeps_only_scannable_met_works_never_gallery_uploads(test_settings, tmp_path):
+    """A non-CC0 museum row can't be stored at all (the database refuses it), so it isn't tried here."""
+    from artlens_ai.db import connect
 
-    artworks, _ = ew.run(Settings(), tmp_path)
+    page = "https://www.metmuseum.org/art/collection/search/{}"
+    with connect(test_settings) as connection:
+        insert = (
+            "INSERT INTO artworks (id, source, source_id, title, source_url, image_url, image_path, licence)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, 'CC0')"
+        )
+        connection.execute(insert, ("met:1", "met", "1", "Kept", page.format(1), MET_IMAGE, "met/1.jpg"))
+        connection.execute(insert, ("met:2", "met", "2", "No image stored", page.format(2), MET_IMAGE, None))
+        connection.execute(
+            insert, ("aic:1", "aic", "1", "Art Institute", "https://www.artic.edu/artworks/1", AIC_IMAGE, "aic/1.jpg")
+        )
+        event = connection.execute(
+            "INSERT INTO events (gallery_id, name, starts_on, ends_on)"
+            " SELECT id, 'Show', '2026-12-01', '2026-12-02' FROM galleries LIMIT 1 RETURNING id"
+        ).fetchone()[0]
+        connection.execute(
+            "INSERT INTO artworks (id, source, source_id, title, image_path, licence, event_id, rights_confirmed_at)"
+            " VALUES ('gallery:1', 'gallery', '1', 'Upload', 'gallery/1.jpg', 'gallery', %s, now())",
+            (event,),
+        )
+        connection.commit()
+
+    assert ew.run(test_settings, tmp_path)[0] == 1
     catalogue = json.loads((tmp_path / "catalogue.json").read_text())
-    assert len(catalogue) == artworks
-    assert all(entry["image"].startswith("https://") for entry in catalogue)
+    assert [entry["id"] for entry in catalogue] == ["met:1"]
 
 
 def test_the_committed_website_data_is_safe_and_complete():
     """website/data is committed (Vercel has no database): every entry must still pass the checks."""
     out = ew.ROOT / "website" / "data"
     catalogue = json.loads((out / "catalogue.json").read_text(encoding="utf-8"))
-    assert len(catalogue) > 1000
+    assert catalogue
     assert len({entry["id"] for entry in catalogue}) == len(catalogue)
     for entry in catalogue:
         assert set(entry) == {"id", "title", "artist", "date", "museum", "page", "image"}

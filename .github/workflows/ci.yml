@@ -364,7 +364,7 @@ jobs:
         run: npm test
       - name: Dependency audit
         if: ${{ !cancelled() }}
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=low
 
   coverage:
     name: "5 · Coverage (merged)"
