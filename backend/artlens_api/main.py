@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager, contextmanager
 from typing import Annotated, Literal
 
 import psycopg
-from artlens_ai import build_index, index, search, timing
+from artlens_ai import build_index, embedding, index, search, timing
 from artlens_ai.fingerprint import ImageError
 from artlens_ai.settings import Settings as AiSettings
 from fastapi import (
@@ -416,10 +416,7 @@ def is_local(request: Request) -> bool:
     return (mapped or address).is_loopback
 
 
-@app.get("/health")
-def health(request: Request, settings: SettingsDep, response: Response) -> dict:
-    if not is_local(request):
-        raise HTTPException(status_code=404, detail="Not Found")
+def _service_states(settings: Settings) -> dict[str, str]:
     services = {}
     for name, check in CHECKS.items():
         try:
@@ -429,10 +426,73 @@ def health(request: Request, settings: SettingsDep, response: Response) -> dict:
             # Only the error type is logged: driver messages can carry connection details.
             logger.warning("health check failed for %s: %s", name, type(exc).__name__)
             services[name] = "down"
+    return services
+
+
+def _artlens_status(clients: dict) -> dict:
+    """Whether ArtLens-1 is loaded and how many indexed artworks have its vector (#255)."""
+    try:
+        model = embedding.available(clients["ai"])
+    except Exception as exc:  # noqa: BLE001 - an unreadable model file is "missing", not a 500
+        logger.warning("ArtLens-1 model check failed: %s", type(exc).__name__)
+        model = False
+    qdrant = clients["qdrant"]
+    try:
+        stored = (
+            qdrant.count(index.EMBEDDINGS_COLLECTION, exact=True).count
+            if qdrant.collection_exists(index.EMBEDDINGS_COLLECTION)
+            else 0
+        )
+        total = qdrant.count(index.COLLECTION, exact=True).count
+    except Exception as exc:  # noqa: BLE001 - a status page must answer even when Qdrant cannot
+        logger.warning("ArtLens-1 status check failed: %s", type(exc).__name__)
+        return {"model": "loaded" if model else "missing", "vectors": None, "artworks": None, "in_use": False}
+    in_use = model and total > 0 and stored >= total * search.EMBEDDINGS_READY_SHARE
+    return {"model": "loaded" if model else "missing", "vectors": stored, "artworks": total, "in_use": in_use}
+
+
+@app.get("/health")
+def health(request: Request, settings: SettingsDep, clients: ClientsDep, response: Response) -> dict:
+    if not is_local(request):
+        raise HTTPException(status_code=404, detail="Not Found")
+    services = _service_states(settings)
     healthy = all(state == "up" for state in services.values())
     if not healthy:
         response.status_code = 503
-    return {"status": "ok" if healthy else "degraded", "services": services}
+    return {"status": "ok" if healthy else "degraded", "services": services, "artlens": _artlens_status(clients)}
+
+
+# /status is public, for uptime monitors (and to keep a sleeping free host awake, #255). It says
+# only ok or degraded, never which service is down, and runs the checks at most once per
+# STATUS_CACHE_SECONDS in each API worker process, so a flood of requests never multiplies them.
+STATUS_CACHE_SECONDS = 30
+_now = time.monotonic  # its own name, so tests can move this clock without freezing everyone's
+_status_lock = threading.Lock()
+_status = {"checked_at": -math.inf, "healthy": False}
+
+
+@app.get("/status")
+def status(settings: SettingsDep, response: Response) -> dict:
+    # One request refreshes; any other arriving meanwhile gets the last answer at once instead
+    # of holding a worker thread while the checks wait on a hung service (up to ~6 s).
+    if _status_lock.acquire(blocking=False):
+        try:
+            now = _now()
+            if now - _status["checked_at"] >= STATUS_CACHE_SECONDS:
+                # Marked checked and unhealthy first: if a check fails or crashes, the answer is
+                # "degraded" (fail closed) and the next run still waits for the cache to expire.
+                _status.update(checked_at=now, healthy=False)
+                try:
+                    _status["healthy"] = all(state == "up" for state in _service_states(settings).values())
+                except Exception as exc:  # noqa: BLE001 - a crashing check means degraded, not a 500
+                    logger.error("status check crashed: %s", type(exc).__name__)
+        finally:
+            _status_lock.release()
+    healthy = _status["healthy"]
+    response.headers["Cache-Control"] = "no-store"
+    if not healthy:
+        response.status_code = 503
+    return {"status": "ok" if healthy else "degraded"}
 
 
 @app.post("/v1/scan")

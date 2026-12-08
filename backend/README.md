@@ -12,7 +12,8 @@ Rate limits count each caller by its connection address (an IPv6 caller by its /
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| GET | `/health` | this machine only | Reports whether Postgres, Valkey and Qdrant are reachable. 200 when all are up, 503 otherwise. Other callers get 404 |
+| GET | `/health` | this machine only | Reports whether Postgres, Valkey and Qdrant are reachable, and ArtLens-1's status (`model` loaded or missing, `vectors` of `artworks` indexed, `in_use`). Not cached: each call also checks the model file and runs two exact counts in Qdrant. 200 when all services are up, 503 otherwise. Other callers get 404 |
+| GET | `/status` | anyone | For uptime monitors: `{"status": "ok"}` (200) or `{"status": "degraded"}` (503), nothing more. The checks run at most once every 30 s in each API worker, however many requests arrive |
 | POST | `/v1/scan` | `X-API-Key` | Identify the artwork in a photo |
 | GET | `/v1/artworks/{id}/image` | `X-API-Key` | The stored original image (JPEG). `?w=300`, `600` or `1200` returns a reduced copy, never enlarged; any other width is refused with 422 |
 
@@ -71,8 +72,13 @@ Error bodies are generic: no stack traces or internal details.
 
 ## Security
 
-- Every endpoint except `/health` needs an API key issued to that install (`artlens_ai.api_keys`). Only SHA-256 hashes are stored; a key is checked by its hash, and the answer is cached for 60 s, so a revoked key stops working within a minute (each API worker keeps its own cache; restart the API to cut a key off at once). If the key store is unreachable, requests get 503 (fail closed).
+- Every endpoint except `/health` and `/status` needs an API key issued to that install (`artlens_ai.api_keys`). Only SHA-256 hashes are stored; a key is checked by its hash, and the answer is cached for 60 s, so a revoked key stops working within a minute (each API worker keeps its own cache; restart the API to cut a key off at once). If the key store is unreachable, requests get 503 (fail closed).
 - `/health` answers only callers on this machine (127.0.0.1, ::1), and checks Postgres as the read-only `artlens_api` role. The API needs no database owner credentials.
+- `/status` is public but says only ok or degraded: never which service is down, why, or anything about ArtLens-1. Its answer is cached for 30 s in each API worker process (so with N workers the checks run up to N times per 30 s) and fails closed (a check that crashes makes it degraded).
+
+### Uptime monitor (free)
+
+On a host that sleeps when idle (InstaBox free, #255), a monitor that calls `/status` keeps it awake and emails you when it is down. In [UptimeRobot](https://uptimerobot.com) (free plan): add an HTTP(s) monitor for `https://<public-url>/status`, interval 5 minutes, alert when the status is not 200.
 - Rate limits per API key a minute: 60 scans, 600 reads (images, line drawings, galleries, events), plus the upload limits.
 - Request bodies are capped (8 MB per scan, about 80 MB per upload batch) whether or not they declare a `Content-Length`: a declared oversized body is refused before it is read, and a chunked one is stopped with 413 as soon as it passes the limit. Uploads are fully decoded before use. Scan images are never stored.
 - Every response carries `X-Content-Type-Options: nosniff`; JSON responses also `Cache-Control: no-store`. Artwork images keep their default caching. HTTPS and HSTS come with the reverse proxy (#163, #59).

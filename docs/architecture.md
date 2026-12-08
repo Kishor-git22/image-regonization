@@ -76,7 +76,7 @@ Everything is free and open source. No paid hosting, database, AI API or store a
 ## Security baseline
 
 - No secrets in git: `.env` is ignored; only `.env.example` is committed.
-- Every endpoint except `/health` needs the API key; scans are rate-limited.
+- Every endpoint except `/health` (this machine only) and `/status` (ok or degraded, nothing more) needs the API key; scans are rate-limited.
 - Uploads are size-, type- and dimension-checked and fully decoded; scan images are never stored.
 - The API reads the catalog through a read-only database role.
 - Data services listen on 127.0.0.1 only, each with its own password.
