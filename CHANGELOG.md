@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.36.0](https://github.com/Kishor-git22/image-regonization/compare/v1.35.0...v1.36.0) (2026-12-08)
+
+
+### Features
+
+* **website:** one-page site with the artwork catalogue and release notes ([2cc5819](https://github.com/Kishor-git22/image-regonization/commit/2cc5819ca1952eec571c373c3e4d2c470acaef2a))
+
+
+### Bug Fixes
+
+* **website:** commit the site's data files (root .gitignore skipped website/data) ([52fc6d0](https://github.com/Kishor-git22/image-regonization/commit/52fc6d045e3baf746eec796e372e49124d1e1994))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([5a29008](https://github.com/Kishor-git22/image-regonization/commit/5a2900816de716946f13ee3dcf51c6b892f23c2c))
+* **website:** install only Chromium's headless build, no apt packages ([c012dd2](https://github.com/Kishor-git22/image-regonization/commit/c012dd2de464dcb1a1e2e8a6ea31ce9ff6a202e0))
+
 ## [1.35.0](https://github.com/Kishor-git22/image-regonization/compare/v1.34.0...v1.35.0) (2026-12-08)
 
 
