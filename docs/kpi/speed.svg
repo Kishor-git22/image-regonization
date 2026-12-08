@@ -14,23 +14,34 @@
 <line x1="48" x2="624" y1="210.0" y2="210.0" stroke="#dc2626" stroke-dasharray="5 4"/>
 <text x="624" y="206.0" text-anchor="end" fill="#dc2626">target</text>
 <text x="48.0" y="236" text-anchor="middle" fill="#555">1 · 12-03</text>
-<text x="336.0" y="236" text-anchor="middle" fill="#555">2 · 12-07</text>
-<text x="624.0" y="236" text-anchor="end" fill="#555">3 · 12-07</text>
-<path d="M48.0,125.4 L336.0,197.4 L624.0,192.7" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+<text x="144.0" y="236" text-anchor="middle" fill="#555">2 · 12-07</text>
+<text x="240.0" y="236" text-anchor="middle" fill="#555">3 · 12-07</text>
+<text x="336.0" y="236" text-anchor="middle" fill="#555">4 · 12-08</text>
+<text x="432.0" y="236" text-anchor="middle" fill="#555">5 · 12-08</text>
+<text x="528.0" y="236" text-anchor="middle" fill="#555">6 · 12-08</text>
+<text x="624.0" y="236" text-anchor="end" fill="#555">7 · 12-08</text>
+<path d="M48.0,125.4 L144.0,197.4 L240.0,192.7" fill="none" stroke="#2f6fdf" stroke-width="2"/>
 <circle cx="48.0" cy="125.4" r="3" fill="#2f6fdf"/>
-<circle cx="336.0" cy="197.4" r="3" fill="#2f6fdf"/>
-<circle cx="624.0" cy="192.7" r="3" fill="#2f6fdf"/>
+<circle cx="144.0" cy="197.4" r="3" fill="#2f6fdf"/>
+<circle cx="240.0" cy="192.7" r="3" fill="#2f6fdf"/>
 <rect x="48" y="246" width="10" height="10" fill="#2f6fdf"/>
 <text x="62" y="255" fill="#333">Phone, recognised p50</text>
-<path d="M48.0,51.8 L336.0,182.3 L624.0,166.9" fill="none" stroke="#c2410c" stroke-width="2"/>
+<path d="M48.0,51.8 L144.0,182.3 L240.0,166.9" fill="none" stroke="#c2410c" stroke-width="2"/>
 <circle cx="48.0" cy="51.8" r="3" fill="#c2410c"/>
-<circle cx="336.0" cy="182.3" r="3" fill="#c2410c"/>
-<circle cx="624.0" cy="166.9" r="3" fill="#c2410c"/>
+<circle cx="144.0" cy="182.3" r="3" fill="#c2410c"/>
+<circle cx="240.0" cy="166.9" r="3" fill="#c2410c"/>
 <rect x="225" y="246" width="10" height="10" fill="#c2410c"/>
 <text x="239" y="255" fill="#333">Phone, recognised p95</text>
-<path d="M48.0,91.0 L624.0,50.9" fill="none" stroke="#15803d" stroke-width="2"/>
+<path d="M48.0,91.0 L240.0,50.9" fill="none" stroke="#15803d" stroke-width="2"/>
 <circle cx="48.0" cy="91.0" r="3" fill="#15803d"/>
-<circle cx="624.0" cy="50.9" r="3" fill="#15803d"/>
+<circle cx="240.0" cy="50.9" r="3" fill="#15803d"/>
 <rect x="402" y="246" width="10" height="10" fill="#15803d"/>
 <text x="416" y="255" fill="#333">Phone, not recognised p50</text>
+<path d="M336.0,205.8 L432.0,204.4 L528.0,206.0 L624.0,203.1" fill="none" stroke="#7c3aed" stroke-width="2"/>
+<circle cx="336.0" cy="205.8" r="3" fill="#7c3aed"/>
+<circle cx="432.0" cy="204.4" r="3" fill="#7c3aed"/>
+<circle cx="528.0" cy="206.0" r="3" fill="#7c3aed"/>
+<circle cx="624.0" cy="203.1" r="3" fill="#7c3aed"/>
+<rect x="607" y="246" width="10" height="10" fill="#7c3aed"/>
+<text x="621" y="255" fill="#333">Eval, recognised p50</text>
 </svg>
