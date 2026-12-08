@@ -64,6 +64,7 @@ ci: ## Reproduce CI exactly. Run before every commit (needs `make up` and Docker
 	uv run pytest .github/scripts -q
 	bash infra/tests/test_ci_slot.sh
 	bash infra/tests/test_runner_keepalive.sh
+	bash infra/tests/test_instabox.sh
 	uv run coverage combine -q
 	uv run coverage report
 	$(MAKE) mobile

@@ -275,6 +275,7 @@ jobs:
         run: |
           uv run pytest .github/scripts -q
           bash infra/tests/test_ci_slot.sh
+          bash infra/tests/test_instabox.sh
 
       - name: Upload coverage
         if: ${{ !cancelled() }}

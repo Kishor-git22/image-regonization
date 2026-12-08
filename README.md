@@ -68,6 +68,7 @@ Then `curl localhost:8000/health`. Before every commit, run `make ci`.
 | How recognition works, and the AI commands | [ai/README.md](ai/README.md) |
 | Docker services, ports and settings | [infra/README.md](infra/README.md) |
 | CI, security checks, releases and deploy | [docs/ci-cd.md](docs/ci-cd.md) |
+| Running it online on a free InstaBox machine | [docs/instabox.md](docs/instabox.md) |
 | Architecture, data model, image sources | [docs/architecture.md](docs/architecture.md) |
 | The plan and roadmap | [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) |
 | CI helper scripts | [.github/scripts/README.md](.github/scripts/README.md) |
