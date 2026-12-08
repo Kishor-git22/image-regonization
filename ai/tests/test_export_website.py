@@ -188,7 +188,7 @@ EDGE_CHANGELOG = """* before any release
 """
 
 
-def test_release_note_edge_cases():
+def test_updates_edge_cases_performance_bold_links_empty_and_pre_release_items():
     """Performance counts as new; bold and links are removed; empty items, items before any
     release, and the same text with a different link are each left out."""
     assert ew.updates(EDGE_CHANGELOG) == [
@@ -210,22 +210,13 @@ def test_the_same_change_with_a_different_link_is_listed_once():
 ### Bug Fixes
 
 * fix it ([1111111](https://github.com/o/r/commit/1111111))
+* fix another thing ([3333333](https://github.com/o/r/commit/3333333))
 * fix it ([2222222](https://github.com/o/r/commit/2222222))
 """
-    assert ew.updates(notes)[0]["changes"] == [{"kind": "fix", "text": "fix it"}]
-
-
-def test_the_real_changelog_parses_into_well_formed_releases():
-    releases = ew.updates((ew.ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
-    assert 1 <= len(releases) <= ew.MAX_UPDATES
-    for release in releases:
-        assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", release["version"])
-        assert re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", release["date"])
-        for change in release["changes"]:
-            assert change["kind"] in {"new", "fix"}
-            assert change["text"]
-            assert "](" not in change["text"]
-            assert "**" not in change["text"]
+    assert ew.updates(notes)[0]["changes"] == [
+        {"kind": "fix", "text": "fix it"},
+        {"kind": "fix", "text": "fix another thing"},
+    ]
 
 
 def test_run_writes_both_files_from_the_database(tmp_path, monkeypatch):
@@ -326,4 +317,13 @@ def test_the_committed_website_data_is_safe_and_complete():
         assert entry["page"] is None or ew.museum_page(entry["page"]) == entry["page"]
         assert ew.clean(entry["title"]) == entry["title"]
     releases = json.loads((out / "updates.json").read_text(encoding="utf-8"))
-    assert releases and all({"version", "date", "changes"} == set(release) for release in releases)
+    assert releases
+    for release in releases:
+        assert set(release) == {"version", "date", "changes"}
+        assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", release["version"])
+        assert re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", release["date"])
+        for change in release["changes"]:
+            assert change["kind"] in {"new", "fix"}
+            assert change["text"]
+            assert "](" not in change["text"]
+            assert "**" not in change["text"]
