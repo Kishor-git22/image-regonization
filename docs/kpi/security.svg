@@ -13,8 +13,8 @@
 <text x="42" y="38.0" text-anchor="end" fill="#555">36</text>
 <text x="48.0" y="236" text-anchor="middle" fill="#555">30 Nov</text>
 <text x="624.0" y="236" text-anchor="end" fill="#555">07 Dec</text>
-<path d="M48.0,209.8 L624.0,209.8" fill="none" stroke="#2f6fdf" stroke-width="2"/>
-<circle cx="48.0" cy="209.8" r="3" fill="#2f6fdf"/>
+<path d="M48.0,196.9 L624.0,209.8" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+<circle cx="48.0" cy="196.9" r="3" fill="#2f6fdf"/>
 <circle cx="624.0" cy="209.8" r="3" fill="#2f6fdf"/>
 <rect x="48" y="246" width="10" height="10" fill="#2f6fdf"/>
 <text x="62" y="255" fill="#333">pip-audit</text>
@@ -23,18 +23,18 @@
 <circle cx="624.0" cy="214.9" r="3" fill="#c2410c"/>
 <rect x="141" y="246" width="10" height="10" fill="#c2410c"/>
 <text x="155" y="255" fill="#333">Bandit</text>
-<path d="M48.0,217.4 L624.0,214.9" fill="none" stroke="#15803d" stroke-width="2"/>
-<circle cx="48.0" cy="217.4" r="3" fill="#15803d"/>
+<path d="M48.0,220.0 L624.0,214.9" fill="none" stroke="#15803d" stroke-width="2"/>
+<circle cx="48.0" cy="220.0" r="3" fill="#15803d"/>
 <circle cx="624.0" cy="214.9" r="3" fill="#15803d"/>
 <rect x="213" y="246" width="10" height="10" fill="#15803d"/>
 <text x="227" y="255" fill="#333">Gitleaks</text>
-<path d="M48.0,50.9 L624.0,50.9" fill="none" stroke="#7c3aed" stroke-width="2"/>
-<circle cx="48.0" cy="50.9" r="3" fill="#7c3aed"/>
+<path d="M48.0,56.0 L624.0,50.9" fill="none" stroke="#7c3aed" stroke-width="2"/>
+<circle cx="48.0" cy="56.0" r="3" fill="#7c3aed"/>
 <circle cx="624.0" cy="50.9" r="3" fill="#7c3aed"/>
 <rect x="299" y="246" width="10" height="10" fill="#7c3aed"/>
 <text x="313" y="255" fill="#333">Semgrep</text>
-<path d="M48.0,212.3 L624.0,209.8" fill="none" stroke="#b45309" stroke-width="2"/>
-<circle cx="48.0" cy="212.3" r="3" fill="#b45309"/>
+<path d="M48.0,209.8 L624.0,209.8" fill="none" stroke="#b45309" stroke-width="2"/>
+<circle cx="48.0" cy="209.8" r="3" fill="#b45309"/>
 <circle cx="624.0" cy="209.8" r="3" fill="#b45309"/>
 <rect x="378" y="246" width="10" height="10" fill="#b45309"/>
 <text x="392" y="255" fill="#333">npm audit</text>
