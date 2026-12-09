@@ -135,12 +135,28 @@ function showReleases(releases) {
   );
 }
 
+const SHA256 = /^[0-9a-f]{64}$/;
+const VERSION = /^[0-9]+\.[0-9]+\.[0-9]+$/;
+
+/** "Version 1.0.0 · 31 MB · SHA-256 …" from android.json, or nothing if it doesn't look right. */
+function showAndroid(info) {
+  if (!info || !VERSION.test(info.version) || !Number.isInteger(info.size) || !SHA256.test(info.sha256)) return;
+  const megabytes = Math.max(1, Math.round(info.size / 1_000_000));
+  $('android-details').textContent = `Version ${info.version} · ${megabytes} MB · SHA-256 ${info.sha256}`;
+}
+
 async function load(path) {
   const response = await fetch(path, { headers: { Accept: 'application/json' } });
   if (!response.ok) throw new Error(`${path}: ${response.status}`);
   const body = await response.json();
   if (!Array.isArray(body)) throw new Error(`${path}: not a list`);
   return body;
+}
+
+async function loadObject(path) {
+  const response = await fetch(path, { headers: { Accept: 'application/json' } });
+  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  return response.json();
 }
 
 let typing;
@@ -177,6 +193,9 @@ function start() {
     .catch(() => {
       $('count').textContent = 'The artworks could not be loaded. Please try again later.';
     });
+  loadObject('/data/android.json')
+    .then(showAndroid)
+    .catch(() => {});
   load('/data/updates.json')
     .then(showReleases)
     .catch(() => $('releases').replaceChildren(text('li', 'Updates could not be loaded.')));

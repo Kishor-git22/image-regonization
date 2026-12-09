@@ -30,6 +30,17 @@ The app uses its own camera code (live frame analysis for the Auto frame), so it
 
 > **Home network only.** Traffic on your Wi-Fi is plain HTTP, so anyone on the same network could read it. The API key and rate limit still apply. Only the API listens on the Wi-Fi address; Qdrant, Postgres and Valkey stay on `127.0.0.1`. Use HTTPS before running it anywhere else.
 
+## Android download on the website
+
+The website's "Download for Android" button serves a signed APK from `website/downloads/` (#273).
+
+1. Once: `make android-key`. It creates the release key in `~/.artlens/artlens-release.jks`, keeps its password in the macOS Keychain (`artlens-android-release`), stores both as GitHub Actions secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`) and prints the certificate fingerprint, pinned in `mobile/release-cert.sha256`.
+2. For each release: raise `expo.version` and `expo.android.versionCode` in `app.json` (versionCode must go up every time), run `npx expo prebuild --platform android` so the generated `android/` folder picks them up, then `make android-apk` and commit `website/downloads/ArtLens.apk` and `website/data/android.json`.
+
+The build needs Java 17 (`brew install openjdk@17`), the Android SDK and `mobile/.env` with `EXPO_PUBLIC_API_URL=https://…`. It refuses to publish an APK not signed with the pinned key.
+
+**Back up the key file and its password** (e.g. in a password manager). Android installs an update only if it is signed with the same key; without it, everyone must uninstall ArtLens before installing a new version. Never commit or share either.
+
 ## Built for old phones and weak signal
 
 From [the plan](../docs/MASTER_PLAN.md#hard-conditions-old-cameras-and-weak-networks):

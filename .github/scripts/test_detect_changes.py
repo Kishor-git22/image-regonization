@@ -69,6 +69,7 @@ def test_a_security_sensitive_change_runs_everything(path):
         "Makefile",
         ".audit-allowlist.json",
         "infra/docker-compose.yml",
+        "scripts/build-android-apk.sh",
         ".github/workflows/ci.yml",
         ".github/scripts/detect_changes.py",
     ],

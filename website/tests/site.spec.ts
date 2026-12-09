@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 // The museums' servers are never called in tests: every picture gets this 1x1 PNG.
@@ -176,12 +177,69 @@ test('shows the latest releases with what is new and what was fixed', async ({ p
   await expect(page.locator('#releases .tag').first()).toHaveText(/^(New|Fixed)$/);
 });
 
-test('downloads are marked coming soon and cannot be pressed yet', async ({ page }) => {
+test('Android downloads the signed APK from this site, with its version, size and checksum', async ({ page, request }) => {
+  const android = JSON.parse(readFileSync(new URL('../data/android.json', import.meta.url), 'utf8'));
   await openSite(page);
-  for (const name of ['Download for Android', 'Open on iPhone']) {
-    await expect(page.getByRole('button', { name })).toBeDisabled();
-  }
-  await expect(page.getByText('Coming soon')).toHaveCount(2);
+  const link = page.getByRole('link', { name: 'Download for Android' });
+  await expect(link).toHaveAttribute('href', '/downloads/ArtLens.apk');
+  await expect(link).toHaveAttribute('download', 'ArtLens.apk');
+  await expect(page.locator('#android-details')).toHaveText(
+    `Version ${android.version} · ${Math.max(1, Math.round(android.size / 1_000_000))} MB · SHA-256 ${android.sha256}`,
+  );
+  const response = await request.get('/downloads/ArtLens.apk');
+  expect(response.status()).toBe(200);
+  expect(response.headers()['content-type']).toBe('application/vnd.android.package-archive');
+  expect(response.headers()['content-disposition']).toBe('attachment; filename="ArtLens.apk"');
+  expect(response.headers()['x-content-type-options']).toBe('nosniff');
+  const body = await response.body();
+  expect(body.length).toBe(android.size);
+  expect(createHash('sha256').update(body).digest('hex')).toBe(android.sha256);
+  expect(body.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04])); // a zip, as every APK is
+});
+
+const GOOD_ANDROID = { version: '1.0.0', size: 59_880_280, sha256: 'a'.repeat(64), date: '2026-12-08' };
+const BAD_ANDROID: [string, { status?: number; body: string }][] = [
+  ['missing (404)', { status: 404, body: '' }],
+  ['not JSON', { body: 'not json' }],
+  ['null', { body: 'null' }],
+  ['a version that is not x.y.z', { body: JSON.stringify({ ...GOOD_ANDROID, version: '<b>1</b>' }) }],
+  ['a size with decimals', { body: JSON.stringify({ ...GOOD_ANDROID, size: 1.5 }) }],
+  ['a size as text', { body: JSON.stringify({ ...GOOD_ANDROID, size: '60000000' }) }],
+  ['a checksum one character short', { body: JSON.stringify({ ...GOOD_ANDROID, sha256: 'a'.repeat(63) }) }],
+  ['a checksum in capitals', { body: JSON.stringify({ ...GOOD_ANDROID, sha256: 'A'.repeat(64) }) }],
+];
+
+for (const [name, reply] of BAD_ANDROID) {
+  test(`Android details are left out when android.json is ${name}, and the link stays`, async ({ page }) => {
+    await page.route('**/data/android.json', (route) =>
+      route.fulfill({ status: reply.status ?? 200, contentType: 'application/json', body: reply.body }),
+    );
+    await openSite(page);
+    await expect(page.getByRole('link', { name: 'Download for Android' })).toBeVisible();
+    await expect(page.locator('#android-details')).toHaveText('');
+  });
+}
+
+test('a tiny APK is shown as 1 MB, never 0 MB', async ({ page }) => {
+  await page.route('**/data/android.json', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...GOOD_ANDROID, size: 1 }) }),
+  );
+  await openSite(page);
+  await expect(page.locator('#android-details')).toHaveText(`Version 1.0.0 · 1 MB · SHA-256 ${'a'.repeat(64)}`);
+});
+
+test('the APK details are cached as briefly as the APK, so the checksum always matches the file', async ({ request }) => {
+  const details = await request.get('/data/android.json');
+  const apk = await request.get('/downloads/ArtLens.apk');
+  expect(details.headers()['cache-control']).toBe('public, max-age=300, must-revalidate');
+  expect(apk.headers()['cache-control']).toBe(details.headers()['cache-control']);
+  expect((await request.get('/data/catalogue.json')).headers()['cache-control']).toContain('max-age=3600');
+});
+
+test('iPhone is still marked coming soon and cannot be pressed yet', async ({ page }) => {
+  await openSite(page);
+  await expect(page.getByRole('button', { name: 'Open on iPhone' })).toBeDisabled();
+  await expect(page.getByText('Coming soon')).toHaveCount(1);
 });
 
 test('every control has a name and every picture is described by its button', async ({ page }) => {
