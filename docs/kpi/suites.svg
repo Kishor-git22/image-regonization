@@ -13,14 +13,14 @@
 <text x="42" y="38.0" text-anchor="end" fill="#555">51</text>
 <text x="48.0" y="236" text-anchor="middle" fill="#555">30 Nov</text>
 <text x="624.0" y="236" text-anchor="end" fill="#555">07 Dec</text>
-<path d="M48.0,128.1 L624.0,106.0" fill="none" stroke="#2f6fdf" stroke-width="2"/>
-<circle cx="48.0" cy="128.1" r="3" fill="#2f6fdf"/>
+<path d="M48.0,129.9 L624.0,106.0" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+<circle cx="48.0" cy="129.9" r="3" fill="#2f6fdf"/>
 <circle cx="624.0" cy="106.0" r="3" fill="#2f6fdf"/>
 <rect x="48" y="246" width="10" height="10" fill="#2f6fdf"/>
 <text x="62" y="255" fill="#333">API tests</text>
-<path d="M48.0,95.0 L624.0,95.0" fill="none" stroke="#c2410c" stroke-width="2"/>
+<path d="M48.0,95.0 L624.0,96.9" fill="none" stroke="#c2410c" stroke-width="2"/>
 <circle cx="48.0" cy="95.0" r="3" fill="#c2410c"/>
-<circle cx="624.0" cy="95.0" r="3" fill="#c2410c"/>
+<circle cx="624.0" cy="96.9" r="3" fill="#c2410c"/>
 <rect x="141" y="246" width="10" height="10" fill="#c2410c"/>
 <text x="155" y="255" fill="#333">Mobile tests</text>
 <path d="M48.0,82.2 L624.0,50.9" fill="none" stroke="#15803d" stroke-width="2"/>
@@ -33,8 +33,8 @@
 <circle cx="624.0" cy="209.0" r="3" fill="#7c3aed"/>
 <rect x="341" y="246" width="10" height="10" fill="#7c3aed"/>
 <text x="355" y="255" fill="#333">CI script tests</text>
-<path d="M48.0,214.5 L624.0,212.6" fill="none" stroke="#b45309" stroke-width="2"/>
-<circle cx="48.0" cy="214.5" r="3" fill="#b45309"/>
+<path d="M48.0,216.3 L624.0,212.6" fill="none" stroke="#b45309" stroke-width="2"/>
+<circle cx="48.0" cy="216.3" r="3" fill="#b45309"/>
 <circle cx="624.0" cy="212.6" r="3" fill="#b45309"/>
 <rect x="476" y="246" width="10" height="10" fill="#b45309"/>
 <text x="490" y="255" fill="#333">Coverage merge</text>

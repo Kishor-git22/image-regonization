@@ -18,12 +18,12 @@
 <text x="336.0" y="236" text-anchor="middle" fill="#555">23 Nov</text>
 <text x="480.0" y="236" text-anchor="middle" fill="#555">30 Nov</text>
 <text x="624.0" y="236" text-anchor="end" fill="#555">07 Dec</text>
-<path d="M48.0,125.0 L192.0,220.0 L336.0,91.9 L480.0,131.0 L624.0,192.3" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+<path d="M48.0,125.0 L192.0,220.0 L336.0,91.9 L480.0,131.0 L624.0,192.7" fill="none" stroke="#2f6fdf" stroke-width="2"/>
 <circle cx="48.0" cy="125.0" r="3" fill="#2f6fdf"/>
 <circle cx="192.0" cy="220.0" r="3" fill="#2f6fdf"/>
 <circle cx="336.0" cy="91.9" r="3" fill="#2f6fdf"/>
 <circle cx="480.0" cy="131.0" r="3" fill="#2f6fdf"/>
-<circle cx="624.0" cy="192.3" r="3" fill="#2f6fdf"/>
+<circle cx="624.0" cy="192.7" r="3" fill="#2f6fdf"/>
 <rect x="48" y="246" width="10" height="10" fill="#2f6fdf"/>
 <text x="62" y="255" fill="#333">CI failure rate</text>
 <path d="M48.0,220.0 L192.0,220.0 L336.0,220.0 L480.0,160.7 L624.0,220.0" fill="none" stroke="#c2410c" stroke-width="2"/>
