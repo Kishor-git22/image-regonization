@@ -684,3 +684,36 @@ test('blocked storage never stops the page or a scan', async ({ page }) => {
   expect(api.scans).toHaveLength(1);
   expect(errors).toEqual([]);
 });
+
+test('the connection coming back while the queued photo is being sent sends it once, and nothing is lost', async ({ page, context }) => {
+  const api = await mockApi(page);
+  await openScanner(page);
+  await expect(page.getByRole('status')).toHaveText('Ready. Tap Take a photo.');
+  const shot = await photo(page);
+  const offline = (route: Route) => route.abort('internetdisconnected');
+  await page.route(`${API}/v1/scan`, offline);
+  await context.setOffline(true);
+  await page.locator('#photo').setInputFiles({ name: 'IMG_0004.jpg', mimeType: 'image/jpeg', buffer: shot });
+  await expect(page.getByRole('status')).toHaveText("No connection. The photo will be sent when you're back online.");
+  await page.unroute(`${API}/v1/scan`, offline);
+
+  // Hold the retry open, so the page is busy sending when the connection event fires again.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let sending = 0;
+  await page.route(`${API}/v1/scan`, async (route) => {
+    sending += 1;
+    await held;
+    await route.fallback();
+  });
+  await context.setOffline(false);
+  await expect.poll(() => sending).toBe(1);
+  await expect(page.getByRole('status')).toHaveText('Looking…');
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.locator('#photo').setInputFiles({ name: 'IMG_0005.jpg', mimeType: 'image/jpeg', buffer: shot });
+  release();
+  await expect(page.getByRole('status')).toHaveText('Found it.');
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
+  expect(sending).toBe(1);
+  expect(api.scans).toHaveLength(1);
+});
