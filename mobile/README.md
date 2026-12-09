@@ -41,6 +41,12 @@ The build needs Java 17 (`brew install openjdk@17`), the Android SDK and `mobile
 
 **Back up the key file and its password** (e.g. in a password manager). Android installs an update only if it is signed with the same key; without it, everyone must uninstall ArtLens before installing a new version. Never commit or share either.
 
+## iPhone download on the website (advanced)
+
+The website's "Download for iPhone (advanced)" button serves an **unsigned** `ArtLens.ipa` from `website/downloads/` (#288). No Apple developer account is used: each user signs it with their own free Apple ID through [AltStore](https://altstore.io) or [SideStore](https://sidestore.io), refreshes it every 7 days, and can have 3 sideloaded apps at once, AltStore or SideStore included.
+
+For each release: raise `expo.version` in `app.json`, run `make ios-ipa`, then commit `website/downloads/ArtLens.ipa` and `website/data/ios.json`. The build needs Xcode, CocoaPods and `mobile/.env` with `EXPO_PUBLIC_API_URL=https://…`. It refuses to publish without a built app or a readable minimum iOS version.
+
 ## Built for old phones and weak signal
 
 From [the plan](../docs/MASTER_PLAN.md#hard-conditions-old-cameras-and-weak-networks):

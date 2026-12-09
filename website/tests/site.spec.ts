@@ -236,6 +236,81 @@ test('the APK details are cached as briefly as the APK, so the checksum always m
   expect((await request.get('/data/catalogue.json')).headers()['cache-control']).toContain('max-age=3600');
 });
 
+test('iPhone (advanced) downloads the unsigned app from this site, with its version, size, iOS and checksum', async ({ page, request }) => {
+  const ios = JSON.parse(readFileSync(new URL('../data/ios.json', import.meta.url), 'utf8'));
+  await openSite(page);
+  const link = page.getByRole('link', { name: 'Download for iPhone (advanced)' });
+  await expect(link).toHaveAttribute('href', '/downloads/ArtLens.ipa');
+  await expect(link).toHaveAttribute('download', 'ArtLens.ipa');
+  await expect(page.locator('#ios-details')).toHaveText(
+    `Version ${ios.version} · ${Math.max(1, Math.round(ios.size / 1_000_000))} MB · iOS ${ios.min_ios} or newer · SHA-256 ${ios.sha256}`,
+  );
+  const response = await request.get('/downloads/ArtLens.ipa');
+  expect(response.status()).toBe(200);
+  expect(response.headers()['content-type']).toBe('application/octet-stream');
+  expect(response.headers()['content-disposition']).toBe('attachment; filename="ArtLens.ipa"');
+  expect(response.headers()['x-content-type-options']).toBe('nosniff');
+  expect(response.headers()['cache-control']).toBe('public, max-age=300, must-revalidate');
+  expect((await request.get('/data/ios.json')).headers()['cache-control']).toBe('public, max-age=300, must-revalidate');
+  const body = await response.body();
+  expect(body.length).toBe(ios.size);
+  expect(createHash('sha256').update(body).digest('hex')).toBe(ios.sha256);
+  expect(body.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04])); // a zip, as every .ipa is
+  // The APK keeps its own type and name: the two downloads never share headers.
+  expect((await request.get('/downloads/ArtLens.apk')).headers()['content-disposition']).toBe('attachment; filename="ArtLens.apk"');
+});
+
+test('the iPhone app steps link only to the official AltStore and SideStore sites, and point to the easier scanner', async ({ page }) => {
+  await openSite(page);
+  const section = page.locator('.download', { has: page.locator('#ios-download') });
+  await expect(section.getByRole('link', { name: 'altstore.io' })).toHaveAttribute('href', 'https://altstore.io');
+  await expect(section.getByRole('link', { name: 'sidestore.io' })).toHaveAttribute('href', 'https://sidestore.io');
+  await expect(section.getByRole('link', { name: 'the web scanner' })).toHaveAttribute('href', '/scan');
+  await expect(section).toContainText('every 7 days');
+  await expect(section).toContainText('3 sideloaded apps including AltStore or SideStore');
+});
+
+const GOOD_IOS = { version: '1.0.0', size: 45_000_000, sha256: 'b'.repeat(64), min_ios: '16.4', date: '2026-12-09' };
+const BAD_IOS: [string, { status?: number; body: string }][] = [
+  ['missing (404)', { status: 404, body: '' }],
+  ['not JSON', { body: 'not json' }],
+  ['null', { body: 'null' }],
+  ['a version that is not x.y.z', { body: JSON.stringify({ ...GOOD_IOS, version: '<b>1</b>' }) }],
+  ['a size as text', { body: JSON.stringify({ ...GOOD_IOS, size: '45000000' }) }],
+  ['a checksum one character short', { body: JSON.stringify({ ...GOOD_IOS, sha256: 'b'.repeat(63) }) }],
+  ['no minimum iOS', { body: JSON.stringify({ ...GOOD_IOS, min_ios: undefined }) }],
+  ['a minimum iOS with markup', { body: JSON.stringify({ ...GOOD_IOS, min_ios: '<img src=x>' }) }],
+  ['a minimum iOS as a number', { body: JSON.stringify({ ...GOOD_IOS, min_ios: 16.4 }) }],
+  ['a minimum iOS with too many parts', { body: JSON.stringify({ ...GOOD_IOS, min_ios: '16.4.1.2' }) }],
+  ['a minimum iOS with too many digits', { body: JSON.stringify({ ...GOOD_IOS, min_ios: '123' }) }],
+  ['an empty minimum iOS', { body: JSON.stringify({ ...GOOD_IOS, min_ios: '' }) }],
+  ['a minimum iOS with trailing text', { body: JSON.stringify({ ...GOOD_IOS, min_ios: '16.4 beta' }) }],
+  ['a size with decimals', { body: JSON.stringify({ ...GOOD_IOS, size: 1.5 }) }],
+  ['a negative size', { body: JSON.stringify({ ...GOOD_IOS, size: -1 }) }],
+  ['a size of zero', { body: JSON.stringify({ ...GOOD_IOS, size: 0 }) }],
+];
+
+for (const [name, reply] of BAD_IOS) {
+  test(`iPhone app details are left out when ios.json is ${name}, and the link stays`, async ({ page }) => {
+    await page.route('**/data/ios.json', (route) =>
+      route.fulfill({ status: reply.status ?? 200, contentType: 'application/json', body: reply.body }),
+    );
+    await openSite(page);
+    await expect(page.getByRole('link', { name: 'Download for iPhone (advanced)' })).toBeVisible();
+    await expect(page.locator('#ios-details')).toHaveText('');
+  });
+}
+
+for (const minIos of ['16.4', '17', '16.4.1']) {
+  test(`good iPhone app details are shown, with minimum iOS ${minIos}`, async ({ page }) => {
+    await page.route('**/data/ios.json', (route) =>
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...GOOD_IOS, min_ios: minIos }) }),
+    );
+    await openSite(page);
+    await expect(page.locator('#ios-details')).toHaveText(`Version 1.0.0 · 45 MB · iOS ${minIos} or newer · SHA-256 ${'b'.repeat(64)}`);
+  });
+}
+
 test('iPhone opens the web scanner on this site, and nothing is left "coming soon"', async ({ page }) => {
   await openSite(page);
   await expect(page.getByRole('link', { name: 'Open on iPhone' })).toHaveAttribute('href', '/scan');
