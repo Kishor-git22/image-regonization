@@ -8,6 +8,8 @@
 const API = 'https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech';
 const MAX_SIDE = 1600;
 const JPEG_QUALITY = 0.85;
+// One of the widths the server makes (thumbnails.ALLOWED_WIDTHS: 300, 600, 1200); any other is refused.
+const PICTURE_WIDTH = 600;
 const PAGE_HOSTS = new Set(['www.metmuseum.org', 'www.artic.edu']);
 const KEY = 'artlens.key';
 const INSTALL = 'artlens.install';
@@ -144,7 +146,7 @@ async function showPicture(apiKey, artwork) {
   picture = null;
   if (typeof artwork.id !== 'string') return;
   try {
-    const path = `/v1/artworks/${encodeURIComponent(artwork.id)}/image?w=640`;
+    const path = `/v1/artworks/${encodeURIComponent(artwork.id)}/image?w=${PICTURE_WIDTH}`;
     const response = await call(path, { headers: { 'X-API-Key': apiKey } });
     const blob = await response.blob();
     if (!blob.type.startsWith('image/')) return;
