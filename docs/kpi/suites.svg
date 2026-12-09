@@ -13,18 +13,18 @@
 <text x="42" y="38.0" text-anchor="end" fill="#555">48</text>
 <text x="48.0" y="236" text-anchor="middle" fill="#555">30 Nov</text>
 <text x="624.0" y="236" text-anchor="end" fill="#555">07 Dec</text>
-<path d="M48.0,89.3 L624.0,89.3" fill="none" stroke="#2f6fdf" stroke-width="2"/>
-<circle cx="48.0" cy="89.3" r="3" fill="#2f6fdf"/>
-<circle cx="624.0" cy="89.3" r="3" fill="#2f6fdf"/>
+<path d="M48.0,123.9 L624.0,104.7" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+<circle cx="48.0" cy="123.9" r="3" fill="#2f6fdf"/>
+<circle cx="624.0" cy="104.7" r="3" fill="#2f6fdf"/>
 <rect x="48" y="246" width="10" height="10" fill="#2f6fdf"/>
-<text x="62" y="255" fill="#333">Mobile tests</text>
-<path d="M48.0,123.9 L624.0,104.7" fill="none" stroke="#c2410c" stroke-width="2"/>
-<circle cx="48.0" cy="123.9" r="3" fill="#c2410c"/>
-<circle cx="624.0" cy="104.7" r="3" fill="#c2410c"/>
-<rect x="162" y="246" width="10" height="10" fill="#c2410c"/>
-<text x="176" y="255" fill="#333">API tests</text>
-<path d="M48.0,72.0 L624.0,50.9" fill="none" stroke="#15803d" stroke-width="2"/>
-<circle cx="48.0" cy="72.0" r="3" fill="#15803d"/>
+<text x="62" y="255" fill="#333">API tests</text>
+<path d="M48.0,89.3 L624.0,89.3" fill="none" stroke="#c2410c" stroke-width="2"/>
+<circle cx="48.0" cy="89.3" r="3" fill="#c2410c"/>
+<circle cx="624.0" cy="89.3" r="3" fill="#c2410c"/>
+<rect x="141" y="246" width="10" height="10" fill="#c2410c"/>
+<text x="155" y="255" fill="#333">Mobile tests</text>
+<path d="M48.0,70.1 L624.0,50.9" fill="none" stroke="#15803d" stroke-width="2"/>
+<circle cx="48.0" cy="70.1" r="3" fill="#15803d"/>
 <circle cx="624.0" cy="50.9" r="3" fill="#15803d"/>
 <rect x="255" y="246" width="10" height="10" fill="#15803d"/>
 <text x="269" y="255" fill="#333">AI tests</text>
