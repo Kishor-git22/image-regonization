@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.38.1](https://github.com/Kishor-git22/image-regonization/compare/v1.38.0...v1.38.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **web:** ask for a picture width the server makes (600, not 640) ([b0c87b6](https://github.com/Kishor-git22/image-regonization/commit/b0c87b632159ad2ae0650ef1ed17ffbff4924bb6))
+* **web:** ask for a picture width the server makes (600, not 640) ([bbfeb4c](https://github.com/Kishor-git22/image-regonization/commit/bbfeb4c9f16b28c64de75ddc277293550557b774))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([8ce6868](https://github.com/Kishor-git22/image-regonization/commit/8ce68686254b7b7b3cfdd58e06a64d191c7d7a0c))
+
 ## [1.38.0](https://github.com/Kishor-git22/image-regonization/compare/v1.37.0...v1.38.0) (2026-12-09)
 
 
