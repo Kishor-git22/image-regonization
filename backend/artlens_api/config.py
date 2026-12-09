@@ -1,9 +1,15 @@
+import re
 from functools import lru_cache
 
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 HEALTH_TOKEN_MIN_LENGTH = 32
+
+
+CORS_ORIGIN = re.compile(
+    r"https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:(?P<port>[0-9]{1,5}))?"
+)
 
 
 class Settings(BaseSettings):
@@ -45,6 +51,10 @@ class Settings(BaseSettings):
     # Off unless switched on: it hands out keys without a login, so only where it's wanted.
     registration_enabled: bool = False
 
+    # Websites whose pages may call the API from a browser (CORS), comma-separated exact origins,
+    # e.g. https://image-regonization.vercel.app for the iPhone web scanner (#273). Empty: none.
+    cors_origins: str = ""
+
     # The interactive API docs (/docs, /redoc, /openapi.json). Off: they list every endpoint to
     # anyone. Turn on with API_DOCS=true for local development only.
     api_docs: bool = False
@@ -52,6 +62,20 @@ class Settings(BaseSettings):
     # /health also needs this in an X-Health-Token header when set (#263). Set it wherever a proxy
     # could make outside callers look local (InstaBox). Unset: /health is local-only, as before.
     health_token: SecretStr | None = None
+
+    @field_validator("cors_origins")
+    @classmethod
+    def _cors_origins_exact_https(cls, value: str) -> str:
+        """Only exact https origins: no wildcard, path, port-less http or trailing slash."""
+        for origin in filter(None, (part.strip() for part in value.split(","))):
+            match = CORS_ORIGIN.fullmatch(origin)
+            if not match or (match["port"] is not None and not 1 <= int(match["port"]) <= 65535):
+                raise ValueError("CORS_ORIGINS must be exact https origins, e.g. https://example.org")
+        return value
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [part.strip() for part in self.cors_origins.split(",") if part.strip()]
 
     @field_validator("health_token", mode="before")
     @classmethod

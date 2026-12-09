@@ -41,7 +41,7 @@ sast: ## Semgrep, the same pinned image and rules as CI (needs Docker)
 	docker run --rm -v "$(CURDIR):/src" -w /src $(SEMGREP_IMAGE) semgrep scan \
 		--config p/python --config p/secrets --config p/owasp-top-ten \
 		--exclude '**/tests/**' --exclude '.github/scripts/test_*.py' --exclude '**/__tests__/**' --metrics=off --error \
-		backend ai .github/scripts mobile/App.tsx mobile/src website/app.js
+		backend ai .github/scripts mobile/App.tsx mobile/src website/app.js website/scan.js
 
 secrets: ## Gitleaks over everything this branch changes vs main, committed or not (needs Docker)
 	{ git diff origin/main; git ls-files --others --exclude-standard -z | xargs -0 cat; } \

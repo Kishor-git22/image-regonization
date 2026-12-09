@@ -24,7 +24,7 @@ test('loads every artwork with no errors, under the strict security headers', as
   const response = await openSite(page, errors);
   const headers = response!.headers();
   expect(headers['content-security-policy']).toContain("script-src 'self'");
-  expect(headers['content-security-policy']).toContain("img-src 'self' https://images.metmuseum.org;");
+  expect(headers['content-security-policy']).toContain("img-src 'self' blob: https://images.metmuseum.org;");
   expect(headers['x-content-type-options']).toBe('nosniff');
   expect(headers['referrer-policy']).toBe('no-referrer');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Point your phone at a painting. Know what it is.');
@@ -236,10 +236,10 @@ test('the APK details are cached as briefly as the APK, so the checksum always m
   expect((await request.get('/data/catalogue.json')).headers()['cache-control']).toContain('max-age=3600');
 });
 
-test('iPhone is still marked coming soon and cannot be pressed yet', async ({ page }) => {
+test('iPhone opens the web scanner on this site, and nothing is left "coming soon"', async ({ page }) => {
   await openSite(page);
-  await expect(page.getByRole('button', { name: 'Open on iPhone' })).toBeDisabled();
-  await expect(page.getByText('Coming soon')).toHaveCount(1);
+  await expect(page.getByRole('link', { name: 'Open on iPhone' })).toHaveAttribute('href', '/scan');
+  await expect(page.getByText('Coming soon')).toHaveCount(0);
 });
 
 test('every control has a name and every picture is described by its button', async ({ page }) => {

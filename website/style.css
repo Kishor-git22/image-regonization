@@ -316,6 +316,58 @@ dialog::backdrop {
   }
 }
 
+/* The web scanner (/scan) */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.scan-hero {
+  padding: 40px 0 32px;
+}
+.scan-hero .eyebrow a {
+  color: inherit;
+}
+.shutter {
+  display: block;
+  text-align: center;
+  font-size: 20px;
+  padding: 18px;
+  cursor: pointer;
+}
+.shutter:has(+ #photo:disabled) {
+  opacity: 0.5;
+  cursor: progress;
+}
+.shutter:has(+ #photo:focus-visible) {
+  outline: 3px solid var(--accent);
+}
+#result {
+  margin-top: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 20px;
+}
+#result-image {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+  background: var(--paper);
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+.choices {
+  padding-left: 20px;
+}
+.install {
+  margin-top: 32px;
+}
+
 [hidden] {
   display: none !important;
 }
