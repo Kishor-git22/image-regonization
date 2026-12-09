@@ -281,6 +281,13 @@ const BAD_IOS: [string, { status?: number; body: string }][] = [
   ['no minimum iOS', { body: JSON.stringify({ ...GOOD_IOS, min_ios: undefined }) }],
   ['a minimum iOS with markup', { body: JSON.stringify({ ...GOOD_IOS, min_ios: '<img src=x>' }) }],
   ['a minimum iOS as a number', { body: JSON.stringify({ ...GOOD_IOS, min_ios: 16.4 }) }],
+  ['a minimum iOS with too many parts', { body: JSON.stringify({ ...GOOD_IOS, min_ios: '16.4.1.2' }) }],
+  ['a minimum iOS with too many digits', { body: JSON.stringify({ ...GOOD_IOS, min_ios: '123' }) }],
+  ['an empty minimum iOS', { body: JSON.stringify({ ...GOOD_IOS, min_ios: '' }) }],
+  ['a minimum iOS with trailing text', { body: JSON.stringify({ ...GOOD_IOS, min_ios: '16.4 beta' }) }],
+  ['a size with decimals', { body: JSON.stringify({ ...GOOD_IOS, size: 1.5 }) }],
+  ['a negative size', { body: JSON.stringify({ ...GOOD_IOS, size: -1 }) }],
+  ['a size of zero', { body: JSON.stringify({ ...GOOD_IOS, size: 0 }) }],
 ];
 
 for (const [name, reply] of BAD_IOS) {
@@ -294,11 +301,15 @@ for (const [name, reply] of BAD_IOS) {
   });
 }
 
-test('good iPhone app details are shown', async ({ page }) => {
-  await page.route('**/data/ios.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(GOOD_IOS) }));
-  await openSite(page);
-  await expect(page.locator('#ios-details')).toHaveText(`Version 1.0.0 · 45 MB · iOS 16.4 or newer · SHA-256 ${'b'.repeat(64)}`);
-});
+for (const minIos of ['16.4', '17', '16.4.1']) {
+  test(`good iPhone app details are shown, with minimum iOS ${minIos}`, async ({ page }) => {
+    await page.route('**/data/ios.json', (route) =>
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...GOOD_IOS, min_ios: minIos }) }),
+    );
+    await openSite(page);
+    await expect(page.locator('#ios-details')).toHaveText(`Version 1.0.0 · 45 MB · iOS ${minIos} or newer · SHA-256 ${'b'.repeat(64)}`);
+  });
+}
 
 test('iPhone opens the web scanner on this site, and nothing is left "coming soon"', async ({ page }) => {
   await openSite(page);

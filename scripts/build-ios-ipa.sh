@@ -17,8 +17,14 @@ MOBILE="$ROOT/mobile"
 OUT_IPA="$ROOT/website/downloads/ArtLens.ipa"
 OUT_JSON="$ROOT/website/data/ios.json"
 
-grep -q '^EXPO_PUBLIC_API_URL=https://' "$MOBILE/.env" \
-  || { echo "mobile/.env needs EXPO_PUBLIC_API_URL=https://… (the server built into the app)." >&2; exit 1; }
+# The value the app is built with: one already in the environment wins, else the last line in .env
+# (as Expo reads it). Exported, so the build uses exactly the value checked here.
+FROM_FILE="$(grep '^EXPO_PUBLIC_API_URL=' "$MOBILE/.env" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d "\"'" || true)"
+export EXPO_PUBLIC_API_URL="${EXPO_PUBLIC_API_URL:-$FROM_FILE}"
+if [[ "$EXPO_PUBLIC_API_URL" != https://?* ]]; then
+  echo "The app needs EXPO_PUBLIC_API_URL=https://… (the server built into it; set in mobile/.env)." >&2
+  exit 1
+fi
 
 cd "$MOBILE"
 # Regenerated every time, so app.json changes (version, icons, permissions) always reach the app.
@@ -39,6 +45,12 @@ fi
 MIN_IOS="$(python3 -I -c 'import plistlib, sys; print(plistlib.load(open(sys.argv[1], "rb")).get("MinimumOSVersion", ""))' "$APP/Info.plist" || true)"
 if [[ ! "$MIN_IOS" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
   echo "Could not read the minimum iOS version ('$MIN_IOS'); not publishing." >&2
+  exit 1
+fi
+# Plain-http connections must stay blocked (App Transport Security), whatever a dependency adds.
+ATS="$(python3 -I -c 'import plistlib, sys; print(plistlib.load(open(sys.argv[1], "rb")).get("NSAppTransportSecurity", {}).get("NSAllowsArbitraryLoads", False))' "$APP/Info.plist" || echo unreadable)"
+if [[ "$ATS" != False ]]; then
+  echo "The app allows plain-http connections (NSAllowsArbitraryLoads: $ATS); not publishing." >&2
   exit 1
 fi
 
