@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.37.0](https://github.com/Kishor-git22/image-regonization/compare/v1.36.0...v1.37.0) (2026-12-09)
+
+
+### Features
+
+* **android:** signed APK download on the website ([c6fe7a6](https://github.com/Kishor-git22/image-regonization/commit/c6fe7a64e7c68c438124f3506b12aade352622fc))
+* **android:** signed APK download on the website ([4114480](https://github.com/Kishor-git22/image-regonization/commit/4114480f861bedb14cb0ea4d4790752514800c6a))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([8a6c52e](https://github.com/Kishor-git22/image-regonization/commit/8a6c52ea53d6fd196668a5b019342bf59773d34a))
+* retrigger Vercel preview ([660f355](https://github.com/Kishor-git22/image-regonization/commit/660f3555e18125a6abd286fdea3d7c7bc55f491f))
+
 ## [1.36.0](https://github.com/Kishor-git22/image-regonization/compare/v1.35.0...v1.36.0) (2026-12-08)
 
 
