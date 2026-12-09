@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Build the signed ArtLens Android APK for the website's download button (#273).
+# Runs on macOS (the key password is read from the Keychain with `security`).
 #
 #   make android-apk
 #
@@ -53,7 +54,7 @@ fi
 mkdir -p "$(dirname "$OUT_APK")"
 cp "$WORK/ArtLens.apk" "$OUT_APK"
 VERSION="$(node -p "require('./app.json').expo.version")"
-SIZE="$(stat -f %z "$OUT_APK")"
+SIZE="$(wc -c < "$OUT_APK" | tr -d ' ')"
 SHA="$(shasum -a 256 "$OUT_APK" | cut -d' ' -f1)"
 printf '{"version":"%s","size":%s,"sha256":"%s","date":"%s"}\n' "$VERSION" "$SIZE" "$SHA" "$(date -u +%F)" > "$OUT_JSON"
 echo "ArtLens $VERSION: $OUT_APK ($SIZE bytes), sha256 $SHA"

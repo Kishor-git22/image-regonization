@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Test scripts/build-android-apk.sh (#273), the release gate: it must refuse to publish unless the
+# APK is signed by the pinned key. npx, gradlew, zipalign, apksigner and security are stubbed,
+# and the script runs in a throwaway copy of the repo layout.
+# Run: bash infra/tests/test_android_apk.sh
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")/../.." && pwd)"
+top=$(mktemp -d)
+trap 'rm -rf -- "$top"' EXIT
+failures=0
+fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
+
+PIN="605d1e70684b43a68ae7bb0581c77704d7b2cb989b9843850ed60c3481876098"
+OTHER="fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c"
+
+setup() { # each case gets its own fresh folder
+  work=$(mktemp -d "$top/case.XXXXXX")
+  mkdir -p "$work/repo/scripts" "$work/repo/mobile" "$work/repo/website/data" "$work/home/.artlens" \
+    "$work/sdk/build-tools/37.0.0" "$work/bin" "$work/java/bin"
+  cp "$here/scripts/build-android-apk.sh" "$work/repo/scripts/"
+  echo 'EXPO_PUBLIC_API_URL=https://artlens.example.org' > "$work/repo/mobile/.env"
+  echo "$PIN" > "$work/repo/mobile/release-cert.sha256"
+  echo '{"expo":{"version":"1.2.3"}}' > "$work/repo/mobile/app.json"
+  echo key > "$work/home/.artlens/artlens-release.jks"
+  echo "$PIN" > "$work/signer"
+
+  # npx expo prebuild: makes android/ with a gradlew that "builds" a small zip-like APK.
+  cat > "$work/bin/npx" <<'EOF'
+#!/usr/bin/env bash
+mkdir -p android
+cat > android/gradlew <<'G'
+#!/usr/bin/env bash
+mkdir -p app/build/outputs/apk/release
+printf 'PK\003\004fake-apk' > app/build/outputs/apk/release/app-release.apk
+G
+chmod +x android/gradlew
+EOF
+  cat > "$work/bin/security" <<'EOF'
+#!/usr/bin/env bash
+echo test-password
+EOF
+  cat > "$work/sdk/build-tools/37.0.0/zipalign" <<'EOF'
+#!/usr/bin/env bash
+cp "${@: -2:1}" "${@: -1}"
+EOF
+  cat > "$work/sdk/build-tools/37.0.0/apksigner" <<EOF
+#!/usr/bin/env bash
+if [[ "\$1" == sign ]]; then
+  [[ "\$ARTLENS_KS_PASS" == test-password ]] || { echo "no password" >&2; exit 1; }
+  cp "\${@: -1}" "\${@: -2:1}"  # sign ... --out OUT IN
+else
+  echo "V2 Signer: certificate DN: CN=ArtLens"
+  echo "V2 Signer: certificate SHA-256 digest: \$(cat "$work/signer")"
+fi
+EOF
+  chmod +x "$work/bin/"* "$work/sdk/build-tools/37.0.0/"*
+}
+
+build() {
+  (cd "$work" && HOME="$work/home" JAVA_HOME="$work/java" ANDROID_HOME="$work/sdk" PATH="$work/bin:$PATH" \
+    bash "$work/repo/scripts/build-android-apk.sh") >"$work/out" 2>&1
+}
+
+published() { [[ -e "$work/repo/website/downloads/ArtLens.apk" || -e "$work/repo/website/data/android.json" ]]; }
+
+expect_refused() { # name
+  if build; then fail "$1: build succeeded"; fi
+  if published; then fail "$1: files were written"; fi
+}
+
+# 1. Signed by the pinned key: publishes the APK and its details.
+setup
+if build; then
+  apk="$work/repo/website/downloads/ArtLens.apk"
+  size=$(wc -c < "$apk" | tr -d ' ')
+  sha=$(shasum -a 256 "$apk" | cut -d' ' -f1)
+  json=$(cat "$work/repo/website/data/android.json")
+  [[ "$json" == "{\"version\":\"1.2.3\",\"size\":$size,\"sha256\":\"$sha\",\"date\":\"$(date -u +%F)\"}" ]] \
+    || fail "matching key: android.json is $json"
+  grep -q "test-password" "$work/out" && fail "matching key: the password was printed"
+else
+  fail "matching key: build refused: $(cat "$work/out")"
+fi
+
+# 2. Signed by another key.
+setup; echo "$OTHER" > "$work/signer"
+expect_refused "other key"
+grep -q "not the pinned release key" "$work/out" || fail "other key: no clear message"
+
+# 3. Fingerprint can't be read from apksigner.
+setup; : > "$work/signer"
+expect_refused "unreadable fingerprint"
+
+# 4. Pinned fingerprint empty, and 5. malformed (and then both sides empty).
+setup; : > "$work/repo/mobile/release-cert.sha256"
+expect_refused "empty pin"
+setup; echo "$PIN" | tr a-f A-F > "$work/repo/mobile/release-cert.sha256"
+expect_refused "uppercase pin"
+setup; : > "$work/repo/mobile/release-cert.sha256"; : > "$work/signer"
+expect_refused "both fingerprints empty"
+
+# 6. No signing key, and 7. a server that isn't https.
+setup; rm "$work/home/.artlens/artlens-release.jks"
+expect_refused "no key"
+setup; echo 'EXPO_PUBLIC_API_URL=http://192.168.1.20:8000' > "$work/repo/mobile/.env"
+expect_refused "plain http server"
+
+if ((failures)); then
+  echo "$failures failure(s)"
+  exit 1
+fi
+echo "test_android_apk: all passed"

@@ -197,13 +197,43 @@ test('Android downloads the signed APK from this site, with its version, size an
   expect(body.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04])); // a zip, as every APK is
 });
 
-test('Android details are left out when android.json is missing or not valid', async ({ page }) => {
+const GOOD_ANDROID = { version: '1.0.0', size: 59_880_280, sha256: 'a'.repeat(64), date: '2026-12-08' };
+const BAD_ANDROID: [string, { status?: number; body: string }][] = [
+  ['missing (404)', { status: 404, body: '' }],
+  ['not JSON', { body: 'not json' }],
+  ['null', { body: 'null' }],
+  ['a version that is not x.y.z', { body: JSON.stringify({ ...GOOD_ANDROID, version: '<b>1</b>' }) }],
+  ['a size with decimals', { body: JSON.stringify({ ...GOOD_ANDROID, size: 1.5 }) }],
+  ['a size as text', { body: JSON.stringify({ ...GOOD_ANDROID, size: '60000000' }) }],
+  ['a checksum one character short', { body: JSON.stringify({ ...GOOD_ANDROID, sha256: 'a'.repeat(63) }) }],
+  ['a checksum in capitals', { body: JSON.stringify({ ...GOOD_ANDROID, sha256: 'A'.repeat(64) }) }],
+];
+
+for (const [name, reply] of BAD_ANDROID) {
+  test(`Android details are left out when android.json is ${name}, and the link stays`, async ({ page }) => {
+    await page.route('**/data/android.json', (route) =>
+      route.fulfill({ status: reply.status ?? 200, contentType: 'application/json', body: reply.body }),
+    );
+    await openSite(page);
+    await expect(page.getByRole('link', { name: 'Download for Android' })).toBeVisible();
+    await expect(page.locator('#android-details')).toHaveText('');
+  });
+}
+
+test('a tiny APK is shown as 1 MB, never 0 MB', async ({ page }) => {
   await page.route('**/data/android.json', (route) =>
-    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ version: '<b>1</b>', size: 'x', sha256: 'nope' }) }),
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...GOOD_ANDROID, size: 1 }) }),
   );
   await openSite(page);
-  await expect(page.locator('#android-details')).toHaveText('');
-  await expect(page.getByRole('link', { name: 'Download for Android' })).toBeVisible();
+  await expect(page.locator('#android-details')).toHaveText(`Version 1.0.0 · 1 MB · SHA-256 ${'a'.repeat(64)}`);
+});
+
+test('the APK details are cached as briefly as the APK, so the checksum always matches the file', async ({ request }) => {
+  const details = await request.get('/data/android.json');
+  const apk = await request.get('/downloads/ArtLens.apk');
+  expect(details.headers()['cache-control']).toBe('public, max-age=300, must-revalidate');
+  expect(apk.headers()['cache-control']).toBe(details.headers()['cache-control']);
+  expect((await request.get('/data/catalogue.json')).headers()['cache-control']).toContain('max-age=3600');
 });
 
 test('iPhone is still marked coming soon and cannot be pressed yet', async ({ page }) => {

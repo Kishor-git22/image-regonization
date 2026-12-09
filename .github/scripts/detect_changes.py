@@ -36,7 +36,7 @@ SENSITIVE = re.compile(
 )
 SHARED = re.compile(
     r"^(pyproject\.toml$|uv\.lock$|\.python-version$|\.env\.example$|Makefile$|\.audit-allowlist\.json$"
-    r"|infra/|\.github/workflows/ci\.yml$|\.github/scripts/)"
+    r"|infra/|scripts/|\.github/workflows/ci\.yml$|\.github/scripts/)"
 )
 MODULES = {"backend/": "api", "ai/": "ai", "mobile/": "mobile", "website/": "website"}
 # Changing a module also tests the modules that depend on it.
