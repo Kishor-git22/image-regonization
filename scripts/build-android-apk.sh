@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Build the signed ArtLens Android APK for the website's download button (#273).
+#
+#   make android-apk
+#
+# Needs: Java 17 (brew install openjdk@17), the Android SDK (~/Library/Android/sdk),
+# mobile/.env with EXPO_PUBLIC_API_URL (the server built into the app), and the signing key
+# from scripts/android-key.sh (file in ~/.artlens, password in the macOS Keychain).
+#
+# Writes website/downloads/ArtLens.apk and website/data/android.json (version, size, SHA-256).
+# Refuses to finish if the APK isn't signed with the key pinned in mobile/release-cert.sha256.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+MOBILE="$ROOT/mobile"
+KEYSTORE="${HOME}/.artlens/artlens-release.jks"
+SERVICE="artlens-android-release"
+export JAVA_HOME="${JAVA_HOME:-$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home}"
+export PATH="$JAVA_HOME/bin:$PATH"
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+OUT_APK="$ROOT/website/downloads/ArtLens.apk"
+OUT_JSON="$ROOT/website/data/android.json"
+
+[[ -f "$KEYSTORE" ]] || { echo "No signing key at $KEYSTORE: run scripts/android-key.sh once." >&2; exit 1; }
+grep -q '^EXPO_PUBLIC_API_URL=https://' "$MOBILE/.env" \
+  || { echo "mobile/.env needs EXPO_PUBLIC_API_URL=https://… (the server built into the app)." >&2; exit 1; }
+
+cd "$MOBILE"
+# Regenerated every time, so app.json changes (version, icons, permissions) always reach the APK.
+npx expo prebuild --platform android --clean --no-install
+(cd android && ./gradlew --quiet assembleRelease -PreactNativeArchitectures=arm64-v8a)
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+"$BUILD_TOOLS/zipalign" -f -p 4 android/app/build/outputs/apk/release/app-release.apk "$WORK/aligned.apk"
+ARTLENS_KS_PASS="$(security find-generic-password -a "$USER" -s "$SERVICE" -w)" \
+  "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias artlens \
+  --ks-pass env:ARTLENS_KS_PASS --out "$WORK/ArtLens.apk" "$WORK/aligned.apk"
+
+SIGNED_BY="$("$BUILD_TOOLS/apksigner" verify --print-certs "$WORK/ArtLens.apk" \
+  | awk -F': ' '/certificate SHA-256 digest/ {print $NF; exit}')"
+PINNED="$(tr -d '[:space:]' < "$MOBILE/release-cert.sha256")"
+if [[ ! "$PINNED" =~ ^[0-9a-f]{64}$ || ! "$SIGNED_BY" =~ ^[0-9a-f]{64}$ ]]; then
+  echo "Could not read the signing fingerprint (pinned: '$PINNED', APK: '$SIGNED_BY'); not publishing." >&2
+  exit 1
+fi
+if [[ "$SIGNED_BY" != "$PINNED" ]]; then
+  echo "The APK is signed by $SIGNED_BY, not the pinned release key; not publishing." >&2
+  exit 1
+fi
+
+mkdir -p "$(dirname "$OUT_APK")"
+cp "$WORK/ArtLens.apk" "$OUT_APK"
+VERSION="$(node -p "require('./app.json').expo.version")"
+SIZE="$(stat -f %z "$OUT_APK")"
+SHA="$(shasum -a 256 "$OUT_APK" | cut -d' ' -f1)"
+printf '{"version":"%s","size":%s,"sha256":"%s","date":"%s"}\n' "$VERSION" "$SIZE" "$SHA" "$(date -u +%F)" > "$OUT_JSON"
+echo "ArtLens $VERSION: $OUT_APK ($SIZE bytes), sha256 $SHA"

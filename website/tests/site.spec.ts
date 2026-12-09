@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 // The museums' servers are never called in tests: every picture gets this 1x1 PNG.
@@ -176,12 +177,39 @@ test('shows the latest releases with what is new and what was fixed', async ({ p
   await expect(page.locator('#releases .tag').first()).toHaveText(/^(New|Fixed)$/);
 });
 
-test('downloads are marked coming soon and cannot be pressed yet', async ({ page }) => {
+test('Android downloads the signed APK from this site, with its version, size and checksum', async ({ page, request }) => {
+  const android = JSON.parse(readFileSync(new URL('../data/android.json', import.meta.url), 'utf8'));
   await openSite(page);
-  for (const name of ['Download for Android', 'Open on iPhone']) {
-    await expect(page.getByRole('button', { name })).toBeDisabled();
-  }
-  await expect(page.getByText('Coming soon')).toHaveCount(2);
+  const link = page.getByRole('link', { name: 'Download for Android' });
+  await expect(link).toHaveAttribute('href', '/downloads/ArtLens.apk');
+  await expect(link).toHaveAttribute('download', 'ArtLens.apk');
+  await expect(page.locator('#android-details')).toHaveText(
+    `Version ${android.version} · ${Math.max(1, Math.round(android.size / 1_000_000))} MB · SHA-256 ${android.sha256}`,
+  );
+  const response = await request.get('/downloads/ArtLens.apk');
+  expect(response.status()).toBe(200);
+  expect(response.headers()['content-type']).toBe('application/vnd.android.package-archive');
+  expect(response.headers()['content-disposition']).toBe('attachment; filename="ArtLens.apk"');
+  expect(response.headers()['x-content-type-options']).toBe('nosniff');
+  const body = await response.body();
+  expect(body.length).toBe(android.size);
+  expect(createHash('sha256').update(body).digest('hex')).toBe(android.sha256);
+  expect(body.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04])); // a zip, as every APK is
+});
+
+test('Android details are left out when android.json is missing or not valid', async ({ page }) => {
+  await page.route('**/data/android.json', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ version: '<b>1</b>', size: 'x', sha256: 'nope' }) }),
+  );
+  await openSite(page);
+  await expect(page.locator('#android-details')).toHaveText('');
+  await expect(page.getByRole('link', { name: 'Download for Android' })).toBeVisible();
+});
+
+test('iPhone is still marked coming soon and cannot be pressed yet', async ({ page }) => {
+  await openSite(page);
+  await expect(page.getByRole('button', { name: 'Open on iPhone' })).toBeDisabled();
+  await expect(page.getByText('Coming soon')).toHaveCount(1);
 });
 
 test('every control has a name and every picture is described by its button', async ({ page }) => {
