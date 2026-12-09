@@ -5,6 +5,14 @@ import { readFileSync } from 'node:fs';
 const API = 'https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech';
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 const CORS = { 'Access-Control-Allow-Origin': '*' };
+// The picture widths the server makes, read from its source (the only copy): the stand-in API
+// below refuses any other width, as the server does.
+const SERVER_WIDTHS: string[] = (() => {
+  const source = readFileSync(new URL('../../backend/artlens_api/thumbnails.py', import.meta.url), 'utf8');
+  const found = source.match(/^ALLOWED_WIDTHS\b[^=]*=\s*[([]([^)\]]*)[)\]]/m);
+  if (!found) throw new Error('ALLOWED_WIDTHS not found in backend/artlens_api/thumbnails.py');
+  return found[1].split(',').map((width) => width.trim()).filter(Boolean);
+})();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const MATCH = {
@@ -45,10 +53,10 @@ async function mockApi(page: Page, setup: Partial<Api> = {}): Promise<Api> {
     }
     if (path.endsWith('/image')) {
       api.images.push(request);
-      // Like the server: only the widths it makes (thumbnails.ALLOWED_WIDTHS).
+      // Like the server: only the widths it makes.
       const width = new URL(request.url()).searchParams.get('w');
-      if (width !== null && !['300', '600', '1200'].includes(width)) {
-        return route.fulfill({ status: 422, headers: CORS, json: { detail: 'w must be one of [300, 600, 1200]' } });
+      if (width !== null && !SERVER_WIDTHS.includes(width)) {
+        return route.fulfill({ status: 422, headers: CORS, json: { detail: `w must be one of [${SERVER_WIDTHS.join(', ')}]` } });
       }
       return route.fulfill({ status: 200, headers: CORS, contentType: 'image/png', body: PIXEL });
     }
@@ -324,8 +332,7 @@ test('a sign-up answer without a key shows a plain error and saves nothing', asy
 
 test('the picture width the scanner asks for is one the server makes', () => {
   const script = readFileSync(new URL('../scan.js', import.meta.url), 'utf8');
-  const server = readFileSync(new URL('../../backend/artlens_api/thumbnails.py', import.meta.url), 'utf8');
-  const width = script.match(/const PICTURE_WIDTH = (\d+);/)![1];
-  const allowed = server.match(/ALLOWED_WIDTHS = \(([^)]*)\)/)![1].split(',').map((w) => w.trim());
-  expect(allowed).toContain(width);
+  const width = script.match(/const PICTURE_WIDTH = (\d+);/);
+  expect(width, 'PICTURE_WIDTH not found in scan.js').not.toBeNull();
+  expect(SERVER_WIDTHS, 'the server makes these widths').toContain(width![1]);
 });
