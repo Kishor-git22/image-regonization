@@ -145,6 +145,16 @@ function showAndroid(info) {
   $('android-details').textContent = `Version ${info.version} · ${megabytes} MB · SHA-256 ${info.sha256}`;
 }
 
+const MIN_IOS = /^\d{1,2}(\.\d{1,2}){0,2}$/;
+
+/** "Version 1.0.0 · 45 MB · iOS 16.4 or newer · SHA-256 …" from ios.json, or nothing if it doesn't look right. */
+function showIos(info) {
+  if (!info || !VERSION.test(info.version) || !Number.isInteger(info.size) || !SHA256.test(info.sha256)) return;
+  if (typeof info.min_ios !== 'string' || !MIN_IOS.test(info.min_ios)) return;
+  const megabytes = Math.max(1, Math.round(info.size / 1_000_000));
+  $('ios-details').textContent = `Version ${info.version} · ${megabytes} MB · iOS ${info.min_ios} or newer · SHA-256 ${info.sha256}`;
+}
+
 async function load(path) {
   const response = await fetch(path, { headers: { Accept: 'application/json' } });
   if (!response.ok) throw new Error(`${path}: ${response.status}`);
@@ -195,6 +205,9 @@ function start() {
     });
   loadObject('/data/android.json')
     .then(showAndroid)
+    .catch(() => {});
+  loadObject('/data/ios.json')
+    .then(showIos)
     .catch(() => {});
   load('/data/updates.json')
     .then(showReleases)
