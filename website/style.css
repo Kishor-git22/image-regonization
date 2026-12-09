@@ -371,3 +371,115 @@ dialog::backdrop {
 [hidden] {
   display: none !important;
 }
+
+/* The live camera on /scan, like the app's camera screen */
+.camera {
+  margin-bottom: 16px;
+}
+.viewfinder {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  max-height: 70vh;
+  border-radius: var(--radius);
+  background: #000;
+}
+#camera {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.2s ease;
+}
+#camera.zoomed {
+  transform: scale(2);
+}
+.frame {
+  position: absolute;
+  border: 3px solid #fff;
+  border-radius: 8px;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.camera-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+.toggles {
+  display: flex;
+  gap: 8px;
+}
+.toggle {
+  font: inherit;
+  font-weight: 600;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 8px 14px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.toggle[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+button.shutter {
+  width: 100%;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 600;
+}
+button.shutter:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+.button.secondary {
+  background: var(--surface);
+  color: var(--ink);
+}
+.shutter.secondary {
+  font-size: 16px;
+  padding: 12px;
+}
+.choice {
+  font: inherit;
+  text-align: left;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.choices li + li {
+  border-top: 1px solid var(--line);
+}
+.about {
+  white-space: pre-line;
+}
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.result-actions .button {
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.recent {
+  margin-top: 32px;
+}
+.history {
+  padding-left: 20px;
+}
+.recent .button {
+  font: inherit;
+  cursor: pointer;
+}

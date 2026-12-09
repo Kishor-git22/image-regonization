@@ -1,5 +1,7 @@
 // ArtLens web scanner for iPhone (#273). Signs this browser up for its own scan-only key, like the
-// app does (#272), shrinks the photo on the phone, sends it to the API and shows the answer.
+// app does (#272), shows a live camera with the app's frame, crops the photo to the frame, sends
+// it to the API and shows the answer like the app's result screen. Without a camera it falls back
+// to the phone's photo picker.
 // Everything from the API is inserted as text (textContent), never as HTML; links are followed
 // only to the museums' own https sites, and pictures are shown from a local blob.
 'use strict';
@@ -13,10 +15,33 @@ const PICTURE_WIDTH = 600;
 const PAGE_HOSTS = new Set(['www.metmuseum.org', 'www.artic.edu']);
 const KEY = 'artlens.key';
 const INSTALL = 'artlens.install';
+const HISTORY = 'artlens.history';
+const HISTORY_SIZE = 20;
+const MODE = 'artlens.frame';
+// The app's frame shapes (mobile/src/frameModes.ts): the largest centred rectangle of this shape
+// that fits within 90% of the camera's width and 72% of its height.
+const FRAMES = {
+  portrait: { aspect: 3 / 4, hint: 'Fit the tall artwork inside the frame' },
+  landscape: { aspect: 4 / 3, hint: 'Fit the wide artwork inside the frame' },
+};
+const FRAME_MAX_WIDTH = 0.9;
+const FRAME_MAX_HEIGHT = 0.72;
+const READY_CAMERA = 'Ready. Fit the artwork in the frame, then tap Scan.';
+const READY_PHOTO = 'Ready. Tap Take a photo.';
 
 const $ = (id) => document.getElementById(id);
 let picture = null; // the current result image's blob URL, released when replaced
 let signingUp = null; // the sign-up in progress, shared so only one is ever sent
+let stream = null; // the live camera, while it runs
+let wantCamera = false; // whether to start the camera again when the page comes back
+let mode = Object.hasOwn(FRAMES, localStorage.getItem(MODE)) ? localStorage.getItem(MODE) : 'portrait';
+let zoom = 1;
+let busy = false;
+let waiting = null; // a photo taken offline, sent when the connection is back
+let choices = []; // the close matches on screen, to go back to after picking one
+let starting = null; // the camera start in progress, shared so only one stream is ever opened
+let cameraRun = 0; // bumped on every stop, so a start that finishes after it is undone
+let shown = 0; // bumped on every new screen, so a late picture is dropped
 
 class ApiError extends Error {
   constructor(status, message) {
@@ -98,16 +123,128 @@ async function shrink(file) {
     image.src = source;
     await image.decode();
     const scale = Math.min(1, MAX_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(image.naturalWidth * scale);
-    canvas.height = Math.round(image.naturalHeight * scale);
-    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-    return await new Promise((resolve, reject) =>
-      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('no blob'))), 'image/jpeg', JPEG_QUALITY),
-    );
+    return await jpeg(image, 0, 0, image.naturalWidth, image.naturalHeight, scale);
   } finally {
     URL.revokeObjectURL(source);
   }
+}
+
+/** Part of an image or video frame, drawn at the given scale, as a JPEG. */
+function jpeg(source, x, y, width, height, scale) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  canvas.getContext('2d').drawImage(source, x, y, width, height, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('no blob'))), 'image/jpeg', JPEG_QUALITY),
+  );
+}
+
+/** The frame for a view of this size, as frameFor in the app. */
+function frameFor(width, height, aspect) {
+  const frameWidth = Math.min(width * FRAME_MAX_WIDTH, height * FRAME_MAX_HEIGHT * aspect);
+  const frameHeight = frameWidth / aspect;
+  return { x: (width - frameWidth) / 2, y: (height - frameHeight) / 2, width: frameWidth, height: frameHeight };
+}
+
+function placeFrame() {
+  const video = $('camera');
+  const frame = frameFor(video.clientWidth, video.clientHeight, FRAMES[mode].aspect);
+  Object.assign($('frame').style, {
+    left: `${frame.x}px`,
+    top: `${frame.y}px`,
+    width: `${frame.width}px`,
+    height: `${frame.height}px`,
+  });
+}
+
+function setMode(next) {
+  mode = next;
+  localStorage.setItem(MODE, mode);
+  for (const button of document.querySelectorAll('[data-mode]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+  }
+  $('hint').textContent = FRAMES[mode].hint;
+  placeFrame();
+}
+
+function toggleZoom() {
+  zoom = zoom === 1 ? 2 : 1;
+  $('camera').classList.toggle('zoomed', zoom === 2);
+  $('zoom').textContent = `${zoom}×`;
+  $('zoom').setAttribute('aria-pressed', String(zoom === 2));
+}
+
+/** What is inside the frame, as cropForFrame in the app: the video is shown covering its box,
+ * zoomed about its centre, so the frame is mapped back through that scale. */
+function capture() {
+  const video = $('camera');
+  const sourceWidth = video.videoWidth;
+  const sourceHeight = video.videoHeight;
+  if (!sourceWidth || !sourceHeight) throw new Error('no frame');
+  const view = { width: video.clientWidth, height: video.clientHeight };
+  const frame = frameFor(view.width, view.height, FRAMES[mode].aspect);
+  const scale = Math.max(view.width / sourceWidth, view.height / sourceHeight) * zoom;
+  const left = (view.width - sourceWidth * scale) / 2;
+  const top = (view.height - sourceHeight * scale) / 2;
+  const x = Math.max(0, (frame.x - left) / scale);
+  const y = Math.max(0, (frame.y - top) / scale);
+  const width = Math.min(sourceWidth - x, frame.width / scale);
+  const height = Math.min(sourceHeight - y, frame.height / scale);
+  return jpeg(video, x, y, width, height, Math.min(1, MAX_SIDE / Math.max(width, height)));
+}
+
+/** Starts the back camera. False when there is none or it is not allowed: the photo picker is used. */
+function startCamera() {
+  if (!starting) starting = openCamera().finally(() => (starting = null));
+  return starting;
+}
+
+async function openCamera() {
+  if (stream) return true;
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') return false;
+  const run = cameraRun;
+  const video = $('camera');
+  let opened = null;
+  try {
+    opened = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    });
+    // Stopped, or the page was hidden, while the camera was starting: never leave it on.
+    if (run !== cameraRun || document.hidden) {
+      for (const track of opened.getTracks()) track.stop();
+      return false;
+    }
+    stream = opened;
+    video.srcObject = stream;
+    await video.play();
+  } catch {
+    if (opened && opened !== stream) for (const track of opened.getTracks()) track.stop();
+    stopCamera();
+    return false;
+  }
+  wantCamera = true;
+  $('camera-view').hidden = false;
+  $('pick').textContent = 'Choose a photo instead';
+  $('pick').classList.add('secondary');
+  placeFrame();
+  setBusy(busy);
+  return true;
+}
+
+function stopCamera() {
+  cameraRun += 1;
+  if (stream) for (const track of stream.getTracks()) track.stop();
+  stream = null;
+  $('camera').srcObject = null;
+  setBusy(busy);
+}
+
+function setBusy(value) {
+  busy = value;
+  $('photo').disabled = value;
+  $('shoot').disabled = value || !stream;
 }
 
 async function scanWith(apiKey, photo) {
@@ -134,9 +271,17 @@ function text(tag, value, className) {
   return element;
 }
 
+function words(value) {
+  return typeof value === 'string' && value ? value : null;
+}
+
+function artistName(artist) {
+  const name = artist && words(artist.name) ? artist.name : 'Unknown artist';
+  return artist && words(artist.life) ? `${name} (${artist.life})` : name;
+}
+
 function describe(artwork, artist) {
-  const name = artist && typeof artist.name === 'string' ? artist.name : 'Unknown artist';
-  return [name, artwork.date, artwork.source].filter((part) => typeof part === 'string' && part).join(' · ');
+  return [artistName(artist), artwork.date, artwork.source].filter(words).join(' · ');
 }
 
 async function showPicture(apiKey, artwork) {
@@ -144,12 +289,14 @@ async function showPicture(apiKey, artwork) {
   image.hidden = true;
   if (picture) URL.revokeObjectURL(picture);
   picture = null;
-  if (typeof artwork.id !== 'string') return;
+  if (typeof artwork.id !== 'string' || !apiKey) return;
+  const screen = shown;
   try {
     const path = `/v1/artworks/${encodeURIComponent(artwork.id)}/image?w=${PICTURE_WIDTH}`;
     const response = await call(path, { headers: { 'X-API-Key': apiKey } });
     const blob = await response.blob();
-    if (!blob.type.startsWith('image/')) return;
+    // Another screen is up by now: this picture belongs to an artwork no longer shown.
+    if (screen !== shown || !blob.type.startsWith('image/')) return;
     picture = URL.createObjectURL(blob);
     image.src = picture;
     image.alt = `${artwork.title}, the artwork ArtLens found`;
@@ -160,82 +307,233 @@ async function showPicture(apiKey, artwork) {
 }
 
 function clear() {
+  shown += 1;
   $('result').hidden = false;
-  for (const id of ['result-title', 'result-meta', 'result-credit']) $(id).textContent = '';
+  for (const id of ['result-title', 'result-meta', 'result-artist', 'result-medium', 'result-about-text', 'result-duplicates', 'result-credit', 'result-nearest']) {
+    $(id).textContent = '';
+  }
   $('result-list').replaceChildren();
-  $('result-page').hidden = true;
-  $('result-image').hidden = true;
-  $('tips').hidden = true;
+  for (const id of ['result-page', 'result-image', 'result-about', 'result-pick', 'result-nearest', 'tips', 'back']) $(id).hidden = true;
+}
+
+/** One artwork, as the app's result screen shows it. */
+async function showArtwork(artwork, artist, extra, apiKey, { save = true } = {}) {
+  $('result-title').textContent = artwork.title;
+  $('result-meta').textContent = describe(artwork, artist);
+  $('result-artist').textContent = [artist && words(artist.nationality), artist && words(artist.bio)].filter(Boolean).join(' · ');
+  $('result-medium').textContent = [artwork.medium, artwork.dimensions].filter(words).join(' · ');
+  if (words(extra.about)) {
+    $('result-about-text').textContent = extra.about;
+    $('result-about').hidden = false;
+  }
+  const others = Array.isArray(extra.duplicates) ? extra.duplicates.filter((other) => other && words(other.title)) : [];
+  if (others.length) {
+    $('result-duplicates').textContent = `Also held as: ${others.map((other) => [other.title, other.source].filter(words).join(', ')).join('; ')}`;
+  }
+  $('result-credit').textContent = words(artwork.credit_line) || '';
+  const page = safePage(artwork.source_url);
+  if (page) {
+    $('result-page').href = page;
+    $('result-page').hidden = false;
+  }
+  if (save) remember(artwork, artist);
+  await showPicture(apiKey, artwork);
+}
+
+function showChoices(apiKey) {
+  clear();
+  say('Is it one of these?');
+  $('result-title').textContent = 'Close matches';
+  $('result-pick').hidden = false;
+  $('result-list').replaceChildren(
+    ...choices.map((candidate) => {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'choice';
+      button.append(text('b', candidate.title), text('span', ` · ${describe(candidate, candidate.artist)}`));
+      button.addEventListener('click', async () => {
+        clear();
+        say('Found it.');
+        $('back').hidden = false;
+        // Only a match is a recent scan: browsing the choices is not.
+        await showArtwork(candidate, candidate.artist, {}, apiKey, { save: false });
+      });
+      item.append(button);
+      return item;
+    }),
+  );
+  $('tips').hidden = false;
 }
 
 async function show(answer, apiKey) {
   clear();
   if (answer.status === 'match' && answer.artwork && typeof answer.artwork.title === 'string') {
-    const artwork = answer.artwork;
     say('Found it.');
-    $('result-title').textContent = artwork.title;
-    $('result-meta').textContent = describe(artwork, answer.artist);
-    $('result-credit').textContent = typeof artwork.credit_line === 'string' ? artwork.credit_line : '';
-    const page = safePage(artwork.source_url);
-    if (page) {
-      $('result-page').href = page;
-      $('result-page').hidden = false;
-    }
-    await showPicture(apiKey, artwork);
+    await showArtwork(answer.artwork, answer.artist, answer, apiKey);
     return;
   }
-  const candidates = Array.isArray(answer.candidates)
+  choices = Array.isArray(answer.candidates)
     ? answer.candidates.filter((candidate) => candidate && typeof candidate.title === 'string')
     : [];
-  if (answer.status === 'candidates' && candidates.length) {
-    say('Is it one of these?');
-    $('result-title').textContent = 'Close matches';
-    $('result-list').replaceChildren(
-      ...candidates.map((candidate) => {
-        const item = document.createElement('li');
-        item.append(text('b', candidate.title), text('span', ` · ${describe(candidate, candidate.artist)}`));
-        return item;
-      }),
-    );
-    $('tips').hidden = false;
+  if (answer.status === 'candidates' && choices.length) {
+    showChoices(apiKey);
     return;
   }
   say('No match.');
   $('result-title').textContent = 'No match';
   $('result-meta').textContent = 'Not found. The artwork may not be in ArtLens yet, or the photo was unclear.';
+  const nearest = answer.nearest;
+  if (nearest && words(nearest.title)) {
+    $('result-nearest').textContent = `Closest in ArtLens: ${nearest.title} · ${describe(nearest, nearest.artist)}. It may be a different work.`;
+    $('result-nearest').hidden = false;
+  }
   $('tips').hidden = false;
+}
+
+/** The last scans, newest first: titles only, never the photos. */
+function history() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(HISTORY) || '[]');
+    return Array.isArray(saved) ? saved.filter((entry) => entry && words(entry.title)).slice(0, HISTORY_SIZE) : [];
+  } catch {
+    return [];
+  }
+}
+
+function remember(artwork, artist) {
+  const entry = {
+    id: words(artwork.id),
+    title: artwork.title,
+    artist: artist && words(artist.name),
+    source: words(artwork.source),
+    at: new Date().toISOString(),
+  };
+  const rest = history().filter((old) => !entry.id || old.id !== entry.id);
+  localStorage.setItem(HISTORY, JSON.stringify([entry, ...rest].slice(0, HISTORY_SIZE)));
+  showHistory();
+}
+
+function showHistory() {
+  const entries = history();
+  $('recent').hidden = entries.length === 0;
+  $('history').replaceChildren(
+    ...entries.map((entry) => {
+      const item = document.createElement('li');
+      const by = [entry.artist, entry.source].filter(words).join(' · ');
+      item.append(text('b', entry.title));
+      if (by) item.append(text('span', ` · ${by}`));
+      return item;
+    }),
+  );
+}
+
+async function lookUp(photo) {
+  if (busy) return;
+  setBusy(true);
+  say('Looking…');
+  try {
+    const answer = await scan(photo);
+    await show(answer, localStorage.getItem(KEY));
+  } catch (error) {
+    $('result').hidden = true;
+    if (error instanceof ApiError && error.status === 0 && !navigator.onLine) {
+      waiting = photo;
+      say("No connection. The photo will be sent when you're back online.");
+      return;
+    }
+    say(error instanceof ApiError ? error.message : 'That photo could not be read. Try another.');
+  } finally {
+    setBusy(false);
+    // The connection may have come back while this scan was running.
+    if (waiting && navigator.onLine) setTimeout(onOnline);
+  }
+}
+
+/** True, with a message, while a photo taken offline is still waiting to be sent. */
+function holding() {
+  if (waiting) say("A photo is still waiting to be sent. It goes as soon as you're back online.");
+  return Boolean(waiting);
 }
 
 async function onPhoto() {
   const input = $('photo');
   const file = input.files && input.files[0];
   input.value = '';
-  if (!file) return;
-  input.disabled = true;
+  if (!file || busy || holding()) return;
+  let photo;
   try {
-    say('Looking…');
-    const photo = await shrink(file);
-    const answer = await scan(photo);
-    await show(answer, localStorage.getItem(KEY));
-  } catch (error) {
-    $('result').hidden = true;
-    say(error instanceof ApiError ? error.message : 'That photo could not be read. Try another.');
-  } finally {
-    input.disabled = false;
+    photo = await shrink(file);
+  } catch {
+    say('That photo could not be read. Try another.');
+    return;
   }
+  await lookUp(photo);
+}
+
+async function onShoot() {
+  if (busy || !stream || holding()) return;
+  let photo;
+  try {
+    photo = await capture();
+  } catch {
+    say('The camera is not ready yet. Try again.');
+    return;
+  }
+  await lookUp(photo);
+}
+
+function scanAnother() {
+  $('result').hidden = true;
+  say(stream ? READY_CAMERA : READY_PHOTO);
+  window.scrollTo({ top: 0 });
+}
+
+async function onVisibility() {
+  if (document.hidden) {
+    const was = wantCamera;
+    stopCamera();
+    wantCamera = was;
+  } else if (wantCamera && !stream) {
+    await startCamera();
+  }
+}
+
+function onOnline() {
+  if (!waiting || busy) return;
+  const photo = waiting;
+  waiting = null;
+  lookUp(photo);
 }
 
 async function start() {
   $('photo').addEventListener('change', onPhoto);
+  $('shoot').addEventListener('click', onShoot);
+  $('zoom').addEventListener('click', toggleZoom);
+  for (const button of document.querySelectorAll('[data-mode]')) button.addEventListener('click', () => setMode(button.dataset.mode));
+  $('again').addEventListener('click', scanAnother);
+  $('back').addEventListener('click', () => showChoices(localStorage.getItem(KEY)));
+  $('clear-history').addEventListener('click', () => {
+    localStorage.removeItem(HISTORY);
+    showHistory();
+  });
+  window.addEventListener('resize', placeFrame);
+  window.addEventListener('online', onOnline);
+  document.addEventListener('visibilitychange', onVisibility);
+  setMode(mode);
+  showHistory();
+  let ready = true;
   try {
     await key();
-    say('Ready. Tap Take a photo.');
+    say(READY_PHOTO);
   } catch (error) {
+    ready = false;
     say(error instanceof ApiError ? error.message : 'Something went wrong. Try again.');
   } finally {
     // Usable once sign-up is done; after a failed sign-up a photo tries again.
-    $('photo').disabled = false;
+    setBusy(false);
   }
+  if ((await startCamera()) && ready) say(READY_CAMERA);
 }
 
 document.addEventListener('DOMContentLoaded', start);
