@@ -30,17 +30,35 @@ const READY_CAMERA = 'Ready. Fit the artwork in the frame, then tap Scan.';
 const READY_PHOTO = 'Ready. Tap Take a photo.';
 
 const $ = (id) => document.getElementById(id);
+
+/** Optional settings and history: storage may be full or blocked (some private modes), which must
+ * never stop a scan. The scan key is not stored this way: without it nothing works, so its errors show. */
+function readOptional(name) {
+  try {
+    return localStorage.getItem(name);
+  } catch {
+    return null;
+  }
+}
+
+function writeOptional(name, value) {
+  try {
+    if (value === null) localStorage.removeItem(name);
+    else localStorage.setItem(name, value);
+  } catch {
+    // Not saved: the page keeps working, it just won't remember this.
+  }
+}
 let picture = null; // the current result image's blob URL, released when replaced
 let signingUp = null; // the sign-up in progress, shared so only one is ever sent
 let stream = null; // the live camera, while it runs
 let wantCamera = false; // whether to start the camera again when the page comes back
-let mode = Object.hasOwn(FRAMES, localStorage.getItem(MODE)) ? localStorage.getItem(MODE) : 'portrait';
+let mode = 'portrait'; // read from storage in start()
 let zoom = 1;
 let busy = false;
 let waiting = null; // a photo taken offline, sent when the connection is back
 let choices = []; // the close matches on screen, to go back to after picking one
 let starting = null; // the camera start in progress, shared so only one stream is ever opened
-let cameraRun = 0; // bumped on every stop, so a start that finishes after it is undone
 let shown = 0; // bumped on every new screen, so a late picture is dropped
 
 class ApiError extends Error {
@@ -160,7 +178,7 @@ function placeFrame() {
 
 function setMode(next) {
   mode = next;
-  localStorage.setItem(MODE, mode);
+  writeOptional(MODE, mode);
   for (const button of document.querySelectorAll('[data-mode]')) {
     button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
   }
@@ -203,7 +221,7 @@ function startCamera() {
 async function openCamera() {
   if (stream) return true;
   if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') return false;
-  const run = cameraRun;
+  wantCamera = true;
   const video = $('camera');
   let opened = null;
   try {
@@ -211,8 +229,9 @@ async function openCamera() {
       audio: false,
       video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
     });
-    // Stopped, or the page was hidden, while the camera was starting: never leave it on.
-    if (run !== cameraRun || document.hidden) {
+    // The page was hidden while the camera was starting: never leave it on. It starts again when
+    // the page is back, as wantCamera is still set.
+    if (document.hidden) {
       for (const track of opened.getTracks()) track.stop();
       return false;
     }
@@ -222,19 +241,19 @@ async function openCamera() {
   } catch {
     if (opened && opened !== stream) for (const track of opened.getTracks()) track.stop();
     stopCamera();
+    wantCamera = false; // refused or no camera: the photo picker is used, and it is not asked again
     return false;
   }
-  wantCamera = true;
   $('camera-view').hidden = false;
   $('pick').textContent = 'Choose a photo instead';
   $('pick').classList.add('secondary');
   placeFrame();
   setBusy(busy);
+  if ($('state').textContent === READY_PHOTO) say(READY_CAMERA);
   return true;
 }
 
 function stopCamera() {
-  cameraRun += 1;
   if (stream) for (const track of stream.getTracks()) track.stop();
   stream = null;
   $('camera').srcObject = null;
@@ -394,7 +413,7 @@ async function show(answer, apiKey) {
 /** The last scans, newest first: titles only, never the photos. */
 function history() {
   try {
-    const saved = JSON.parse(localStorage.getItem(HISTORY) || '[]');
+    const saved = JSON.parse(readOptional(HISTORY) || '[]');
     return Array.isArray(saved) ? saved.filter((entry) => entry && words(entry.title)).slice(0, HISTORY_SIZE) : [];
   } catch {
     return [];
@@ -410,7 +429,7 @@ function remember(artwork, artist) {
     at: new Date().toISOString(),
   };
   const rest = history().filter((old) => !entry.id || old.id !== entry.id);
-  localStorage.setItem(HISTORY, JSON.stringify([entry, ...rest].slice(0, HISTORY_SIZE)));
+  writeOptional(HISTORY, JSON.stringify([entry, ...rest].slice(0, HISTORY_SIZE)));
   showHistory();
 }
 
@@ -445,8 +464,6 @@ async function lookUp(photo) {
     say(error instanceof ApiError ? error.message : 'That photo could not be read. Try another.');
   } finally {
     setBusy(false);
-    // The connection may have come back while this scan was running.
-    if (waiting && navigator.onLine) setTimeout(onOnline);
   }
 }
 
@@ -491,9 +508,7 @@ function scanAnother() {
 
 async function onVisibility() {
   if (document.hidden) {
-    const was = wantCamera;
     stopCamera();
-    wantCamera = was;
   } else if (wantCamera && !stream) {
     await startCamera();
   }
@@ -514,13 +529,13 @@ async function start() {
   $('again').addEventListener('click', scanAnother);
   $('back').addEventListener('click', () => showChoices(localStorage.getItem(KEY)));
   $('clear-history').addEventListener('click', () => {
-    localStorage.removeItem(HISTORY);
+    writeOptional(HISTORY, null);
     showHistory();
   });
   window.addEventListener('resize', placeFrame);
   window.addEventListener('online', onOnline);
   document.addEventListener('visibilitychange', onVisibility);
-  setMode(mode);
+  setMode(Object.hasOwn(FRAMES, readOptional(MODE)) ? readOptional(MODE) : 'portrait');
   showHistory();
   let ready = true;
   try {

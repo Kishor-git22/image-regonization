@@ -490,10 +490,14 @@ test("going back before the picked choice's picture arrives never shows it over 
   await page.getByRole('button', { name: /Irises/ }).click();
   await expect.poll(() => asked).toBe(true);
   await page.getByRole('button', { name: 'Back to the choices' }).click();
+  const late = page.waitForResponse((response) => response.url().includes('/image'));
   release();
-  await page.waitForTimeout(300);
+  await late;
+  // Let the page finish handling the late picture before checking it was dropped.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))));
   await expect(page.locator('#result-title')).toHaveText('Close matches');
   await expect(page.locator('#result-image')).toBeHidden();
+  await expect(page.locator('#result-image')).not.toHaveAttribute('src', /blob:/);
 });
 
 test('a camera that finishes starting after the page is hidden is turned off', async ({ page }) => {
@@ -580,4 +584,103 @@ test('a photo taken offline waits and is sent once the connection is back', asyn
   await context.setOffline(false);
   await expect(page.getByRole('status')).toHaveText('Found it.');
   expect(api.scans).toHaveLength(1);
+  // The connection event again, with nothing waiting: no second scan.
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 50)));
+  expect(api.scans).toHaveLength(1);
+});
+
+/** Makes the page look hidden or shown, as when switching apps on the phone. */
+async function setHidden(page: Page, hidden: boolean) {
+  await page.evaluate((value) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+}
+
+test('switching away stops the camera, and coming back starts it again and scans', async ({ page }) => {
+  const api = await mockApi(page);
+  await fakeCamera(page);
+  await openScanner(page);
+  await expect(page.getByRole('status')).toHaveText(READY_CAMERA);
+  await setHidden(page, true);
+  expect(await page.evaluate(() => (document.getElementById('camera') as HTMLVideoElement).srcObject)).toBeNull();
+  await expect(page.locator('#shoot')).toBeDisabled();
+  await setHidden(page, false);
+  await expect(page.locator('#shoot')).toBeEnabled();
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Found it.');
+  expect(api.scans).toHaveLength(1);
+});
+
+test('hiding and showing the page while the camera starts opens only one camera, and keeps it', async ({ page }) => {
+  await mockApi(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as { calls: number; openCamera: () => void };
+    w.calls = 0;
+    navigator.mediaDevices.getUserMedia = () => {
+      w.calls += 1;
+      return new Promise((resolve) => {
+        w.openCamera = () => {
+          const canvas = document.createElement('canvas');
+          const context = canvas.getContext('2d')!;
+          const draw = () => {
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            requestAnimationFrame(draw);
+          };
+          draw();
+          resolve(canvas.captureStream(30));
+        };
+      });
+    };
+  });
+  await openScanner(page);
+  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { openCamera?: unknown }).openCamera)).toBe('function');
+  await setHidden(page, true);
+  await setHidden(page, false);
+  await page.evaluate(() => (window as unknown as { openCamera: () => void }).openCamera());
+  await expect(page.locator('#camera-view')).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText(READY_CAMERA);
+  expect(await page.evaluate(() => (window as unknown as { calls: number }).calls)).toBe(1);
+});
+
+test('tapping Scan before the camera shows a picture sends nothing and keeps Scan usable', async ({ page }) => {
+  const api = await mockApi(page);
+  await fakeCamera(page);
+  await openScanner(page);
+  await expect(page.getByRole('status')).toHaveText(READY_CAMERA);
+  await page.evaluate(() => Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', { configurable: true, get: () => 0 }));
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('The camera is not ready yet. Try again.');
+  expect(api.scans).toHaveLength(0);
+  await expect(page.locator('#shoot')).toBeEnabled();
+});
+
+test('a file that is not a picture is refused without a scan, and the button stays usable', async ({ page }) => {
+  const api = await mockApi(page);
+  await openScanner(page);
+  await page.locator('#photo').setInputFiles({ name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not an image') });
+  await expect(page.getByRole('status')).toHaveText('That photo could not be read. Try another.');
+  expect(api.scans).toHaveLength(0);
+  await expect(page.locator('#photo')).toBeEnabled();
+});
+
+test('blocked storage never stops the page or a scan', async ({ page }) => {
+  const api = await mockApi(page);
+  await page.addInitScript(() => {
+    const keep = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name: string, value: string) {
+      if (name === 'artlens.key' || name === 'artlens.install') return keep.call(this, name, value);
+      throw new DOMException('Storage is full', 'QuotaExceededError');
+    };
+  });
+  await fakeCamera(page);
+  const { errors } = await openScanner(page);
+  await expect(page.getByRole('status')).toHaveText(READY_CAMERA);
+  await page.getByRole('button', { name: 'Landscape' }).click();
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Found it.');
+  await expect(page.locator('#result-title')).toHaveText('Wheat Field with Cypresses');
+  expect(api.scans).toHaveLength(1);
+  expect(errors).toEqual([]);
 });
