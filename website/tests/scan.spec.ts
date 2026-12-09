@@ -274,3 +274,45 @@ test('the server the scanner calls is the one the security policy allows', () =>
   const csp: string = config.headers[0].headers.find((h: { key: string }) => h.key === 'Content-Security-Policy').value;
   expect(csp.split('; ').find((d) => d.startsWith('connect-src'))!.split(' ')).toContain(server);
 });
+
+for (const [name, reply] of [
+  ['a 404', { status: 404, headers: CORS, json: { detail: 'Artwork not found' } }],
+  ['a web page instead of a picture', { status: 200, headers: CORS, contentType: 'text/html', body: '<p>hi</p>' }],
+] as const) {
+  test(`the answer still shows, without a picture, when the picture comes back as ${name}`, async ({ page }) => {
+    await mockApi(page);
+    await page.route(`${API}/v1/artworks/**`, (route) => route.fulfill(reply));
+    await openScanner(page);
+    await takePhoto(page);
+    await expect(page.getByRole('status')).toHaveText('Found it.');
+    await expect(page.locator('#result-title')).toHaveText('Wheat Field with Cypresses');
+    await expect(page.locator('#result-image')).toBeHidden();
+    await expect(page.locator('#result-image')).not.toHaveAttribute('src', /blob:/);
+  });
+}
+
+test('a match whose id is not text shows the answer and asks for no picture', async ({ page }) => {
+  const api = await mockApi(page, { scanReplies: [{ ...MATCH, artwork: { ...MATCH.artwork, id: 42 } }] });
+  await openScanner(page);
+  await takePhoto(page);
+  await expect(page.locator('#result-title')).toHaveText('Wheat Field with Cypresses');
+  await expect(page.locator('#result-image')).toBeHidden();
+  expect(api.images).toHaveLength(0);
+});
+
+test('close matches with no usable title fall back to no match', async ({ page }) => {
+  await mockApi(page, { scanReplies: [{ status: 'candidates', confidence: 0.5, candidates: [null, { id: 'met:1' }, { title: 7 }] }] });
+  await openScanner(page);
+  await takePhoto(page);
+  await expect(page.locator('#result-title')).toHaveText('No match');
+  await expect(page.locator('#result-list li')).toHaveCount(0);
+  await expect(page.locator('#tips')).toBeVisible();
+});
+
+test('a sign-up answer without a key shows a plain error and saves nothing', async ({ page }) => {
+  await mockApi(page);
+  await page.route(`${API}/v1/register`, (route) => route.fulfill({ status: 201, headers: CORS, json: {} }));
+  await openScanner(page);
+  await expect(page.getByRole('status')).toHaveText('Something went wrong. Try again.');
+  expect(await page.evaluate(() => localStorage.getItem('artlens.key'))).toBeNull();
+});

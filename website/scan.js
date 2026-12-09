@@ -182,17 +182,18 @@ async function show(answer, apiKey) {
     await showPicture(apiKey, artwork);
     return;
   }
-  if (answer.status === 'candidates' && Array.isArray(answer.candidates) && answer.candidates.length) {
+  const candidates = Array.isArray(answer.candidates)
+    ? answer.candidates.filter((candidate) => candidate && typeof candidate.title === 'string')
+    : [];
+  if (answer.status === 'candidates' && candidates.length) {
     say('Is it one of these?');
     $('result-title').textContent = 'Close matches';
     $('result-list').replaceChildren(
-      ...answer.candidates
-        .filter((candidate) => candidate && typeof candidate.title === 'string')
-        .map((candidate) => {
-          const item = document.createElement('li');
-          item.append(text('b', candidate.title), text('span', ` · ${describe(candidate, candidate.artist)}`));
-          return item;
-        }),
+      ...candidates.map((candidate) => {
+        const item = document.createElement('li');
+        item.append(text('b', candidate.title), text('span', ` · ${describe(candidate, candidate.artist)}`));
+        return item;
+      }),
     );
     $('tips').hidden = false;
     return;
