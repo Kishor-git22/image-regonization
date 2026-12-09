@@ -45,6 +45,11 @@ async function mockApi(page: Page, setup: Partial<Api> = {}): Promise<Api> {
     }
     if (path.endsWith('/image')) {
       api.images.push(request);
+      // Like the server: only the widths it makes (thumbnails.ALLOWED_WIDTHS).
+      const width = new URL(request.url()).searchParams.get('w');
+      if (width !== null && !['300', '600', '1200'].includes(width)) {
+        return route.fulfill({ status: 422, headers: CORS, json: { detail: 'w must be one of [300, 600, 1200]' } });
+      }
       return route.fulfill({ status: 200, headers: CORS, contentType: 'image/png', body: PIXEL });
     }
     return route.fulfill({ status: 404, headers: CORS, json: { detail: 'Not Found' } });
@@ -111,7 +116,7 @@ test('a match shows the artwork as text with its picture, sent and fetched with 
   await expect(page.locator('#result-image')).toHaveAttribute('src', /^blob:/);
   expect(api.scans[0].headers()['x-api-key']).toBe('key-1');
   expect(api.images[0].headers()['x-api-key']).toBe('key-1');
-  expect(new URL(api.images[0].url()).search).toBe('?w=640');
+  expect(new URL(api.images[0].url()).search).toBe('?w=600');
   expect(errors).toEqual([]);
 });
 
@@ -315,4 +320,12 @@ test('a sign-up answer without a key shows a plain error and saves nothing', asy
   await openScanner(page);
   await expect(page.getByRole('status')).toHaveText('Something went wrong. Try again.');
   expect(await page.evaluate(() => localStorage.getItem('artlens.key'))).toBeNull();
+});
+
+test('the picture width the scanner asks for is one the server makes', () => {
+  const script = readFileSync(new URL('../scan.js', import.meta.url), 'utf8');
+  const server = readFileSync(new URL('../../backend/artlens_api/thumbnails.py', import.meta.url), 'utf8');
+  const width = script.match(/const PICTURE_WIDTH = (\d+);/)![1];
+  const allowed = server.match(/ALLOWED_WIDTHS = \(([^)]*)\)/)![1].split(',').map((w) => w.trim());
+  expect(allowed).toContain(width);
 });
