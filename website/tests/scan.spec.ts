@@ -1,4 +1,4 @@
-import { expect, type Page, type Request, test } from '@playwright/test';
+import { expect, type Page, type Request, type Route, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
 // The iPhone web scanner (#273). The ArtLens API is never called: every request to it is answered here.
@@ -231,7 +231,8 @@ test('the scanner page has the strict headers, allows only the ArtLens server, a
   expect(csp).toContain(`connect-src 'self' ${API};`);
   expect(csp).toContain("img-src 'self' blob: https://images.metmuseum.org;");
   expect(csp).toContain("script-src 'self';");
-  expect(response!.headers()['permissions-policy']).toContain('camera=()');
+  expect(response!.headers()['permissions-policy']).toContain('camera=(self)');
+  expect((await request.get('/')).headers()['permissions-policy']).toContain('camera=()');
   await expect(page.locator('#photo')).toHaveAttribute('capture', 'environment');
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/manifest.webmanifest');
   const manifest = await request.get('/manifest.webmanifest');
@@ -335,4 +336,384 @@ test('the picture width the scanner asks for is one the server makes', () => {
   const width = script.match(/const PICTURE_WIDTH = (\d+);/);
   expect(width, 'PICTURE_WIDTH not found in scan.js').not.toBeNull();
   expect(SERVER_WIDTHS, 'the server makes these widths').toContain(width![1]);
+});
+
+/** A stand-in back camera: a 1280×960 video of one colour. With deny, the camera is refused. */
+async function fakeCamera(page: Page, deny = false) {
+  await page.addInitScript((refuse) => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      if (refuse) throw new DOMException('Permission denied', 'NotAllowedError');
+      const canvas = document.createElement('canvas');
+      canvas.width = 1280;
+      canvas.height = 960;
+      const context = canvas.getContext('2d')!;
+      const draw = () => {
+        context.fillStyle = '#8a4b16';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        requestAnimationFrame(draw);
+      };
+      draw();
+      return canvas.captureStream(30);
+    };
+  }, deny);
+}
+
+/** The width and height of the JPEG sent in a scan. */
+async function sentSize(page: Page, scan: Request): Promise<[number, number]> {
+  const body = scan.postDataBuffer()!;
+  const start = body.indexOf(Buffer.from([0xff, 0xd8]));
+  return page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+    return [bitmap.width, bitmap.height] as [number, number];
+  }, body.subarray(start).toString('base64'));
+}
+
+const READY_CAMERA = 'Ready. Fit the artwork in the frame, then tap Scan.';
+
+test('with a camera, the scanner shows it live and sends only what is inside the portrait frame', async ({ page }) => {
+  const api = await mockApi(page);
+  await fakeCamera(page);
+  const { errors } = await openScanner(page);
+  await expect(page.getByRole('status')).toHaveText(READY_CAMERA);
+  await expect(page.locator('#camera-view')).toBeVisible();
+  await expect(page.locator('#hint')).toHaveText('Fit the tall artwork inside the frame');
+  await expect(page.locator('#pick')).toHaveText('Choose a photo instead');
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Found it.');
+  const [width, height] = await sentSize(page, api.scans[0]);
+  expect(Math.abs(width / height - 3 / 4)).toBeLessThan(0.02);
+  expect(api.scans[0].headers()['x-api-key']).toBe('key-1');
+  expect(errors).toEqual([]);
+});
+
+test('the landscape frame sends a wide crop, 2× zoom halves it, and the shape is kept for next time', async ({ page }) => {
+  const api = await mockApi(page);
+  await fakeCamera(page);
+  await openScanner(page);
+  await expect(page.getByRole('status')).toHaveText(READY_CAMERA);
+  await page.getByRole('button', { name: 'Landscape' }).click();
+  await expect(page.getByRole('button', { name: 'Landscape' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#hint')).toHaveText('Fit the wide artwork inside the frame');
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Found it.');
+  const [wide, high] = await sentSize(page, api.scans[0]);
+  expect(Math.abs(wide / high - 4 / 3)).toBeLessThan(0.02);
+
+  await page.getByRole('button', { name: 'Scan another' }).click();
+  await expect(page.locator('#result')).toBeHidden();
+  await page.getByRole('button', { name: '1×' }).click();
+  await expect(page.locator('#zoom')).toHaveText('2×');
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  await expect.poll(() => api.scans.length).toBe(2);
+  const [zoomedWide] = await sentSize(page, api.scans[1]);
+  expect(Math.abs(zoomedWide - wide / 2)).toBeLessThanOrEqual(2);
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Landscape' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a refused camera falls back to the photo picker', async ({ page }) => {
+  await mockApi(page);
+  await fakeCamera(page, true);
+  const { errors } = await openScanner(page);
+  await expect(page.getByRole('status')).toHaveText('Ready. Tap Take a photo.');
+  await expect(page.locator('#camera-view')).toBeHidden();
+  await expect(page.locator('#pick')).toHaveText('Take a photo');
+  await takePhoto(page);
+  await expect(page.getByRole('status')).toHaveText('Found it.');
+  expect(errors).toEqual([]);
+});
+
+test('a match shows the full result like the app: artist life, medium, about, other records', async ({ page }) => {
+  await mockApi(page, {
+    scanReplies: [
+      {
+        ...MATCH,
+        artwork: { ...MATCH.artwork, medium: 'Oil on canvas', dimensions: '73.2 × 93.4 cm' },
+        artist: { name: 'Vincent van Gogh', life: '1853–1890', nationality: 'Dutch', bio: 'Dutch painter' },
+        about: 'Painted in Saint-Rémy.\n\nText: The Met',
+        duplicates: [{ id: 'nga:1', title: 'Wheat Field with Cypresses', source: 'National Gallery' }, null],
+      },
+    ],
+  });
+  await openScanner(page);
+  await takePhoto(page);
+  await expect(page.locator('#result-meta')).toHaveText('Vincent van Gogh (1853–1890) · 1889 · The Met');
+  await expect(page.locator('#result-artist')).toHaveText('Dutch · Dutch painter');
+  await expect(page.locator('#result-medium')).toHaveText('Oil on canvas · 73.2 × 93.4 cm');
+  await expect(page.locator('#result-about')).toBeVisible();
+  await expect(page.locator('#result-about-text')).toHaveText('Painted in Saint-Rémy.\n\nText: The Met');
+  await expect(page.locator('#result-duplicates')).toHaveText('Also held as: Wheat Field with Cypresses, National Gallery');
+});
+
+test('picking a close match shows it with its picture, and Back returns to the choices', async ({ page }) => {
+  const api = await mockApi(page, {
+    scanReplies: [
+      {
+        status: 'candidates',
+        confidence: 0.5,
+        candidates: [
+          { id: 'met:1', title: 'Irises', date: '1890', source: 'The Met', artist: { name: 'Vincent van Gogh' } },
+          { id: 'met:2', title: 'Sunflowers', date: '1887', source: 'The Met', artist: { name: 'Vincent van Gogh' } },
+        ],
+      },
+    ],
+  });
+  await openScanner(page);
+  await takePhoto(page);
+  await expect(page.locator('#result-pick')).toHaveText('Tap the one in front of you.');
+  await page.getByRole('button', { name: /Sunflowers/ }).click();
+  await expect(page.locator('#result-title')).toHaveText('Sunflowers');
+  await expect(page.locator('#result-image')).toHaveAttribute('src', /^blob:/);
+  expect(new URL(api.images[0].url()).pathname).toBe('/v1/artworks/met%3A2/image');
+  await page.getByRole('button', { name: 'Back to the choices' }).click();
+  await expect(page.locator('#result-list li')).toHaveCount(2);
+  // Browsing the choices is not a recent scan.
+  await expect(page.locator('#recent')).toBeHidden();
+});
+
+test("going back before the picked choice's picture arrives never shows it over the choices", async ({ page }) => {
+  await mockApi(page, {
+    scanReplies: [{ status: 'candidates', confidence: 0.5, candidates: [{ id: 'met:1', title: 'Irises' }, { id: 'met:2', title: 'Sunflowers' }] }],
+  });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let asked = false;
+  await page.route(`${API}/v1/artworks/**`, async (route) => {
+    asked = true;
+    await held;
+    await route.fallback();
+  });
+  await openScanner(page);
+  await takePhoto(page);
+  await page.getByRole('button', { name: /Irises/ }).click();
+  await expect.poll(() => asked).toBe(true);
+  await page.getByRole('button', { name: 'Back to the choices' }).click();
+  const late = page.waitForResponse((response) => response.url().includes('/image'));
+  release();
+  await late;
+  // Let the page finish handling the late picture before checking it was dropped.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))));
+  await expect(page.locator('#result-title')).toHaveText('Close matches');
+  await expect(page.locator('#result-image')).toBeHidden();
+  await expect(page.locator('#result-image')).not.toHaveAttribute('src', /blob:/);
+});
+
+test('a camera that finishes starting after the page is hidden is turned off', async ({ page }) => {
+  await mockApi(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as { stopped: number; openCamera: () => void };
+    w.stopped = 0;
+    navigator.mediaDevices.getUserMedia = () =>
+      new Promise((resolve) => {
+        w.openCamera = () => {
+          const canvas = document.createElement('canvas');
+          const opened = canvas.captureStream(1);
+          canvas.getContext('2d')!.fillRect(0, 0, 1, 1);
+          for (const track of opened.getTracks()) {
+            const stop = track.stop.bind(track);
+            track.stop = () => {
+              w.stopped += 1;
+              stop();
+            };
+          }
+          resolve(opened);
+        };
+      });
+  });
+  await openScanner(page);
+  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { openCamera?: unknown }).openCamera)).toBe('function');
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    (window as unknown as { openCamera: () => void }).openCamera();
+  });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { stopped: number }).stopped)).toBeGreaterThan(0);
+  await expect(page.locator('#camera-view')).toBeHidden();
+});
+
+test('no match shows the closest artwork, marked as maybe a different work', async ({ page }) => {
+  await mockApi(page, {
+    scanReplies: [{ status: 'no_match', confidence: 0, nearest: { id: 'met:3', title: 'The Harvesters', date: '1565', source: 'The Met', artist: { name: 'Pieter Bruegel' } } }],
+  });
+  await openScanner(page);
+  await takePhoto(page);
+  await expect(page.locator('#result-nearest')).toHaveText('Closest in ArtLens: The Harvesters · Pieter Bruegel · 1565 · The Met. It may be a different work.');
+});
+
+test('recent scans keep the last 20 titles, never the photos, survive a reload, and can be cleared', async ({ page }) => {
+  await mockApi(page);
+  await page.addInitScript(() => {
+    if (localStorage.getItem('artlens.history')) return;
+    const old = Array.from({ length: 25 }, (_, i) => ({ id: `met:${i}`, title: `Old ${i}`, artist: null, source: 'The Met' }));
+    localStorage.setItem('artlens.history', JSON.stringify([{ title: '<img src=x onerror=alert(1)>' }, 'junk', ...old]));
+  });
+  await openScanner(page);
+  await expect(page.locator('#history li')).toHaveCount(20);
+  await expect(page.locator('#history li').first()).toHaveText('<img src=x onerror=alert(1)>');
+  await expect(page.locator('#recent img')).toHaveCount(0);
+  await takePhoto(page);
+  await expect(page.getByRole('status')).toHaveText('Found it.');
+  await page.reload();
+  await expect(page.locator('#history li').first()).toHaveText('Wheat Field with Cypresses · Vincent van Gogh · The Met');
+  await expect(page.locator('#history li')).toHaveCount(20);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('artlens.history')!));
+  expect(Object.keys(saved[0]).sort()).toEqual(['artist', 'at', 'id', 'source', 'title']);
+  await page.getByRole('button', { name: 'Clear recent scans' }).click();
+  await expect(page.locator('#recent')).toBeHidden();
+  expect(await page.evaluate(() => localStorage.getItem('artlens.history'))).toBeNull();
+});
+
+test('a photo taken offline waits and is sent once the connection is back', async ({ page, context }) => {
+  const api = await mockApi(page);
+  await openScanner(page);
+  await expect(page.getByRole('status')).toHaveText('Ready. Tap Take a photo.');
+  const shot = await photo(page);
+  // Stand-in routes answer even offline, so the scan fails here as it would with no network.
+  const offline = (route: Route) => route.abort('internetdisconnected');
+  await page.route(`${API}/v1/scan`, offline);
+  await context.setOffline(true);
+  await page.locator('#photo').setInputFiles({ name: 'IMG_0002.jpg', mimeType: 'image/jpeg', buffer: shot });
+  await expect(page.getByRole('status')).toHaveText("No connection. The photo will be sent when you're back online.");
+  expect(api.scans).toHaveLength(0);
+  // A second photo while one is waiting is refused, so the first is never lost.
+  await page.locator('#photo').setInputFiles({ name: 'IMG_0003.jpg', mimeType: 'image/jpeg', buffer: shot });
+  await expect(page.getByRole('status')).toHaveText("A photo is still waiting to be sent. It goes as soon as you're back online.");
+  await page.unroute(`${API}/v1/scan`, offline);
+  await context.setOffline(false);
+  await expect(page.getByRole('status')).toHaveText('Found it.');
+  expect(api.scans).toHaveLength(1);
+  // The connection event again, with nothing waiting: no second scan.
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 50)));
+  expect(api.scans).toHaveLength(1);
+});
+
+/** Makes the page look hidden or shown, as when switching apps on the phone. */
+async function setHidden(page: Page, hidden: boolean) {
+  await page.evaluate((value) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+}
+
+test('switching away stops the camera, and coming back starts it again and scans', async ({ page }) => {
+  const api = await mockApi(page);
+  await fakeCamera(page);
+  await openScanner(page);
+  await expect(page.getByRole('status')).toHaveText(READY_CAMERA);
+  await setHidden(page, true);
+  expect(await page.evaluate(() => (document.getElementById('camera') as HTMLVideoElement).srcObject)).toBeNull();
+  await expect(page.locator('#shoot')).toBeDisabled();
+  await setHidden(page, false);
+  await expect(page.locator('#shoot')).toBeEnabled();
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Found it.');
+  expect(api.scans).toHaveLength(1);
+});
+
+test('hiding and showing the page while the camera starts opens only one camera, and keeps it', async ({ page }) => {
+  await mockApi(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as { calls: number; openCamera: () => void };
+    w.calls = 0;
+    navigator.mediaDevices.getUserMedia = () => {
+      w.calls += 1;
+      return new Promise((resolve) => {
+        w.openCamera = () => {
+          const canvas = document.createElement('canvas');
+          const context = canvas.getContext('2d')!;
+          const draw = () => {
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            requestAnimationFrame(draw);
+          };
+          draw();
+          resolve(canvas.captureStream(30));
+        };
+      });
+    };
+  });
+  await openScanner(page);
+  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { openCamera?: unknown }).openCamera)).toBe('function');
+  await setHidden(page, true);
+  await setHidden(page, false);
+  await page.evaluate(() => (window as unknown as { openCamera: () => void }).openCamera());
+  await expect(page.locator('#camera-view')).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText(READY_CAMERA);
+  expect(await page.evaluate(() => (window as unknown as { calls: number }).calls)).toBe(1);
+});
+
+test('tapping Scan before the camera shows a picture sends nothing and keeps Scan usable', async ({ page }) => {
+  const api = await mockApi(page);
+  await fakeCamera(page);
+  await openScanner(page);
+  await expect(page.getByRole('status')).toHaveText(READY_CAMERA);
+  await page.evaluate(() => Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', { configurable: true, get: () => 0 }));
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('The camera is not ready yet. Try again.');
+  expect(api.scans).toHaveLength(0);
+  await expect(page.locator('#shoot')).toBeEnabled();
+});
+
+test('a file that is not a picture is refused without a scan, and the button stays usable', async ({ page }) => {
+  const api = await mockApi(page);
+  await openScanner(page);
+  await page.locator('#photo').setInputFiles({ name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not an image') });
+  await expect(page.getByRole('status')).toHaveText('That photo could not be read. Try another.');
+  expect(api.scans).toHaveLength(0);
+  await expect(page.locator('#photo')).toBeEnabled();
+});
+
+test('blocked storage never stops the page or a scan', async ({ page }) => {
+  const api = await mockApi(page);
+  await page.addInitScript(() => {
+    const keep = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name: string, value: string) {
+      if (name === 'artlens.key' || name === 'artlens.install') return keep.call(this, name, value);
+      throw new DOMException('Storage is full', 'QuotaExceededError');
+    };
+  });
+  await fakeCamera(page);
+  const { errors } = await openScanner(page);
+  await expect(page.getByRole('status')).toHaveText(READY_CAMERA);
+  await page.getByRole('button', { name: 'Landscape' }).click();
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Found it.');
+  await expect(page.locator('#result-title')).toHaveText('Wheat Field with Cypresses');
+  expect(api.scans).toHaveLength(1);
+  expect(errors).toEqual([]);
+});
+
+test('the connection coming back while the queued photo is being sent sends it once, and nothing is lost', async ({ page, context }) => {
+  const api = await mockApi(page);
+  await openScanner(page);
+  await expect(page.getByRole('status')).toHaveText('Ready. Tap Take a photo.');
+  const shot = await photo(page);
+  const offline = (route: Route) => route.abort('internetdisconnected');
+  await page.route(`${API}/v1/scan`, offline);
+  await context.setOffline(true);
+  await page.locator('#photo').setInputFiles({ name: 'IMG_0004.jpg', mimeType: 'image/jpeg', buffer: shot });
+  await expect(page.getByRole('status')).toHaveText("No connection. The photo will be sent when you're back online.");
+  await page.unroute(`${API}/v1/scan`, offline);
+
+  // Hold the retry open, so the page is busy sending when the connection event fires again.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let sending = 0;
+  await page.route(`${API}/v1/scan`, async (route) => {
+    sending += 1;
+    await held;
+    await route.fallback();
+  });
+  await context.setOffline(false);
+  await expect.poll(() => sending).toBe(1);
+  await expect(page.getByRole('status')).toHaveText('Looking…');
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.locator('#photo').setInputFiles({ name: 'IMG_0005.jpg', mimeType: 'image/jpeg', buffer: shot });
+  release();
+  await expect(page.getByRole('status')).toHaveText('Found it.');
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
+  expect(sending).toBe(1);
+  expect(api.scans).toHaveLength(1);
 });

@@ -24,7 +24,23 @@
     </header>
 
     <main class="wrap section">
-      <label class="button shutter" for="photo">Take a photo</label>
+      <section id="camera-view" class="camera" aria-label="Camera" hidden>
+        <div class="viewfinder">
+          <video id="camera" playsinline muted autoplay></video>
+          <div id="frame" class="frame" aria-hidden="true"></div>
+        </div>
+        <p id="hint" class="hint"></p>
+        <div class="camera-controls">
+          <div class="toggles" role="group" aria-label="Frame shape">
+            <button type="button" class="toggle" data-mode="portrait" aria-pressed="true">Portrait</button>
+            <button type="button" class="toggle" data-mode="landscape" aria-pressed="false">Landscape</button>
+          </div>
+          <button type="button" id="zoom" class="toggle" aria-pressed="false" title="Zoom">1×</button>
+        </div>
+        <button type="button" id="shoot" class="button shutter" disabled>Scan</button>
+      </section>
+
+      <label id="pick" class="button shutter" for="photo">Take a photo</label>
       <input id="photo" type="file" accept="image/*" capture="environment" class="visually-hidden" disabled />
       <p id="state" class="count" role="status" aria-live="polite">Getting ready…</p>
 
@@ -32,15 +48,34 @@
         <img id="result-image" alt="" hidden />
         <h2 id="result-title"></h2>
         <p id="result-meta"></p>
+        <p id="result-artist" class="hint"></p>
+        <p id="result-medium"></p>
+        <div id="result-about" hidden>
+          <h3>About</h3>
+          <p id="result-about-text" class="about"></p>
+        </div>
+        <p id="result-duplicates" class="hint"></p>
         <p id="result-credit" class="hint"></p>
         <p><a id="result-page" target="_blank" rel="noopener noreferrer" hidden>See it on the museum's website</a></p>
+        <p id="result-pick" class="hint" hidden>Tap the one in front of you.</p>
         <ul id="result-list" class="choices"></ul>
+        <p id="result-nearest" class="hint" hidden></p>
         <ul id="tips" class="steps" hidden>
           <li>Step back a little so the whole artwork fits</li>
           <li>Fill the frame with the artwork, not the wall</li>
           <li>Step aside from glare and reflections</li>
           <li>Hold the phone straight and steady</li>
         </ul>
+        <p class="result-actions">
+          <button type="button" id="back" class="button secondary" hidden>Back to the choices</button>
+          <button type="button" id="again" class="button">Scan another</button>
+        </p>
+      </section>
+
+      <section id="recent" class="recent" hidden>
+        <h2>Recent scans</h2>
+        <ul id="history" class="history"></ul>
+        <button type="button" id="clear-history" class="button secondary">Clear recent scans</button>
       </section>
 
       <section class="install">
