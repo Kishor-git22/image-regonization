@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.38.0](https://github.com/Kishor-git22/image-regonization/compare/v1.37.0...v1.38.0) (2026-12-09)
+
+
+### Features
+
+* **web:** iPhone web scanner at /scan, with CORS for the site only ([4420e04](https://github.com/Kishor-git22/image-regonization/commit/4420e049e43ba576cee6b75edd9d3bdb6bab1ce0))
+
+
+### Bug Fixes
+
+* **web:** no empty close-match list; stronger CORS and scanner tests, per review ([1287ad9](https://github.com/Kishor-git22/image-regonization/commit/1287ad91b4d7d00bdfccdd54d66bbb7b72461677))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([c779816](https://github.com/Kishor-git22/image-regonization/commit/c77981674c28ed209bd0c85dd3bf0534282db7fb))
+
 ## [1.37.0](https://github.com/Kishor-git22/image-regonization/compare/v1.36.0...v1.37.0) (2026-12-09)
 
 
