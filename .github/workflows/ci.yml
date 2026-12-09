@@ -186,7 +186,7 @@ jobs:
               --exclude '**/__tests__/**' \
               --metrics=off \
               --error \
-              backend ai .github/scripts mobile/App.tsx mobile/src website/app.js
+              backend ai .github/scripts mobile/App.tsx mobile/src website/app.js website/scan.js
 
   test:
     name: "4 · Tests"

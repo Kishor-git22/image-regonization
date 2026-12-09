@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const config = JSON.parse(await readFile(join(root, 'vercel.json'), 'utf8'));
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.apk': 'application/octet-stream' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.apk': 'application/octet-stream', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const port = Number(process.env.PORT || 4173);
 
 function headersFor(path) {
@@ -22,7 +22,9 @@ function headersFor(path) {
 
 createServer(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
-  const file = normalize(join(root, path === '/' ? 'index.html' : path));
+  // Like Vercel's cleanUrls: /scan serves scan.html.
+  const clean = path === '/' ? 'index.html' : extname(path) ? path : `${path}.html`;
+  const file = normalize(join(root, clean));
   const type = types[extname(file)];
   if (!file.startsWith(root) || file.includes('node_modules') || file.includes('tests') || !type) {
     response.writeHead(404).end();

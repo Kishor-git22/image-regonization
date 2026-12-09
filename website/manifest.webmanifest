@@ -1,0 +1,11 @@
+{
+  "name": "ArtLens",
+  "short_name": "ArtLens",
+  "description": "Point your phone at a painting and ArtLens tells you what it is.",
+  "start_url": "/scan",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#16130f",
+  "theme_color": "#16130f",
+  "icons": [{ "src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}

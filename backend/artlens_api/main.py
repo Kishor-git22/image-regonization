@@ -32,6 +32,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from PIL import Image
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from starlette.datastructures import MutableHeaders
+from starlette.middleware.cors import CORSMiddleware
 
 from artlens_api import activity, catalog, galleries, keys, thumbnails, uploads
 from artlens_api.config import Settings, get_settings
@@ -206,6 +207,42 @@ async def log_activity(request: Request, call_next):
         raise
     activity.record(request, response.status_code, started)
     return response
+
+
+class BrowserAccess:
+    """CORS for the websites in CORS_ORIGINS only (the iPhone web scanner, #273). Off when empty.
+
+    Outermost, so refusals (413, 429) carry the header too and the page can show them. Exact
+    origins, no credentials (the key travels in X-API-Key, never a cookie), only the methods and
+    headers the scanner uses. Built from the settings on first use, so tests can override them.
+    """
+
+    def __init__(self, app):
+        self.app = app
+        self.built: dict[tuple[str, ...], CORSMiddleware] = {}
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        settings = scope["app"].dependency_overrides.get(get_settings, get_settings)()
+        origins = tuple(settings.cors_origin_list)
+        if not origins:
+            await self.app(scope, receive, send)
+            return
+        if origins not in self.built:
+            self.built[origins] = CORSMiddleware(
+                self.app,
+                allow_origins=list(origins),
+                allow_methods=["GET", "POST"],
+                allow_headers=["X-API-Key", "X-Install-Id"],
+                allow_credentials=False,
+                max_age=600,
+            )
+        await self.built[origins](scope, receive, send)
+
+
+app.add_middleware(BrowserAccess)
 
 
 def find_key(ai_settings: AiSettings, digest: str) -> int | None:
