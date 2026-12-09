@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.40.0](https://github.com/Kishor-git22/image-regonization/compare/v1.39.0...v1.40.0) (2026-12-09)
+
+
+### Features
+
+* **ios:** Download for iPhone (advanced): unsigned .ipa for AltStore/SideStore ([39349d8](https://github.com/Kishor-git22/image-regonization/commit/39349d8e69eeb91a126daeea97f7a8a0174432d3))
+
+
+### Bug Fixes
+
+* **ios:** check the server and plain-http setting the app is built with; stricter tests, per review ([d752e0a](https://github.com/Kishor-git22/image-regonization/commit/d752e0a818fba4b01c70da5596580674a3670c95))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([c1afcfe](https://github.com/Kishor-git22/image-regonization/commit/c1afcfe11a255faab0ccd5c6d68b820ed181e8b6))
+
 ## [1.39.0](https://github.com/Kishor-git22/image-regonization/compare/v1.38.1...v1.39.0) (2026-12-09)
 
 
