@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.39.0](https://github.com/Kishor-git22/image-regonization/compare/v1.38.1...v1.39.0) (2026-12-09)
+
+
+### Features
+
+* **web:** scanner works like the app: live camera, frames, full result, history ([a056de8](https://github.com/Kishor-git22/image-regonization/commit/a056de8f7f73e7af8bcaca3158bb94a1110b3284))
+
+
+### Bug Fixes
+
+* **web:** scanner survives blocked storage and app switching; tests per review ([216d1bf](https://github.com/Kishor-git22/image-regonization/commit/216d1bff22db1bc877dc4116982f9e0578b32738))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([5a36eb3](https://github.com/Kishor-git22/image-regonization/commit/5a36eb3e70f30ec57dc40ae8fad304e2c6c61765))
+
 ## [1.38.1](https://github.com/Kishor-git22/image-regonization/compare/v1.38.0...v1.38.1) (2026-12-09)
 
 
