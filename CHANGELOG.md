@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.43.0](https://github.com/Kishor-git22/image-regonization/compare/v1.42.0...v1.43.0) (2026-12-10)
+
+
+### Features
+
+* **web:** App status link to the Better Stack status page; uptime monitor notes ([aecd509](https://github.com/Kishor-git22/image-regonization/commit/aecd509e821f9df9ee1e3a8e5db370b4b924611f))
+* **web:** App status link to the Better Stack status page; uptime monitor notes ([56c6b97](https://github.com/Kishor-git22/image-regonization/commit/56c6b971e8aed45657901a769bfd8f0fd7ca746d))
+
+
+### Bug Fixes
+
+* **web:** address review on the status link test and uptime notes ([45deb4f](https://github.com/Kishor-git22/image-regonization/commit/45deb4fb953db2eafa91699d92708de1f939d7d7))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([49fbc29](https://github.com/Kishor-git22/image-regonization/commit/49fbc29c2132b1bb2ad8997cce1d0d84a93710eb))
+
 ## [1.42.0](https://github.com/Kishor-git22/image-regonization/compare/v1.41.0...v1.42.0) (2026-12-10)
 
 
