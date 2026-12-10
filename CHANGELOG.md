@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.46.0](https://github.com/Kishor-git22/image-regonization/compare/v1.45.0...v1.46.0) (2026-12-10)
+
+
+### Features
+
+* **web:** team dashboard and self-hosted Swagger for team members ([db387fa](https://github.com/Kishor-git22/image-regonization/commit/db387fa01d070e5883d67bcfcd04dba6d8930f69))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([ca7e3b2](https://github.com/Kishor-git22/image-regonization/commit/ca7e3b2f479983a9db89af557ab7a0a734e43b28))
+
 ## [1.45.0](https://github.com/Kishor-git22/image-regonization/compare/v1.44.0...v1.45.0) (2026-12-10)
 
 
