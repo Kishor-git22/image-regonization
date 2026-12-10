@@ -4,9 +4,11 @@
   "type": "module",
   "description": "The ArtLens website (#273): a static page deployed on Vercel. Playwright is for tests only.",
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "vendor": "cp node_modules/swagger-ui-dist/{swagger-ui-bundle.js,swagger-ui.css,LICENSE,NOTICE} vendor/swagger-ui/"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2"
+    "@playwright/test": "1.65.2",
+    "swagger-ui-dist": "5.36.0"
   }
 }
