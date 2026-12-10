@@ -1,0 +1,201 @@
+"""What the read-only team endpoints (#304) show, read from the activity log (data/logs/api.log*).
+
+Only allow-listed fields leave this module: never the IP address or the phone's model, and the
+install id is cut to its first 8 characters (enough to follow one phone, not to be one). Reading
+is bounded: at most the log and its backups (activity.LOG_BACKUPS), and lines that do not look
+like the activity log's are skipped.
+"""
+
+import re
+import statistics
+import threading
+import time
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from artlens_api import activity
+
+LINE = re.compile(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) (.+)")
+FIELD = re.compile(r'(\w+)=(?:"([^"]*)"|(\S+))')
+INSTALL_SHOWN = 8
+MAX_ROWS = 500
+# Parsed lines are reused while no log file changed, and for at most CACHE_SECONDS, so a busy
+# dashboard does not re-read ~20 MB of log on every request.
+CACHE_SECONDS = 5
+_cache: dict = {"stamp": None, "until": 0.0, "entries": []}
+_cache_lock = threading.Lock()
+WINDOWS = {"24h": timedelta(hours=24), "7d": timedelta(days=7)}
+
+
+def log_files(data_dir: Path) -> list[Path]:
+    """The activity log and its backups, oldest first."""
+    base = data_dir / activity.LOG_FILE
+    backups = [base.with_name(f"{base.name}.{n}") for n in range(activity.LOG_BACKUPS, 0, -1)]
+    return [path for path in [*backups, base] if path.is_file()]
+
+
+def parse(line: str) -> dict | None:
+    """One activity log line as {"at": datetime, field: value}, or None if it is not one."""
+    match = LINE.fullmatch(line.rstrip("\n"))
+    if not match:
+        return None
+    try:
+        at = datetime.strptime(match[1], "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
+    fields = {m[1]: m[2] if m[2] is not None else m[3] for m in FIELD.finditer(match[2])}
+    if not fields:
+        return None
+    return {"at": at, **fields}
+
+
+def _stamp(files: list[Path]) -> tuple:
+    stamp = []
+    for path in files:
+        try:
+            info = path.stat()
+        except OSError:
+            continue
+        stamp.append((str(path), info.st_mtime_ns, info.st_size))
+    return tuple(stamp)
+
+
+def entries(data_dir: Path) -> list[dict]:
+    """Every activity log line, oldest first. A file that rotates away mid-read is skipped."""
+    files = log_files(data_dir)
+    stamp, now = _stamp(files), time.monotonic()
+    with _cache_lock:
+        if _cache["stamp"] == stamp and _cache["until"] > now:
+            return _cache["entries"]
+        found = []
+        for path in files:
+            try:
+                with path.open(encoding="utf-8", errors="replace") as handle:
+                    found += [entry for entry in map(parse, handle) if entry is not None]
+            except OSError:
+                continue
+        _cache.update(stamp=stamp, until=now + CACHE_SECONDS, entries=found)
+        return found
+
+
+def clear_cache() -> None:
+    with _cache_lock:
+        _cache.update(stamp=None, until=0.0, entries=[])
+
+
+def _int(value: str | None) -> int | None:
+    return int(value) if value and value.isdigit() else None
+
+
+def _install(value: str | None) -> str | None:
+    return value[:INSTALL_SHOWN] if value and value != "unknown" else None
+
+
+def _kind(entry: dict) -> str:
+    return entry.get("path", "other") if entry["event"] == "error" else entry["event"]
+
+
+def _requests(log: list[dict]) -> list[dict]:
+    """The app's request lines: not the device=new announcements, and not the team dashboard's
+    own reads (event or path "team"), so they never count as calls or active installs."""
+    return [entry for entry in log if "event" in entry and _kind(entry) != "team"]
+
+
+def scans(
+    log: list[dict],
+    since: date | None = None,
+    until: date | None = None,
+    result: str | None = None,
+    app: str | None = None,
+    limit: int = 100,
+) -> list[dict]:
+    """Scans, newest first: matched, unmatched and failed ones, with the allowed fields only."""
+    rows = []
+    for entry in reversed(_requests(log)):
+        if _kind(entry) != "scan":
+            continue
+        outcome = entry.get("result", "error") if entry["event"] == "scan" else "error"
+        day = entry["at"].date()
+        if (since and day < since) or (until and day > until) or (result and outcome != result):
+            continue
+        if app and entry.get("app") != app:
+            continue
+        rows.append(
+            {
+                "at": entry["at"].isoformat(),
+                "result": outcome,
+                "artwork": entry.get("artwork") if entry.get("artwork") not in (None, "-") else None,
+                "reason": entry.get("reason"),
+                "status": _int(entry.get("status")),
+                "ms": _int(entry.get("ms")),
+                "stages": entry.get("stages") if entry.get("stages") not in (None, "-") else None,
+                "app": entry.get("app") if entry.get("app") != "unknown" else None,
+                "install": _install(entry.get("install")),
+            }
+        )
+        if len(rows) >= min(limit, MAX_ROWS):
+            break
+    return rows
+
+
+def _percentile(values: list[int], share: float) -> int | None:
+    if not values:
+        return None
+    if len(values) == 1:
+        return values[0]
+    return round(statistics.quantiles(values, n=100, method="inclusive")[round(share * 100) - 1])
+
+
+def calls(log: list[dict], window: str, now: datetime) -> list[dict]:
+    """Per kind of request (scan, image, other) in the window: calls, errors by reason, p50/p95 ms."""
+    start = now - WINDOWS[window]
+    kinds: dict[str, dict] = {}
+    for entry in _requests(log):
+        if entry["at"] < start:
+            continue
+        kind = kinds.setdefault(_kind(entry), {"calls": 0, "errors": {}, "ms": []})
+        kind["calls"] += 1
+        if entry["event"] == "error":
+            reason = entry.get("reason", "server error")
+            kind["errors"][reason] = kind["errors"].get(reason, 0) + 1
+        ms = _int(entry.get("ms"))
+        if ms is not None:
+            kind["ms"].append(ms)
+    return [
+        {
+            "endpoint": name,
+            "calls": data["calls"],
+            "errors": sum(data["errors"].values()),
+            "errors_by_reason": dict(sorted(data["errors"].items())),
+            "p50_ms": _percentile(data["ms"], 0.5),
+            "p95_ms": _percentile(data["ms"], 0.95),
+        }
+        for name, data in sorted(kinds.items())
+    ]
+
+
+def devices(log: list[dict], now: datetime, days: int = 30) -> dict:
+    """New installs per day for the last `days` days, and installs seen in the last 24 h and 7 d.
+
+    The API announces a device (device=new) the first time each process sees it, so the same
+    install is announced again after a restart or by another worker. Each install is counted
+    once, on its earliest announcement in the log."""
+    first_day = (now - timedelta(days=days - 1)).date()
+    per_day = {first_day + timedelta(days=n): 0 for n in range(days)}
+    first_seen: dict[str, date] = {}
+    for entry in log:  # oldest first
+        install = entry.get("install")
+        if entry.get("device") == "new" and _install(install) and install not in first_seen:
+            first_seen[install] = entry["at"].date()
+    for day in first_seen.values():
+        if day in per_day:
+            per_day[day] += 1
+
+    def active(since: datetime) -> int:
+        return len({_install(e.get("install")) for e in _requests(log) if e["at"] >= since} - {None})
+
+    return {
+        "new_installs": [{"date": day.isoformat(), "count": count} for day, count in per_day.items()],
+        "active_24h": active(now - WINDOWS["24h"]),
+        "active_7d": active(now - WINDOWS["7d"]),
+    }

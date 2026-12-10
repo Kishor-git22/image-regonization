@@ -8,6 +8,7 @@ import threading
 import time
 from collections.abc import Iterator
 from contextlib import asynccontextmanager, contextmanager
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 import psycopg
@@ -34,7 +35,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 from starlette.datastructures import MutableHeaders
 from starlette.middleware.cors import CORSMiddleware
 
-from artlens_api import activity, catalog, galleries, keys, thumbnails, uploads
+from artlens_api import activity, catalog, galleries, keys, team, thumbnails, uploads
 from artlens_api.config import Settings, get_settings
 from artlens_api.health import CHECK_ERRORS, CHECKS
 from artlens_api.ratelimit import RateLimitUnavailable, allow
@@ -235,7 +236,7 @@ class BrowserAccess:
                 self.app,
                 allow_origins=list(origins),
                 allow_methods=["GET", "POST"],
-                allow_headers=["X-API-Key", "X-Install-Id"],
+                allow_headers=["X-API-Key", "X-Install-Id", "X-Team-Key"],
                 allow_credentials=False,
                 max_age=600,
             )
@@ -320,6 +321,44 @@ def limited_read(api_key: ApiKeyDep, clients: ClientsDep) -> str:
 
 
 ReadKeyDep = Annotated[str, Depends(limited_read)]
+
+# Team reads (#304) per team key a minute: a dashboard refresh is a handful of calls.
+TEAM_READS_PER_MINUTE = 120
+TEAM_LOOKUP = "SELECT id FROM team_keys WHERE key_hash = %s AND revoked_at IS NULL"
+
+
+def find_team_key(ai_settings: AiSettings, digest: str) -> int | None:
+    with catalog_connection(ai_settings) as connection:
+        row = connection.execute(TEAM_LOOKUP, (digest,)).fetchone()
+    return row[0] if row else None
+
+
+def require_team_key(request: Request, clients: ClientsDep, x_team_key: Annotated[str | None, Header()] = None) -> int:
+    """The request's X-Team-Key must be an active team key (#304). Deny by default: install and
+    gallery keys live in another table and never pass. Only the header is read, never the URL."""
+    caller = lookup_bucket(request)
+
+    def before_lookup() -> None:
+        if not allow(clients["valkey"], f"key-lookup-ip:{caller}", KEY_LOOKUPS_PER_MINUTE):
+            raise HTTPException(status_code=429, detail="Too many requests. Try again shortly.")
+
+    try:
+        found = keys.key_id(
+            x_team_key or "", lambda digest: find_team_key(clients["ai"], digest), before_lookup, team=True
+        )
+    except keys.TooManyLookups as exc:
+        raise HTTPException(status_code=429, detail="Too many requests. Try again shortly.") from exc
+    except psycopg.Error as exc:
+        logger.warning("key store unavailable: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Service unavailable. Try again shortly.") from exc
+    if found is None:
+        raise HTTPException(status_code=401, detail="Invalid or missing team key")
+    if not allow(clients["valkey"], f"team:{found}", TEAM_READS_PER_MINUTE):
+        raise HTTPException(status_code=429, detail="Too many requests. Try again shortly.")
+    return found
+
+
+TeamKeyDep = Annotated[int, Depends(require_team_key)]
 
 
 def catalog_connection(ai_settings: AiSettings):
@@ -706,6 +745,39 @@ def artwork_image(
 
 
 MAX_ID = 2**63 - 1
+
+
+@app.get("/v1/team/scans")
+def team_scans(
+    _: TeamKeyDep,
+    clients: ClientsDep,
+    since: date | None = None,
+    until: date | None = None,
+    result: Annotated[Literal["match", "candidates", "no_match", "error"] | None, Query()] = None,
+    app_version: Annotated[str | None, Query(alias="app", pattern=r"^[0-9A-Za-z.+-]{1,20}$")] = None,
+    limit: Annotated[int, Query(ge=1, le=team.MAX_ROWS)] = 100,
+) -> dict:
+    """Recent scans from the activity log, newest first (team only). No IPs or phone models."""
+    log = team.entries(clients["ai"].data_dir)
+    return {"scans": team.scans(log, since, until, result, app_version, limit)}
+
+
+@app.get("/v1/team/calls")
+def team_calls(_: TeamKeyDep, clients: ClientsDep, window: Literal["24h", "7d"] = "24h") -> dict:
+    """Calls, errors by reason and p50/p95 time per kind of request (team only)."""
+    return {"window": window, "calls": team.calls(team.entries(clients["ai"].data_dir), window, datetime.now())}
+
+
+@app.get("/v1/team/devices")
+def team_devices(_: TeamKeyDep, clients: ClientsDep) -> dict:
+    """New installs per day for 30 days, and installs active in the last 24 h and 7 d (team only)."""
+    return team.devices(team.entries(clients["ai"].data_dir), datetime.now())
+
+
+@app.get("/v1/team/openapi.json", include_in_schema=False)
+def team_openapi(_: TeamKeyDep) -> JSONResponse:
+    """The API's OpenAPI document, for team members only (the public /openapi.json stays off)."""
+    return JSONResponse(app.openapi())
 
 
 @app.get("/v1/galleries")

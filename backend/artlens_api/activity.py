@@ -110,6 +110,8 @@ def _event(request: Request) -> str:
         return "scan"
     if path.startswith("/v1/artworks/"):
         return "image"
+    if path.startswith("/v1/team/"):
+        return "team"  # the team dashboard's own reads, kept out of the app's figures (#304)
     return "other"
 
 

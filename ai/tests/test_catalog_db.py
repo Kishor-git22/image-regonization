@@ -65,6 +65,7 @@ def test_migrations_apply_once(settings):
             "006_api_keys.sql",
             "007_gallery_keys.sql",
             "008_one_install_key.sql",
+            "009_team_keys.sql",
         ]
         assert migrate(connection) == []
 

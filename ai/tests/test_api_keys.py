@@ -165,3 +165,85 @@ def test_the_cli_lists_each_keys_gallery(cli, monkeypatch, capsys):
     cli("list")
     lines = capsys.readouterr().out.splitlines()
     assert "gallery 3" in lines[0] and "scan only" in lines[1]
+
+
+# ---------- team keys (#304) ----------
+
+
+@pytest.mark.parametrize("label", ["", "x" * 101, "Priya\nforged"])
+def test_a_bad_team_label_is_refused_before_anything_is_stored(label):
+    class NoDatabase:
+        def execute(self, *_):
+            pytest.fail("stored")
+
+    with pytest.raises(ValueError):
+        api_keys.create_team_key(NoDatabase(), label)
+
+
+@integration
+def test_create_list_and_revoke_a_team_key():
+    with connect(Settings()) as connection:
+        key_id, key = api_keys.create_team_key(connection, "  Priya  ")
+        try:
+            stored = connection.execute("SELECT label, key_hash FROM team_keys WHERE id = %s", (key_id,)).fetchone()
+            assert stored == ("Priya", api_keys.hash_key(key))  # the key itself is never stored
+            # A team key is not an install key: it is in its own table only.
+            assert connection.execute("SELECT 1 FROM api_keys WHERE key_hash = %s", (stored[1],)).fetchone() is None
+            listed = {row["id"]: row for row in api_keys.list_team_keys(connection)}
+            assert listed[key_id]["revoked_at"] is None and "key_hash" not in listed[key_id]
+            assert api_keys.revoke_team_key(connection, key_id) is True
+            assert api_keys.revoke_team_key(connection, key_id) is False
+        finally:
+            connection.execute("DELETE FROM team_keys WHERE id = %s", (key_id,))
+            connection.commit()
+
+
+@integration
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "INSERT INTO team_keys (label, key_hash) VALUES ('x', repeat('a', 64))",
+        "UPDATE team_keys SET revoked_at = NULL",
+        "DELETE FROM team_keys",
+    ],
+)
+def test_the_api_role_can_read_team_keys_but_never_make_or_change_them(statement):
+    settings = Settings()
+    with connect(settings, user=settings.api_postgres_user, password=settings.api_postgres_password) as connection:
+        connection.execute("SELECT id FROM team_keys LIMIT 1")
+        with pytest.raises(Exception, match="permission denied"):
+            connection.execute(statement)
+
+
+def test_the_cli_makes_lists_and_revokes_team_keys(cli, monkeypatch, capsys):
+    from datetime import datetime
+
+    monkeypatch.setattr(api_keys, "create_team_key", lambda _c, label: (4, "secret"))
+    cli("team", "create", "--label", "Priya")
+    assert "Team key 4 (Priya). Copy it now" in capsys.readouterr().out
+    made = datetime(2026, 12, 10)
+    rows = [
+        {"id": 4, "label": "Priya", "created_at": made, "revoked_at": None},
+        {"id": 5, "label": "Arun", "created_at": made, "revoked_at": datetime(2026, 12, 11, 9, 30)},
+    ]
+    monkeypatch.setattr(api_keys, "list_team_keys", lambda _c: rows)
+    cli("team", "list")
+    out = capsys.readouterr().out
+    lines = out.splitlines()
+    assert lines[0].split() == ["4", "Priya", "created", "2026-12-10", "active"]
+    assert lines[1].split() == ["5", "Arun", "created", "2026-12-10", "revoked", "2026-12-11", "09:30"]
+    assert "secret" not in out and "key_hash" not in out and api_keys.hash_key("secret") not in out
+    monkeypatch.setattr(api_keys, "revoke_team_key", lambda _c, key_id: key_id == 4)
+    cli("team", "revoke", "4")
+    assert capsys.readouterr().out.strip() == "Revoked."
+    cli("team", "revoke", "5")
+    assert capsys.readouterr().out.strip() == "No active team key with that id."
+
+
+def test_the_cli_says_why_no_team_key_was_made(cli, monkeypatch):
+    def refuse(*_):
+        raise ValueError("the label is 1 to 100 characters")
+
+    monkeypatch.setattr(api_keys, "create_team_key", refuse)
+    with pytest.raises(SystemExit, match=r"Not created: the label is 1 to 100 characters\."):
+        cli("team", "create", "--label", "x")
