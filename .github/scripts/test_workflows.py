@@ -227,3 +227,84 @@ def test_ci_status_fails_when_lint_or_the_security_scan_did_not_pass():
     step = load(ROOT / ".github" / "workflows" / "ci.yml")["jobs"]["ci-status"]["steps"][0]
     assert step["env"]["ALWAYS"] == "${{ needs.quality.result }} ${{ needs.security.result }}"
     assert '[ "$r" != "success" ]' in step["run"]
+
+
+CI = ROOT / ".github" / "workflows" / "ci.yml"
+
+
+def test_claude_no_longer_reviews_pull_requests():
+    assert not (ROOT / ".github" / "workflows" / "claude-review.yml").exists()
+    for path in WORKFLOWS:
+        assert "anthropics/" not in path.read_text(), path.name
+
+
+def test_the_sonarcloud_scan_is_secretless_pinned_and_needs_a_passing_ci():
+    job = load(CI)["jobs"]["sonarcloud"]
+    assert job["permissions"] == {"contents": "read", "id-token": "write"}
+    assert "needs.ci-status.result == 'success'" in job["if"]
+    assert "github.event.pull_request.head.repo.full_name == github.repository" in job["if"]
+    assert "secrets." not in str(job)
+    uses = [str(step.get("uses", "")) for step in job["steps"]]
+    login = next(i for i, u in enumerate(uses) if u.startswith("SonarSource/sonarqube-auth-action@"))
+    scan = next(i for i, u in enumerate(uses) if u.startswith("SonarSource/sonarqube-scan-action@"))
+    assert login < scan
+    assert re.fullmatch(r"SonarSource/sonarqube-auth-action@[0-9a-f]{40}", uses[login])
+    assert re.fullmatch(r"SonarSource/sonarqube-scan-action@[0-9a-f]{40}", uses[scan])
+    assert all(step["with"]["persist-credentials"] is False for step in checkouts(job))
+
+
+def test_sonarcloud_stays_advisory():
+    assert "sonarcloud" not in needs_of(load(CI)["jobs"]["ci-status"])
+
+
+def test_the_coverage_reports_sonarcloud_reads_are_uploaded():
+    jobs = load(CI)["jobs"]
+    uploads = {
+        step["with"]["name"]: step["with"]["path"]
+        for name in ("coverage", "mobile")
+        for step in jobs[name]["steps"]
+        if str(step.get("uses", "")).startswith("actions/upload-artifact@")
+    }
+    assert uploads["coverage-python"] == "coverage.xml"
+    assert uploads["coverage-mobile"] == "mobile/coverage/lcov.info"
+    props = (ROOT / "sonar-project.properties").read_text()
+    assert "sonar.python.coverage.reportPaths=coverage.xml" in props
+    assert "sonar.javascript.lcov.reportPaths=mobile/coverage/lcov.info" in props
+
+
+def test_mobile_coverage_paths_are_made_repo_relative_before_upload():
+    steps = load(CI)["jobs"]["mobile"]["steps"]
+    names = [step.get("name") for step in steps]
+    fix = names.index("Make coverage paths repo-relative")
+    assert "s#^SF:#SF:mobile/#" in steps[fix]["run"]
+    assert fix < names.index("Upload coverage for SonarCloud")
+
+
+def test_the_coverage_merge_uses_the_locked_install_not_uv_run():
+    step = next(
+        s for s in load(CI)["jobs"]["coverage"]["steps"] if s.get("name") == "Merge coverage and check the threshold"
+    )
+    assert "uv run" not in step["run"]
+    assert ".venv/bin/coverage xml -o coverage.xml" in step["run"]
+
+
+def test_the_sonarcloud_summary_is_advisory_least_privilege_and_same_repo_only():
+    jobs = load(CI)["jobs"]
+    job = jobs["sonarcloud-review"]
+    assert job["name"] == "7 · SonarCloud summary"
+    assert job["permissions"] == {"contents": "read", "pull-requests": "write"}
+    assert "sonarcloud" in needs_of(job)
+    assert "needs.sonarcloud.result == 'success'" in job["if"]
+    assert "github.event.pull_request.head.repo.full_name == github.repository" in job["if"]
+    assert "sonarcloud-review" not in needs_of(jobs["ci-status"])
+    assert all(step["with"]["persist-credentials"] is False for step in checkouts(job))
+    run = next(step for step in job["steps"] if step.get("name") == "Post the SonarCloud summary")
+    assert run["run"] == "python3 .github/scripts/sonar_review.py"
+    assert run["env"]["SHA"] == "${{ github.event.pull_request.head.sha }}"
+
+
+def test_the_sonarcloud_summary_needs_no_app_and_no_stored_secret():
+    job = load(CI)["jobs"]["sonarcloud-review"]
+    assert "secrets." not in str(job)
+    assert "create-github-app-token" not in str(job)
+    assert "SONAR_REVIEW_APP" not in CI.read_text()

@@ -11,6 +11,10 @@ name: CI
 #   5 Coverage: full runs only. Merges the modules' coverage and checks the threshold in
 #               pyproject.toml.
 #   CI status:  the single required check for branch protection.
+#   6 SonarCloud: after CI status passes, static analysis and the coverage reports go to
+#               SonarCloud (sonar-project.properties). Advisory: not part of CI status.
+#   7 SonarCloud summary: posts the result as one PR comment (gate, coverage, security,
+#               issues), not a review. Advisory as well.
 # On the self-hosted Mac runner (see "Where jobs run" below), Docker is Colima.
 # The tests start their own data services, named and numbered per runner (artlens-ci-1 on 15433,
 # 16380, 16333; artlens-ci-2 ten ports up; ...), so runners testing side by side never clash and
@@ -337,6 +341,19 @@ jobs:
       - name: Tests (coverage threshold in package.json)
         if: ${{ !cancelled() }}
         run: npm test -- --ci
+      # Jest writes paths relative to mobile/; SonarCloud reads them from the repo root.
+      - name: Make coverage paths repo-relative
+        if: ${{ !cancelled() && hashFiles('mobile/coverage/lcov.info') != '' }}
+        run: sed -i.bak 's#^SF:#SF:mobile/#' coverage/lcov.info && rm coverage/lcov.info.bak
+      - name: Upload coverage for SonarCloud
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-mobile
+          path: mobile/coverage/lcov.info
+          retention-days: 7
+          if-no-files-found: warn
+          overwrite: true
       # The app's own runtime packages. Moderate findings in Expo's build tooling are reported
       # in the PR; high and critical ones fail the build.
       - name: Dependency audit
@@ -392,17 +409,19 @@ jobs:
         with:
           name: coverage-parts
 
-      # Fails below fail_under in pyproject.toml.
+      # Fails below fail_under in pyproject.toml. Calls the coverage that `uv sync --locked`
+      # installed: `uv run` could re-resolve or build packages first.
       - name: Merge coverage and check the threshold
         run: |
-          uv run coverage combine
+          .venv/bin/coverage combine
           {
             echo "### Test coverage"
             echo
-            uv run coverage report --format=markdown
+            .venv/bin/coverage report --format=markdown
           } >> "$GITHUB_STEP_SUMMARY"
-          uv run coverage report
-          uv run coverage html
+          .venv/bin/coverage report
+          .venv/bin/coverage html
+          .venv/bin/coverage xml -o coverage.xml
 
       - name: Upload coverage report
         if: ${{ !cancelled() }}
@@ -412,6 +431,16 @@ jobs:
           path: htmlcov/
           retention-days: 14
           if-no-files-found: warn
+
+      - name: Upload coverage for SonarCloud
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-python
+          path: coverage.xml
+          retention-days: 7
+          if-no-files-found: warn
+          overwrite: true
 
   # Single required check for branch protection; skipped jobs count as passing. It needs every
   # stage (not just the last) because GitHub treats a skipped job as passed: after an early
@@ -442,3 +471,67 @@ jobs:
               echo "One or more CI jobs failed."; exit 1
             fi
           done
+
+  # Advisory: runs only after CI status passed, and is not one of its needs. Secretless: the job
+  # trades GitHub's OIDC token for a 30-minute token scoped to this project, so no token is stored.
+  # Pull requests from forks get no OIDC token, so the job is skipped there.
+  sonarcloud:
+    name: "6 · SonarCloud"
+    needs: [changes, ci-status]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.ci-status.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ${{ (needs.changes.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history, so SonarCloud can tell new code from old.
+          fetch-depth: 0
+          persist-credentials: false
+      # Each report exists only when its job ran (Python on full runs, mobile when it changed).
+      - name: Download Python coverage
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-python
+      - name: Download mobile coverage
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-mobile
+          path: mobile/coverage
+      - name: SonarCloud login (OIDC)
+        uses: SonarSource/sonarqube-auth-action@a0aa643acde4162396015b4f12536c1b9c4aab82 # v1.1.0
+        with:
+          project-key: Kishor-git22_image-regonization
+      - name: SonarCloud scan
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+
+  # Advisory, like the scan: posts SonarCloud's result as one PR comment, edited in place on
+  # each push (gate, coverage, security, open issues; .github/scripts/sonar_review.py). A comment,
+  # not a review, so nothing appears under Reviewers. Reads SonarCloud's public API, so it needs
+  # no secret. Same-repo PRs only, as the scan.
+  sonarcloud-review:
+    name: "7 · SonarCloud summary"
+    needs: [changes, sonarcloud]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.sonarcloud.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ${{ (needs.changes.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Post the SonarCloud summary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 .github/scripts/sonar_review.py
