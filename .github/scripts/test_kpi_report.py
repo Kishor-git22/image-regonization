@@ -711,6 +711,8 @@ def test_the_dashboard_json_is_written_with_the_report(tmp_path):
     files = kpi.build(kpi.load_settings(REAL_SETTINGS), _raw(), root, NOW)
     data = json.loads(files[root / "website" / "data" / "kpi.json"])
     assert set(data) == {"generated", "speed", "recognition", "tests", "releases"}
+    assert data["generated"] == NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", data["generated"])
     assert data["recognition"][-1] == {
         "date": "2026-11-12", "recall_overall": 0.73, "p50_ms": 30.0, "p95_ms": 78.0, "stage": "",
     }  # fmt: skip
