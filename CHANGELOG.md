@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.45.0](https://github.com/Kishor-git22/image-regonization/compare/v1.44.0...v1.45.0) (2026-12-10)
+
+
+### Features
+
+* **api:** team keys and read-only team endpoints for scans, calls, devices and the API spec ([f2610a0](https://github.com/Kishor-git22/image-regonization/commit/f2610a0c2f832f9e118c521fc597f053190debc5))
+
+
+### Bug Fixes
+
+* **api:** own lookup budget for team keys; count each install once; review tests ([75e4523](https://github.com/Kishor-git22/image-regonization/commit/75e4523a93f8472af44188d511cd911efa79a83b))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([32c1446](https://github.com/Kishor-git22/image-regonization/commit/32c144666b1efb1027be408487ac82c628b245a4))
+
 ## [1.44.0](https://github.com/Kishor-git22/image-regonization/compare/v1.43.0...v1.44.0) (2026-12-10)
 
 
