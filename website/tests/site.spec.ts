@@ -336,3 +336,10 @@ test('fits a phone screen without sideways scrolling', async ({ page }, info) =>
   const columns = await page.locator('#grid').evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length);
   expect(columns).toBe(2);
 });
+
+test('the footer links to the public status page, opened safely', async ({ page }) => {
+  await page.goto('/');
+  const status = page.getByRole('contentinfo').getByRole('link', { name: 'App status' });
+  await expect(status).toHaveAttribute('href', 'https://artlens.betteruptime.com/');
+  await expect(status).toHaveAttribute('rel', 'noopener noreferrer');
+});
