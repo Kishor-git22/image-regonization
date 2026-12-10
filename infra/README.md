@@ -51,3 +51,11 @@ bash infra/runner-keepalive.sh
 
 It sets `KeepAlive` (restart whenever it exits) and `ThrottleInterval` 30 s on every runner's plist and reloads the ones it changed, one after another. **Run it while the runners are idle:** reloading a runner ends any job it is running. Running it again changes nothing, except that it loads any runner that isn't loaded. `./svc.sh stop` still stops a runner.
 
+
+## Uptime monitor (Better Stack, free)
+
+- **Monitor:** Better Stack Uptime checks `GET /status` on the InstaBox API every 3 minutes from Asia and Europe (30 s timeout, so a slow wake is not an outage) and emails the owner when the API is unreachable, times out or returns an error. A `degraded` answer (HTTP 200) is not detected: that needs a keyword check, which is paid. The checks should also keep InstaBox from going to sleep (not yet measured).
+- **Status page:** <https://artlens.betteruptime.com/>, linked from the website footer. It shows only "ArtLens API" and its uptime, never the server's address.
+- `/status` is public and says only `ok` or `degraded`; `/health` (with the details) stays local-only.
+- Nothing about Better Stack is in this repo: no token, no account id. Change the monitor in the Better Stack dashboard (Monitors → ArtLens API → Configure).
+- If the API moves (for example off InstaBox), update the monitor's URL there and the API address in `website/vercel.json` here.
