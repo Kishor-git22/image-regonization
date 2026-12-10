@@ -1,8 +1,9 @@
+from pathlib import Path
+
 import pytest
 import sonar_review as sr
 
-PATCH = "@@ -1,2 +1,3 @@\n line one\n-old\n+new two\n+new three\n@@ -10 +11,2 @@\n ctx\n+added"
-FILES = [{"filename": "backend/app.py", "patch": PATCH}, {"filename": "img.png"}]
+APP = "artlens-sonarcloud[bot]"
 
 
 def issue(key="AX1", path="backend/app.py", line=2, **extra):
@@ -10,24 +11,12 @@ def issue(key="AX1", path="backend/app.py", line=2, **extra):
         "key": key,
         "component": f"{sr.PROJECT}:{path}",
         "line": line,
-        "pr": 7,
         "type": "VULNERABILITY",
         "severity": "MAJOR",
         "rule": "py:S1",
         "message": "Bad",
         **extra,
     }
-
-
-APP = "artlens-sonarcloud[bot]"
-
-
-def bot_comment(cid, key, login=sr.ACTIONS_BOT):
-    return {"id": cid, "user": {"login": login}, "body": sr.ISSUE_MARKER.format(key=key) + "\nx"}
-
-
-def test_commentable_lines_are_the_right_side_of_each_hunk():
-    assert sr.commentable_lines(FILES) == {"backend/app.py": {1, 2, 3, 11, 12}, "img.png": set()}
 
 
 @pytest.mark.parametrize(
@@ -48,48 +37,56 @@ def test_long_text_is_cut():
     assert len(sr.clean("x" * 1000)) == sr.TEXT_LIMIT
 
 
-def test_issues_on_changed_lines_become_comments_the_rest_go_to_the_summary():
-    on_diff, off_diff, no_line = issue("A1", line=12), issue("A2", line=50), issue("A3", line=None)
-    new, elsewhere, stale = sr.plan_comments([on_diff, off_diff, no_line], sr.commentable_lines(FILES), [])
-    assert [(c["path"], c["line"], c["side"]) for c in new] == [("backend/app.py", 12, "RIGHT")]
-    assert sr.ISSUE_MARKER.format(key="A1") in new[0]["body"]
-    assert elsewhere == [off_diff, no_line]
-    assert stale == []
-
-
-def test_an_issue_already_commented_is_not_posted_again_and_fixed_ones_are_removed():
-    existing = [
-        bot_comment(1, "A1"),
-        bot_comment(2, "GONE"),
-        {"id": 3, "user": {"login": "someone"}, "body": sr.ISSUE_MARKER.format(key="GONE")},
-    ]
-    new, _, stale = sr.plan_comments([issue("A1")], sr.commentable_lines(FILES), existing)
-    assert new == []
-    assert stale == [2]  # only the bot's own comments are ever deleted
-
-
-def test_a_malformed_issue_key_is_refused():
-    with pytest.raises(ValueError):
-        sr.issue_comment(issue("bad key -->"))
-
-
-def test_issue_links_go_to_sonarcloud_only():
-    body = sr.issue_comment(issue("A1", message="see [x](https://evil.example)"))
-    links = [part.split(")")[0] for part in body.split("](")[1:]]
-    assert links == ["https://sonarcloud.io/project/issues?id=Kishor-git22_image-regonization&pullRequest=7&open=A1"]
-
-
 @pytest.mark.parametrize(
-    ("gate", "issues", "hotspots", "event"),
+    ("key", "expected"),
     [
-        ("OK", [], [], "APPROVE"),
-        ("ERROR", [], [], "REQUEST_CHANGES"),
-        ("OK", [issue()], [], "REQUEST_CHANGES"),
-        ("OK", [], [{"key": "H1"}], "REQUEST_CHANGES"),
+        ("AX1", "https://sonarcloud.io/project/issues?id=Kishor-git22_image-regonization&pullRequest=7&open=AX1"),
+        ("bad key -->", "https://sonarcloud.io/project/issues?id=Kishor-git22_image-regonization&pullRequest=7"),
     ],
 )
-def test_approve_only_when_the_gate_passed_and_nothing_is_open(gate, issues, hotspots, event):
-    assert sr.decide({"status": gate}, issues, hotspots) == event
+def test_issue_links_go_to_sonarcloud_only_and_malformed_keys_are_dropped(key, expected):
+    assert sr.issue_link(7, key) == expected
+
+
+def comment(cid, login, body):
+    return {"id": cid, "user": {"login": login}, "body": body}
+
+
+def test_the_job_finds_its_own_summary_comment_to_edit_in_place():
+    comments = [
+        comment(1, "a-person", sr.MARKER),  # someone quoting the marker is not ours
+        comment(2, sr.ACTIONS_BOT, "another bot message"),
+        comment(3, sr.ACTIONS_BOT, sr.MARKER + "\nold summary"),
+    ]
+    assert sr.own_summary(comments) == 3
+    assert sr.own_summary(comments[:2]) is None
+
+
+def review(rid, state, login, body=None):
+    return {"id": rid, "state": state, "user": {"login": login}, "body": sr.MARKER + "\nx" if body is None else body}
+
+
+def test_reviews_from_the_earlier_version_are_dismissed_and_nothing_else():
+    reviews = [
+        review(1, "APPROVED", sr.ACTIONS_BOT),
+        review(2, "APPROVED", APP),
+        review(3, "CHANGES_REQUESTED", APP),
+        review(4, "DISMISSED", APP),  # already gone
+        review(5, "APPROVED", "a-person"),  # people's reviews are never touched
+        review(6, "APPROVED", APP, body="no marker"),
+    ]
+    assert sr.old_reviews(reviews) == [1, 2, 3]
+
+
+def test_inline_issue_comments_from_the_earlier_version_are_removed_and_nothing_else():
+    marker = "<!-- sonarcloud-issue:AX1 -->\nx"
+    comments = [
+        comment(1, APP, marker),
+        comment(2, sr.ACTIONS_BOT, marker),
+        comment(3, "a-person", marker),
+        comment(4, APP, "no marker"),
+    ]
+    assert sr.old_inline_comments(comments) == [1, 2]
 
 
 MEASURES = {
@@ -107,7 +104,7 @@ MEASURES = {
 }
 
 
-def test_summary_shows_gate_coverage_and_security():
+def test_summary_shows_gate_coverage_security_and_every_issue():
     gate = {
         "status": "ERROR",
         "conditions": [
@@ -137,7 +134,6 @@ def test_summary_shows_gate_coverage_and_security():
         gate,
         MEASURES,
         files,
-        [issue("A2", line=50)],
         [issue("A1"), issue("A2", line=50)],
         [hotspot],
         "https://github.com/o/r/actions/runs/1",
@@ -153,12 +149,20 @@ def test_summary_shows_gate_coverage_and_security():
     assert "| Vulnerabilities | 1 | 4 |" in text
     assert "| Security hotspots | 1 (0.0% reviewed) | 9 |" in text
     assert "HIGH: a\\.py:3: Check this" in text and "hotspots=H1" in text
-    assert "**Open issues: 2** (1 as comments on the changed lines)" in text
+    assert "**Open issues: 2**" in text
+    assert "MAJOR VULNERABILITY: backend/app\\.py:50: Bad ([open](" in text and "open=A2" in text
     assert "[HTML report from CI (artifact `coverage-report`)](https://github.com/o/r/actions/runs/1)" in text
 
 
+def test_a_long_issue_list_is_cut_with_a_count():
+    issues = [issue(f"K{n}") for n in range(sr.ISSUE_LIMIT + 3)]
+    text = sr.summary(7, {"status": "ERROR"}, {}, [], issues, [], "")
+    assert text.count("([open](") == sr.ISSUE_LIMIT
+    assert "… and 3 more in SonarCloud" in text
+
+
 def test_summary_without_data_says_na_and_links_no_foreign_run():
-    text = sr.summary(7, {"status": "OK"}, {}, [], [], [], [], "https://evil.example/run")
+    text = sr.summary(7, {"status": "OK"}, {}, [], [], [], "https://evil.example/run")
     assert "Quality Gate passed ✅" in text
     assert "**n/a**" in text and "| Security rating | **n/a** | n/a |" in text
     assert "evil.example" not in text
@@ -171,34 +175,7 @@ def test_only_sonarcloud_and_github_are_called():
         sr.call("http://sonarcloud.io/api/x")
 
 
-def test_the_app_replaces_the_old_bots_comments_and_keeps_its_own():
-    existing = [bot_comment(1, "A1", APP), bot_comment(2, "A2"), bot_comment(3, "GONE", APP)]
-    new, _, stale = sr.plan_comments([issue("A1"), issue("A2", line=3)], sr.commentable_lines(FILES), existing, APP)
-    assert [sr.ISSUE_MARKER.format(key="A2") in c["body"] for c in new] == [True]  # reposted by the app
-    assert sorted(stale) == [2, 3]  # the old bot's copy, and the fixed issue
-
-
-def review(rid, state, login=APP, body=None):
-    return {"id": rid, "state": state, "user": {"login": login}, "body": sr.MARKER + "\nx" if body is None else body}
-
-
-def test_every_earlier_sonarcloud_review_is_dismissed_and_only_the_newest_stays():
-    reviews = [
-        review(1, "APPROVED", sr.ACTIONS_BOT),  # the review posted before the app existed
-        review(2, "CHANGES_REQUESTED"),
-        review(3, "DISMISSED"),  # already gone
-        review(4, "APPROVED", "a-person"),  # people's reviews are never touched
-        review(5, "APPROVED", body="no marker"),
-        review(6, "APPROVED"),  # the one just posted
-    ]
-    assert sr.earlier_reviews(reviews, APP, keep=6) == [1, 2]
-
-
-@pytest.mark.parametrize("login", ["artlens-sonarcloud[bot]", "github-actions[bot]"])
-def test_valid_bot_logins(login):
-    assert sr.BOT_SHAPE.fullmatch(login)
-
-
-@pytest.mark.parametrize("login", ["someone", "x[bot] y", "", "Evil[bot]"])
-def test_other_logins_are_refused(login):
-    assert not sr.BOT_SHAPE.fullmatch(login)
+def test_the_job_never_approves_or_requests_changes():
+    text = Path(sr.__file__).read_text(encoding="utf-8")
+    assert '"event": "APPROVE"' not in text and "REQUEST_CHANGES" not in text
+    assert '/reviews", token, "POST"' not in text

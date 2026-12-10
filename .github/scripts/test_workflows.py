@@ -288,34 +288,23 @@ def test_the_coverage_merge_uses_the_locked_install_not_uv_run():
     assert ".venv/bin/coverage xml -o coverage.xml" in step["run"]
 
 
-def test_the_sonarcloud_review_is_advisory_least_privilege_and_same_repo_only():
+def test_the_sonarcloud_summary_is_advisory_least_privilege_and_same_repo_only():
     jobs = load(CI)["jobs"]
     job = jobs["sonarcloud-review"]
+    assert job["name"] == "7 · SonarCloud summary"
     assert job["permissions"] == {"contents": "read", "pull-requests": "write"}
     assert "sonarcloud" in needs_of(job)
     assert "needs.sonarcloud.result == 'success'" in job["if"]
     assert "github.event.pull_request.head.repo.full_name == github.repository" in job["if"]
     assert "sonarcloud-review" not in needs_of(jobs["ci-status"])
     assert all(step["with"]["persist-credentials"] is False for step in checkouts(job))
-    run = next(step for step in job["steps"] if step.get("name") == "Post the SonarCloud review")
+    run = next(step for step in job["steps"] if step.get("name") == "Post the SonarCloud summary")
     assert run["run"] == "python3 .github/scripts/sonar_review.py"
     assert run["env"]["SHA"] == "${{ github.event.pull_request.head.sha }}"
 
 
-def test_the_sonarcloud_review_posts_as_the_repos_own_app_with_a_narrow_token():
-    steps = load(CI)["jobs"]["sonarcloud-review"]["steps"]
-    app = next(step for step in steps if step.get("id") == "app")
-    assert re.fullmatch(r"actions/create-github-app-token@[0-9a-f]{40}", app["uses"])
-    assert app["if"] == "${{ vars.SONAR_REVIEW_APP_ID != '' }}"
-    assert app["with"]["repositories"] == "${{ github.event.repository.name }}"
-    perms = {k: v for k, v in app["with"].items() if k.startswith("permission-")}
-    assert perms == {"permission-pull-requests": "write"}
-    # The private key is used by the token step only; the script gets the short-lived token.
-    for step in steps:
-        uses_key = "secrets.SONAR_REVIEW_APP_KEY" in str(step)
-        assert uses_key == (step is app), step.get("name")
-    assert "secrets." not in str([s for s in steps if s is not app])
-    run = next(step for step in steps if step.get("name") == "Post the SonarCloud review")
-    token_source = run["env"]["GH_TOKEN"]
-    assert "steps.app.outputs.token" in token_source and token_source.endswith("|| github.token }}")
-    assert "steps.app.outputs.app-slug" in run["env"]["BOT_LOGIN"]
+def test_the_sonarcloud_summary_needs_no_app_and_no_stored_secret():
+    job = load(CI)["jobs"]["sonarcloud-review"]
+    assert "secrets." not in str(job)
+    assert "create-github-app-token" not in str(job)
+    assert "SONAR_REVIEW_APP" not in CI.read_text()

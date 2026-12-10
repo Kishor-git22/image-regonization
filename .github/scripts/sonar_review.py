@@ -1,15 +1,13 @@
-"""Post SonarCloud's result on a pull request as a review (#309): the "7 · SonarCloud review" job.
+"""Post SonarCloud's result on a pull request as one summary comment (#309): "7 · SonarCloud summary".
 
 Waits until SonarCloud has analysed the PR's head commit, then reads the Quality Gate, the
 coverage, the security measures, the open issues and the hotspots from SonarCloud's public API
-(the project is public, so no token is needed there) and posts one review as the repo's own
-"ArtLens SonarCloud" GitHub App (BOT_LOGIN), or as github-actions[bot] until that app is set up:
+(the project is public, so no token is needed there) and posts them as one PR comment by
+github-actions[bot], edited in place on every push. It is a comment, not a review, so nothing
+appears under Reviewers and nothing is approved or blocked.
 
-- approve when the gate passed and nothing is open; otherwise request changes;
-- each open issue on a line the PR shows becomes an inline comment, once; comments for issues
-  SonarCloud no longer reports are deleted;
-- only the newest review stands: every earlier SonarCloud review, by the app or by
-  github-actions[bot], is dismissed, so it leaves the Reviewers list.
+Clean-up of the earlier review-based version: its SonarCloud reviews (by github-actions[bot] or
+the ArtLens SonarCloud app) are dismissed and its inline issue comments deleted.
 
 SonarCloud text is untrusted: it is posted as plain text (Markdown and HTML escaped) and the
 only links built are to sonarcloud.io. Advisory: the job is not part of CI status.
@@ -33,7 +31,9 @@ MARKER = "<!-- sonarcloud-review -->"
 ISSUE_MARKER = "<!-- sonarcloud-issue:{key} -->"
 ISSUE_KEY = re.compile(r"<!-- sonarcloud-issue:([A-Za-z0-9_-]{1,64}) -->")
 ACTIONS_BOT = "github-actions[bot]"
-BOT_SHAPE = re.compile(r"[a-z0-9][a-z0-9-]{0,38}\[bot\]")
+# Bots that posted SonarCloud reviews and inline comments before this became a plain comment.
+OLD_REVIEWERS = {ACTIONS_BOT, "artlens-sonarcloud[bot]"}
+ISSUE_LIMIT = 50
 RATING = {"1.0": "A", "2.0": "B", "3.0": "C", "4.0": "D", "5.0": "E"}
 MEASURES = (
     "coverage,new_coverage,new_lines_to_cover,new_uncovered_lines,"
@@ -63,85 +63,43 @@ def sonar_link(path: str, **query: str) -> str:
     return f"{SONAR}/{path}?" + urllib.parse.urlencode({"id": PROJECT, **query})
 
 
-def commentable_lines(files: list[dict]) -> dict[str, set[int]]:
-    """Right-side lines of each file's diff hunks: the only lines GitHub takes comments on."""
-    lines: dict[str, set[int]] = {}
-    for file in files:
-        patch = file.get("patch") or ""
-        seen: set[int] = set()
-        line = 0
-        for row in patch.splitlines():
-            hunk = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@", row)
-            if hunk:
-                line = int(hunk.group(1))
-            elif row.startswith("-"):
-                continue
-            elif line:
-                seen.add(line)
-                line += 1
-        lines[file["filename"]] = seen
-    return lines
-
-
 def issue_path(issue: dict) -> str:
     return str(issue.get("component", "")).split(":", 1)[-1]
 
 
-def issue_comment(issue: dict) -> str:
-    key = str(issue["key"])
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", key):
-        raise ValueError(f"unexpected SonarCloud issue key: {key!r}")
-    kind = clean(issue.get("type", "ISSUE")).lower().replace("\\_", " ")
-    return (
-        f"{ISSUE_MARKER.format(key=key)}\n"
-        f"**SonarCloud {kind}** ({clean(issue.get('severity', ''))}, rule `{clean(issue.get('rule', ''), 80)}`)\n\n"
-        f"{clean(issue.get('message', ''))}\n\n"
-        f"[Open in SonarCloud]({sonar_link('project/issues', pullRequest=str(issue['pr']), open=key)})"
-    )
+def issue_link(pr: int, key: object) -> str:
+    key = str(key or "")
+    if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", key):
+        return sonar_link("project/issues", pullRequest=str(pr), open=key)
+    return sonar_link("project/issues", pullRequest=str(pr))
 
 
-def own_logins(bot: str) -> set[str]:
-    """The bots whose SonarCloud comments and reviews this job manages: itself and the old one."""
-    return {bot, ACTIONS_BOT}
-
-
-def plan_comments(issues: list[dict], lines: dict[str, set[int]], existing: list[dict], bot: str = ACTIONS_BOT):
-    """(new inline comments, issues for the summary instead, ids of comments now stale).
-
-    A comment by the other bot (github-actions[bot] before the app existed) counts as stale, so
-    the app posts its own in its place.
-    """
-    open_keys = {str(issue["key"]) for issue in issues}
-    posted, already = {}, set()
-    for comment in existing:
-        found = ISSUE_KEY.search(comment.get("body", ""))
-        author = comment.get("user", {}).get("login")
-        if found and author in own_logins(bot):
-            posted[comment["id"]] = found.group(1) if author == bot else None
-            if author == bot:
-                already.add(found.group(1))
-    new, elsewhere = [], []
-    for issue in issues:
-        path, line = issue_path(issue), issue.get("line")
-        if line and line in lines.get(path, set()):
-            if str(issue["key"]) not in already:
-                new.append({"path": path, "line": line, "side": "RIGHT", "body": issue_comment(issue)})
-        else:
-            elsewhere.append(issue)
-    stale = [comment_id for comment_id, key in posted.items() if key is None or key not in open_keys]
-    return new, elsewhere, stale
-
-
-def earlier_reviews(reviews: list[dict], bot: str, keep: int | None) -> list[int]:
-    """Ids of earlier SonarCloud reviews still counted in Reviewers: all but the one just posted."""
+def old_reviews(reviews: list[dict]) -> list[int]:
+    """Ids of SonarCloud reviews from the earlier version still counted under Reviewers."""
     return [
         int(review["id"])
         for review in reviews
-        if review.get("user", {}).get("login") in own_logins(bot)
+        if review.get("user", {}).get("login") in OLD_REVIEWERS
         and review.get("state") in ("APPROVED", "CHANGES_REQUESTED")
         and MARKER in (review.get("body") or "")
-        and review.get("id") != keep
     ]
+
+
+def old_inline_comments(comments: list[dict]) -> list[int]:
+    """Ids of the inline issue comments the earlier version posted."""
+    return [
+        int(comment["id"])
+        for comment in comments
+        if comment.get("user", {}).get("login") in OLD_REVIEWERS and ISSUE_KEY.search(comment.get("body") or "")
+    ]
+
+
+def own_summary(comments: list[dict]) -> int | None:
+    """The id of this job's summary comment on the PR, if it has posted one."""
+    for comment in comments:
+        if comment.get("user", {}).get("login") == ACTIONS_BOT and MARKER in (comment.get("body") or ""):
+            return int(comment["id"])
+    return None
 
 
 def percent(value: str | None) -> str:
@@ -150,11 +108,6 @@ def percent(value: str | None) -> str:
 
 def rating(value: str | None) -> str:
     return RATING.get(value or "", "n/a")
-
-
-def decide(gate: dict, issues: list[dict], hotspots: list[dict]) -> str:
-    passed = gate.get("status") == "OK"
-    return "APPROVE" if passed and not issues and not hotspots else "REQUEST_CHANGES"
 
 
 def num(measures: dict, key: str) -> str:
@@ -228,7 +181,6 @@ def summary(
     gate: dict,
     measures: dict,
     files: list[dict],
-    issues_elsewhere: list[dict],
     issues: list[dict],
     hotspots: list[dict],
     run_url: str,
@@ -246,16 +198,18 @@ def summary(
     out += coverage_section(pr, m, files, run_url)
     out += security_section(pr, m, hotspots)
     duplication = percent(m.get("new_duplicated_lines_density"))
-    inline = len(issues) - len(issues_elsewhere)
     out += [
         "### Other new-code measures",
         f"Bugs {num(m, 'new_bugs')} · Code smells {num(m, 'new_code_smells')} · Duplication {duplication}",
         "",
-        f"**Open issues: {len(issues)}** ({inline} as comments on the changed lines)",
+        f"**Open issues: {len(issues)}**",
     ]
-    for issue in issues_elsewhere:
+    for issue in issues[:ISSUE_LIMIT]:
         kind = f"{clean(issue.get('severity'), 20)} {clean(issue.get('type'), 30)}"
-        out.append(f"- {kind}: {location(issue)}: {clean(issue.get('message'))}")
+        link = issue_link(pr, issue.get("key"))
+        out.append(f"- {kind}: {location(issue)}: {clean(issue.get('message'))} ([open]({link}))")
+    if len(issues) > ISSUE_LIMIT:
+        out.append(f"- … and {len(issues) - ISSUE_LIMIT} more in SonarCloud")
     dashboard = sonar_link("dashboard", pullRequest=str(pr))
     out += ["", f"[Full analysis in SonarCloud]({dashboard}) · advisory, not part of CI status"]
     return "\n".join(out)
@@ -320,9 +274,6 @@ def github_paged(path: str, token: str) -> list[dict]:
 
 def main() -> int:
     token = os.environ["GH_TOKEN"]
-    bot = os.environ.get("BOT_LOGIN") or ACTIONS_BOT
-    if not BOT_SHAPE.fullmatch(bot):
-        raise ValueError("unexpected BOT_LOGIN")
     repo = os.environ["REPO"]
     pr = int(os.environ["PR"])
     sha = os.environ["SHA"]
@@ -351,31 +302,32 @@ def main() -> int:
         }
         files.append({"path": c.get("path", ""), **values})
     issues = paged("issues/search", "issues", componentKeys=PROJECT, resolved="false", **key)
-    for issue in issues:
-        issue["pr"] = pr
     hotspots = paged("hotspots/search", "hotspots", projectKey=PROJECT, status="TO_REVIEW", **key)
+    body = summary(pr, gate, measures, files, issues, hotspots, run_url)
+
+    existing = own_summary(github_paged(f"repos/{repo}/issues/{pr}/comments", token))
+    if existing is None:
+        call(f"{GITHUB}/repos/{repo}/issues/{pr}/comments", token, "POST", {"body": body})
+    else:
+        call(f"{GITHUB}/repos/{repo}/issues/comments/{existing}", token, "PATCH", {"body": body})
 
     base = f"repos/{repo}/pulls/{pr}"
-    lines = commentable_lines(github_paged(f"{base}/files", token))
-    new, elsewhere, stale = plan_comments(issues, lines, github_paged(f"{base}/comments", token), bot)
-    for comment_id in stale:
-        call(f"{GITHUB}/repos/{repo}/pulls/comments/{int(comment_id)}", token, "DELETE")
-    event = decide(gate, issues, hotspots)
-    body = summary(pr, gate, measures, files, elsewhere, issues, hotspots, run_url)
-    review = {"commit_id": sha, "event": event, "body": body, "comments": new}
-    posted = call(f"{GITHUB}/{base}/reviews", token, "POST", review)
-    for review_id in earlier_reviews(github_paged(f"{base}/reviews", token), bot, posted.get("id")):
+    for review_id in old_reviews(github_paged(f"{base}/reviews", token)):
         call(
             f"{GITHUB}/{base}/reviews/{review_id}/dismissals",
             token,
             "PUT",
-            {"message": "Replaced by the newest SonarCloud review.", "event": "DISMISS"},
+            {"message": "SonarCloud results are now a PR comment, not a review.", "event": "DISMISS"},
         )
+    stale = old_inline_comments(github_paged(f"{base}/comments", token))
+    for comment_id in stale:
+        call(f"{GITHUB}/repos/{repo}/pulls/comments/{comment_id}", token, "DELETE")
     summary_file = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_file:
         with Path(summary_file).open("a", encoding="utf-8") as out:
             out.write(body + "\n")
-    print(f"SonarCloud review: {event}, {len(new)} new comment(s), {len(stale)} stale removed")
+    action = "posted" if existing is None else "updated"
+    print(f"SonarCloud summary {action}; gate {gate.get('status')}; {len(stale)} old inline comment(s) removed")
     return 0
 
 

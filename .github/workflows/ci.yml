@@ -13,8 +13,8 @@ name: CI
 #   CI status:  the single required check for branch protection.
 #   6 SonarCloud: after CI status passes, static analysis and the coverage reports go to
 #               SonarCloud (sonar-project.properties). Advisory: not part of CI status.
-#   7 SonarCloud review: posts the result as a PR review (approve or request changes) with
-#               coverage, security and inline issue comments. Advisory as well.
+#   7 SonarCloud summary: posts the result as one PR comment (gate, coverage, security,
+#               issues), not a review. Advisory as well.
 # On the self-hosted Mac runner (see "Where jobs run" below), Docker is Colima.
 # The tests start their own data services, named and numbered per runner (artlens-ci-1 on 15433,
 # 16380, 16333; artlens-ci-2 ten ports up; ...), so runners testing side by side never clash and
@@ -509,14 +509,12 @@ jobs:
       - name: SonarCloud scan
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
 
-  # Advisory, like the scan: posts SonarCloud's result as a PR review (approve or request
-  # changes), with the coverage, the security measures and an inline comment per open issue
-  # (.github/scripts/sonar_review.py). Reads SonarCloud's public API. Posts as the repo's own
-  # "ArtLens SonarCloud" GitHub App, so the reviewer shows by that name: a one-hour token for
-  # this repo only, with pull-request write only. Until the app's ID variable is set it posts
-  # as github-actions[bot] (hence pull-requests: write here). Same-repo PRs only, as the scan.
+  # Advisory, like the scan: posts SonarCloud's result as one PR comment, edited in place on
+  # each push (gate, coverage, security, open issues; .github/scripts/sonar_review.py). A comment,
+  # not a review, so nothing appears under Reviewers. Reads SonarCloud's public API, so it needs
+  # no secret. Same-repo PRs only, as the scan.
   sonarcloud-review:
-    name: "7 · SonarCloud review"
+    name: "7 · SonarCloud summary"
     needs: [changes, sonarcloud]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.sonarcloud.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ${{ (needs.changes.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
@@ -529,19 +527,9 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
-      - name: Token for the ArtLens SonarCloud app
-        id: app
-        if: ${{ vars.SONAR_REVIEW_APP_ID != '' }}
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          app-id: ${{ vars.SONAR_REVIEW_APP_ID }}
-          private-key: ${{ secrets.SONAR_REVIEW_APP_KEY }}
-          repositories: ${{ github.event.repository.name }}
-          permission-pull-requests: write
-      - name: Post the SonarCloud review
+      - name: Post the SonarCloud summary
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
-          BOT_LOGIN: ${{ steps.app.outputs.app-slug && format('{0}[bot]', steps.app.outputs.app-slug) || 'github-actions[bot]' }}
+          GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
