@@ -1,0 +1,710 @@
+{
+ "generated": "2026-12-10T11:32:15Z",
+ "speed": [
+  {
+   "date": "2026-12-03",
+   "scans": 62.0,
+   "all_p50_ms": 970.0,
+   "all_p95_ms": 1687.0,
+   "source": "demo",
+   "what_changed": "50-artwork phone demo (before #234, #236)"
+  },
+  {
+   "date": "2026-12-07",
+   "scans": 12.0,
+   "all_p50_ms": 227.0,
+   "all_p95_ms": 378.0,
+   "source": "phone",
+   "what_changed": "Live phone scans, tapped (after #231, #234, #236)"
+  },
+  {
+   "date": "2026-12-07",
+   "scans": 21.0,
+   "all_p50_ms": 299.0,
+   "all_p95_ms": 1696.0,
+   "source": "phone",
+   "what_changed": "Live phone scans, Hands-free slideshow"
+  },
+  {
+   "date": "2026-12-08",
+   "scans": 400.0,
+   "all_p50_ms": 253.0,
+   "all_p95_ms": 512.0,
+   "source": "eval",
+   "what_changed": "ArtLens-1 shortlist (seed 41): words top 10 + ArtLens-1 top 10, crop reuse, light gate 150 (#238)"
+  },
+  {
+   "date": "2026-12-08",
+   "scans": 400.0,
+   "all_p50_ms": 280.0,
+   "all_p95_ms": 545.0,
+   "source": "eval",
+   "what_changed": "ArtLens-1 shortlist (seed 13): words top 10 + ArtLens-1 top 10, crop reuse, light gate 150 (#238)"
+  },
+  {
+   "date": "2026-12-08",
+   "scans": 400.0,
+   "all_p50_ms": 529.0,
+   "all_p95_ms": 802.0,
+   "source": "eval",
+   "what_changed": "ArtLens-1 shortlist after review (seed 41): words top 10 + ArtLens-1 top 10, crops re-fingerprinted, well-lit misses get a words-only top-50 pass (#238): seed 41 held out of training; seed 29 not"
+  },
+  {
+   "date": "2026-12-08",
+   "scans": 400.0,
+   "all_p50_ms": 559.0,
+   "all_p95_ms": 827.0,
+   "source": "eval",
+   "what_changed": "ArtLens-1 shortlist after review (seed 29): words top 10 + ArtLens-1 top 10, crops re-fingerprinted, well-lit misses get a words-only top-50 pass (#238): seed 41 held out of training; seed 29 not"
+  }
+ ],
+ "recognition": [
+  {
+   "date": "2026-11-10",
+   "recall_overall": 0.54,
+   "p50_ms": null,
+   "p95_ms": 156.1,
+   "stage": "Skeleton baseline"
+  },
+  {
+   "date": "2026-11-10",
+   "recall_overall": 0.505,
+   "p50_ms": null,
+   "p95_ms": 68.3,
+   "stage": "Skeleton baseline, larger index"
+  },
+  {
+   "date": "2026-11-10",
+   "recall_overall": 0.505,
+   "p50_ms": null,
+   "p95_ms": 68.7,
+   "stage": "Match threshold tuned (30 → 40)"
+  },
+  {
+   "date": "2026-11-10",
+   "recall_overall": 0.44,
+   "p50_ms": null,
+   "p95_ms": null,
+   "stage": "Skeleton at full catalog"
+  },
+  {
+   "date": "2026-11-10",
+   "recall_overall": 0.72,
+   "p50_ms": null,
+   "p95_ms": 77.0,
+   "stage": "Visual words shortlist"
+  },
+  {
+   "date": "2026-11-11",
+   "recall_overall": 0.723,
+   "p50_ms": null,
+   "p95_ms": 100.2,
+   "stage": "Coverage check"
+  },
+  {
+   "date": "2026-11-12",
+   "recall_overall": 0.73,
+   "p50_ms": null,
+   "p95_ms": 78.2,
+   "stage": "Duplicate records grouped"
+  },
+  {
+   "date": "2026-11-12",
+   "recall_overall": 0.681,
+   "p50_ms": 189.3,
+   "p95_ms": 579.6,
+   "stage": "Cluttered views added (baseline)"
+  },
+  {
+   "date": "2026-11-12",
+   "recall_overall": 0.771,
+   "p50_ms": 290.7,
+   "p95_ms": 661.4,
+   "stage": "Centre-crop shortlist"
+  },
+  {
+   "date": "2026-11-13",
+   "recall_overall": 0.781,
+   "p50_ms": 91.6,
+   "p95_ms": 148.3,
+   "stage": "Old-camera views added (baseline)"
+  },
+  {
+   "date": "2026-11-13",
+   "recall_overall": 0.738,
+   "p50_ms": 88.8,
+   "p95_ms": 141.9,
+   "stage": "Any-camera views (baseline)"
+  },
+  {
+   "date": "2026-11-13",
+   "recall_overall": 0.781,
+   "p50_ms": 114.9,
+   "p95_ms": 239.9,
+   "stage": "Even-light retry for poor cameras"
+  },
+  {
+   "date": "2026-11-13",
+   "recall_overall": 0.812,
+   "p50_ms": 204.8,
+   "p95_ms": 451.8,
+   "stage": "Verify all 50 shortlisted"
+  },
+  {
+   "date": "2026-11-14",
+   "recall_overall": 0.824,
+   "p50_ms": 511.4,
+   "p95_ms": 1049.6,
+   "stage": "Larger reference images, 1024 px"
+  },
+  {
+   "date": "2026-11-14",
+   "recall_overall": 0.869,
+   "p50_ms": 502.6,
+   "p95_ms": 1017.0,
+   "stage": "32k visual words"
+  },
+  {
+   "date": "2026-11-14",
+   "recall_overall": 0.861,
+   "p50_ms": 609.5,
+   "p95_ms": 1361.3,
+   "stage": "Larger test with unknown artworks"
+  },
+  {
+   "date": "2026-11-15",
+   "recall_overall": 0.862,
+   "p50_ms": 634.3,
+   "p95_ms": 1385.3,
+   "stage": "Match threshold 30"
+  },
+  {
+   "date": "2026-11-15",
+   "recall_overall": 0.884,
+   "p50_ms": 932.6,
+   "p95_ms": 1654.6,
+   "stage": "200 candidates with a cheap first pass"
+  },
+  {
+   "date": "2026-11-16",
+   "recall_overall": 0.899,
+   "p50_ms": 1416.9,
+   "p95_ms": 3496.2,
+   "stage": "Small reference for poor cameras"
+  },
+  {
+   "date": "2026-11-25",
+   "recall_overall": 0.899,
+   "p50_ms": 1188.4,
+   "p95_ms": 2865.8,
+   "stage": "Nearest artwork measured"
+  },
+  {
+   "date": "2026-12-03",
+   "recall_overall": 0.94,
+   "p50_ms": 974.0,
+   "p95_ms": 1687.0,
+   "stage": "Demo: 50 real photos"
+  },
+  {
+   "date": "2026-12-08",
+   "recall_overall": 0.925,
+   "p50_ms": 252.8,
+   "p95_ms": 511.8,
+   "stage": "ArtLens-1 shortlist (seed 41)"
+  },
+  {
+   "date": "2026-12-08",
+   "recall_overall": 0.915,
+   "p50_ms": 280.1,
+   "p95_ms": 545.0,
+   "stage": "ArtLens-1 shortlist (seed 13)"
+  },
+  {
+   "date": "2026-12-08",
+   "recall_overall": 0.92,
+   "p50_ms": 529.0,
+   "p95_ms": 802.0,
+   "stage": "ArtLens-1 shortlist after review (seed 41): words top 10 + ArtLens-1 top 10, crops re-fingerprinted, well-lit misses get a words-only top-50 pass (#238)"
+  },
+  {
+   "date": "2026-12-08",
+   "recall_overall": 0.95,
+   "p50_ms": 558.7,
+   "p95_ms": 826.6,
+   "stage": "ArtLens-1 shortlist after review (seed 29): words top 10 + ArtLens-1 top 10, crops re-fingerprinted, well-lit misses get a words-only top-50 pass (#238)"
+  }
+ ],
+ "tests": [
+  {
+   "date": "2026-11-10",
+   "test_functions": 142.0
+  },
+  {
+   "date": "2026-11-11",
+   "test_functions": 179.0
+  },
+  {
+   "date": "2026-11-12",
+   "test_functions": 231.0
+  },
+  {
+   "date": "2026-11-13",
+   "test_functions": 334.0
+  },
+  {
+   "date": "2026-11-14",
+   "test_functions": 364.0
+  },
+  {
+   "date": "2026-11-15",
+   "test_functions": 392.0
+  },
+  {
+   "date": "2026-11-16",
+   "test_functions": 419.0
+  },
+  {
+   "date": "2026-11-17",
+   "test_functions": 438.0
+  },
+  {
+   "date": "2026-11-18",
+   "test_functions": 438.0
+  },
+  {
+   "date": "2026-11-19",
+   "test_functions": 438.0
+  },
+  {
+   "date": "2026-11-20",
+   "test_functions": 438.0
+  },
+  {
+   "date": "2026-11-21",
+   "test_functions": 438.0
+  },
+  {
+   "date": "2026-11-22",
+   "test_functions": 438.0
+  },
+  {
+   "date": "2026-11-23",
+   "test_functions": 438.0
+  },
+  {
+   "date": "2026-11-24",
+   "test_functions": 445.0
+  },
+  {
+   "date": "2026-11-25",
+   "test_functions": 478.0
+  },
+  {
+   "date": "2026-11-26",
+   "test_functions": 528.0
+  },
+  {
+   "date": "2026-11-27",
+   "test_functions": 556.0
+  },
+  {
+   "date": "2026-11-30",
+   "test_functions": 601.0
+  },
+  {
+   "date": "2026-12-02",
+   "test_functions": 601.0
+  },
+  {
+   "date": "2026-12-03",
+   "test_functions": 632.0
+  },
+  {
+   "date": "2026-12-04",
+   "test_functions": 632.0
+  },
+  {
+   "date": "2026-12-05",
+   "test_functions": 632.0
+  },
+  {
+   "date": "2026-12-06",
+   "test_functions": 666.0
+  },
+  {
+   "date": "2026-12-07",
+   "test_functions": 711.0
+  },
+  {
+   "date": "2026-12-08",
+   "test_functions": 850.0
+  },
+  {
+   "date": "2026-12-09",
+   "test_functions": 858.0
+  },
+  {
+   "date": "2026-12-10",
+   "test_functions": 883.0
+  }
+ ],
+ "releases": [
+  {
+   "tag": "v1.0.0",
+   "date": "2026-11-11"
+  },
+  {
+   "tag": "v1.0.1",
+   "date": "2026-11-11"
+  },
+  {
+   "tag": "v1.0.2",
+   "date": "2026-11-11"
+  },
+  {
+   "tag": "v1.1.0",
+   "date": "2026-11-12"
+  },
+  {
+   "tag": "v1.1.1",
+   "date": "2026-11-12"
+  },
+  {
+   "tag": "v1.2.0",
+   "date": "2026-11-13"
+  },
+  {
+   "tag": "v1.3.0",
+   "date": "2026-11-13"
+  },
+  {
+   "tag": "v1.4.0",
+   "date": "2026-11-13"
+  },
+  {
+   "tag": "v1.4.1",
+   "date": "2026-11-13"
+  },
+  {
+   "tag": "v1.5.0",
+   "date": "2026-11-13"
+  },
+  {
+   "tag": "v1.5.1",
+   "date": "2026-11-13"
+  },
+  {
+   "tag": "v1.6.0",
+   "date": "2026-11-13"
+  },
+  {
+   "tag": "v1.7.0",
+   "date": "2026-11-13"
+  },
+  {
+   "tag": "v1.8.0",
+   "date": "2026-11-13"
+  },
+  {
+   "tag": "v1.8.1",
+   "date": "2026-11-13"
+  },
+  {
+   "tag": "v1.8.2",
+   "date": "2026-11-13"
+  },
+  {
+   "tag": "v1.9.0",
+   "date": "2026-11-13"
+  },
+  {
+   "tag": "v1.10.0",
+   "date": "2026-11-13"
+  },
+  {
+   "tag": "v1.10.1",
+   "date": "2026-11-13"
+  },
+  {
+   "tag": "v1.11.0",
+   "date": "2026-11-13"
+  },
+  {
+   "tag": "v1.12.0",
+   "date": "2026-11-13"
+  },
+  {
+   "tag": "v1.13.0",
+   "date": "2026-11-13"
+  },
+  {
+   "tag": "v1.14.0",
+   "date": "2026-11-13"
+  },
+  {
+   "tag": "v1.15.0",
+   "date": "2026-11-13"
+  },
+  {
+   "tag": "v1.16.0",
+   "date": "2026-11-13"
+  },
+  {
+   "tag": "v1.17.0",
+   "date": "2026-11-14"
+  },
+  {
+   "tag": "v1.18.0",
+   "date": "2026-11-14"
+  },
+  {
+   "tag": "v1.19.0",
+   "date": "2026-11-15"
+  },
+  {
+   "tag": "v1.19.1",
+   "date": "2026-11-15"
+  },
+  {
+   "tag": "v1.20.0",
+   "date": "2026-11-15"
+  },
+  {
+   "tag": "v1.21.0",
+   "date": "2026-11-15"
+  },
+  {
+   "tag": "v1.22.0",
+   "date": "2026-11-16"
+  },
+  {
+   "tag": "v1.22.1",
+   "date": "2026-11-16"
+  },
+  {
+   "tag": "v1.22.2",
+   "date": "2026-11-16"
+  },
+  {
+   "tag": "v1.22.3",
+   "date": "2026-11-16"
+  },
+  {
+   "tag": "v1.22.4",
+   "date": "2026-11-17"
+  },
+  {
+   "tag": "v1.22.5",
+   "date": "2026-11-19"
+  },
+  {
+   "tag": "v1.23.0",
+   "date": "2026-11-19"
+  },
+  {
+   "tag": "v1.23.1",
+   "date": "2026-11-19"
+  },
+  {
+   "tag": "v1.24.0",
+   "date": "2026-11-20"
+  },
+  {
+   "tag": "v1.25.0",
+   "date": "2026-11-20"
+  },
+  {
+   "tag": "v1.25.1",
+   "date": "2026-11-21"
+  },
+  {
+   "tag": "v1.26.0",
+   "date": "2026-11-24"
+  },
+  {
+   "tag": "v1.27.0",
+   "date": "2026-11-24"
+  },
+  {
+   "tag": "v1.27.1",
+   "date": "2026-11-25"
+  },
+  {
+   "tag": "v1.27.2",
+   "date": "2026-11-25"
+  },
+  {
+   "tag": "v1.28.0",
+   "date": "2026-11-25"
+  },
+  {
+   "tag": "v1.28.1",
+   "date": "2026-11-25"
+  },
+  {
+   "tag": "v1.28.2",
+   "date": "2026-11-25"
+  },
+  {
+   "tag": "v1.28.3",
+   "date": "2026-11-26"
+  },
+  {
+   "tag": "v1.28.4",
+   "date": "2026-11-26"
+  },
+  {
+   "tag": "v1.28.5",
+   "date": "2026-11-26"
+  },
+  {
+   "tag": "v1.28.6",
+   "date": "2026-11-26"
+  },
+  {
+   "tag": "v1.28.7",
+   "date": "2026-11-26"
+  },
+  {
+   "tag": "v1.28.8",
+   "date": "2026-11-26"
+  },
+  {
+   "tag": "v1.28.9",
+   "date": "2026-11-26"
+  },
+  {
+   "tag": "v1.28.10",
+   "date": "2026-11-27"
+  },
+  {
+   "tag": "v1.28.11",
+   "date": "2026-11-27"
+  },
+  {
+   "tag": "v1.28.12",
+   "date": "2026-11-30"
+  },
+  {
+   "tag": "v1.28.13",
+   "date": "2026-11-30"
+  },
+  {
+   "tag": "v1.28.14",
+   "date": "2026-11-30"
+  },
+  {
+   "tag": "v1.28.15",
+   "date": "2026-11-30"
+  },
+  {
+   "tag": "v1.28.16",
+   "date": "2026-11-30"
+  },
+  {
+   "tag": "v1.28.17",
+   "date": "2026-12-02"
+  },
+  {
+   "tag": "v1.29.0",
+   "date": "2026-12-03"
+  },
+  {
+   "tag": "v1.30.0",
+   "date": "2026-12-03"
+  },
+  {
+   "tag": "v1.30.1",
+   "date": "2026-12-03"
+  },
+  {
+   "tag": "v1.30.2",
+   "date": "2026-12-04"
+  },
+  {
+   "tag": "v1.30.3",
+   "date": "2026-12-06"
+  },
+  {
+   "tag": "v1.30.4",
+   "date": "2026-12-06"
+  },
+  {
+   "tag": "v1.30.5",
+   "date": "2026-12-06"
+  },
+  {
+   "tag": "v1.30.6",
+   "date": "2026-12-06"
+  },
+  {
+   "tag": "v1.30.7",
+   "date": "2026-12-07"
+  },
+  {
+   "tag": "v1.30.8",
+   "date": "2026-12-08"
+  },
+  {
+   "tag": "v1.30.9",
+   "date": "2026-12-08"
+  },
+  {
+   "tag": "v1.31.0",
+   "date": "2026-12-08"
+  },
+  {
+   "tag": "v1.32.0",
+   "date": "2026-12-08"
+  },
+  {
+   "tag": "v1.33.0",
+   "date": "2026-12-08"
+  },
+  {
+   "tag": "v1.34.0",
+   "date": "2026-12-08"
+  },
+  {
+   "tag": "v1.35.0",
+   "date": "2026-12-08"
+  },
+  {
+   "tag": "v1.36.0",
+   "date": "2026-12-09"
+  },
+  {
+   "tag": "v1.37.0",
+   "date": "2026-12-09"
+  },
+  {
+   "tag": "v1.38.0",
+   "date": "2026-12-09"
+  },
+  {
+   "tag": "v1.38.1",
+   "date": "2026-12-09"
+  },
+  {
+   "tag": "v1.39.0",
+   "date": "2026-12-09"
+  },
+  {
+   "tag": "v1.40.0",
+   "date": "2026-12-10"
+  },
+  {
+   "tag": "v1.41.0",
+   "date": "2026-12-10"
+  },
+  {
+   "tag": "v1.42.0",
+   "date": "2026-12-10"
+  },
+  {
+   "tag": "v1.43.0",
+   "date": "2026-12-10"
+  }
+ ]
+}

@@ -701,3 +701,59 @@ def test_speed_history_without_a_slower_then_faster_story_has_no_headline():
 def test_no_speed_history_without_timings():
     assert kpi.speed_history_chart([]) is None
     assert kpi.speed_history_chart([{"date": "2026-11-10", "p50_ms": "", "p95_ms": ""}]) is None
+
+
+# ---------- website dashboard data (#300) ----------
+
+
+def test_the_dashboard_json_is_written_with_the_report(tmp_path):
+    root = _repo(tmp_path)
+    files = kpi.build(kpi.load_settings(REAL_SETTINGS), _raw(), root, NOW)
+    data = json.loads(files[root / "website" / "data" / "kpi.json"])
+    assert set(data) == {"generated", "speed", "recognition", "tests", "releases"}
+    assert data["recognition"][-1] == {
+        "date": "2026-11-12", "recall_overall": 0.73, "p50_ms": 30.0, "p95_ms": 78.0, "stage": "Better | words",
+    }  # fmt: skip
+    assert data["releases"] == [{"tag": "v1.0.0", "date": "2026-11-11"}]
+
+
+def test_the_dashboard_json_keeps_only_allowed_columns_and_blanks_as_null():
+    speed = [
+        {"date": "2026-12-01", "scans": "10", "all_p50_ms": "250", "all_p95_ms": "", "what_changed": " faster ",
+         "evidence": "activity log api.log", "source": "phone", "install_id": "abc123", "ip": "10.0.0.1"},
+        {"date": "", "scans": "5", "all_p50_ms": "1"},
+    ]  # fmt: skip
+    data = json.loads(kpi.dashboard_json(kpi.shape(_raw()), [], speed, [], NOW))
+    assert data["speed"] == [
+        {
+            "date": "2026-12-01",
+            "scans": 10.0,
+            "all_p50_ms": 250.0,
+            "all_p95_ms": None,
+            "source": "phone",
+            "what_changed": "faster",
+        }
+    ]
+    assert "api.log" not in json.dumps(data) and "10.0.0.1" not in json.dumps(data)
+
+
+def test_dashboard_releases_are_in_version_order_and_odd_tags_are_dropped():
+    raw = _raw() | {
+        "releases": [
+            {"tag_name": "v1.43.0", "published_at": "2026-12-10T11:00:00Z"},
+            {"tag_name": "v1.9.0", "published_at": "2026-12-10T05:00:00Z"},
+            {"tag_name": "v1.10.0", "published_at": "2026-12-10T04:00:00Z"},
+            {"tag_name": "<img src=x>", "published_at": "2026-12-10T04:00:00Z"},
+            {"tag_name": "v2.0.0", "published_at": None},
+        ]
+    }
+    data = json.loads(kpi.dashboard_json(kpi.shape(raw), [], [], [], NOW))
+    assert [r["tag"] for r in data["releases"]] == ["v1.9.0", "v1.10.0", "v1.43.0"]
+
+
+@pytest.mark.parametrize("cell", ["nan", "NaN", "inf", "-inf"])
+def test_not_a_number_in_a_csv_becomes_null_so_the_json_stays_valid(cell):
+    rows = [{"date": "2026-12-01", "recall_overall": cell, "p50_ms": "30", "stage": "x"}]
+    text = kpi.dashboard_json(kpi.shape(_raw()), rows, [], [], NOW)
+    assert json.loads(text)["recognition"][0]["recall_overall"] is None
+    assert "NaN" not in text and "Infinity" not in text

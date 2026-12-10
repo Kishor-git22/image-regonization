@@ -24,6 +24,7 @@ import ast
 import csv
 import html
 import json
+import math
 import os
 import re
 import statistics
@@ -1316,6 +1317,47 @@ def replace_block(readme: str, block: str) -> str:
     return readme[: anchor + 1] + block + "\n\n" + readme[anchor + 1 :]
 
 
+# ---------- website dashboard data ----------
+
+RELEASE_TAG = re.compile(r"v?\d+\.\d+\.\d+")
+
+
+def _finite(value: float | None) -> float | None:
+    """None for NaN or infinity, which json.dumps would write as invalid JSON."""
+    return value if value is not None and math.isfinite(value) else None
+
+
+def _pick(rows: list[dict], numbers: tuple[str, ...], texts: tuple[str, ...] = ()) -> list[dict]:
+    """Only the named columns of rows that have a date; numbers parsed, blanks as null."""
+    picked = []
+    for row in rows:
+        if not row.get("date"):
+            continue
+        item: dict = {"date": row["date"]}
+        item |= {name: _finite(_num(row.get(name))) for name in numbers}
+        item |= {name: (row.get(name) or "").strip() for name in texts}
+        picked.append(item)
+    return picked
+
+
+def dashboard_json(
+    data: Data, recognition: list[dict], speed: list[dict], tests_rows: list[dict], now: datetime
+) -> str:
+    """website/data/kpi.json for the public dashboard (#300): aggregate KPIs only, from an allow-list
+    of columns, so nothing about a device, an install or an error can reach the public site."""
+    payload = {
+        "generated": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "speed": _pick(speed, ("scans", "all_p50_ms", "all_p95_ms"), ("source", "what_changed")),
+        "recognition": _pick(recognition, ("recall_overall", "p50_ms", "p95_ms"), ("stage",)),
+        "tests": _pick(tests_rows, ("test_functions",)),
+        "releases": sorted(
+            ({"tag": r["tag"], "date": r["day"].isoformat()} for r in data.releases if RELEASE_TAG.fullmatch(r["tag"])),
+            key=lambda r: (r["date"], tuple(int(part) for part in r["tag"].lstrip("v").split("."))),
+        ),
+    }
+    return json.dumps(payload, indent=1, ensure_ascii=False, allow_nan=False) + "\n"
+
+
 # ---------- main ----------
 
 
@@ -1376,6 +1418,7 @@ def build(
         ).items()
     }
     files[kpi_dir / "README.md"] = full_report(settings, data, recognition, tests_rows, values, since, until, now)
+    files[root / "website" / "data" / "kpi.json"] = dashboard_json(data, recognition, speed, tests_rows, now)
     files[root / "README.md"] = replace_block((root / "README.md").read_text(), readme_block(settings, values, now))
     return files | {"__tests__": tests_rows, "__milestones__": milestone_rows}  # type: ignore[dict-item]
 
