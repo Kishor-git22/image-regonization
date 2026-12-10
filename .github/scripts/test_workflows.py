@@ -286,3 +286,18 @@ def test_the_coverage_merge_uses_the_locked_install_not_uv_run():
     )
     assert "uv run" not in step["run"]
     assert ".venv/bin/coverage xml -o coverage.xml" in step["run"]
+
+
+def test_the_sonarcloud_review_is_advisory_least_privilege_and_same_repo_only():
+    jobs = load(CI)["jobs"]
+    job = jobs["sonarcloud-review"]
+    assert job["permissions"] == {"contents": "read", "pull-requests": "write"}
+    assert "sonarcloud" in needs_of(job)
+    assert "needs.sonarcloud.result == 'success'" in job["if"]
+    assert "github.event.pull_request.head.repo.full_name == github.repository" in job["if"]
+    assert "sonarcloud-review" not in needs_of(jobs["ci-status"])
+    assert "secrets." not in str(job)
+    assert all(step["with"]["persist-credentials"] is False for step in checkouts(job))
+    run = next(step for step in job["steps"] if step.get("name") == "Post the SonarCloud review")
+    assert run["run"] == "python3 .github/scripts/sonar_review.py"
+    assert run["env"]["SHA"] == "${{ github.event.pull_request.head.sha }}"
