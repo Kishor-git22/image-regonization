@@ -56,12 +56,17 @@ def group_of(artwork_id: str, groups: dict[str, str]) -> str:
     return groups.get(artwork_id, artwork_id)
 
 
+def percent(share: float | None) -> str:
+    """A share as a percentage; a dash when there were no known views."""
+    return "–" if share is None else f"{share:.0%}"
+
+
 def read_pick(seed: int, expected: str, view: str, nearest: list[tuple[str, float]], groups: dict[str, str]) -> Pick:
     """One view's pick from ArtLens-1's nearest artworks (best first)."""
     known = evaluation.is_known(expected)
     if not nearest:
         # No pick at all: never cleared, and a known view counts as not found right.
-        return Pick(seed, expected, view, None, 0.0, 0.0, WRONG if known else UNKNOWN)
+        return Pick(seed, expected, view, None, 0.0, None, WRONG if known else UNKNOWN)
     top, similarity = nearest[0]
     rival = next(
         (score for artwork_id, score in nearest[1:] if group_of(artwork_id, groups) != group_of(top, groups)), None
@@ -233,7 +238,7 @@ def report(result: dict) -> str:
     lines.append("|---|---|")
     for seed, cover in result["coverage_by_seed"].items():
         overall = cover["overall"]
-        lines.append(f"| {seed} | {overall['cleared']} / {overall['known']} ({overall['share']:.0%}) |")
+        lines.append(f"| {seed} | {overall['cleared']} / {overall['known']} ({percent(overall['share'])}) |")
     lines.append("")
     if result["cross_check"]:
         lines.append("Leave one seed out (choose on the others, test on this one):")
@@ -253,7 +258,7 @@ def report(result: dict) -> str:
     lines.append("| View | Known views cleared (all seeds) |")
     lines.append("|---|---|")
     for view, cover in result["coverage"]["by_view"].items():
-        lines.append(f"| {view} | {cover['cleared']} / {cover['known']} ({cover['share']:.0%}) |")
+        lines.append(f"| {view} | {cover['cleared']} / {cover['known']} ({percent(cover['share'])}) |")
     return "\n".join(lines)
 
 
@@ -341,13 +346,14 @@ def main() -> None:
         "validation": validate(fresh, pairs) if fresh else [],
         "picks": [asdict(pick) | {"margin": pick.margin} for pick in every],
     }
+    # Saved before the report, so a report problem never loses the measurement.
+    out: Path = settings.data_dir / "eval" / f"{datetime.now(UTC):%Y%m%d-%H%M%S}-margins.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(result, indent=2))
     print(report(result))
     if fresh:
         print()
         print(validation_report(result["validation"], arguments.validate))
-    out: Path = settings.data_dir / "eval" / f"{datetime.now(UTC):%Y%m%d-%H%M%S}-margins.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(result, indent=2))
     print(f"\nwritten to {out}")
 
 

@@ -59,6 +59,8 @@ def test_no_neighbours_is_never_cleared_and_a_known_view_counts_as_not_right():
     assert (known.top, known.outcome) == (None, WRONG)
     assert unknown.outcome == UNKNOWN
     assert not margins.clears(known, 0.0, 0.0)
+    assert known.rival is None
+    assert margins.outcome_stats([known, unknown]) == margins.outcome_stats([])
 
 
 # choose
@@ -290,3 +292,14 @@ def test_a_seed_used_twice_or_in_both_tuning_and_the_fresh_check_is_refused(monk
     with pytest.raises(SystemExit) as exited:
         margins.main()
     assert exited.value.code == 2
+
+
+def test_a_seed_or_view_with_no_known_views_reports_a_dash_instead_of_crashing():
+    assert margins.percent(None) == "–"
+    assert margins.percent(0.705) == "70%"
+    picks = [
+        Pick(41, "met:1", "full", "met:1", 0.95, 0.3, RIGHT),
+        Pick(13, "none:x", "zoomed", "met:9", 0.4, 0.38, UNKNOWN),
+    ]
+    text = margins.report(margins.summarise(picks))
+    assert "| 13 | 0 / 0 (–) |" in text
