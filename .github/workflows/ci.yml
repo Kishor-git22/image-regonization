@@ -511,8 +511,10 @@ jobs:
 
   # Advisory, like the scan: posts SonarCloud's result as a PR review (approve or request
   # changes), with the coverage, the security measures and an inline comment per open issue
-  # (.github/scripts/sonar_review.py). Reads SonarCloud's public API, so it needs no secret;
-  # it writes only reviews and its own comments. Same-repo PRs only, as the scan.
+  # (.github/scripts/sonar_review.py). Reads SonarCloud's public API. Posts as the repo's own
+  # "ArtLens SonarCloud" GitHub App, so the reviewer shows by that name: a one-hour token for
+  # this repo only, with pull-request write only. Until the app's ID variable is set it posts
+  # as github-actions[bot] (hence pull-requests: write here). Same-repo PRs only, as the scan.
   sonarcloud-review:
     name: "7 · SonarCloud review"
     needs: [changes, sonarcloud]
@@ -527,9 +529,19 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
+      - name: Token for the ArtLens SonarCloud app
+        id: app
+        if: ${{ vars.SONAR_REVIEW_APP_ID != '' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.SONAR_REVIEW_APP_ID }}
+          private-key: ${{ secrets.SONAR_REVIEW_APP_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-pull-requests: write
       - name: Post the SonarCloud review
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          BOT_LOGIN: ${{ steps.app.outputs.app-slug && format('{0}[bot]', steps.app.outputs.app-slug) || 'github-actions[bot]' }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}

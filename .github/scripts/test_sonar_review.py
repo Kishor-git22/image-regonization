@@ -19,8 +19,11 @@ def issue(key="AX1", path="backend/app.py", line=2, **extra):
     }
 
 
-def bot_comment(cid, key):
-    return {"id": cid, "user": {"login": sr.BOT}, "body": sr.ISSUE_MARKER.format(key=key) + "\nx"}
+APP = "artlens-sonarcloud[bot]"
+
+
+def bot_comment(cid, key, login=sr.ACTIONS_BOT):
+    return {"id": cid, "user": {"login": login}, "body": sr.ISSUE_MARKER.format(key=key) + "\nx"}
 
 
 def test_commentable_lines_are_the_right_side_of_each_hunk():
@@ -166,3 +169,36 @@ def test_only_sonarcloud_and_github_are_called():
         sr.call("https://evil.example/api")
     with pytest.raises(ValueError):
         sr.call("http://sonarcloud.io/api/x")
+
+
+def test_the_app_replaces_the_old_bots_comments_and_keeps_its_own():
+    existing = [bot_comment(1, "A1", APP), bot_comment(2, "A2"), bot_comment(3, "GONE", APP)]
+    new, _, stale = sr.plan_comments([issue("A1"), issue("A2", line=3)], sr.commentable_lines(FILES), existing, APP)
+    assert [sr.ISSUE_MARKER.format(key="A2") in c["body"] for c in new] == [True]  # reposted by the app
+    assert sorted(stale) == [2, 3]  # the old bot's copy, and the fixed issue
+
+
+def review(rid, state, login=APP, body=None):
+    return {"id": rid, "state": state, "user": {"login": login}, "body": sr.MARKER + "\nx" if body is None else body}
+
+
+def test_every_earlier_sonarcloud_review_is_dismissed_and_only_the_newest_stays():
+    reviews = [
+        review(1, "APPROVED", sr.ACTIONS_BOT),  # the review posted before the app existed
+        review(2, "CHANGES_REQUESTED"),
+        review(3, "DISMISSED"),  # already gone
+        review(4, "APPROVED", "a-person"),  # people's reviews are never touched
+        review(5, "APPROVED", body="no marker"),
+        review(6, "APPROVED"),  # the one just posted
+    ]
+    assert sr.earlier_reviews(reviews, APP, keep=6) == [1, 2]
+
+
+@pytest.mark.parametrize("login", ["artlens-sonarcloud[bot]", "github-actions[bot]"])
+def test_valid_bot_logins(login):
+    assert sr.BOT_SHAPE.fullmatch(login)
+
+
+@pytest.mark.parametrize("login", ["someone", "x[bot] y", "", "Evil[bot]"])
+def test_other_logins_are_refused(login):
+    assert not sr.BOT_SHAPE.fullmatch(login)

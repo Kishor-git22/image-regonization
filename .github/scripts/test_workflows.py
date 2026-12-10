@@ -296,8 +296,26 @@ def test_the_sonarcloud_review_is_advisory_least_privilege_and_same_repo_only():
     assert "needs.sonarcloud.result == 'success'" in job["if"]
     assert "github.event.pull_request.head.repo.full_name == github.repository" in job["if"]
     assert "sonarcloud-review" not in needs_of(jobs["ci-status"])
-    assert "secrets." not in str(job)
     assert all(step["with"]["persist-credentials"] is False for step in checkouts(job))
     run = next(step for step in job["steps"] if step.get("name") == "Post the SonarCloud review")
     assert run["run"] == "python3 .github/scripts/sonar_review.py"
     assert run["env"]["SHA"] == "${{ github.event.pull_request.head.sha }}"
+
+
+def test_the_sonarcloud_review_posts_as_the_repos_own_app_with_a_narrow_token():
+    steps = load(CI)["jobs"]["sonarcloud-review"]["steps"]
+    app = next(step for step in steps if step.get("id") == "app")
+    assert re.fullmatch(r"actions/create-github-app-token@[0-9a-f]{40}", app["uses"])
+    assert app["if"] == "${{ vars.SONAR_REVIEW_APP_ID != '' }}"
+    assert app["with"]["repositories"] == "${{ github.event.repository.name }}"
+    perms = {k: v for k, v in app["with"].items() if k.startswith("permission-")}
+    assert perms == {"permission-pull-requests": "write"}
+    # The private key is used by the token step only; the script gets the short-lived token.
+    for step in steps:
+        uses_key = "secrets.SONAR_REVIEW_APP_KEY" in str(step)
+        assert uses_key == (step is app), step.get("name")
+    assert "secrets." not in str([s for s in steps if s is not app])
+    run = next(step for step in steps if step.get("name") == "Post the SonarCloud review")
+    token_source = run["env"]["GH_TOKEN"]
+    assert "steps.app.outputs.token" in token_source and token_source.endswith("|| github.token }}")
+    assert "steps.app.outputs.app-slug" in run["env"]["BOT_LOGIN"]

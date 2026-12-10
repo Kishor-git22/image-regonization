@@ -2,12 +2,14 @@
 
 Waits until SonarCloud has analysed the PR's head commit, then reads the Quality Gate, the
 coverage, the security measures, the open issues and the hotspots from SonarCloud's public API
-(the project is public, so no token is needed there) and posts one review with GITHUB_TOKEN:
+(the project is public, so no token is needed there) and posts one review as the repo's own
+"ArtLens SonarCloud" GitHub App (BOT_LOGIN), or as github-actions[bot] until that app is set up:
 
 - approve when the gate passed and nothing is open; otherwise request changes;
 - each open issue on a line the PR shows becomes an inline comment, once; comments for issues
-  SonarCloud no longer reports are deleted, and an earlier "changes requested" is dismissed
-  once the gate passes.
+  SonarCloud no longer reports are deleted;
+- only the newest review stands: every earlier SonarCloud review, by the app or by
+  github-actions[bot], is dismissed, so it leaves the Reviewers list.
 
 SonarCloud text is untrusted: it is posted as plain text (Markdown and HTML escaped) and the
 only links built are to sonarcloud.io. Advisory: the job is not part of CI status.
@@ -30,7 +32,8 @@ PROJECT = "Kishor-git22_image-regonization"
 MARKER = "<!-- sonarcloud-review -->"
 ISSUE_MARKER = "<!-- sonarcloud-issue:{key} -->"
 ISSUE_KEY = re.compile(r"<!-- sonarcloud-issue:([A-Za-z0-9_-]{1,64}) -->")
-BOT = "github-actions[bot]"
+ACTIONS_BOT = "github-actions[bot]"
+BOT_SHAPE = re.compile(r"[a-z0-9][a-z0-9-]{0,38}\[bot\]")
 RATING = {"1.0": "A", "2.0": "B", "3.0": "C", "4.0": "D", "5.0": "E"}
 MEASURES = (
     "coverage,new_coverage,new_lines_to_cover,new_uncovered_lines,"
@@ -97,15 +100,26 @@ def issue_comment(issue: dict) -> str:
     )
 
 
-def plan_comments(issues: list[dict], lines: dict[str, set[int]], existing: list[dict]):
-    """(new inline comments, issues for the summary instead, ids of comments now stale)."""
+def own_logins(bot: str) -> set[str]:
+    """The bots whose SonarCloud comments and reviews this job manages: itself and the old one."""
+    return {bot, ACTIONS_BOT}
+
+
+def plan_comments(issues: list[dict], lines: dict[str, set[int]], existing: list[dict], bot: str = ACTIONS_BOT):
+    """(new inline comments, issues for the summary instead, ids of comments now stale).
+
+    A comment by the other bot (github-actions[bot] before the app existed) counts as stale, so
+    the app posts its own in its place.
+    """
     open_keys = {str(issue["key"]) for issue in issues}
-    posted = {}
+    posted, already = {}, set()
     for comment in existing:
         found = ISSUE_KEY.search(comment.get("body", ""))
-        if found and comment.get("user", {}).get("login") == BOT:
-            posted[comment["id"]] = found.group(1)
-    already = set(posted.values())
+        author = comment.get("user", {}).get("login")
+        if found and author in own_logins(bot):
+            posted[comment["id"]] = found.group(1) if author == bot else None
+            if author == bot:
+                already.add(found.group(1))
     new, elsewhere = [], []
     for issue in issues:
         path, line = issue_path(issue), issue.get("line")
@@ -114,8 +128,20 @@ def plan_comments(issues: list[dict], lines: dict[str, set[int]], existing: list
                 new.append({"path": path, "line": line, "side": "RIGHT", "body": issue_comment(issue)})
         else:
             elsewhere.append(issue)
-    stale = [comment_id for comment_id, key in posted.items() if key not in open_keys]
+    stale = [comment_id for comment_id, key in posted.items() if key is None or key not in open_keys]
     return new, elsewhere, stale
+
+
+def earlier_reviews(reviews: list[dict], bot: str, keep: int | None) -> list[int]:
+    """Ids of earlier SonarCloud reviews still counted in Reviewers: all but the one just posted."""
+    return [
+        int(review["id"])
+        for review in reviews
+        if review.get("user", {}).get("login") in own_logins(bot)
+        and review.get("state") in ("APPROVED", "CHANGES_REQUESTED")
+        and MARKER in (review.get("body") or "")
+        and review.get("id") != keep
+    ]
 
 
 def percent(value: str | None) -> str:
@@ -294,6 +320,9 @@ def github_paged(path: str, token: str) -> list[dict]:
 
 def main() -> int:
     token = os.environ["GH_TOKEN"]
+    bot = os.environ.get("BOT_LOGIN") or ACTIONS_BOT
+    if not BOT_SHAPE.fullmatch(bot):
+        raise ValueError("unexpected BOT_LOGIN")
     repo = os.environ["REPO"]
     pr = int(os.environ["PR"])
     sha = os.environ["SHA"]
@@ -328,25 +357,20 @@ def main() -> int:
 
     base = f"repos/{repo}/pulls/{pr}"
     lines = commentable_lines(github_paged(f"{base}/files", token))
-    new, elsewhere, stale = plan_comments(issues, lines, github_paged(f"{base}/comments", token))
+    new, elsewhere, stale = plan_comments(issues, lines, github_paged(f"{base}/comments", token), bot)
     for comment_id in stale:
         call(f"{GITHUB}/repos/{repo}/pulls/comments/{int(comment_id)}", token, "DELETE")
     event = decide(gate, issues, hotspots)
     body = summary(pr, gate, measures, files, elsewhere, issues, hotspots, run_url)
-    call(f"{GITHUB}/{base}/reviews", token, "POST", {"commit_id": sha, "event": event, "body": body, "comments": new})
-    if event == "APPROVE":
-        for review in github_paged(f"{base}/reviews", token):
-            if (
-                review.get("user", {}).get("login") == BOT
-                and review.get("state") == "CHANGES_REQUESTED"
-                and MARKER in (review.get("body") or "")
-            ):
-                call(
-                    f"{GITHUB}/{base}/reviews/{int(review['id'])}/dismissals",
-                    token,
-                    "PUT",
-                    {"message": "SonarCloud Quality Gate passed.", "event": "DISMISS"},
-                )
+    review = {"commit_id": sha, "event": event, "body": body, "comments": new}
+    posted = call(f"{GITHUB}/{base}/reviews", token, "POST", review)
+    for review_id in earlier_reviews(github_paged(f"{base}/reviews", token), bot, posted.get("id")):
+        call(
+            f"{GITHUB}/{base}/reviews/{review_id}/dismissals",
+            token,
+            "PUT",
+            {"message": "Replaced by the newest SonarCloud review.", "event": "DISMISS"},
+        )
     summary_file = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_file:
         with Path(summary_file).open("a", encoding="utf-8") as out:
