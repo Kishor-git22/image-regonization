@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.46.1](https://github.com/Kishor-git22/image-regonization/compare/v1.46.0...v1.46.1) (2026-12-10)
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([a4aaa9a](https://github.com/Kishor-git22/image-regonization/commit/a4aaa9a7fa6ad16f1093e26f23506df6bae590ce))
+* post SonarCloud result as an advisory PR review with coverage and security ([5c84194](https://github.com/Kishor-git22/image-regonization/commit/5c841946430a46b230ffe0e4f62ae1d8f60c01a5))
+* post SonarCloud results as one PR comment instead of a review ([9098da6](https://github.com/Kishor-git22/image-regonization/commit/9098da6872309bd26232ff4318672667caa654b4))
+* post the SonarCloud review as the ArtLens SonarCloud app; dismiss earlier reviews ([cfb431f](https://github.com/Kishor-git22/image-regonization/commit/cfb431ff6d8502eca645ecb40034af2ca1a07168))
+* replace Claude PR review with SonarCloud ([908e743](https://github.com/Kishor-git22/image-regonization/commit/908e7438b095a1e1ed0175b7baa76c39698b5115))
+
 ## [1.46.0](https://github.com/Kishor-git22/image-regonization/compare/v1.45.0...v1.46.0) (2026-12-10)
 
 
