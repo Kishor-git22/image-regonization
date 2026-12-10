@@ -1320,11 +1320,24 @@ def replace_block(readme: str, block: str) -> str:
 # ---------- website dashboard data ----------
 
 RELEASE_TAG = re.compile(r"v?\d+\.\d+\.\d+")
+# Labels on the public dashboard: plain words, numbers and light punctuation only.
+SAFE_LABEL = re.compile(r"[\w .,:;()#'/+\-→–]*")
+# URLs, Windows or home/absolute paths, and e-mail addresses are never published.
+UNSAFE_LABEL = re.compile(r"://|\\|(?:^|\s)[~/]|@")
+LABEL_LIMIT = 160
 
 
 def _finite(value: float | None) -> float | None:
     """None for NaN or infinity, which json.dumps would write as invalid JSON."""
     return value if value is not None and math.isfinite(value) else None
+
+
+def _label(value: str | None) -> str:
+    """A free-text cell made safe to publish: blank unless it is plain text, cut to LABEL_LIMIT."""
+    text = " ".join((value or "").split())
+    if not SAFE_LABEL.fullmatch(text) or UNSAFE_LABEL.search(text):
+        return ""
+    return text if len(text) <= LABEL_LIMIT else text[: LABEL_LIMIT - 1].rstrip() + "…"
 
 
 def _pick(rows: list[dict], numbers: tuple[str, ...], texts: tuple[str, ...] = ()) -> list[dict]:
@@ -1335,7 +1348,7 @@ def _pick(rows: list[dict], numbers: tuple[str, ...], texts: tuple[str, ...] = (
             continue
         item: dict = {"date": row["date"]}
         item |= {name: _finite(_num(row.get(name))) for name in numbers}
-        item |= {name: (row.get(name) or "").strip() for name in texts}
+        item |= {name: _label(row.get(name)) for name in texts}
         picked.append(item)
     return picked
 
@@ -1343,8 +1356,9 @@ def _pick(rows: list[dict], numbers: tuple[str, ...], texts: tuple[str, ...] = (
 def dashboard_json(
     data: Data, recognition: list[dict], speed: list[dict], tests_rows: list[dict], now: datetime
 ) -> str:
-    """website/data/kpi.json for the public dashboard (#300): aggregate KPIs only, from an allow-list
-    of columns, so nothing about a device, an install or an error can reach the public site."""
+    """website/data/kpi.json for the public dashboard (#300): aggregate KPIs from an allow-list of
+    columns. Free-text labels are published only when they are plain text (see _label). Releases
+    are in date order; versions break ties within a day."""
     payload = {
         "generated": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "speed": _pick(speed, ("scans", "all_p50_ms", "all_p95_ms"), ("source", "what_changed")),
