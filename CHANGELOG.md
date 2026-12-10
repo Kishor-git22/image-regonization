@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.41.0](https://github.com/Kishor-git22/image-regonization/compare/v1.40.0...v1.41.0) (2026-12-10)
+
+
+### Features
+
+* **web:** app screens on the Home Screen web scanner, with in-app back ([deceb04](https://github.com/Kishor-git22/image-regonization/commit/deceb04e934ccae165126d5322259a16b211b6f3))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([9dbc596](https://github.com/Kishor-git22/image-regonization/commit/9dbc5967c6387c410daf701b755a75542c1d1a91))
+
 ## [1.40.0](https://github.com/Kishor-git22/image-regonization/compare/v1.39.0...v1.40.0) (2026-12-09)
 
 
