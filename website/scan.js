@@ -18,6 +18,7 @@ const INSTALL = 'artlens.install';
 const HISTORY = 'artlens.history';
 const HISTORY_SIZE = 20;
 const MODE = 'artlens.frame';
+const INSTALL_HINT = 'artlens.install-hint';
 // The app's frame shapes (mobile/src/frameModes.ts): the largest centred rectangle of this shape
 // that fits within 90% of the camera's width and 72% of its height.
 const FRAMES = {
@@ -229,9 +230,9 @@ async function openCamera() {
       audio: false,
       video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
     });
-    // The page was hidden while the camera was starting: never leave it on. It starts again when
-    // the page is back, as wantCamera is still set.
-    if (document.hidden) {
+    // The page was hidden, or another screen opened, while the camera was starting: never leave it
+    // on. It starts again on the camera screen, as wantCamera is still set.
+    if (document.hidden || current !== 'camera') {
       for (const track of opened.getTracks()) track.stop();
       return false;
     }
@@ -245,6 +246,7 @@ async function openCamera() {
     return false;
   }
   $('camera-view').hidden = false;
+  $('no-camera').hidden = true;
   $('pick').textContent = 'Choose a photo instead';
   $('pick').classList.add('secondary');
   placeFrame();
@@ -327,7 +329,6 @@ async function showPicture(apiKey, artwork) {
 
 function clear() {
   shown += 1;
-  $('result').hidden = false;
   for (const id of ['result-title', 'result-meta', 'result-artist', 'result-medium', 'result-about-text', 'result-duplicates', 'result-credit', 'result-nearest']) {
     $(id).textContent = '';
   }
@@ -387,6 +388,7 @@ function showChoices(apiKey) {
 
 async function show(answer, apiKey) {
   clear();
+  go('result');
   if (answer.status === 'match' && answer.artwork && typeof answer.artwork.title === 'string') {
     say('Found it.');
     await showArtwork(answer.artwork, answer.artist, answer, apiKey);
@@ -411,7 +413,7 @@ async function show(answer, apiKey) {
 }
 
 /** The last scans, newest first: titles only, never the photos. */
-function history() {
+function recentScans() {
   try {
     const saved = JSON.parse(readOptional(HISTORY) || '[]');
     return Array.isArray(saved) ? saved.filter((entry) => entry && words(entry.title)).slice(0, HISTORY_SIZE) : [];
@@ -428,14 +430,15 @@ function remember(artwork, artist) {
     source: words(artwork.source),
     at: new Date().toISOString(),
   };
-  const rest = history().filter((old) => !entry.id || old.id !== entry.id);
+  const rest = recentScans().filter((old) => !entry.id || old.id !== entry.id);
   writeOptional(HISTORY, JSON.stringify([entry, ...rest].slice(0, HISTORY_SIZE)));
   showHistory();
 }
 
 function showHistory() {
-  const entries = history();
-  $('recent').hidden = entries.length === 0;
+  const entries = recentScans();
+  $('history-empty').hidden = entries.length > 0;
+  $('clear-history').hidden = entries.length === 0;
   $('history').replaceChildren(
     ...entries.map((entry) => {
       const item = document.createElement('li');
@@ -455,7 +458,6 @@ async function lookUp(photo) {
     const answer = await scan(photo);
     await show(answer, localStorage.getItem(KEY));
   } catch (error) {
-    $('result').hidden = true;
     if (error instanceof ApiError && error.status === 0 && !navigator.onLine) {
       waiting = photo;
       say("No connection. The photo will be sent when you're back online.");
@@ -501,17 +503,251 @@ async function onShoot() {
 }
 
 function scanAnother() {
-  $('result').hidden = true;
-  say(stream ? READY_CAMERA : READY_PHOTO);
+  say(wantCamera ? READY_CAMERA : READY_PHOTO);
+  goBack();
+}
+
+// ---------- screens, like the app's: one at a time, and Back returns to the one before ----------
+
+const SCREENS = ['camera', 'result', 'galleries', 'gallery', 'settings'];
+let current = 'camera';
+
+/** Shows one screen. The camera runs only while its screen is shown, as in the app. */
+function go(name, { push = true } = {}) {
+  if (!SCREENS.includes(name)) name = 'camera';
+  if (push && name !== current) history.pushState({ screen: name }, '', '');
+  current = name;
+  for (const screen of document.querySelectorAll('.screen')) screen.hidden = screen.dataset.screen !== name;
   window.scrollTo({ top: 0 });
+  if (name === 'camera') {
+    if (wantCamera && !stream && !document.hidden) startCamera();
+    placeFrame();
+  } else if (stream) {
+    stopCamera();
+  }
+}
+
+/** Back to the screen before, or to the camera when this one was opened first. */
+function goBack() {
+  if (history.state && history.state.screen && history.state.screen !== 'camera') history.back();
+  else go('camera', { push: false });
 }
 
 async function onVisibility() {
   if (document.hidden) {
     stopCamera();
-  } else if (wantCamera && !stream) {
+  } else if (wantCamera && !stream && current === 'camera') {
     await startCamera();
   }
+}
+
+// ---------- galleries, read like the app's galleries.ts: nothing from the network is trusted ----------
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isRecord(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function shortText(value, max = 200) {
+  return typeof value === 'string' && value.length > 0 && value.length <= max ? value : null;
+}
+
+function positiveId(value) {
+  return Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+function between(value, low, high) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= low && value <= high ? value : null;
+}
+
+function readGallery(value) {
+  if (!isRecord(value)) return null;
+  const gallery = {
+    id: positiveId(value.id),
+    name: shortText(value.name),
+    city: shortText(value.city),
+    latitude: between(value.latitude, -90, 90),
+    longitude: between(value.longitude, -180, 180),
+    hasEvents: value.has_events === true,
+  };
+  return gallery.id === null || !gallery.name || !gallery.city || gallery.latitude === null || gallery.longitude === null
+    ? null
+    : gallery;
+}
+
+function readEvent(value) {
+  if (!isRecord(value)) return null;
+  const event = {
+    id: positiveId(value.id),
+    name: shortText(value.name),
+    description: shortText(value.description, 2000),
+    startsOn: shortText(value.starts_on),
+    endsOn: shortText(value.ends_on),
+    artworkCount: Number.isSafeInteger(value.artwork_count) && value.artwork_count >= 0 ? value.artwork_count : 0,
+  };
+  return event.id === null || !event.name || !DATE.test(event.startsOn || '') || !DATE.test(event.endsOn || '')
+    ? null
+    : event;
+}
+
+async function getList(path, field, read) {
+  const send = async (apiKey) => (await call(path, { headers: { 'X-API-Key': apiKey, Accept: 'application/json' } })).json();
+  let body;
+  try {
+    body = await send(await key());
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401) throw error;
+    body = await send(await key({ fresh: true }));
+  }
+  if (!isRecord(body) || !Array.isArray(body[field])) throw new ApiError(0, 'The server sent an unexpected answer.');
+  return body[field].map(read).filter(Boolean);
+}
+
+/** Galleries with events first, then by name, as in the app. */
+function byEventsThenName(a, b) {
+  return Number(b.hasEvents) - Number(a.hasEvents) || a.name.localeCompare(b.name);
+}
+
+function project(latitude, longitude) {
+  return {
+    x: (longitude - INDIA_MAP.west) * INDIA_MAP.squeeze * INDIA_MAP.scale,
+    y: (INDIA_MAP.north - latitude) * INDIA_MAP.scale,
+  };
+}
+
+function svg(tag, attributes) {
+  const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, String(value));
+  return element;
+}
+
+function drawMap(galleries) {
+  const map = $('map');
+  map.setAttribute('viewBox', `0 0 ${INDIA_MAP.width} ${INDIA_MAP.height}`);
+  const pins = galleries.map((gallery) => {
+    const { x, y } = project(gallery.latitude, gallery.longitude);
+    const pin = svg('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: gallery.hasEvents ? 16 : 11, class: gallery.hasEvents ? 'pin live' : 'pin' });
+    pin.append(svg('title', {}));
+    pin.firstChild.textContent = `${gallery.name}, ${gallery.city}`;
+    pin.addEventListener('click', () => openGallery(gallery));
+    return pin;
+  });
+  map.replaceChildren(svg('path', { d: INDIA_MAP.path, class: 'outline' }), ...pins);
+  map.removeAttribute('hidden'); // an SVG element has no .hidden property to clear
+}
+
+let galleriesLoading = null;
+
+async function openGalleries() {
+  go('galleries');
+  if (galleriesLoading) return galleriesLoading;
+  $('galleries-state').textContent = 'Loading galleries…';
+  galleriesLoading = (async () => {
+    try {
+      const galleries = (await getList('/v1/galleries', 'galleries', readGallery)).sort(byEventsThenName);
+      $('galleries-state').textContent = galleries.length ? '' : 'No galleries listed yet.';
+      drawMap(galleries);
+      $('gallery-list').replaceChildren(
+        ...galleries.map((gallery) => {
+          const item = document.createElement('li');
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'card';
+          button.append(text('b', gallery.name), text('span', gallery.city, 'muted'));
+          if (gallery.hasEvents) button.append(text('span', 'Shows on', 'tag'));
+          button.addEventListener('click', () => openGallery(gallery));
+          item.append(button);
+          return item;
+        }),
+      );
+    } catch (error) {
+      $('galleries-state').textContent = error instanceof ApiError ? error.message : 'The galleries could not be loaded.';
+    } finally {
+      galleriesLoading = null;
+    }
+  })();
+  return galleriesLoading;
+}
+
+function localDate(now = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function dayParts(day) {
+  const [year, month, date] = day.split('-').map(Number);
+  return { weekday: DAYS[new Date(Date.UTC(year, month - 1, date)).getUTCDay()], date, month: MONTHS[month - 1], year };
+}
+
+/** "Fri 13 – Sun 15 Nov 2026", as formatRange in the app. */
+function formatRange(event) {
+  const start = dayParts(event.startsOn);
+  const end = dayParts(event.endsOn);
+  if (event.startsOn === event.endsOn) return `${start.weekday} ${start.date} ${start.month} ${start.year}`;
+  if (start.month === end.month && start.year === end.year) {
+    return `${start.weekday} ${start.date} – ${end.weekday} ${end.date} ${end.month} ${end.year}`;
+  }
+  return `${start.weekday} ${start.date} ${start.month} – ${end.weekday} ${end.date} ${end.month} ${end.year}`;
+}
+
+function eventStatus(event, today) {
+  if (event.endsOn < today) return 'past';
+  if (event.startsOn > today) return 'upcoming';
+  return 'on-now';
+}
+
+let galleryShown = 0;
+
+async function openGallery(gallery) {
+  const mine = (galleryShown += 1);
+  go('gallery');
+  $('gallery-city').textContent = gallery.city;
+  $('gallery-name').textContent = gallery.name;
+  $('gallery-state').textContent = 'Loading events…';
+  $('events').replaceChildren();
+  try {
+    const events = await getList(`/v1/galleries/${encodeURIComponent(gallery.id)}/events`, 'events', readEvent);
+    if (mine !== galleryShown) return; // another gallery was opened meanwhile
+    const today = localDate();
+    const groups = [
+      ['On now', events.filter((event) => eventStatus(event, today) === 'on-now')],
+      ['Upcoming', events.filter((event) => eventStatus(event, today) === 'upcoming')],
+      ['Past', events.filter((event) => eventStatus(event, today) === 'past').sort((a, b) => b.endsOn.localeCompare(a.endsOn))],
+    ].filter(([, list]) => list.length);
+    $('gallery-state').textContent = groups.length ? '' : 'No events listed yet.';
+    $('events').replaceChildren(
+      ...groups.map(([title, list]) => {
+        const section = document.createElement('section');
+        section.append(text('h3', title, 'eyebrow'));
+        const items = document.createElement('ul');
+        items.className = 'cards';
+        items.append(
+          ...list.map((event) => {
+            const item = document.createElement('li');
+            item.className = 'card';
+            item.append(text('b', event.name), text('span', formatRange(event), 'muted'));
+            if (event.description) item.append(text('p', event.description));
+            if (event.artworkCount) item.append(text('span', `${event.artworkCount} artworks in ArtLens`, 'muted'));
+            return item;
+          }),
+        );
+        section.append(items);
+        return section;
+      }),
+    );
+  } catch (error) {
+    if (mine !== galleryShown) return;
+    $('gallery-state').textContent = error instanceof ApiError ? error.message : 'The events could not be loaded.';
+  }
+}
+
+/** Home Screen apps open full screen; in Safari, suggest adding it once. */
+function standalone() {
+  return navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
 }
 
 function onOnline() {
@@ -532,6 +768,16 @@ async function start() {
     writeOptional(HISTORY, null);
     showHistory();
   });
+  $('open-galleries').addEventListener('click', openGalleries);
+  $('open-settings').addEventListener('click', () => go('settings'));
+  for (const button of document.querySelectorAll('[data-back]')) button.addEventListener('click', goBack);
+  window.addEventListener('popstate', (event) => go((event.state && event.state.screen) || 'camera', { push: false }));
+  if (!standalone() && readOptional(INSTALL_HINT) !== 'closed') $('install').hidden = false;
+  $('install-close').addEventListener('click', () => {
+    $('install').hidden = true;
+    writeOptional(INSTALL_HINT, 'closed');
+  });
+  history.replaceState({ screen: 'camera' }, '', '');
   window.addEventListener('resize', placeFrame);
   window.addEventListener('online', onOnline);
   document.addEventListener('visibilitychange', onVisibility);

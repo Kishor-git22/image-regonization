@@ -3,63 +3,73 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>ArtLens scanner</title>
+    <title>ArtLens</title>
     <meta name="description" content="Point your phone at a painting and ArtLens tells you what it is." />
-    <meta name="theme-color" content="#16130f" />
+    <meta name="theme-color" content="#161513" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="ArtLens" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon.png" />
     <link rel="stylesheet" href="/style.css" />
+    <script src="/india-map.js" defer></script>
     <script src="/scan.js" defer></script>
   </head>
-  <body class="scanner">
-    <header class="hero scan-hero">
-      <div class="wrap">
-        <p class="eyebrow"><a href="/">ArtLens</a></p>
-        <h1>Scan an artwork</h1>
-        <p class="lead">Take a photo of a painting. Fill the frame with the artwork, not the wall.</p>
+  <body class="app">
+    <p id="state" class="state" role="status" aria-live="polite">Getting ready…</p>
+    <!-- Camera: the home screen, like the app's CameraScreen -->
+    <section id="screen-camera" class="screen camera-screen" data-screen="camera" aria-label="Camera">
+      <div class="topbar">
+        <button type="button" id="open-galleries" class="chrome-button">Galleries</button>
+        <div class="toggles" role="group" aria-label="Frame shape">
+          <button type="button" class="toggle" data-mode="portrait" aria-pressed="true">Portrait</button>
+          <button type="button" class="toggle" data-mode="landscape" aria-pressed="false">Landscape</button>
+        </div>
+        <button type="button" id="open-settings" class="chrome-button">Settings</button>
       </div>
-    </header>
 
-    <main class="wrap section">
-      <section id="camera-view" class="camera" aria-label="Camera" hidden>
-        <div class="viewfinder">
-          <video id="camera" playsinline muted autoplay></video>
-          <div id="frame" class="frame" aria-hidden="true"></div>
-        </div>
-        <p id="hint" class="hint"></p>
-        <div class="camera-controls">
-          <div class="toggles" role="group" aria-label="Frame shape">
-            <button type="button" class="toggle" data-mode="portrait" aria-pressed="true">Portrait</button>
-            <button type="button" class="toggle" data-mode="landscape" aria-pressed="false">Landscape</button>
-          </div>
-          <button type="button" id="zoom" class="toggle" aria-pressed="false" title="Zoom">1×</button>
-        </div>
-        <button type="button" id="shoot" class="button shutter" disabled>Scan</button>
-      </section>
+      <div id="camera-view" class="viewfinder" hidden>
+        <video id="camera" playsinline muted autoplay></video>
+        <div id="frame" class="frame" aria-hidden="true"></div>
+        <p id="hint" class="hint-pill"></p>
+      </div>
+      <div id="no-camera" class="no-camera">
+        <p>Take a photo of a painting. Fill the frame with the artwork, not the wall.</p>
+      </div>
 
-      <label id="pick" class="button shutter" for="photo">Take a photo</label>
-      <input id="photo" type="file" accept="image/*" capture="environment" class="visually-hidden" disabled />
-      <p id="state" class="count" role="status" aria-live="polite">Getting ready…</p>
+      <div class="bottombar">
+        <label id="pick" class="chrome-button pick" for="photo">Take a photo</label>
+        <input id="photo" type="file" accept="image/*" capture="environment" class="visually-hidden" disabled />
+        <button type="button" id="shoot" class="shutter-button" aria-label="Scan" disabled></button>
+        <button type="button" id="zoom" class="chrome-button" aria-pressed="false" title="Zoom">1×</button>
+      </div>
 
-      <section id="result" aria-live="polite" hidden>
+      <aside id="install" class="install-card" hidden>
+        <p><b>Keep ArtLens on your Home Screen.</b> In Safari, tap Share, then <b>Add to Home Screen</b>.</p>
+        <button type="button" id="install-close" class="chrome-button">Not now</button>
+      </aside>
+    </section>
+
+    <!-- Result, like the app's ResultScreen -->
+    <section id="result" class="screen page" data-screen="result" aria-labelledby="result-title" hidden>
+      <header class="pagebar"><button type="button" class="back" data-back aria-label="Back">Back</button></header>
+      <div class="page-body">
         <img id="result-image" alt="" hidden />
-        <h2 id="result-title"></h2>
+        <h2 id="result-title" class="serif"></h2>
         <p id="result-meta"></p>
-        <p id="result-artist" class="hint"></p>
+        <p id="result-artist" class="muted"></p>
         <p id="result-medium"></p>
         <div id="result-about" hidden>
-          <h3>About</h3>
+          <h3 class="eyebrow">About</h3>
           <p id="result-about-text" class="about"></p>
         </div>
-        <p id="result-duplicates" class="hint"></p>
-        <p id="result-credit" class="hint"></p>
+        <p id="result-duplicates" class="muted"></p>
+        <p id="result-credit" class="muted"></p>
         <p><a id="result-page" target="_blank" rel="noopener noreferrer" hidden>See it on the museum's website</a></p>
-        <p id="result-pick" class="hint" hidden>Tap the one in front of you.</p>
+        <p id="result-pick" class="muted" hidden>Tap the one in front of you.</p>
         <ul id="result-list" class="choices"></ul>
-        <p id="result-nearest" class="hint" hidden></p>
+        <p id="result-nearest" class="muted" hidden></p>
         <ul id="tips" class="steps" hidden>
           <li>Step back a little so the whole artwork fits</li>
           <li>Fill the frame with the artwork, not the wall</li>
@@ -70,22 +80,50 @@
           <button type="button" id="back" class="button secondary" hidden>Back to the choices</button>
           <button type="button" id="again" class="button">Scan another</button>
         </p>
-      </section>
+      </div>
+    </section>
 
-      <section id="recent" class="recent" hidden>
-        <h2>Recent scans</h2>
-        <ul id="history" class="history"></ul>
-        <button type="button" id="clear-history" class="button secondary">Clear recent scans</button>
-      </section>
+    <!-- Galleries map, like the app's GalleryMapScreen -->
+    <section id="screen-galleries" class="screen page" data-screen="galleries" aria-labelledby="galleries-title" hidden>
+      <header class="pagebar"><button type="button" class="back" data-back aria-label="Back">Back</button></header>
+      <div class="page-body">
+        <p class="eyebrow">Galleries in India</p>
+        <h2 id="galleries-title" class="serif">Weekend shows near you</h2>
+        <p id="galleries-state" class="muted" role="status" aria-live="polite"></p>
+        <svg id="map" class="map" role="img" aria-label="Map of India with the galleries" hidden></svg>
+        <ul id="gallery-list" class="cards"></ul>
+      </div>
+    </section>
 
-      <section class="install">
-        <h2>Keep it on your Home Screen</h2>
-        <ol class="steps">
-          <li>In Safari, tap the Share button.</li>
-          <li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li>
-          <li>Open ArtLens from your Home Screen next time.</li>
-        </ol>
-      </section>
-    </main>
+    <!-- One gallery's events, like the app's GalleryScreen -->
+    <section id="screen-gallery" class="screen page" data-screen="gallery" aria-labelledby="gallery-name" hidden>
+      <header class="pagebar"><button type="button" class="back" data-back aria-label="Back">Back</button></header>
+      <div class="page-body">
+        <p id="gallery-city" class="eyebrow"></p>
+        <h2 id="gallery-name" class="serif"></h2>
+        <p id="gallery-state" class="muted" role="status" aria-live="polite"></p>
+        <div id="events"></div>
+      </div>
+    </section>
+
+    <!-- Settings, like the app's SettingsScreen (the server is fixed on the web) -->
+    <section id="screen-settings" class="screen page" data-screen="settings" aria-labelledby="settings-title" hidden>
+      <header class="pagebar"><button type="button" class="back" data-back aria-label="Back">Back</button></header>
+      <div class="page-body">
+        <h2 id="settings-title" class="serif">Settings</h2>
+        <section id="recent" class="recent">
+          <h3 class="eyebrow">Recent scans</h3>
+          <p id="history-empty" class="muted">No scans yet.</p>
+          <ul id="history" class="history"></ul>
+          <button type="button" id="clear-history" class="button secondary" hidden>Clear recent scans</button>
+        </section>
+        <section class="about-app">
+          <h3 class="eyebrow">About</h3>
+          <p class="muted">ArtLens on the web. Photos are sent only to recognise the artwork and are not stored.</p>
+          <p class="muted">Gallery staff upload artworks with the ArtLens app.</p>
+          <p><a href="/">ArtLens website</a></p>
+        </section>
+      </div>
+    </section>
   </body>
 </html>
