@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.44.0](https://github.com/Kishor-git22/image-regonization/compare/v1.43.0...v1.44.0) (2026-12-10)
+
+
+### Features
+
+* **web:** public dashboard with scan time, recall, tests and releases ([a31dce5](https://github.com/Kishor-git22/image-regonization/commit/a31dce5337abbcb9020bcb61c053d2130ed11150))
+* **web:** public dashboard with scan time, recall, tests and releases ([af26ccb](https://github.com/Kishor-git22/image-regonization/commit/af26ccbb80586c2fffddfcd3783830145ae92699))
+
+
+### Bug Fixes
+
+* **kpi:** publish only plain-text labels on the dashboard; review fixes ([cf9ac98](https://github.com/Kishor-git22/image-regonization/commit/cf9ac981feeae2ffe0334786657e41233b3f0266))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([43c218d](https://github.com/Kishor-git22/image-regonization/commit/43c218dd4f2ab950a50b3798cac9d7d11eb87dfa))
+
 ## [1.43.0](https://github.com/Kishor-git22/image-regonization/compare/v1.42.0...v1.43.0) (2026-12-10)
 
 
