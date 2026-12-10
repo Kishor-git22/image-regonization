@@ -16,6 +16,40 @@ def load(path: Path) -> dict:
     return yaml.safe_load(path.read_text())
 
 
+def needs_of(job: dict) -> list[str]:
+    needs = job.get("needs", [])
+    return [needs] if isinstance(needs, str) else list(needs)
+
+
+def after_the_probe(jobs: dict) -> list[str]:
+    """Jobs that have the GitHub-runner probe (`pick`) among their ancestors."""
+    found: set[str] = set()
+    changed = True
+    while changed:
+        changed = False
+        for name, job in jobs.items():
+            if name not in found and any(need == "pick" or need in found for need in needs_of(job)):
+                found.add(name)
+                changed = True
+    return sorted(found)
+
+
+def probe_problems(name: str, jobs: dict) -> list[str]:
+    """Jobs after the probe that GitHub would skip when the probe fails (no GitHub minutes)."""
+    problems = []
+    for job_name in after_the_probe(jobs):
+        condition = str(jobs[job_name].get("if", ""))
+        if "always()" in condition:
+            continue
+        if "!cancelled()" not in condition:
+            problems.append(f"{name}: {job_name} has no !cancelled()")
+            continue
+        for need in needs_of(jobs[job_name]):
+            if need != "pick" and f"needs.{need}.result == 'success'" not in condition:
+                problems.append(f"{name}: {job_name} does not check that {need} passed")
+    return problems
+
+
 def triggers(workflow: dict) -> dict:
     # YAML 1.1 reads the bare key `on` as True.
     on = workflow.get("on", workflow.get(True))
@@ -164,3 +198,32 @@ def test_ci_generates_the_api_valkey_password():
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
     assert "VALKEY_PASSWORD VALKEY_API_PASSWORD QDRANT_API_KEY" in ci
     assert "|VALKEY_API_PASSWORD|" in ci
+
+
+PROBED = [path for path in WORKFLOWS if "pick" in load(path).get("jobs", {})]
+
+
+@pytest.mark.parametrize("path", PROBED, ids=lambda p: p.name)
+def test_every_job_after_the_runner_probe_still_runs_when_the_probe_fails(path):
+    # Without !cancelled() or always(), GitHub skips a job when any ancestor failed, so a failed
+    # probe would skip every later job and CI would pass having run nothing.
+    assert probe_problems(path.name, load(path)["jobs"]) == []
+
+
+def test_the_probe_check_catches_a_job_that_would_be_skipped():
+    jobs = {
+        "pick": {},
+        "changes": {"needs": "pick", "if": "${{ !cancelled() }}"},
+        "quality": {"needs": "changes"},
+        "tests": {"needs": "quality", "if": "${{ !cancelled() }}"},
+    }
+    assert probe_problems("x", jobs) == [
+        "x: quality has no !cancelled()",
+        "x: tests does not check that quality passed",
+    ]
+
+
+def test_ci_status_fails_when_lint_or_the_security_scan_did_not_pass():
+    step = load(ROOT / ".github" / "workflows" / "ci.yml")["jobs"]["ci-status"]["steps"][0]
+    assert step["env"]["ALWAYS"] == "${{ needs.quality.result }} ${{ needs.security.result }}"
+    assert '[ "$r" != "success" ]' in step["run"]
