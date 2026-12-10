@@ -1,18 +1,18 @@
 # ArtLens KPI report
 
-Updated 10 Dec 2026, 11:21 UTC by the daily KPI job · covering 09 Nov 2026 to 10 Dec 2026.
+Updated 10 Dec 2026, 11:25 UTC by the daily KPI job · covering 09 Nov 2026 to 10 Dec 2026.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed | Scan time, p50 (recognised) | Test suites, summed time | CI failure rate | Flaky CI runs |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| **95%** 🟢 | **0** 🟢 | **827 ms** 🟢 | **10,045** | **883** | **94%** 🟢 | **13 min** 🟢 | **203** | **89** | **6%** | **5.1 h** | **77** | **274 ms** 🔴 | **118 s** 🟢 | **6%** 🟢 | **1%** 🟢 |
+| **95%** 🟢 | **0** 🟢 | **827 ms** 🟢 | **10,045** | **883** | **94%** 🟢 | **13 min** 🟢 | **204** | **90** | **6%** | **6.0 h** | **77** | **274 ms** 🔴 | **118 s** 🟢 | **6%** 🟢 | **1%** 🟢 |
 
 ## For the CEO
 
 - **Running cost:** $0 a month. Everything is free and runs locally.
 - **Catalog:** 10,045 artworks indexed, 20% of the 50,000 cap.
 - **Recognition:** 95% of test photos recognised, 0 wrong answers.
-- **Delivery:** 203 changes merged, 89 releases.
+- **Delivery:** 204 changes merged, 90 releases.
 
 **Top risks**
 
@@ -119,10 +119,10 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | DORA metric | Value | How it is measured |
 |---|--:|---|
-| Release frequency | 89 | Published GitHub releases |
+| Release frequency | 90 | Published GitHub releases |
 | Lead time for changes | 13 min | Pull request opened to merged, median |
 | Change failure rate | 6% | Share of CI runs on main that failed |
-| Time to recover | 5.1 h | Failed CI run on main to the next passing one, median |
+| Time to recover | 6.0 h | Failed CI run on main to the next passing one, median |
 
 ![Test functions](tests.svg)
 
@@ -140,20 +140,20 @@ From the last 100 CI runs' step timings. CI failure rate 6%, flaky runs 1%, pass
 
 | Group | Tool or suite | Runs | Failed | Median | p95 | Slowest | Latest |
 |---|---|--:|--:|--:|--:|--:|---|
-| Lint | Mobile lint | 61 | 0% | 8 s | 10 s | 11 s | ✅ |
-| Lint | Mobile type-check | 61 | 0% | 4 s | 6 s | 6 s | ✅ |
-| Lint | Ruff format | 90 | 0% | < 1 s | 1 s | 1 s | ✅ |
-| Lint | Ruff lint | 90 | 0% | < 1 s | 1 s | 1 s | ✅ |
-| Security | Bandit | 88 | 0% | 1 s | 2 s | 2 s | ✅ |
-| Security | Gitleaks | 55 | 0% | 1 s | 1 s | 1 s | ✅ |
-| Security | Semgrep | 88 | 1% | 32 s | 42 s | 118 s | ✅ |
-| Security | npm audit | 60 | 0% | 2 s | 3 s | 20 s | ✅ |
-| Security | pip-audit | 123 | 0% | 2 s | 4 s | 18 s | ✅ |
-| Tests | AI tests | 60 | 2% | 46 s | 64 s | 71 s | ✅ |
-| Tests | API tests | 61 | 0% | 32 s | 50 s | 58 s | ✅ |
-| Tests | CI script tests | 58 | 0% | 4 s | 7 s | 99 s | ✅ |
-| Tests | Coverage merge | 56 | 0% | 2 s | 2 s | 2 s | ✅ |
-| Tests | Mobile tests | 60 | 0% | 34 s | 40 s | 43 s | ✅ |
+| Lint | Mobile lint | 62 | 0% | 8 s | 10 s | 11 s | ✅ |
+| Lint | Mobile type-check | 62 | 0% | 4 s | 6 s | 6 s | ✅ |
+| Lint | Ruff format | 91 | 0% | < 1 s | 1 s | 1 s | ✅ |
+| Lint | Ruff lint | 91 | 0% | < 1 s | 1 s | 1 s | ✅ |
+| Security | Bandit | 90 | 0% | 1 s | 2 s | 2 s | ✅ |
+| Security | Gitleaks | 56 | 0% | 1 s | 1 s | 1 s | ✅ |
+| Security | Semgrep | 90 | 1% | 32 s | 42 s | 118 s | ✅ |
+| Security | npm audit | 61 | 0% | 2 s | 3 s | 20 s | ✅ |
+| Security | pip-audit | 126 | 0% | 2 s | 4 s | 18 s | ✅ |
+| Tests | AI tests | 61 | 2% | 46 s | 64 s | 71 s | ✅ |
+| Tests | API tests | 62 | 0% | 32 s | 50 s | 58 s | ✅ |
+| Tests | CI script tests | 59 | 0% | 4 s | 7 s | 99 s | ✅ |
+| Tests | Coverage merge | 57 | 0% | 2 s | 2 s | 2 s | ✅ |
+| Tests | Mobile tests | 61 | 0% | 33 s | 40 s | 43 s | ✅ |
 
 ## Delivery
 
@@ -175,7 +175,7 @@ From the last 100 CI runs' step timings. CI failure rate 6%, flaky runs 1%, pass
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Thu 10 Dec | 6 | 2.2 h | 10 | 40% | 3.2 min | 3 | 3 | 883 |
+| Thu 10 Dec | 7 | 2.2 h | 11 | 45% | 3.6 min | 4 | 3 | 883 |
 | Wed 09 Dec | 10 | 44 min | 20 | 100% | 4.1 min | 5 | 3 | 858 |
 | Tue 08 Dec | 15 | 49 min | 33 | 97% | 4.2 min | 7 | 3 | 850 |
 | Mon 07 Dec | 9 | 5.1 h | 18 | 100% | 3.7 min | 2 | 4 | 711 |
@@ -208,7 +208,7 @@ From the last 100 CI runs' step timings. CI failure rate 6%, flaky runs 1%, pass
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 07 Dec – 13 Dec | 40 | 1.1 h | 81 | 91% | 3.9 min | 17 | 13 | 883 |
+| 07 Dec – 13 Dec | 41 | 1.1 h | 82 | 91% | 3.9 min | 18 | 13 | 883 |
 | 30 Nov – 06 Dec | 31 | 26 min | 57 | 95% | 4.6 min | 14 | 13 | 666 |
 | 23 Nov – 29 Nov | 38 | 30 min | 66 | 92% | 3.8 min | 16 | 12 | 556 |
 | 16 Nov – 22 Nov | 26 | 5 min | 34 | 100% | 3.2 min | 11 | 9 | 438 |
@@ -218,7 +218,7 @@ From the last 100 CI runs' step timings. CI failure rate 6%, flaky runs 1%, pass
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 07 Dec – 20 Dec | 40 | 1.1 h | 81 | 91% | 3.9 min | 17 | 13 | 883 |
+| 07 Dec – 20 Dec | 41 | 1.1 h | 82 | 91% | 3.9 min | 18 | 13 | 883 |
 | 23 Nov – 06 Dec | 69 | 26 min | 123 | 93% | 4.1 min | 30 | 25 | 666 |
 | 09 Nov – 22 Nov | 94 | 4 min | 123 | 96% | 2.9 min | 42 | 39 | 438 |
 
@@ -226,7 +226,7 @@ From the last 100 CI runs' step timings. CI failure rate 6%, flaky runs 1%, pass
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Dec 2026 | 58 | 44 min | 115 | 92% | 3.9 min | 26 | 19 | 883 |
+| Dec 2026 | 59 | 44 min | 116 | 92% | 3.9 min | 27 | 19 | 883 |
 | Nov 2026 | 145 | 6 min | 212 | 95% | 3.2 min | 63 | 58 | 601 |
 
 ## Definitions
