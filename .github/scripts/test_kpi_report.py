@@ -701,3 +701,102 @@ def test_speed_history_without_a_slower_then_faster_story_has_no_headline():
 def test_no_speed_history_without_timings():
     assert kpi.speed_history_chart([]) is None
     assert kpi.speed_history_chart([{"date": "2026-11-10", "p50_ms": "", "p95_ms": ""}]) is None
+
+
+# ---------- website dashboard data (#300) ----------
+
+
+def test_the_dashboard_json_is_written_with_the_report(tmp_path):
+    root = _repo(tmp_path)
+    files = kpi.build(kpi.load_settings(REAL_SETTINGS), _raw(), root, NOW)
+    data = json.loads(files[root / "website" / "data" / "kpi.json"])
+    assert set(data) == {"generated", "speed", "recognition", "tests", "releases"}
+    assert data["generated"] == NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", data["generated"])
+    assert data["recognition"][-1] == {
+        "date": "2026-11-12", "recall_overall": 0.73, "p50_ms": 30.0, "p95_ms": 78.0, "stage": "",
+    }  # fmt: skip
+    # "Better | words": a "|" is not plain text, so that label is blanked.
+    assert data["releases"] == [{"tag": "v1.0.0", "date": "2026-11-11"}]
+    assert data["speed"] == []  # the small repository has no speed.csv
+    assert data["tests"] == [{"date": "2026-11-12", "test_functions": 3.0}]
+
+
+def test_the_dashboard_json_keeps_only_allowed_columns_and_blanks_as_null():
+    speed = [
+        {"date": "2026-12-01", "scans": "10", "all_p50_ms": "250", "all_p95_ms": "", "what_changed": " faster ",
+         "evidence": "activity log api.log", "source": "phone", "install_id": "abc123", "ip": "10.0.0.1"},
+        {"date": "", "scans": "5", "all_p50_ms": "1"},
+    ]  # fmt: skip
+    data = json.loads(kpi.dashboard_json(kpi.shape(_raw()), [], speed, [], NOW))
+    assert data["speed"] == [
+        {
+            "date": "2026-12-01",
+            "scans": 10.0,
+            "all_p50_ms": 250.0,
+            "all_p95_ms": None,
+            "source": "phone",
+            "what_changed": "faster",
+        }
+    ]
+    assert "api.log" not in json.dumps(data) and "10.0.0.1" not in json.dumps(data)
+
+
+def test_dashboard_releases_are_in_date_order_with_versions_breaking_same_day_ties():
+    raw = _raw() | {
+        "releases": [
+            {"tag_name": "v1.43.0", "published_at": "2026-12-10T11:00:00Z"},
+            {"tag_name": "v1.9.0", "published_at": "2026-12-10T05:00:00Z"},
+            {"tag_name": "v1.10.0", "published_at": "2026-12-10T04:00:00Z"},
+            {"tag_name": "<img src=x>", "published_at": "2026-12-10T04:00:00Z"},
+            {"tag_name": "v2.0.0", "published_at": None},
+        ]
+    }
+    data = json.loads(kpi.dashboard_json(kpi.shape(raw), [], [], [], NOW))
+    assert [r["tag"] for r in data["releases"]] == ["v1.9.0", "v1.10.0", "v1.43.0"]
+
+
+@pytest.mark.parametrize("cell", ["nan", "NaN", "inf", "-inf", "abc", "1,5", "n/a"])
+@pytest.mark.parametrize(
+    ("table", "column"), [("recognition", "recall_overall"), ("speed", "all_p50_ms"), ("tests", "test_functions")]
+)
+def test_a_cell_that_is_not_a_finite_number_becomes_null_so_the_json_stays_valid(cell, table, column):
+    rows = [{"date": "2026-12-01", column: cell}]
+    tables = {"recognition": [], "speed": [], "tests": []} | {table: rows}
+    text = kpi.dashboard_json(kpi.shape(_raw()), tables["recognition"], tables["speed"], tables["tests"], NOW)
+    assert json.loads(text)[table][0][column] is None
+    assert "NaN" not in text and "Infinity" not in text
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "/Users/someone/artlens/api.log",
+        "see https://example.com/x",
+        "C:\\logs\\scan.txt",
+        "~/secrets/key",
+        "owner@example.com",
+        "error <script>alert(1)</script>",
+        "bad\x00control",
+    ],
+)
+def test_labels_that_look_like_paths_urls_emails_or_markup_are_blanked(label):
+    rows = [{"date": "2026-12-01", "all_p50_ms": "250", "source": "phone", "what_changed": label}]
+    data = json.loads(kpi.dashboard_json(kpi.shape(_raw()), [], rows, [], NOW))
+    assert data["speed"][0]["what_changed"] == ""
+
+
+def test_plain_labels_are_kept_and_long_ones_are_cut():
+    plain = "ArtLens-1 shortlist (seed 41): words top 10 + crops, light gate 150 (#238); 30 → 40"
+    long = "word " * 60
+    rows = [{"date": "2026-12-01", "stage": plain}, {"date": "2026-12-02", "stage": long}]
+    data = json.loads(kpi.dashboard_json(kpi.shape(_raw()), rows, [], [], NOW))
+    assert data["recognition"][0]["stage"] == plain
+    assert len(data["recognition"][1]["stage"]) == kpi.LABEL_LIMIT and data["recognition"][1]["stage"].endswith("…")
+
+
+def test_every_label_in_the_real_kpi_files_is_still_published():
+    for name, column in (("speed.csv", "what_changed"), ("recognition.csv", "stage")):
+        for row in kpi.read_csv(REAL_SETTINGS.parent / name):
+            if row.get(column):
+                assert kpi._label(row[column]), row[column]

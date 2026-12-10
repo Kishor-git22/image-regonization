@@ -99,6 +99,7 @@ jobs:
           path: |
             README.md
             docs/kpi/
+            website/data/kpi.json
           retention-days: 1
           if-no-files-found: error
 
@@ -111,7 +112,7 @@ jobs:
     runs-on: ${{ (needs.report.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 5
     permissions:
-      contents: write   # push README.md and docs/kpi/
+      contents: write   # push README.md, docs/kpi/ and website/data/kpi.json
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -131,7 +132,8 @@ jobs:
           # Only these paths are taken from the report job; the report always writes the same files.
           cp "$REPORT/README.md" README.md
           cp -R "$REPORT/docs/kpi/." docs/kpi/
-          git add README.md docs/kpi
+          cp "$REPORT/website/data/kpi.json" website/data/kpi.json
+          git add README.md docs/kpi website/data/kpi.json
           if git diff --cached --quiet; then
             echo "No change to the KPI report."
             exit 0
