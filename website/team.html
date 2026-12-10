@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>ArtLens team dashboard</title>
+    <meta name="theme-color" content="#16130f" />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/team.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#team">Skip to the team dashboard</a>
+    <header class="hero">
+      <div class="wrap">
+        <p class="eyebrow"><a href="/">ArtLens</a> · <a href="/dashboard">Public dashboard</a></p>
+        <h1>Team dashboard</h1>
+        <p class="lead">Scan logs, API calls and installs. For team members only.</p>
+      </div>
+    </header>
+
+    <main id="team" class="wrap section">
+      <p id="team-status" role="status" class="count"></p>
+      <p id="team-error" role="alert" class="count"></p>
+
+      <form id="sign-in" class="chart-card" autocomplete="off">
+        <h2 id="sign-in-title" tabindex="-1">Sign in</h2>
+        <p class="hint">Paste your team key. It is kept only in this browser tab and is cleared when you sign out or close the tab.</p>
+        <label for="team-key">Team key</label>
+        <input id="team-key" name="team-key" type="password" required maxlength="256" spellcheck="false" />
+        <button type="submit">Sign in</button>
+      </form>
+
+      <div id="signed-in" hidden>
+        <p class="team-actions">
+          <a class="button secondary" href="/team-api">API docs (Swagger)</a>
+          <button id="sign-out" type="button">Sign out</button>
+        </p>
+
+        <section class="chart-card" aria-labelledby="calls-title">
+          <h2 id="calls-title" tabindex="-1">API calls</h2>
+          <fieldset class="range">
+            <legend>Window</legend>
+            <label><input type="radio" name="window" value="24h" checked /> 24 hours</label>
+            <label><input type="radio" name="window" value="7d" /> 7 days</label>
+          </fieldset>
+          <div class="table-wrap">
+            <table id="calls">
+              <thead>
+                <tr><th scope="col">Requests</th><th scope="col">Calls</th><th scope="col">Errors</th><th scope="col">By reason</th><th scope="col">p50</th><th scope="col">p95</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="chart-card" aria-labelledby="devices-title">
+          <h2 id="devices-title">Installs</h2>
+          <div class="tiles" id="device-tiles"></div>
+          <p class="hint" id="new-installs"></p>
+        </section>
+
+        <section class="chart-card" aria-labelledby="scans-title">
+          <h2 id="scans-title">Scan log</h2>
+          <form id="scan-filters" class="filters-row">
+            <label>From <input type="date" name="since" /></label>
+            <label>To <input type="date" name="until" /></label>
+            <label>Result
+              <select name="result">
+                <option value="">Any</option>
+                <option value="match">Match</option>
+                <option value="candidates">Candidates</option>
+                <option value="no_match">No match</option>
+                <option value="error">Error</option>
+              </select>
+            </label>
+            <label>App version <input name="app" maxlength="20" pattern="[0-9A-Za-z.+\-]{1,20}" /></label>
+            <label>Rows <input type="number" name="limit" min="1" max="500" value="100" /></label>
+            <button type="submit">Show</button>
+            <button type="button" id="export" class="secondary">Export CSV</button>
+          </form>
+          <div class="table-wrap">
+            <table id="scans">
+              <thead>
+                <tr><th scope="col">Time</th><th scope="col">Result</th><th scope="col">Artwork</th><th scope="col">Reason</th><th scope="col">ms</th><th scope="col">Stages</th><th scope="col">App</th><th scope="col">Install</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

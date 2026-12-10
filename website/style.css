@@ -817,3 +817,66 @@ body.app:has(#screen-settings:not([hidden])) .state {
   margin: 0;
   padding-left: 20px;
 }
+
+/* Team dashboard (#307) */
+.team-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#sign-in input {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  margin: 4px 0 12px;
+  padding: 10px 12px;
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.filters-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 12px;
+}
+.filters-row label {
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+  color: var(--muted);
+}
+.filters-row input,
+.filters-row select {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.filters-row input[name='limit'] {
+  width: 90px;
+}
+button.secondary {
+  background: var(--surface);
+  color: var(--ink);
+}
+.table-wrap {
+  overflow-x: auto;
+}
+.table-wrap table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+}
+.table-wrap th,
+.table-wrap td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.team-api-head {
+  padding-bottom: 0;
+}
