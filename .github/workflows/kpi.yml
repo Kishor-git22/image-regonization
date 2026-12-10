@@ -107,7 +107,7 @@ jobs:
   commit:
     name: Commit the KPI report
     needs: report
-    if: inputs.period == '' && inputs.since == '' && inputs.until == ''
+    if: ${{ !cancelled() && needs.report.result == 'success' && inputs.period == '' && inputs.since == '' && inputs.until == '' }}
     runs-on: ${{ (needs.report.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 5
     permissions:

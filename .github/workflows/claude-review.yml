@@ -213,7 +213,7 @@ jobs:
   resolve:
     name: Resolve fixed threads
     needs: [recheck]
-    if: ${{ needs.recheck.result == 'success' }}
+    if: ${{ !cancelled() && needs.recheck.result == 'success' }}
     runs-on: ${{ (needs.recheck.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 5
     permissions:

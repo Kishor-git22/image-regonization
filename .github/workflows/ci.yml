@@ -88,6 +88,8 @@ jobs:
   quality:
     name: "2 · Lint & format"
     needs: changes
+    # !cancelled(): run on the Mac when the GitHub-runner probe failed (it is an ancestor).
+    if: ${{ !cancelled() && needs.changes.result == 'success' }}
     runs-on: ${{ (needs.changes.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 10
     outputs:
@@ -117,6 +119,7 @@ jobs:
   security:
     name: "3 · Security"
     needs: quality
+    if: ${{ !cancelled() && needs.quality.result == 'success' }}
     runs-on: ${{ (needs.quality.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 15
     outputs:
@@ -191,7 +194,7 @@ jobs:
   test:
     name: "4 · Tests"
     needs: security
-    if: needs.security.outputs.has_tests == 'true'
+    if: ${{ !cancelled() && needs.security.result == 'success' && needs.security.outputs.has_tests == 'true' }}
     runs-on: ${{ (needs.security.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 20
     outputs:
@@ -307,7 +310,7 @@ jobs:
   mobile:
     name: "4 · Mobile app"
     needs: security
-    if: contains(fromJson(needs.security.outputs.targets), 'mobile')
+    if: ${{ !cancelled() && needs.security.result == 'success' && contains(fromJson(needs.security.outputs.targets), 'mobile') }}
     runs-on: ${{ (needs.security.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 15
     defaults:
@@ -343,7 +346,7 @@ jobs:
   website:
     name: "4 · Website"
     needs: security
-    if: contains(fromJson(needs.security.outputs.targets), 'website')
+    if: ${{ !cancelled() && needs.security.result == 'success' && contains(fromJson(needs.security.outputs.targets), 'website') }}
     runs-on: ${{ (needs.security.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 15
     defaults:
@@ -371,7 +374,7 @@ jobs:
   coverage:
     name: "5 · Coverage (merged)"
     needs: test
-    if: needs.test.outputs.run_full == 'true'
+    if: ${{ !cancelled() && needs.test.result == 'success' && needs.test.outputs.run_full == 'true' }}
     runs-on: ${{ (needs.test.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 10
     env:
@@ -423,11 +426,17 @@ jobs:
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
           FIRST: ${{ needs.changes.result }}
+          ALWAYS: ${{ needs.quality.result }} ${{ needs.security.result }}
         run: |
           echo "Job results: $RESULTS"
           if [ "$FIRST" != "success" ]; then
             echo "The first stage did not run ($FIRST), so nothing was checked."; exit 1
           fi
+          for r in $ALWAYS; do
+            if [ "$r" != "success" ]; then
+              echo "Lint or the security scan did not pass ($ALWAYS), so this change is not checked."; exit 1
+            fi
+          done
           for r in $RESULTS; do
             if [ "$r" = "failure" ] || [ "$r" = "cancelled" ]; then
               echo "One or more CI jobs failed."; exit 1
