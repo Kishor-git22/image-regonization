@@ -20,6 +20,8 @@ import psycopg
 from artlens_ai.api_keys import KEY_BYTES, hash_key
 
 CACHE_SECONDS = 60
+# Team keys open the logs, so a revoked one stops working sooner.
+TEAM_CACHE_SECONDS = 10
 MISS_SECONDS = 10
 MAX_CACHED = 10_000
 MAX_MISSES = 10_000
@@ -66,6 +68,9 @@ def new_install_key(connection: psycopg.Connection, install_id: str) -> tuple[in
 
 _known: OrderedDict[str, tuple[int, float]] = OrderedDict()
 _unknown: OrderedDict[str, float] = OrderedDict()
+# Team keys (#304) have pools of their own, so a cached install key is never a team key.
+_team_known: OrderedDict[str, tuple[int, float]] = OrderedDict()
+_team_unknown: OrderedDict[str, float] = OrderedDict()
 _lock = threading.Lock()
 _window = [0, 0]  # [the current second, lookups in it]
 
@@ -91,19 +96,23 @@ def key_id(
     key: str,
     find: Callable[[str], int | None],
     before_lookup: Callable[[], None] = lambda: None,
+    *,
+    team: bool = False,
 ) -> int | None:
     """The id of the active key `key`, or None. `find` looks a hash up in the database;
-    `before_lookup` runs before any database lookup and may raise to refuse it."""
+    `before_lookup` runs before any database lookup and may raise to refuse it. `team` uses the
+    team keys' own cache."""
+    known_pool, unknown_pool = (_team_known, _team_unknown) if team else (_known, _unknown)
     if not key or len(key) > MAX_KEY_LENGTH:
         return None
     digest = hash_key(key)
     now = time.monotonic()
     with _lock:
-        known = _known.get(digest)
+        known = known_pool.get(digest)
         if known is not None and known[1] > now:
-            _known.move_to_end(digest)
+            known_pool.move_to_end(digest)
             return known[0]
-        missed_until = _unknown.get(digest)
+        missed_until = unknown_pool.get(digest)
         if missed_until is not None and missed_until > now:
             return None
     before_lookup()
@@ -111,16 +120,17 @@ def key_id(
     found = find(digest)
     with _lock:
         if found is None:
-            _known.pop(digest, None)
-            _remember(_unknown, digest, now + MISS_SECONDS, MAX_MISSES)
+            known_pool.pop(digest, None)
+            _remember(unknown_pool, digest, now + MISS_SECONDS, MAX_MISSES)
         else:
-            _unknown.pop(digest, None)
-            _remember(_known, digest, (found, now + CACHE_SECONDS), MAX_CACHED)
+            unknown_pool.pop(digest, None)
+            ttl = TEAM_CACHE_SECONDS if team else CACHE_SECONDS
+            _remember(known_pool, digest, (found, now + ttl), MAX_CACHED)
     return found
 
 
 def clear_cache() -> None:
     with _lock:
-        _known.clear()
-        _unknown.clear()
+        for pool in (_known, _unknown, _team_known, _team_unknown):
+            pool.clear()
         _window[0], _window[1] = 0, 0

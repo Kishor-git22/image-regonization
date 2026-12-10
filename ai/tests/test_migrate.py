@@ -46,10 +46,11 @@ def test_migrate_applies_every_pending_migration_to_a_fresh_database(fresh_datab
         "006_api_keys.sql",
         "007_gallery_keys.sql",
         "008_one_install_key.sql",
+        "009_team_keys.sql",
     ]
     with connect(fresh_database) as connection:
         tables = {row[0] for row in connection.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")}
-    assert {"artworks", "artists", "galleries", "events", "api_keys", "schema_migrations"} <= tables
+    assert {"artworks", "artists", "galleries", "events", "api_keys", "team_keys", "schema_migrations"} <= tables
     with connect(fresh_database) as connection:
         galleries = connection.execute("SELECT count(*) FROM galleries").fetchone()[0]
         orphans = connection.execute(

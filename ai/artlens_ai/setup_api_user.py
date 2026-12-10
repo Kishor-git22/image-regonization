@@ -21,7 +21,7 @@ from artlens_ai.settings import Settings
 logger = logging.getLogger(__name__)
 
 # api_keys: to check the key each request sends (only hashes are stored there).
-READABLE_TABLES = ("artworks", "artists", "galleries", "events", "api_keys")
+READABLE_TABLES = ("artworks", "artists", "galleries", "events", "api_keys", "team_keys")
 
 # The API role's only write: these columns of api_keys, for a self-registered install's key.
 # gallery_id is left out on purpose: such keys can never upload.
