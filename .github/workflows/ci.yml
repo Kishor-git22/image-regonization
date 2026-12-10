@@ -407,18 +407,19 @@ jobs:
         with:
           name: coverage-parts
 
-      # Fails below fail_under in pyproject.toml.
+      # Fails below fail_under in pyproject.toml. Calls the coverage that `uv sync --locked`
+      # installed: `uv run` could re-resolve or build packages first.
       - name: Merge coverage and check the threshold
         run: |
-          uv run coverage combine
+          .venv/bin/coverage combine
           {
             echo "### Test coverage"
             echo
-            uv run coverage report --format=markdown
+            .venv/bin/coverage report --format=markdown
           } >> "$GITHUB_STEP_SUMMARY"
-          uv run coverage report
-          uv run coverage html
-          uv run coverage xml -o coverage.xml
+          .venv/bin/coverage report
+          .venv/bin/coverage html
+          .venv/bin/coverage xml -o coverage.xml
 
       - name: Upload coverage report
         if: ${{ !cancelled() }}
@@ -469,8 +470,9 @@ jobs:
             fi
           done
 
-  # Advisory: runs only after CI status passed, and is not one of its needs. Pull requests from
-  # forks get no secrets, so the scan is skipped there (and whenever SONAR_TOKEN is not set).
+  # Advisory: runs only after CI status passed, and is not one of its needs. Secretless: the job
+  # trades GitHub's OIDC token for a 30-minute token scoped to this project, so no token is stored.
+  # Pull requests from forks get no OIDC token, so the job is skipped there.
   sonarcloud:
     name: "6 · SonarCloud"
     needs: [changes, ci-status]
@@ -479,8 +481,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-    env:
-      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -499,6 +500,9 @@ jobs:
         with:
           name: coverage-mobile
           path: mobile/coverage
+      - name: SonarCloud login (OIDC)
+        uses: SonarSource/sonarqube-auth-action@a0aa643acde4162396015b4f12536c1b9c4aab82 # v1.1.0
+        with:
+          project-key: Kishor-git22_image-regonization
       - name: SonarCloud scan
-        if: ${{ env.SONAR_TOKEN != '' }}
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1

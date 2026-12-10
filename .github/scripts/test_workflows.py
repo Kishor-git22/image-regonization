@@ -238,15 +238,18 @@ def test_claude_no_longer_reviews_pull_requests():
         assert "anthropics/" not in path.read_text(), path.name
 
 
-def test_the_sonarcloud_scan_is_pinned_read_only_and_needs_a_passing_ci():
+def test_the_sonarcloud_scan_is_secretless_pinned_and_needs_a_passing_ci():
     job = load(CI)["jobs"]["sonarcloud"]
-    assert job["permissions"] == {"contents": "read"}
+    assert job["permissions"] == {"contents": "read", "id-token": "write"}
     assert "needs.ci-status.result == 'success'" in job["if"]
     assert "github.event.pull_request.head.repo.full_name == github.repository" in job["if"]
-    scan = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("SonarSource/"))
-    assert re.fullmatch(r"SonarSource/sonarqube-scan-action@[0-9a-f]{40}", scan["uses"])
-    assert scan["if"] == "${{ env.SONAR_TOKEN != '' }}"
-    assert "secrets.SONAR_TOKEN" in job["env"]["SONAR_TOKEN"]
+    assert "secrets." not in str(job)
+    uses = [str(step.get("uses", "")) for step in job["steps"]]
+    login = next(i for i, u in enumerate(uses) if u.startswith("SonarSource/sonarqube-auth-action@"))
+    scan = next(i for i, u in enumerate(uses) if u.startswith("SonarSource/sonarqube-scan-action@"))
+    assert login < scan
+    assert re.fullmatch(r"SonarSource/sonarqube-auth-action@[0-9a-f]{40}", uses[login])
+    assert re.fullmatch(r"SonarSource/sonarqube-scan-action@[0-9a-f]{40}", uses[scan])
     assert all(step["with"]["persist-credentials"] is False for step in checkouts(job))
 
 
@@ -275,3 +278,11 @@ def test_mobile_coverage_paths_are_made_repo_relative_before_upload():
     fix = names.index("Make coverage paths repo-relative")
     assert "s#^SF:#SF:mobile/#" in steps[fix]["run"]
     assert fix < names.index("Upload coverage for SonarCloud")
+
+
+def test_the_coverage_merge_uses_the_locked_install_not_uv_run():
+    step = next(
+        s for s in load(CI)["jobs"]["coverage"]["steps"] if s.get("name") == "Merge coverage and check the threshold"
+    )
+    assert "uv run" not in step["run"]
+    assert ".venv/bin/coverage xml -o coverage.xml" in step["run"]
