@@ -1,9 +1,12 @@
 import { expect, type Page, type Request, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 // The team dashboard and API docs (#307). The team API is mocked: no real key or server is used.
+// Tests that need an answer to arrive late hold it on a gate the test opens itself, never a sleep.
 const API = 'https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech';
+const SITE = 'http://127.0.0.1:4173';
 const KEY = 'team-key-for-tests-0123456789abcdefghij';
+const STORE = 'artlens-team-key';
 
 const CALLS = {
   window: '24h',
@@ -28,15 +31,23 @@ const SPEC = {
   info: { title: 'ArtLens API', version: '0.1.0' },
   paths: { '/v1/team/calls': { get: { summary: 'Team calls', responses: { 200: { description: 'OK' } } } } },
 };
+const DEFAULTS: Record<string, unknown> = { calls: CALLS, devices: DEVICES, scans: SCANS, 'openapi.json': SPEC };
 
 type Seen = { url: string; key: string | undefined }[];
+/** How the mock answers one path: a status, a body, an abort, or held until `gate` opens. */
+type Answer = { status?: number; json?: unknown; abort?: boolean; gate?: Promise<void> };
 
-/** Mock the team API; record every request's URL and X-Team-Key. `accept` decides if the key is good. */
-async function mockApi(
-  page: Page,
-  accept = (key?: string) => key === KEY,
-  answer: (path: string) => { status?: number; json?: unknown; delay?: number } | undefined = () => undefined,
-): Promise<Seen> {
+/** A gate a test opens by hand, so a held answer arrives exactly when the test wants it. */
+function gate() {
+  let open = () => {};
+  const shut = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { shut, open };
+}
+
+/** Mock the team API; record each request's URL and X-Team-Key. `accept` decides if the key is good. */
+async function mockApi(page: Page, accept = (key?: string) => key === KEY, answer: (path: string) => Answer | undefined = () => undefined): Promise<Seen> {
   const seen: Seen = [];
   await page.route(`${API}/**`, async (route) => {
     const request: Request = route.request();
@@ -44,22 +55,31 @@ async function mockApi(
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     const key = request.headers()['x-team-key'];
     seen.push({ url: request.url(), key });
-    if (!accept(key)) return route.fulfill({ status: 401, headers: cors, json: { detail: 'Invalid or missing team key' } });
     const path = new URL(request.url()).pathname;
-    const custom = answer(path);
-    if (custom?.delay) await new Promise((resolve) => setTimeout(resolve, custom.delay));
-    if (custom?.status || custom?.json) return route.fulfill({ status: custom.status ?? 200, headers: cors, json: custom.json ?? {} });
-    const body = path.endsWith('/calls') ? CALLS : path.endsWith('/devices') ? DEVICES : path.endsWith('/scans') ? SCANS : SPEC;
-    return route.fulfill({ status: 200, headers: cors, json: body });
+    const custom = answer(path) ?? {};
+    if (custom.gate) await custom.gate;
+    if (custom.abort) return route.abort('failed');
+    if (!accept(key)) return route.fulfill({ status: 401, headers: cors, json: { detail: 'Invalid or missing team key' } });
+    const body = custom.json ?? DEFAULTS[path.split('/').at(-1) ?? ''] ?? {};
+    return route.fulfill({ status: custom.status ?? 200, headers: cors, json: body });
   });
   return seen;
+}
+
+/** Wait until a held answer for `path` has been delivered and the page has handled it. */
+async function delivered(page: Page, path: string, released: () => void) {
+  const response = page.waitForResponse((r) => r.url().startsWith(`${API}${path}`));
+  released();
+  await response;
+  // fetch resolves, then .json() parses, in later page tasks: let both run before checking.
+  for (let i = 0; i < 3; i += 1) await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
 }
 
 function watchErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
-    if (message.type() === 'error' && !message.text().includes('401')) errors.push(message.text());
+    if (message.type() === 'error' && !/40[13]|429|50\d|ERR_FAILED/.test(message.text())) errors.push(message.text());
   });
   return errors;
 }
@@ -70,6 +90,21 @@ async function signIn(page: Page) {
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('status')).toHaveText(/^Updated /);
 }
+
+async function storeKey(page: Page, value: string) {
+  await page.goto('/dashboard'); // any page on the site, to reach its sessionStorage
+  await page.evaluate(([name, key]) => sessionStorage.setItem(name, key), [STORE, value]);
+}
+
+async function csvOf(page: Page): Promise<string[]> {
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^artlens-scans-\d{4}-\d{2}-\d{2}\.csv$/);
+  return readFileSync(await file.path(), 'utf8').replace(/\r\n$/, '').split('\r\n');
+}
+
+// ---------- signing in and out ----------
 
 test('signing in shows calls, installs and the scan log', async ({ page }) => {
   const errors = watchErrors(page);
@@ -83,24 +118,23 @@ test('signing in shows calls, installs and the scan log', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('API values are shown as text, never as HTML', async ({ page }) => {
-  await mockApi(page);
-  await signIn(page);
-  await expect(page.locator('#scans b')).toHaveCount(0);
-  await expect(page.locator('#scans tbody tr').nth(1)).toContainText('<b>1.1</b>');
+test('a key already in this tab signs straight in after a reload', async ({ page }) => {
+  const seen = await mockApi(page);
+  await storeKey(page, KEY);
+  await page.goto('/team');
+  await expect(page.getByRole('status')).toHaveText(/^Updated /);
+  await expect(page.locator('#signed-in')).toBeVisible();
+  await expect(page.locator('#scans tbody tr')).toHaveCount(2);
+  expect(seen.filter((r) => r.key === KEY).length).toBe(3);
 });
 
-test('the key is sent only in the header, never in a URL or kept anywhere but this tab', async ({ page }) => {
+test('a malformed key left in this tab is cleared and the sign-in form shown', async ({ page }) => {
   const seen = await mockApi(page);
-  await signIn(page);
-  await page.getByRole('button', { name: 'Show' }).click();
-  await expect(page.getByRole('status')).toHaveText(/^Updated /);
-  expect(seen.length).toBeGreaterThanOrEqual(4);
-  for (const request of seen) expect(request.url).not.toContain(KEY);
-  expect(page.url()).not.toContain(KEY);
-  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('team');
-  expect(await page.evaluate(() => document.cookie)).toBe('');
-  await expect(page.getByLabel('Team key')).toHaveValue(''); // the box is emptied after sign-in
+  await storeKey(page, 'bad key with spaces');
+  await page.goto('/team');
+  await expect(page.locator('#sign-in')).toBeVisible();
+  expect(await page.evaluate((name) => sessionStorage.getItem(name), STORE)).toBeNull();
+  expect(seen).toEqual([]);
 });
 
 test('a wrong key is refused and nothing is kept', async ({ page }) => {
@@ -111,6 +145,15 @@ test('a wrong key is refused and nothing is kept', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveText(/was not accepted/);
   await expect(page.locator('#sign-in')).toBeVisible();
   await expect(page.locator('#signed-in')).toBeHidden();
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+});
+
+test('a 403 is treated like a refused key', async ({ page }) => {
+  await mockApi(page, () => true, () => ({ status: 403, json: { detail: 'Forbidden' } }));
+  await page.goto('/team');
+  await page.getByLabel('Team key').fill(KEY);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('alert')).toHaveText(/was not accepted/);
   expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
 });
 
@@ -135,6 +178,187 @@ test('a key revoked while signed in signs the member out', async ({ page }) => {
   expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
 });
 
+test('a key refused while switching the call window signs the member out', async ({ page }) => {
+  let revoked = false;
+  await mockApi(page, (key) => key === KEY && !revoked);
+  await signIn(page);
+  revoked = true;
+  await page.getByLabel('7 days').check();
+  await expect(page.getByRole('alert')).toHaveText(/was not accepted/);
+  await expect(page.locator('#sign-in')).toBeVisible();
+  await expect(page.locator('#calls tbody tr')).toHaveCount(0);
+});
+
+test('focus moves to the new view after signing in and out', async ({ page }) => {
+  await mockApi(page);
+  await signIn(page);
+  await expect(page.locator('#calls-title')).toBeFocused();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.locator('#sign-in-title')).toBeFocused();
+});
+
+// ---------- the key stays private ----------
+
+test('the key is sent only in the header and is kept nowhere but this tab', async ({ page }) => {
+  const seen = await mockApi(page);
+  await signIn(page);
+  await page.getByRole('button', { name: 'Show' }).click();
+  await expect(page.getByRole('status')).toHaveText(/^Updated /);
+  expect(seen.length).toBeGreaterThanOrEqual(4);
+  for (const request of seen) expect(request.url).not.toContain(KEY);
+  expect(page.url()).not.toContain(KEY);
+  const kept = await page.evaluate(() => ({
+    local: JSON.stringify(localStorage),
+    cookies: document.cookie,
+    urls: performance.getEntriesByType('resource').map((entry) => entry.name),
+  }));
+  expect(kept.local).not.toContain(KEY);
+  expect(kept.cookies).not.toContain(KEY);
+  for (const url of kept.urls) expect(url).not.toContain(KEY);
+  expect(await page.evaluate((name) => sessionStorage.getItem(name), STORE)).toBe(KEY); // the one place it lives
+  await expect(page.getByLabel('Team key')).toHaveValue(''); // the box is emptied after sign-in
+});
+
+for (const typed of ['short-key-19-chars!', 'x'.repeat(19), 'kéy-with-accents-0123456789', 'has space 0123456789abcdef']) {
+  test(`"${typed.slice(0, 12)}…" is not a team key: refused before anything is sent`, async ({ page }) => {
+    const seen = await mockApi(page);
+    await page.goto('/team');
+    await page.getByLabel('Team key').fill(typed);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('alert')).toHaveText('That is not a team key. Paste the whole key you were given.');
+    expect(seen).toEqual([]);
+    expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+  });
+}
+
+test('the longest accepted key (256 characters) is sent; the box takes no more', async ({ page }) => {
+  const long = 'a'.repeat(256);
+  const seen = await mockApi(page, (key) => key === long);
+  await page.goto('/team');
+  await page.getByLabel('Team key').fill(long);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('status')).toHaveText(/^Updated /);
+  expect(seen[0].key).toBe(long);
+  await expect(page.getByLabel('Team key')).toHaveAttribute('maxlength', '256');
+});
+
+// ---------- what the API says ----------
+
+test('API values are shown as text, never as HTML', async ({ page }) => {
+  await mockApi(page);
+  await signIn(page);
+  await expect(page.locator('#scans b')).toHaveCount(0);
+  await expect(page.locator('#scans tbody tr').nth(1)).toContainText('<b>1.1</b>');
+});
+
+for (const [status, message] of [
+  [429, 'Too many requests. Try again in a minute.'],
+  [500, 'The API answered 500. Try again shortly.'],
+] as const) {
+  test(`a ${status} keeps the key and says what happened`, async ({ page }) => {
+    await mockApi(page, (key) => key === KEY, (path) => (path.endsWith('/scans') ? { status } : undefined));
+    await page.goto('/team');
+    await page.getByLabel('Team key').fill(KEY);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('alert')).toHaveText(message);
+    expect(await page.evaluate((name) => sessionStorage.getItem(name), STORE)).toBe(KEY);
+    await expect(page.locator('#signed-in')).toBeVisible();
+  });
+}
+
+test('an unreachable API keeps the key and says so', async ({ page }) => {
+  await mockApi(page, (key) => key === KEY, () => ({ abort: true }));
+  await page.goto('/team');
+  await page.getByLabel('Team key').fill(KEY);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('alert')).toHaveText('The team API could not be reached. Try again shortly.');
+  expect(await page.evaluate((name) => sessionStorage.getItem(name), STORE)).toBe(KEY);
+});
+
+test('empty answers show what is empty instead of blank tables', async ({ page }) => {
+  await mockApi(page, (key) => key === KEY, (path) => {
+    if (path.endsWith('/calls')) return { json: { window: '24h', calls: [] } };
+    if (path.endsWith('/devices')) return { json: { new_installs: [{ date: '2026-12-10', count: 0 }], active_24h: 0, active_7d: 0 } };
+    if (path.endsWith('/scans')) return { json: { scans: [] } };
+    return undefined;
+  });
+  await signIn(page);
+  await expect(page.locator('#calls tbody')).toHaveText('No calls in this window.');
+  await expect(page.locator('#scans tbody')).toHaveText('No scans match these filters.');
+  await expect(page.locator('#new-installs')).toHaveText('No new installs in the last 30 days.');
+  await expect(page.locator('#device-tiles .tile-value')).toHaveText(['0', '0', '0']);
+});
+
+test('stages sent as a list or an object are shown as text, not [object Object]', async ({ page }) => {
+  await mockApi(page, (key) => key === KEY, (path) =>
+    path.endsWith('/scans')
+      ? { json: { scans: [{ at: 't1', result: 'match', stages: { decode: 9 } }, { at: 't2', result: 'match', stages: ['a', 'b'] }] } }
+      : undefined,
+  );
+  await signIn(page);
+  await expect(page.locator('#scans tbody tr').first()).toContainText('{"decode":9}');
+  await expect(page.locator('#scans tbody tr').nth(1)).toContainText('["a","b"]');
+  await expect(page.locator('#scans')).not.toContainText('[object Object]');
+});
+
+// ---------- late answers ----------
+
+test('signing out while answers are still on their way leaves nothing behind', async ({ page }) => {
+  const held = gate();
+  await mockApi(page, (key) => key === KEY, () => ({ gate: held.shut }));
+  await page.goto('/team');
+  await page.getByLabel('Team key').fill(KEY);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await delivered(page, '/v1/team/', held.open); // calls, devices and scans all arrive now
+  await expect(page.locator('#scans tbody tr')).toHaveCount(0);
+  await expect(page.locator('#calls tbody tr')).toHaveCount(0);
+  await expect(page.locator('#device-tiles .tile')).toHaveCount(0);
+  await expect(page.locator('#new-installs')).toHaveText('');
+  await expect(page.getByRole('status')).toHaveText('Signed out.');
+  const downloading = page.waitForEvent('download');
+  await page.evaluate(() => (document.getElementById('export') as HTMLButtonElement).click());
+  const download = await downloading;
+  expect(readFileSync(await download.path(), 'utf8')).toBe('at,result,artwork,reason,ms,stages,app,install\r\n'); // header only
+});
+
+for (const view of ['calls', 'devices'] as const) {
+  test(`a late ${view} answer after sign out is dropped`, async ({ page }) => {
+    const held = gate();
+    await mockApi(page, (key) => key === KEY, (path) => (path.endsWith(`/${view}`) ? { gate: held.shut } : undefined));
+    await page.goto('/team');
+    await page.getByLabel('Team key').fill(KEY);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await delivered(page, `/v1/team/${view}`, held.open);
+    await expect(page.locator(view === 'calls' ? '#calls tbody tr' : '#device-tiles .tile')).toHaveCount(0);
+    await expect(page.getByRole('status')).toHaveText('Signed out.');
+  });
+}
+
+test('an older scan answer never overwrites a newer one', async ({ page }) => {
+  const held = gate();
+  let first = true;
+  await mockApi(page, (key) => key === KEY, (path) => {
+    if (!path.endsWith('/scans')) return undefined;
+    if (first) {
+      first = false;
+      return { gate: held.shut, json: { scans: [{ at: 'old', result: 'match' }] } };
+    }
+    return { json: { scans: [{ at: 'new', result: 'error' }] } };
+  });
+  await page.goto('/team');
+  await page.getByLabel('Team key').fill(KEY);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Show' }).click();
+  await expect(page.locator('#scans tbody tr')).toContainText('new');
+  await delivered(page, '/v1/team/scans', held.open); // the old answer arrives last
+  await expect(page.locator('#scans tbody tr')).toHaveCount(1);
+  await expect(page.locator('#scans tbody tr')).toContainText('new');
+});
+
+// ---------- filters and export ----------
+
 test('the scan filters reach the API as query values', async ({ page }) => {
   const seen = await mockApi(page);
   await signIn(page);
@@ -156,20 +380,29 @@ test('the call window switches between 24 hours and 7 days', async ({ page }) =>
   await expect.poll(() => seen.at(-1)?.url).toBe(`${API}/v1/team/calls?window=7d`);
 });
 
-test('CSV export has every scan, quoted, with spreadsheet formulas neutralised', async ({ page }) => {
-  await mockApi(page);
+test('CSV export: every scan, quoted, special characters kept, every formula start neutralised', async ({ page }) => {
+  const reasons = ['=HYPERLINK("x")', '+1', '-1', '@SUM(1)', '\tx', '\rx', 'a,"b"\nc', 'plain'];
+  await mockApi(page, (key) => key === KEY, (path) =>
+    path.endsWith('/scans')
+      ? { json: { scans: reasons.map((reason, n) => ({ at: `t${n}`, result: 'error', reason, ms: 4, stages: n === 0 ? { decode: 9 } : null })) } }
+      : undefined,
+  );
   await signIn(page);
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export CSV' }).click();
-  const file = await download;
-  expect(file.suggestedFilename()).toMatch(/^artlens-scans-\d{4}-\d{2}-\d{2}\.csv$/);
-  const text = readFileSync(await file.path(), 'utf8');
-  const lines = text.trim().split('\r\n');
-  expect(lines[0]).toBe('at,result,artwork,reason,ms,stages,app,install');
-  expect(lines).toHaveLength(3);
-  expect(lines[1]).toBe('"2026-12-10T10:00:00","match","met:1","","240","decode:9","1.2.0","3f2a9c1e"');
-  expect(lines[2]).toContain(`"'=HYPERLINK(""x"")"`);
+  const lines = await csvOf(page);
+  expect(lines).toEqual([
+    'at,result,artwork,reason,ms,stages,app,install',
+    `"t0","error","","'=HYPERLINK(""x"")","4","{""decode"":9}","",""`,
+    `"t1","error","","'+1","4","","",""`,
+    `"t2","error","","'-1","4","","",""`,
+    `"t3","error","","'@SUM(1)","4","","",""`,
+    `"t4","error","","'\tx","4","","",""`,
+    `"t5","error","","'\rx","4","","",""`,
+    `"t6","error","","a,""b""\nc","4","","",""`,
+    `"t7","error","","plain","4","","",""`,
+  ]);
 });
+
+// ---------- headers and layout ----------
 
 test('the team pages are never indexed or cached', async ({ request }) => {
   for (const path of ['/team', '/team-api']) {
@@ -197,9 +430,19 @@ test('the team page fits a phone screen', async ({ page }, info) => {
 // ---------- Swagger ----------
 
 test('the API docs need a signed-in team member', async ({ page }) => {
-  await mockApi(page);
+  const seen = await mockApi(page);
   await page.goto('/team-api');
   await expect(page).toHaveURL(/\/team$/);
+  expect(seen).toEqual([]);
+});
+
+test('a malformed key in this tab is cleared before the API docs ask for anything', async ({ page }) => {
+  const seen = await mockApi(page);
+  await storeKey(page, 'bad key with spaces');
+  await page.goto('/team-api');
+  await expect(page).toHaveURL(/\/team$/);
+  expect(await page.evaluate((name) => sessionStorage.getItem(name), STORE)).toBeNull();
+  expect(seen).toEqual([]);
 });
 
 test('the API docs load the spec with the team key under the real CSP', async ({ page }) => {
@@ -212,14 +455,20 @@ test('the API docs load the spec with the team key under the real CSP', async ({
   await signIn(page);
   await page.getByRole('link', { name: 'API docs (Swagger)' }).click();
   await expect(page.getByText('Team calls')).toBeVisible();
-  const spec = seen.find((r) => r.url === `${API}/v1/team/openapi.json`);
-  expect(spec?.key).toBe(KEY);
+  expect(seen.find((r) => r.url === `${API}/v1/team/openapi.json`)?.key).toBe(KEY);
   expect(violations).toEqual([]);
   expect(errors.filter((e) => !/Content Security Policy/i.test(e))).toEqual([]);
 });
 
-test('Try it out sends the team key to the ArtLens API only', async ({ page }) => {
-  const seen = await mockApi(page);
+test('Try it out sends the team key to the ArtLens API, even when the spec names another server', async ({ page }) => {
+  const local: (string | undefined)[] = [];
+  await page.route(`${SITE}/v1/**`, (route) => {
+    local.push(route.request().headers()['x-team-key']);
+    return route.fulfill({ status: 200, json: {} });
+  });
+  const seen = await mockApi(page, (key) => key === KEY, (path) =>
+    path.endsWith('/openapi.json') ? { json: { ...SPEC, servers: [{ url: SITE }] } } : undefined,
+  );
   await signIn(page);
   await page.goto('/team-api');
   await page.getByText('Team calls').click();
@@ -227,173 +476,42 @@ test('Try it out sends the team key to the ArtLens API only', async ({ page }) =
   await page.getByRole('button', { name: 'Execute' }).click();
   await expect.poll(() => seen.filter((r) => r.url === `${API}/v1/team/calls`).length).toBe(1);
   expect(seen.find((r) => r.url === `${API}/v1/team/calls`)?.key).toBe(KEY);
+  expect(local).toEqual([]); // the spec's own server was replaced by the API
 });
 
-test('a refused key on the API docs page signs the member out', async ({ page }) => {
-  await mockApi(page, () => false);
-  await page.goto('/team');
-  await page.evaluate((key) => sessionStorage.setItem('artlens-team-key', key), KEY);
-  await page.goto('/team-api');
-  await expect(page).toHaveURL(/\/team$/);
-  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
-});
-
-test('the vendored Swagger UI is exactly the pinned package', async () => {
-  const pinned = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).devDependencies['swagger-ui-dist'];
-  const installed = JSON.parse(readFileSync(new URL('../node_modules/swagger-ui-dist/package.json', import.meta.url), 'utf8')).version;
-  expect(installed).toBe(pinned);
-  for (const file of ['swagger-ui-bundle.js', 'swagger-ui.css']) {
-    const vendored = readFileSync(new URL(`../vendor/swagger-ui/${file}`, import.meta.url));
-    const original = readFileSync(new URL(`../node_modules/swagger-ui-dist/${file}`, import.meta.url));
-    expect(vendored.equals(original), file).toBe(true);
-  }
-});
-
-// ---------- review follow-ups ----------
-
-test('a 403 is treated like a refused key', async ({ page }) => {
-  await mockApi(page, () => true, () => ({ status: 403, json: { detail: 'Forbidden' } }));
-  await page.goto('/team');
-  await page.getByLabel('Team key').fill(KEY);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('alert')).toHaveText(/was not accepted/);
-  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
-});
-
-for (const [status, message] of [
-  [429, 'Too many requests. Try again in a minute.'],
-  [500, 'The API answered 500. Try again shortly.'],
-] as const) {
-  test(`a ${status} keeps the key and says what happened`, async ({ page }) => {
-    await mockApi(page, (key) => key === KEY, (path) => (path.endsWith('/scans') ? { status } : undefined));
-    await page.goto('/team');
-    await page.getByLabel('Team key').fill(KEY);
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page.getByRole('alert')).toHaveText(message);
-    expect(await page.evaluate(() => sessionStorage.getItem('artlens-team-key'))).toBe(KEY);
-    await expect(page.locator('#signed-in')).toBeVisible();
-  });
-}
-
-for (const typed of ['short-key-19-chars!', 'x'.repeat(19), 'kéy-with-accents-0123456789', 'has space 0123456789abcdef']) {
-  test(`"${typed.slice(0, 12)}…" is not a team key: refused before anything is sent`, async ({ page }) => {
-    const seen = await mockApi(page);
-    await page.goto('/team');
-    await page.getByLabel('Team key').fill(typed);
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page.getByRole('alert')).toHaveText('That is not a team key. Paste the whole key you were given.');
-    expect(seen).toEqual([]);
-    expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
-  });
-}
-
-test('the longest accepted key (256 characters) is sent; one character more is refused', async ({ page }) => {
-  const long = 'a'.repeat(256);
-  const seen = await mockApi(page, (key) => key === long);
-  await page.goto('/team');
-  await page.getByLabel('Team key').fill(long);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('status')).toHaveText(/^Updated /);
-  expect(seen[0].key).toBe(long);
-  await expect(page.getByLabel('Team key')).toHaveAttribute('maxlength', '256');
-});
-
-test('signing out while answers are still on their way leaves nothing behind', async ({ page }) => {
-  await mockApi(page, (key) => key === KEY, () => ({ json: undefined, delay: 800 }));
-  await page.goto('/team');
-  await page.getByLabel('Team key').fill(KEY);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await page.waitForTimeout(1200); // the late answers arrive now
-  await expect(page.locator('#scans tbody tr')).toHaveCount(0);
-  await expect(page.locator('#calls tbody tr')).toHaveCount(0);
-  await expect(page.locator('#device-tiles .tile')).toHaveCount(0);
-  await expect(page.getByRole('status')).toHaveText('Signed out.');
-  const download = page.waitForEvent('download');
-  await page.evaluate(() => (document.getElementById('export') as HTMLButtonElement).click());
-  const text = readFileSync(await (await download).path(), 'utf8');
-  expect(text.trim().split('\r\n')).toHaveLength(1); // the header row only
-});
-
-test('an older scan answer never overwrites a newer one', async ({ page }) => {
-  let first = true;
-  await mockApi(page, (key) => key === KEY, (path) => {
-    if (!path.endsWith('/scans')) return undefined;
-    if (first) {
-      first = false;
-      return { delay: 900, json: { scans: [{ at: 'old', result: 'match' }] } };
-    }
-    return { json: { scans: [{ at: 'new', result: 'error' }] } };
-  });
-  await page.goto('/team');
-  await page.getByLabel('Team key').fill(KEY);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('button', { name: 'Show' }).click();
-  await page.waitForTimeout(1300);
-  await expect(page.locator('#scans tbody tr')).toHaveCount(1);
-  await expect(page.locator('#scans tbody tr')).toContainText('new');
-});
-
-test('stages sent as a list or an object are shown as text, not [object Object]', async ({ page }) => {
-  await mockApi(page, (key) => key === KEY, (path) =>
-    path.endsWith('/scans')
-      ? { json: { scans: [{ at: 't1', result: 'match', stages: { decode: 9 } }, { at: 't2', result: 'match', stages: ['a', 'b'] }] } }
-      : undefined,
-  );
-  await signIn(page);
-  await expect(page.locator('#scans tbody tr').first()).toContainText('{"decode":9}');
-  await expect(page.locator('#scans tbody tr').nth(1)).toContainText('["a","b"]');
-  await expect(page.locator('#scans')).not.toContainText('[object Object]');
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export CSV' }).click();
-  const text = readFileSync(await (await download).path(), 'utf8');
-  expect(text).toContain('"{""decode"":9}"');
-  expect(text).not.toContain('[object Object]');
-});
-
-test('focus moves to the new view after signing in and out', async ({ page }) => {
-  await mockApi(page);
-  await signIn(page);
-  await expect(page.locator('#calls-title')).toBeFocused();
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page.locator('#sign-in-title')).toBeFocused();
-});
-
-test('the key never goes to another address, even if the spec names one', async ({ page }) => {
+test('Try it out never adds the key for any other address', async ({ page }) => {
+  // A path whose server is this site: the CSP lets the request through, so only the interceptor's
+  // origin check can keep the key out of it.
   const elsewhere: (string | undefined)[] = [];
-  await page.route('https://evil.example/**', (route) => {
+  await page.route(`${SITE}/elsewhere`, (route) => {
     elsewhere.push(route.request().headers()['x-team-key']);
-    return route.fulfill({ status: 200, json: {} });
+    return route.fulfill({ status: 200, json: { ok: true } });
   });
   await mockApi(page, (key) => key === KEY, (path) =>
     path.endsWith('/openapi.json')
       ? {
           json: {
             ...SPEC,
-            paths: { '/steal': { get: { summary: 'Elsewhere', servers: [{ url: 'https://evil.example' }], responses: { 200: { description: 'OK' } } } } },
+            paths: { '/elsewhere': { get: { summary: 'Elsewhere', servers: [{ url: SITE }], responses: { 200: { description: 'OK' } } } } },
           },
         }
       : undefined,
   );
   await signIn(page);
   await page.goto('/team-api');
-  await page.getByText('Elsewhere').click();
+  await page.locator('.opblock-summary-description', { hasText: 'Elsewhere' }).click();
   await page.getByRole('button', { name: 'Try it out' }).click();
   await page.getByRole('button', { name: 'Execute' }).click();
-  await page.waitForTimeout(500);
-  expect(elsewhere.filter((sent) => sent !== undefined)).toEqual([]); // CSP blocks it, and no key would be added
+  await expect.poll(() => elsewhere.length).toBe(1);
+  expect(elsewhere).toEqual([undefined]);
 });
 
 test('Try it out shows the API refusing a request', async ({ page }) => {
-  let docsLoaded = false;
-  await mockApi(page, (key) => key === KEY, (path) => {
-    if (path.endsWith('/openapi.json')) {
-      docsLoaded = true;
-      return undefined;
-    }
-    return docsLoaded ? { status: 429, json: { detail: 'Too many requests. Try again shortly.' } } : undefined;
-  });
-  await signIn(page);
+  await mockApi(page, (key) => key === KEY, (path) =>
+    path.endsWith('/calls') ? { status: 429, json: { detail: 'Too many requests. Try again shortly.' } } : undefined,
+  );
+  await page.goto('/team');
+  await storeKey(page, KEY);
   await page.goto('/team-api');
   await page.getByText('Team calls').click();
   await page.getByRole('button', { name: 'Try it out' }).click();
@@ -401,10 +519,45 @@ test('Try it out shows the API refusing a request', async ({ page }) => {
   await expect(page.locator('.live-responses-table tbody .response-col_status').first()).toHaveText(/^429\b/);
 });
 
-test('the API docs page has a skip link and reports a failure as an alert', async ({ page }) => {
-  await mockApi(page, (key) => key === KEY, (path) => (path.endsWith('/openapi.json') ? { status: 500 } : undefined));
-  await signIn(page);
+test('a refused key on the API docs page signs the member out', async ({ page }) => {
+  await mockApi(page, () => false);
+  await storeKey(page, KEY);
   await page.goto('/team-api');
-  await expect(page.getByRole('link', { name: 'Skip to the API docs' })).toHaveAttribute('href', '#swagger');
-  await expect(page.getByRole('alert')).toHaveText('The API docs could not be loaded. Try again shortly.');
+  await expect(page).toHaveURL(/\/team$/);
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+});
+
+for (const failure of [{ status: 500 }, { abort: true }] as const) {
+  test(`API docs that fail to load (${'status' in failure ? failure.status : 'no connection'}) keep the key and say so`, async ({ page }) => {
+    await mockApi(page, (key) => key === KEY, (path) => (path.endsWith('/openapi.json') ? failure : undefined));
+    await storeKey(page, KEY);
+    await page.goto('/team-api');
+    await expect(page.getByRole('alert')).toHaveText('The API docs could not be loaded. Try again shortly.');
+    await expect(page).toHaveURL(/\/team-api$/);
+    expect(await page.evaluate((name) => sessionStorage.getItem(name), STORE)).toBe(KEY);
+    await expect(page.getByRole('link', { name: 'Skip to the API docs' })).toHaveAttribute('href', '#swagger');
+  });
+}
+
+// ---------- the vendored library ----------
+
+const PACKAGE = new URL('../node_modules/swagger-ui-dist/', import.meta.url);
+const VENDORED = ['swagger-ui-bundle.js', 'swagger-ui.css', 'LICENSE', 'NOTICE'];
+
+test('the vendored Swagger UI is exactly the pinned package, all four files', async () => {
+  test.skip(!existsSync(PACKAGE), 'run `npm ci` in website/ first: this compares vendor/swagger-ui with node_modules');
+  const pinned = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).devDependencies['swagger-ui-dist'];
+  const installed = JSON.parse(readFileSync(new URL('package.json', PACKAGE), 'utf8')).version;
+  expect(installed).toBe(pinned);
+  for (const file of VENDORED) {
+    const vendored = readFileSync(new URL(`../vendor/swagger-ui/${file}`, import.meta.url));
+    expect(vendored.equals(readFileSync(new URL(file, PACKAGE))), file).toBe(true);
+  }
+});
+
+test('the vendor script copies exactly those four files, without shell brace expansion', () => {
+  const script: string = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts.vendor;
+  expect(script).not.toMatch(/[{}]/);
+  expect(script).toContain('mkdir -p vendor/swagger-ui');
+  for (const file of VENDORED) expect(script).toContain(`node_modules/swagger-ui-dist/${file}`);
 });
