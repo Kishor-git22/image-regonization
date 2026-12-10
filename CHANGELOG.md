@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.42.0](https://github.com/Kishor-git22/image-regonization/compare/v1.41.0...v1.42.0) (2026-12-10)
+
+
+### Features
+
+* **eval:** measure ArtLens-1 first-pick margins and gate the fast path on a fresh check ([2216ca8](https://github.com/Kishor-git22/image-regonization/commit/2216ca86a7d96d0dc554a6cc0e02c368cd670cbd))
+* **eval:** measure ArtLens-1 first-pick margins and gate the fast path on a fresh check ([2919d22](https://github.com/Kishor-git22/image-regonization/commit/2919d2291b0e09801b89e193d30f0a7a16e70cfa))
+
+
+### Bug Fixes
+
+* **ci:** run every job on the Mac when the GitHub-runner probe fails; CI status needs lint and security ([f721178](https://github.com/Kishor-git22/image-regonization/commit/f721178e2c7ffad14c731a827160b2252961b166))
+* **eval:** keep no-neighbour picks out of the stats; no crash on a seed without known views ([9a5206a](https://github.com/Kishor-git22/image-regonization/commit/9a5206aa28bf9ce1931d764f6bc8e88c7501b03f))
+
 ## [1.41.0](https://github.com/Kishor-git22/image-regonization/compare/v1.40.0...v1.41.0) (2026-12-10)
 
 
