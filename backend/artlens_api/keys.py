@@ -73,16 +73,19 @@ _team_known: OrderedDict[str, tuple[int, float]] = OrderedDict()
 _team_unknown: OrderedDict[str, float] = OrderedDict()
 _lock = threading.Lock()
 _window = [0, 0]  # [the current second, lookups in it]
+# Team lookups count against a budget of their own, so a flood of bad team keys can never use up
+# the lookups the app's install keys need (and the reverse).
+_team_window = [0, 0]
 
 
-def _take_lookup(now: float) -> None:
+def _take_lookup(now: float, window: list[int] = _window) -> None:
     with _lock:
         second = int(now)
-        if _window[0] != second:
-            _window[0], _window[1] = second, 0
-        if _window[1] >= MAX_LOOKUPS_PER_SECOND:
+        if window[0] != second:
+            window[0], window[1] = second, 0
+        if window[1] >= MAX_LOOKUPS_PER_SECOND:
             raise TooManyLookups
-        _window[1] += 1
+        window[1] += 1
 
 
 def _remember(pool: OrderedDict, digest: str, value, limit: int) -> None:
@@ -116,7 +119,7 @@ def key_id(
         if missed_until is not None and missed_until > now:
             return None
     before_lookup()
-    _take_lookup(now)
+    _take_lookup(now, _team_window if team else _window)
     found = find(digest)
     with _lock:
         if found is None:
@@ -133,4 +136,6 @@ def clear_cache() -> None:
     with _lock:
         for pool in (_known, _unknown, _team_known, _team_unknown):
             pool.clear()
+        for window in (_window, _team_window):
+            window[0], window[1] = 0, 0
         _window[0], _window[1] = 0, 0

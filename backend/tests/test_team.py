@@ -293,8 +293,71 @@ def test_date_filters_include_both_end_days():
     assert len(team.scans(log, since=day.date(), until=day.date())) == 1
 
 
-def test_a_revoked_team_key_is_cached_for_less_time_than_an_install_key():
-    assert keys.TEAM_CACHE_SECONDS < keys.CACHE_SECONDS
+class Clock:
+    """A stand-in for time.monotonic that tests move forward by hand."""
+
+    def __init__(self, now: float = 1000.0):
+        self.now = now
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    fake = Clock()
+    monkeypatch.setattr(keys.time, "monotonic", fake)
+    monkeypatch.setattr(team.time, "monotonic", fake)
+    return fake
+
+
+def test_a_team_key_is_cached_for_team_cache_seconds_and_an_install_key_for_longer(clock):
+    lookups = []
+
+    def find(digest):
+        lookups.append(digest)
+        return 7
+
+    assert keys.key_id(TEAM_KEY, find, team=True) == 7
+    assert keys.key_id(TEAM_KEY, find) == 7  # the install pool is separate: its own lookup
+    assert len(lookups) == 2
+    clock.now += keys.TEAM_CACHE_SECONDS - 0.5
+    keys.key_id(TEAM_KEY, find, team=True)
+    keys.key_id(TEAM_KEY, find)
+    assert len(lookups) == 2  # both still cached
+    clock.now += 1  # just past the team time
+    keys.key_id(TEAM_KEY, find, team=True)
+    assert len(lookups) == 3  # the team key is looked up again
+    keys.key_id(TEAM_KEY, find)
+    assert len(lookups) == 3  # the install entry still lives for CACHE_SECONDS
+    clock.now += keys.CACHE_SECONDS
+    keys.key_id(TEAM_KEY, find)
+    assert len(lookups) == 4
+
+
+def test_a_miss_in_one_pool_is_never_a_miss_in_the_other(clock):
+    assert keys.key_id(TEAM_KEY, lambda _d: None, team=True) is None  # a team miss is remembered
+    assert keys.key_id(TEAM_KEY, lambda _d: 3) == 3  # but the install pool still looks it up
+    keys.clear_cache()
+    assert keys.key_id(TEAM_KEY, lambda _d: None) is None  # an install miss is remembered
+    assert keys.key_id(TEAM_KEY, lambda _d: 7, team=True) == 7  # but the team pool still looks it up
+
+
+def test_a_revoked_team_key_works_until_the_team_cache_time_then_gets_401(client, member, log, team_keys, clock):
+    assert client.get("/v1/team/calls", headers=member).status_code == 200
+    team_keys.clear()  # revoked in the database; the cache is not cleared
+    clock.now += keys.TEAM_CACHE_SECONDS - 0.5
+    assert client.get("/v1/team/calls", headers=member).status_code == 200
+    clock.now += 1
+    assert client.get("/v1/team/calls", headers=member).status_code == 401
+
+
+def test_team_lookups_have_their_own_per_second_budget(clock):
+    for n in range(keys.MAX_LOOKUPS_PER_SECOND):
+        keys.key_id(f"bad-team-key-{n:04d}", lambda _d: None, team=True)
+    with pytest.raises(keys.TooManyLookups):
+        keys.key_id("one-more-team-key", lambda _d: None, team=True)
+    assert keys.key_id(TEST_API_KEY, lambda _d: 1) == 1  # the app's lookups are untouched
 
 
 def test_the_log_is_parsed_once_while_it_does_not_change(clients, log, monkeypatch):
@@ -308,6 +371,27 @@ def test_the_log_is_parsed_once_while_it_does_not_change(clients, log, monkeypat
     with (log / "api.log").open("a") as handle:
         handle.write(f"{_ago(datetime.now(), seconds=1)} event=image status=200 ms=5\n")
     assert len(team.entries(clients["ai"].data_dir)) == len(first) + 1  # a change is read at once
+
+
+def test_the_parsed_log_is_read_again_once_the_cache_time_passes(clients, log, clock, monkeypatch):
+    calls = []
+    real = team.parse
+    monkeypatch.setattr(team, "parse", lambda line: calls.append(line) or real(line))
+    team.entries(clients["ai"].data_dir)
+    parsed = len(calls)
+    clock.now += team.CACHE_SECONDS - 0.5
+    team.entries(clients["ai"].data_dir)
+    assert len(calls) == parsed  # unchanged and within the time: not read again
+    clock.now += 1
+    team.entries(clients["ai"].data_dir)
+    assert len(calls) == 2 * parsed  # unchanged but the time passed: read again
+
+
+def test_a_log_file_that_disappears_between_calls_is_dropped(clients, log, clock):
+    before = team.entries(clients["ai"].data_dir)
+    (log / "api.log.1").unlink()  # rotated away
+    after = team.entries(clients["ai"].data_dir)  # the files changed, so it is read again at once
+    assert len(after) == len(before) - 2
 
 
 def test_a_log_file_that_rotates_away_mid_read_is_skipped(clients, log, monkeypatch):
@@ -345,3 +429,38 @@ def test_a_team_request_is_logged_as_team(client, member, log, caplog):
     lines = [record.getMessage() for record in caplog.records]
     assert any(line.startswith("event=team status=200") for line in lines)
     assert any("event=error" in line and "path=team status=401" in line for line in lines)
+
+
+def test_percentiles_of_no_one_and_many_values():
+    assert team._percentile([], 0.5) is None
+    assert team._percentile([7], 0.5) == 7 and team._percentile([7], 0.95) == 7
+    values = list(range(1, 101))  # 1..100
+    assert team._percentile(values, 0.5) == 50
+    assert team._percentile(values, 0.95) == 95
+    assert team._percentile([10, 20, 30], 0.5) == 20
+
+
+def test_a_request_line_without_ms_counts_as_a_call_but_not_in_the_times():
+    now = datetime.now()
+    log = [
+        {"at": now, "event": "error", "path": "scan", "reason": "server error"},  # no ms=
+        {"at": now, "event": "scan", "result": "match", "ms": "40"},
+    ]
+    (row,) = team.calls(log, "24h", now + timedelta(seconds=1))
+    assert row["calls"] == 2 and row["errors"] == 1 and row["p50_ms"] == 40 and row["p95_ms"] == 40
+    only_errors = team.calls(log[:1], "24h", now + timedelta(seconds=1))
+    assert only_errors[0]["p50_ms"] is None and only_errors[0]["p95_ms"] is None
+
+
+def test_an_install_announced_again_after_a_restart_is_new_only_once():
+    now = datetime(2026, 12, 10, 12, 0)
+    log = [
+        {"at": now - timedelta(days=40), "device": "new", "install": INSTALL},  # installed long ago
+        {"at": now - timedelta(days=2), "device": "new", "install": INSTALL},  # restart
+        {"at": now - timedelta(hours=1), "device": "new", "install": INSTALL},  # another worker
+        {"at": now - timedelta(hours=1), "device": "new", "install": "aaaaaaaa-new-phone"},
+        {"at": now - timedelta(hours=1), "device": "new", "install": "aaaaaaaa-new-phone"},
+    ]
+    body = team.devices(log, now)
+    assert sum(day["count"] for day in body["new_installs"]) == 1  # only the new phone, once
+    assert body["new_installs"][-1] == {"date": "2026-12-10", "count": 1}

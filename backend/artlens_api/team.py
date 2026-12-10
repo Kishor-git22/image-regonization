@@ -175,12 +175,21 @@ def calls(log: list[dict], window: str, now: datetime) -> list[dict]:
 
 
 def devices(log: list[dict], now: datetime, days: int = 30) -> dict:
-    """New installs per day for the last `days` days, and installs seen in the last 24 h and 7 d."""
+    """New installs per day for the last `days` days, and installs seen in the last 24 h and 7 d.
+
+    The API announces a device (device=new) the first time each process sees it, so the same
+    install is announced again after a restart or by another worker. Each install is counted
+    once, on its earliest announcement in the log."""
     first_day = (now - timedelta(days=days - 1)).date()
     per_day = {first_day + timedelta(days=n): 0 for n in range(days)}
-    for entry in log:
-        if entry.get("device") == "new" and _install(entry.get("install")) and entry["at"].date() in per_day:
-            per_day[entry["at"].date()] += 1
+    first_seen: dict[str, date] = {}
+    for entry in log:  # oldest first
+        install = entry.get("install")
+        if entry.get("device") == "new" and _install(install) and install not in first_seen:
+            first_seen[install] = entry["at"].date()
+    for day in first_seen.values():
+        if day in per_day:
+            per_day[day] += 1
 
     def active(since: datetime) -> int:
         return len({_install(e.get("install")) for e in _requests(log) if e["at"] >= since} - {None})

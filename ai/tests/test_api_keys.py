@@ -222,10 +222,17 @@ def test_the_cli_makes_lists_and_revokes_team_keys(cli, monkeypatch, capsys):
     cli("team", "create", "--label", "Priya")
     assert "Team key 4 (Priya). Copy it now" in capsys.readouterr().out
     made = datetime(2026, 12, 10)
-    rows = [{"id": 4, "label": "Priya", "created_at": made, "revoked_at": None}]
+    rows = [
+        {"id": 4, "label": "Priya", "created_at": made, "revoked_at": None},
+        {"id": 5, "label": "Arun", "created_at": made, "revoked_at": datetime(2026, 12, 11, 9, 30)},
+    ]
     monkeypatch.setattr(api_keys, "list_team_keys", lambda _c: rows)
     cli("team", "list")
-    assert "Priya" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    lines = out.splitlines()
+    assert lines[0].split() == ["4", "Priya", "created", "2026-12-10", "active"]
+    assert lines[1].split() == ["5", "Arun", "created", "2026-12-10", "revoked", "2026-12-11", "09:30"]
+    assert "secret" not in out and "key_hash" not in out and api_keys.hash_key("secret") not in out
     monkeypatch.setattr(api_keys, "revoke_team_key", lambda _c, key_id: key_id == 4)
     cli("team", "revoke", "4")
     assert capsys.readouterr().out.strip() == "Revoked."
