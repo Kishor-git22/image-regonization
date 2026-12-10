@@ -54,7 +54,7 @@ It sets `KeepAlive` (restart whenever it exits) and `ThrottleInterval` 30 s on e
 
 ## Uptime monitor (Better Stack, free)
 
-- **Monitor:** Better Stack Uptime checks `GET /status` on the InstaBox API every 3 minutes from Asia and Europe (30 s timeout, so a slow wake is not an outage) and emails the owner when it fails. Each check also keeps InstaBox from going to sleep.
+- **Monitor:** Better Stack Uptime checks `GET /status` on the InstaBox API every 3 minutes from Asia and Europe (30 s timeout, so a slow wake is not an outage) and emails the owner when the API is unreachable, times out or returns an error. A `degraded` answer (HTTP 200) is not detected: that needs a keyword check, which is paid. The checks should also keep InstaBox from going to sleep (not yet measured).
 - **Status page:** <https://artlens.betteruptime.com/>, linked from the website footer. It shows only "ArtLens API" and its uptime, never the server's address.
 - `/status` is public and says only `ok` or `degraded`; `/health` (with the details) stays local-only.
 - Nothing about Better Stack is in this repo: no token, no account id. Change the monitor in the Better Stack dashboard (Monitors → ArtLens API → Configure).

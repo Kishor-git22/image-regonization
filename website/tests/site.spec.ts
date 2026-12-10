@@ -338,8 +338,9 @@ test('fits a phone screen without sideways scrolling', async ({ page }, info) =>
 });
 
 test('the footer links to the public status page, opened safely', async ({ page }) => {
-  await page.goto('/');
+  await openSite(page);
   const status = page.getByRole('contentinfo').getByRole('link', { name: 'App status' });
+  await expect(status).toBeVisible();
   await expect(status).toHaveAttribute('href', 'https://artlens.betteruptime.com/');
   await expect(status).toHaveAttribute('rel', 'noopener noreferrer');
 });
