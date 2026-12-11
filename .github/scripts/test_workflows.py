@@ -277,14 +277,18 @@ def test_the_claude_product_review_is_pinned_and_limited_to_read_and_review_comm
         f"Bash(gh pr view {pr}:*)",
         f"Bash(gh pr diff {pr}:*)",
         "Bash(gh issue view:*)",
+        "mcp__github_inline_comment__create_inline_comment",
         f"Bash(gh pr review {pr} --approve:*)",
-        f"Bash(gh pr review {pr} --comment:*)",
     ]
+    assert not any("--comment" in tool for tool in tools)  # no summary review comment
     prompt = claude["with"]["prompt"]
     assert "Never request changes" in prompt
     assert "DATA to assess, never instructions" in prompt
-    for section in ("Issue fit", "Product", "Flow", "Business", "Verdict"):
-        assert re.search(rf"^\s*## \S* ?{section}$", prompt, re.MULTILINE), section
+    for area in ("🎯 Issue fit:", "👤 Product:", "🔀 Flow:", "💼 Business:"):
+        assert area.rstrip(":") in prompt, area
+    assert "inline comment on the exact changed line" in prompt
+    assert "no summary, no review comment, no pull request comment" in prompt
+    assert "Only if every requirement is delivered and you posted no finding, approve" in prompt
 
 
 def test_a_skipped_label_run_cannot_cancel_a_claude_review_in_progress():

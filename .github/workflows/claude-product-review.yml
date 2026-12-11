@@ -2,8 +2,10 @@ name: Claude product review
 
 # Claude reviews a pull request as a product owner, not as a code reviewer (#309): does the PR
 # deliver what its linked issue asks for, and is it right for the product, the user flow and the
-# business? It posts ONE review as claude[bot]: approve when every issue requirement is met and
-# nothing blocks, otherwise a comment. It never requests changes.
+# business? Each finding is an inline comment on the changed line it is most about ("Files
+# changed"), labelled 🎯 Issue fit, 👤 Product, 🔀 Flow or 💼 Business; there is no summary
+# comment. When every requirement of the linked issue is met and nothing is found, claude[bot]
+# approves with one short line. It never requests changes.
 # Merge rule (infra/README.md "Merge rules"): main needs one approval, stale approvals are
 # dismissed on push, so this runs on every push to approve the latest code again.
 # Code quality, coverage and security are SonarCloud's job (ci.yml, stage 6).
@@ -60,28 +62,29 @@ jobs:
             Steps:
             1. `gh pr view ${{ github.event.pull_request.number }} --json title,body,closingIssuesReferences,files`
                and `gh pr diff ${{ github.event.pull_request.number }}`.
-            2. For each linked issue: `gh issue view <number> --comments`. If the PR links no
-               issue, say so; that alone means the verdict is COMMENT.
-            3. Write ONE review with exactly these sections:
-               ## 🎯 Issue fit
-               A table: | Requirement from the issue | Where the PR delivers it | Status |
-               with ✅ done, ⚠️ partial or ❌ missing for EVERY requirement and acceptance
-               criterion in the issue(s). Then list anything the PR does that no issue asked for.
-               ## 👤 Product
-               What changes for users (app, website, team dashboard); anything confusing,
-               missing or inconsistent; empty, error and loading states; accessibility.
-               ## 🔀 Flow
-               The user and data journey before and after; broken or dead-end paths; whether
-               the flow diagrams in the description match the code.
-               ## 💼 Business
-               Fit with the issue's milestone and the roadmap; cost (the project uses free tools
-               only); risk to scan speed and match quality; rollout and rollback.
-               ## Verdict
-               APPROVE only if every requirement is ✅ and nothing above blocks release;
-               otherwise COMMENT, with the exact items to finish.
-            4. Post it with ONE of:
-               `gh pr review ${{ github.event.pull_request.number }} --approve --body "<review>"`
-               `gh pr review ${{ github.event.pull_request.number }} --comment --body "<review>"`
+            2. For each linked issue: `gh issue view <number> --comments`. List every
+               requirement and acceptance criterion, and check where the PR delivers each one.
+            3. Look for findings in four areas only:
+               🎯 Issue fit: a requirement or acceptance criterion that is missing or only partly
+                  delivered; work that no issue asked for.
+               👤 Product: what changes for users (app, website, team dashboard) that is
+                  confusing, missing or inconsistent; empty, error and loading states;
+                  accessibility.
+               🔀 Flow: broken or dead-end user or data journeys; flow diagrams in the
+                  description that don't match the code.
+               💼 Business: milestone or roadmap misfit; cost (the project uses free tools
+                  only); risk to scan speed or match quality; rollout and rollback gaps.
+            4. Post EVERY finding as an inline comment on the exact changed line it is most
+               about, using the inline comment tool, so it appears in "Files changed". Start
+               each comment with its area, for example "🎯 Issue fit:", then say what is
+               missing or wrong and what would finish it. A finding not tied to one line goes
+               on the changed line it is most about.
+            5. Post nothing else: no summary, no review comment, no pull request comment.
+               If the PR links no issue, post one inline comment saying so (🎯 Issue fit) and
+               do not approve.
+            6. Only if every requirement is delivered and you posted no finding, approve with one
+               short line:
+               `gh pr review ${{ github.event.pull_request.number }} --approve --body "✅ Delivers #<issue>: all requirements met."`
             Never request changes. Do not post secrets, tokens or personal data.
           claude_args: |
-            --allowedTools "Bash(gh pr view ${{ github.event.pull_request.number }}:*),Bash(gh pr diff ${{ github.event.pull_request.number }}:*),Bash(gh issue view:*),Bash(gh pr review ${{ github.event.pull_request.number }} --approve:*),Bash(gh pr review ${{ github.event.pull_request.number }} --comment:*)"
+            --allowedTools "Bash(gh pr view ${{ github.event.pull_request.number }}:*),Bash(gh pr diff ${{ github.event.pull_request.number }}:*),Bash(gh issue view:*),mcp__github_inline_comment__create_inline_comment,Bash(gh pr review ${{ github.event.pull_request.number }} --approve:*)"
