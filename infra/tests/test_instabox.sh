@@ -216,6 +216,16 @@ for bad in "10.0.0.0/0" "0.0.0.0/0" "0::/0" "64.0.0.0/2" "127.0.0.0/8" "::1/128"
   python3 "$check" "$bad" 2>/dev/null && fail "trusted: accepted $bad"
 done
 
+# The runbook's way back without Caddy (docs/instabox.md "If Caddy misbehaves") must match the unit,
+# or its sed silently changes nothing and the API stays on 8001 with nobody in front.
+runbook="$here/../docs/instabox.md"
+grep -q "^### If Caddy misbehaves" "$runbook" || fail "recovery: section missing"
+pattern=$(sed -n 's/.*sudo sed -i "s#\([^#]*\)#.*/\1/p' "$runbook")
+[ -n "$pattern" ] || fail "recovery: sed not found"
+grep -qF -- "$pattern" "$unit" || fail "recovery: sed doesn't match the unit's ExecStart"
+grep -q "systemctl disable --now caddy" "$runbook" || fail "recovery: caddy not stopped"
+grep -q -- "--port 8000 --no-proxy-headers" "$runbook" || fail "recovery: forwarded headers still trusted without Caddy"
+
 # The 81 MiB in bytes, and above the API's own largest body (10 photos of 8 MiB + 256 KiB).
 [ $((81 * 1024 * 1024)) -eq 84934656 ] || fail "caddy: size in bytes doesn't match 81 MiB"
 [ 84934656 -gt $((10 * 8 * 1024 * 1024 + 256 * 1024)) ] || fail "caddy: cap below the API's batch limit"

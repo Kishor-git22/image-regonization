@@ -260,6 +260,31 @@ head -c 90000000 /dev/zero | curl -s -o /dev/null -w "%{http_code}\n" -X POST --
 
 Only port 8000 is published. Postgres, Qdrant and Valkey listen on `127.0.0.1` inside the machine and are never published.
 
+### If Caddy misbehaves
+
+Use this when, after step 8, a step 9 check fails: `/status` isn't 200, or normal scans from the phone get 502 or 429, or the uptime monitor alerts. It puts the API back on port 8000 without Caddy, so the app works again while you look.
+
+**box**, with `HOST` from step 7 (`0.0.0.0` or `127.0.0.1`):
+```bash
+HOST=                                   # from step 7: 0.0.0.0 or 127.0.0.1
+(
+  set -euo pipefail
+  case "$HOST" in 0.0.0.0|127.0.0.1) ;; *) echo "HOST must be 0.0.0.0 or 127.0.0.1"; exit 1 ;; esac
+  sudo systemctl disable --now caddy
+  sudo sed -i "s#--host 127.0.0.1 --port 8001 --proxy-headers --forwarded-allow-ips 127.0.0.1#--host $HOST --port 8000 --no-proxy-headers#" \
+    /etc/systemd/system/artlens-api.service
+  sudo systemctl daemon-reload
+  sudo systemctl restart artlens-api
+)
+curl -s localhost:8000/status           # {"status":"ok"}
+```
+
+Without Caddy:
+- the API's own limits still hold: 8 MB per scan, ~80 MB per batch, the overall ceiling, HSTS and `nosniff`;
+- `X-Forwarded-For` is ignored (`--no-proxy-headers`), so every caller counts as the InstaBox proxy.
+
+Then run step 9's checks again. Find the cause in `journalctl -u caddy`, and go back through steps 7 and 8 to put Caddy in front again.
+
 ## 10. The phone
 
 **box:** `uv run python -m artlens_ai.api_keys create --label "My iPhone (InstaBox)"`. It prints the key once.
