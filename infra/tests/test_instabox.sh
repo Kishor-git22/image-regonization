@@ -226,6 +226,15 @@ grep -qF -- "$pattern" "$unit" || fail "recovery: sed doesn't match the unit's E
 grep -q "systemctl disable --now caddy" "$runbook" || fail "recovery: caddy not stopped"
 grep -q -- "--port 8000 --no-proxy-headers" "$runbook" || fail "recovery: forwarded headers still trusted without Caddy"
 
+# The install as run on the box (11 Dec): no Debian-11-only packages, and the API is restarted
+# before Caddy, or the old API keeps port 8000 and Caddy fails to start.
+grep -q "debian-keyring" "$runbook" && fail "install: debian-keyring is not on Debian 13" || true
+grep -q "sudo apt-get update" "$runbook" || fail "install: package lists not refreshed"
+api_line=$(grep -n "sudo systemctl restart artlens-api" "$runbook" | head -1 | cut -d: -f1)
+caddy_line=$(grep -n "sudo systemctl restart caddy" "$runbook" | head -1 | cut -d: -f1)
+[ -n "$api_line" ] || fail "install: API not restarted onto port 8001"
+[ -n "$caddy_line" ] && [ "${api_line:-0}" -lt "$caddy_line" ] || fail "install: Caddy restarted before the API moved"
+
 # The 81 MiB in bytes, and above the API's own largest body (10 photos of 8 MiB + 256 KiB).
 [ $((81 * 1024 * 1024)) -eq 84934656 ] || fail "caddy: size in bytes doesn't match 81 MiB"
 [ 84934656 -gt $((10 * 8 * 1024 * 1024 + 256 * 1024)) ] || fail "caddy: cap below the API's batch limit"
