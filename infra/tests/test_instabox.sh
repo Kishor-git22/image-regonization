@@ -183,9 +183,52 @@ PUBLIC_URL=https://box.example run_deploy || fail "hidden health: deploy failed:
 grep -q '^curl .*https://box.example/health' "$work/calls" || fail "hidden health: not checked"
 
 # 5. The unit: placeholders for the install, hardening on, no secrets.
-for key in NoNewPrivileges=yes ProtectSystem=strict "ReadWritePaths=@DIR@/data" PrivateTmp=yes "CapabilityBoundingSet=" "User=@USER@" "--host @HOST@"; do
+for key in NoNewPrivileges=yes ProtectSystem=strict "ReadWritePaths=@DIR@/data" PrivateTmp=yes "CapabilityBoundingSet=" "User=@USER@" \
+  "--host 127.0.0.1 --port 8001" "--forwarded-allow-ips 127.0.0.1" "--workers 1"; do
   grep -qF -- "$key" "$unit" || fail "unit: missing $key"
 done
+# Behind Caddy (#163): the API is never reachable from outside, and never trusts everyone.
+grep -q "^ExecStart=.*--host 0\.0\.0\.0" "$unit" && fail "unit: API listens beyond loopback" || true
+grep -q "@HOST@" "$unit" && fail "unit: listen address still a placeholder" || true
+grep "^ExecStart=" "$unit" | grep -qE -- "--forwarded-allow-ips[ =]['\"]?\*" && fail "unit: trusts X-Forwarded-For from anyone" || true
+
+# 6. The Caddyfile (#163): the one way in, body cap, headers, the caller's address replaced.
+caddy="$here/instabox/Caddyfile"
+for key in "http://:8000 {" "bind @HOST@" "trusted_proxies static @TRUSTED@" "trusted_proxies_strict" \
+  "max_size 81MiB" "> 84934656" 'Strict-Transport-Security "max-age=31536000"' 'X-Content-Type-Options "nosniff"' \
+  "-Server" "reverse_proxy 127.0.0.1:8001 {" "header_up X-Forwarded-For {client_ip}" "header_up -Forwarded" \
+  "header_up -X-Real-IP" "handle_errors 413 {" "admin off"; do
+  grep -qF -- "$key" "$caddy" || fail "caddy: missing $key"
+done
+# Every error answer, not only the API's, carries HSTS: one per handle_errors block plus the site's.
+[ "$(grep -c 'Strict-Transport-Security' "$caddy")" -ge 3 ] || fail "caddy: an error answer lacks HSTS"
+grep -qE "trusted_proxies static .*(127\.|0\.0\.0\.0/0|private_ranges)" "$caddy" && fail "caddy: trusts loopback or everyone" || true
+grep -q "header_up +X-Forwarded-For" "$caddy" && fail "caddy: appends to the caller's X-Forwarded-For" || true
+# The runbook's TRUSTED check (docs/instabox.md step 8), run as written against good and bad ranges.
+check="$work/trusted_check.py"
+sed -n "/<<'TRUSTED_CHECK'/,/^TRUSTED_CHECK$/p" "$here/../docs/instabox.md" | sed '1d;$d' > "$check"
+[ -s "$check" ] || fail "trusted: check not found in the runbook"
+for good in "" "10.0.0.1" "10.0.0.0/8" "10.0.0.0/8 172.16.0.0/12" "192.168.1.0/24" "fd00::/32"; do
+  python3 "$check" "$good" 2>/dev/null || fail "trusted: refused $good"
+done
+for bad in "10.0.0.0/0" "0.0.0.0/0" "0::/0" "64.0.0.0/2" "127.0.0.0/8" "::1/128" "::ffff:127.0.0.1/128" \
+  "::ffff:7f00:1/128" "8.8.8.0/24" "10.0.0.1/8" "10.0.0.0/8;rm" "fc00::/7" "0.0.0.0/32"; do
+  python3 "$check" "$bad" 2>/dev/null && fail "trusted: accepted $bad"
+done
+
+# The runbook's way back without Caddy (docs/instabox.md "If Caddy misbehaves") must match the unit,
+# or its sed silently changes nothing and the API stays on 8001 with nobody in front.
+runbook="$here/../docs/instabox.md"
+grep -q "^### If Caddy misbehaves" "$runbook" || fail "recovery: section missing"
+pattern=$(sed -n 's/.*sudo sed -i "s#\([^#]*\)#.*/\1/p' "$runbook")
+[ -n "$pattern" ] || fail "recovery: sed not found"
+grep -qF -- "$pattern" "$unit" || fail "recovery: sed doesn't match the unit's ExecStart"
+grep -q "systemctl disable --now caddy" "$runbook" || fail "recovery: caddy not stopped"
+grep -q -- "--port 8000 --no-proxy-headers" "$runbook" || fail "recovery: forwarded headers still trusted without Caddy"
+
+# The 81 MiB in bytes, and above the API's own largest body (10 photos of 8 MiB + 256 KiB).
+[ $((81 * 1024 * 1024)) -eq 84934656 ] || fail "caddy: size in bytes doesn't match 81 MiB"
+[ 84934656 -gt $((10 * 8 * 1024 * 1024 + 256 * 1024)) ] || fail "caddy: cap below the API's batch limit"
 grep -qiE "password|secret=|api_key|token" "$unit" && fail "unit: looks like it holds a secret" || true
 grep -qE "^User=root" "$unit" && fail "unit: runs as root" || true
 

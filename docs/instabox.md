@@ -154,33 +154,80 @@ PY
 instabox-port publish 8099 --name probe
 ```
 
-**Mac:** open the printed URL, or run `curl -s <url>`, then read the `client:` line on the box.
+**Mac:** run `curl -s -H 'X-Forwarded-For: 203.0.113.7' <url>` (a made-up address), then read the `client:` line on the box. Note two things: the address after `client:`, and the `X-Forwarded-For` header InstaBox passed on.
 
 **box:** `kill %1`
 
 **Mac:** `instabox port unpublish artlens 8099`
 
-Decide from the address:
+Decide where Caddy listens (`HOST`) from the address:
 
-| The proxy connects from | Listen on | Safe? |
+| The proxy connects from | Caddy listens on | Safe? |
 |---|---|---|
 | a non-loopback address (e.g. `10.x`, `172.x`) | `0.0.0.0` | Yes: outside callers are never "local", and the token is a second lock. |
 | `127.0.0.1`, `::1` or `::ffff:127.0.0.1` | `127.0.0.1` | Yes, **only with `HEALTH_TOKEN` set**: every caller looks local, so the token is the lock. Check `grep -c '^HEALTH_TOKEN=.\{32,\}' .env` prints 1 first. |
 | no `client:` line at all | — | **No.** The probe didn't see the request, so the answer is unknown. Don't publish. |
 
-## 8. Run the API as a service
+Then decide whether Caddy may believe InstaBox's `X-Forwarded-For` (`TRUSTED`). The API counts its per-network limits by the caller's address:
 
-**box**, with `HOST` set from step 7. The whole install runs in one `set -e` subshell, so if a check fails, nothing after it runs:
+| InstaBox's `X-Forwarded-For` | `TRUSTED` | Effect |
+|---|---|---|
+| ends with **your Mac's public address** (after `203.0.113.7`, or alone), and `client:` was a non-loopback address | that address's private range, e.g. `10.0.0.0/8` | Each caller is counted by their own address. Caddy reads only the last address InstaBox added, so the made-up one is ignored. |
+| ends with `203.0.113.7`, is missing, or `client:` was a loopback address | empty | Caddy trusts nothing: every caller counts as the InstaBox proxy, so the per-network limits act as one shared limit. The per-key limits and the overall ceiling still hold. |
+
+Never set `TRUSTED` to a loopback range or to `0.0.0.0/0`: then anyone could pick the address the API sees, or look local. The install in step 8 refuses those, public ranges, and anything wider than `/8`.
+
+Behind every per-key and per-network limit, the API also caps `/v1` at 3000 requests a minute for all callers together (#163). It keeps a flood from taking down the one worker, but while it lasts, everyone gets 429 until the minute ends. `/status` is never counted, so the uptime monitor still sees the API.
+
+## 8. Run the API and Caddy as services
+
+The API listens on `127.0.0.1:8001` only. [Caddy](https://caddyserver.com) (free) takes port 8000 in front of it (#163):
+- it refuses bodies over 81 MiB, before they reach the API;
+- it adds HSTS and `nosniff`, and removes the `Server` header, on every answer, its own errors included;
+- it replaces `X-Forwarded-For` with the caller's address (step 7), so callers can't pick the address the API's limits count.
+
+InstaBox still provides the HTTPS certificate.
+
+**box**, install Caddy 2.10 or newer from Caddy's own Debian repository (Debian's own package is too old for this config):
+```bash
+sudo apt-get install -y debian-keyring debian-archive-keyring apt-transport-https curl
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
+sudo apt-get update && sudo apt-get install -y caddy
+caddy version                           # v2.10 or newer
+```
+
+**box**, with `HOST` and `TRUSTED` set from step 7. The whole install runs in one `set -e` subshell, so if a check fails, nothing after it runs:
 ```bash
 HOST=                                   # from step 7: 0.0.0.0 or 127.0.0.1
+TRUSTED=                                # from step 7: e.g. 10.0.0.0/8, or empty
 (
   set -euo pipefail
   case "$HOST" in 0.0.0.0|127.0.0.1) ;; *) echo "HOST must be 0.0.0.0 or 127.0.0.1"; exit 1 ;; esac
+  python3 - "$TRUSTED" <<'TRUSTED_CHECK'
+import ipaddress, sys
+# Only private ranges, no wider than /8 (IPv4) or /32 (IPv6), touching no loopback,
+# unspecified or IPv4-mapped address: else a caller could look local or pick their address.
+never = [ipaddress.ip_network(n) for n in ("0.0.0.0/8", "127.0.0.0/8", "::/127", "::ffff:0:0/96")]
+for text in sys.argv[1].split():
+    try:
+        net = ipaddress.ip_network(text, strict=True)
+    except ValueError:
+        sys.exit(f"TRUSTED: {text!r} is not a range like 10.0.0.0/8")
+    widest = 8 if net.version == 4 else 32
+    if net.prefixlen < widest or not net.is_private or any(
+        net.version == bad.version and net.overlaps(bad) for bad in never
+    ):
+        sys.exit(f"TRUSTED: {text} is too wide, public or loopback")
+TRUSTED_CHECK
   case "$PWD$(whoami)" in *[!A-Za-z0-9/._-]*) echo "unexpected characters in the path or user name"; exit 1 ;; esac
-  sed "s#@USER@#$(whoami)#g; s#@DIR@#$PWD#g; s#@HOST@#$HOST#g" infra/instabox/artlens-api.service \
+  sed "s#@USER@#$(whoami)#g; s#@DIR@#$PWD#g" infra/instabox/artlens-api.service \
     | sudo tee /etc/systemd/system/artlens-api.service >/dev/null
+  sed "s#@HOST@#$HOST#g; s#@TRUSTED@#$TRUSTED#g" infra/instabox/Caddyfile | sudo tee /etc/caddy/Caddyfile >/dev/null
+  caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
   sudo systemctl daemon-reload
   sudo systemctl enable --now artlens-api
+  sudo systemctl enable caddy && sudo systemctl restart caddy
 )
 curl -s localhost:8000/status           # {"status":"ok"}
 health() { curl -s -H @<(printf 'X-Health-Token: %s\n' "$(sed -n 's/^HEALTH_TOKEN=//p' .env)") localhost:8000/health; }
@@ -190,7 +237,9 @@ curl -s localhost:8000/health           # {"detail":"Not Found"}: no token, no d
 
 `health` reads the token from `.env` and passes it through a file descriptor, so it never shows up in the shell history or the process list.
 
-Logs: `journalctl -u artlens-api -f`.
+Logs: `journalctl -u artlens-api -f` and `journalctl -u caddy -f`.
+
+These checks go through Caddy on port 8000, as the world does.
 
 ## 9. Publish the API, and check what the world can see
 
@@ -204,9 +253,37 @@ curl -s -o /dev/null -w "%{http_code}\n" $URL/health    # 404: never the service
 curl -s -o /dev/null -w "%{http_code}\n" -H "X-Health-Token: wrong" $URL/health  # 404
 curl -s -o /dev/null -w "%{http_code}\n" $URL/docs      # 404
 curl -s -o /dev/null -w "%{http_code}\n" -X POST $URL/v1/scan  # 401: needs an API key
+curl -sI $URL/status | grep -i strict-transport-security    # max-age=31536000
+curl -sI $URL/status | grep -ci '^server:'                  # 0: no Server header
+head -c 90000000 /dev/zero | curl -s -o /dev/null -w "%{http_code}\n" -X POST --data-binary @- $URL/v1/scan  # 413
 ```
 
 Only port 8000 is published. Postgres, Qdrant and Valkey listen on `127.0.0.1` inside the machine and are never published.
+
+### If Caddy misbehaves
+
+Use this when, after step 8, a step 9 check fails: `/status` isn't 200, or normal scans from the phone get 502 or 429, or the uptime monitor alerts. It puts the API back on port 8000 without Caddy, so the app works again while you look.
+
+**box**, with `HOST` from step 7 (`0.0.0.0` or `127.0.0.1`):
+```bash
+HOST=                                   # from step 7: 0.0.0.0 or 127.0.0.1
+(
+  set -euo pipefail
+  case "$HOST" in 0.0.0.0|127.0.0.1) ;; *) echo "HOST must be 0.0.0.0 or 127.0.0.1"; exit 1 ;; esac
+  sudo systemctl disable --now caddy
+  sudo sed -i "s#--host 127.0.0.1 --port 8001 --proxy-headers --forwarded-allow-ips 127.0.0.1#--host $HOST --port 8000 --no-proxy-headers#" \
+    /etc/systemd/system/artlens-api.service
+  sudo systemctl daemon-reload
+  sudo systemctl restart artlens-api
+)
+curl -s localhost:8000/status           # {"status":"ok"}
+```
+
+Without Caddy:
+- the API's own limits still hold: 8 MB per scan, ~80 MB per batch, the overall ceiling, HSTS and `nosniff`;
+- `X-Forwarded-For` is ignored (`--no-proxy-headers`), so every caller counts as the InstaBox proxy.
+
+Then run step 9's checks again. Find the cause in `journalctl -u caddy`, and go back through steps 7 and 8 to put Caddy in front again.
 
 ## 10. The phone
 
