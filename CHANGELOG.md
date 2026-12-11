@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.46.3](https://github.com/Kishor-git22/image-regonization/compare/v1.46.2...v1.46.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* **api:** Caddy in front of the API on InstaBox, an overall request ceiling and HSTS ([b4b1c83](https://github.com/Kishor-git22/image-regonization/commit/b4b1c83b6077cd467f4f20fd8608f7c656420699))
+* **api:** Caddy in front of the API on InstaBox, an overall request ceiling and HSTS ([89db2ff](https://github.com/Kishor-git22/image-regonization/commit/89db2ff5938429c329ed09d20b612b4598b11021))
+* **ci:** don't start a new KPI PR when the KPI PR itself is merged ([6538f12](https://github.com/Kishor-git22/image-regonization/commit/6538f122735b85b34951b5d0a866b716b9cdb240))
+* **ci:** KPI report opens a PR from kpi/update instead of pushing to main ([687384b](https://github.com/Kishor-git22/image-regonization/commit/687384b4510221436fc2325f11e9ff25353a15d0))
+* **docs:** InstaBox Caddy install works on Debian 13 and restarts the API before Caddy ([95e8733](https://github.com/Kishor-git22/image-regonization/commit/95e8733b78d40550120a27ae75e7f0aa6bcc9218))
+* **docs:** InstaBox Caddy install works on Debian 13 and restarts the API before Caddy ([0375ca9](https://github.com/Kishor-git22/image-regonization/commit/0375ca9fcc9b0e3f99d056e9383a8fa1a21fd019))
+
+
+### Documentation
+
+* **infra:** how to take Caddy out of the way on InstaBox if it misbehaves ([e1154bd](https://github.com/Kishor-git22/image-regonization/commit/e1154bdc9859d21a9186fc8a06e23206a35c7d61))
+
+
+### Maintenance
+
+* Claude posts findings inline, resolves them when fixed, approves only when none are open ([a072bdc](https://github.com/Kishor-git22/image-regonization/commit/a072bdc9fa898dac2245d5e37cfb6bc1f06cd0f0))
+* Claude product review posts findings as inline comments on the changed lines ([2b672eb](https://github.com/Kishor-git22/image-regonization/commit/2b672eb2e96e7afe349614479bbfd411468783f8))
+* Claude resolves its fixed inline findings and approves only when none are open ([774423a](https://github.com/Kishor-git22/image-regonization/commit/774423a9a5c74210c8d5249b6ab6ef8eb305f26f))
+
 ## [1.46.2](https://github.com/Kishor-git22/image-regonization/compare/v1.46.1...v1.46.2) (2026-12-11)
 
 
