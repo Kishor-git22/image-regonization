@@ -287,6 +287,16 @@ def test_the_claude_product_review_is_pinned_and_limited_to_read_and_review_comm
         assert re.search(rf"^\s*## \S* ?{section}$", prompt, re.MULTILINE), section
 
 
+def test_a_skipped_label_run_cannot_cancel_a_claude_review_in_progress():
+    workflow = load(PRODUCT)
+    assert "concurrency" not in workflow  # workflow-level would let skipped runs cancel the real one
+    job = workflow["jobs"]["review"]
+    assert job["concurrency"] == {
+        "group": "claude-product-${{ github.event.pull_request.number }}",
+        "cancel-in-progress": True,
+    }
+
+
 def test_the_claude_product_review_is_not_a_ci_status_dependency():
     assert "claude" not in str(load(CI)["jobs"]["ci-status"])
 
@@ -341,23 +351,9 @@ def test_the_coverage_merge_uses_the_locked_install_not_uv_run():
     assert ".venv/bin/coverage xml -o coverage.xml" in step["run"]
 
 
-def test_the_sonarcloud_summary_is_advisory_least_privilege_and_same_repo_only():
-    jobs = load(CI)["jobs"]
-    job = jobs["sonarcloud-review"]
-    assert job["name"] == "7 · SonarCloud summary"
-    assert job["permissions"] == {"contents": "read", "pull-requests": "write"}
-    assert "sonarcloud" in needs_of(job)
-    assert "needs.sonarcloud.result == 'success'" in job["if"]
-    assert "github.event.pull_request.head.repo.full_name == github.repository" in job["if"]
-    assert "sonarcloud-review" not in needs_of(jobs["ci-status"])
-    assert all(step["with"]["persist-credentials"] is False for step in checkouts(job))
-    run = next(step for step in job["steps"] if step.get("name") == "Post the SonarCloud summary")
-    assert run["run"] == "python3 .github/scripts/sonar_review.py"
-    assert run["env"]["SHA"] == "${{ github.event.pull_request.head.sha }}"
-
-
-def test_the_sonarcloud_summary_needs_no_app_and_no_stored_secret():
-    job = load(CI)["jobs"]["sonarcloud-review"]
-    assert "secrets." not in str(job)
-    assert "create-github-app-token" not in str(job)
-    assert "SONAR_REVIEW_APP" not in CI.read_text()
+def test_no_workflow_posts_its_own_sonarcloud_summary_comment():
+    # SonarSource's own check and Quality Gate comment stay; our extra summary comment is gone.
+    assert "sonarcloud-review" not in load(CI)["jobs"]
+    assert not (ROOT / ".github" / "scripts" / "sonar_review.py").exists()
+    for path in WORKFLOWS:
+        assert "sonar_review.py" not in path.read_text(), path.name

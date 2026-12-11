@@ -6,7 +6,7 @@ name: Claude product review
 # nothing blocks, otherwise a comment. It never requests changes.
 # Merge rule (infra/README.md "Merge rules"): main needs one approval, stale approvals are
 # dismissed on push, so this runs on every push to approve the latest code again.
-# Code quality, coverage and security are SonarCloud's job (ci.yml, stages 6 and 7).
+# Code quality, coverage and security are SonarCloud's job (ci.yml, stage 6).
 # Safety: same-repo PRs only, no comment triggers ("@claude" on issue_comment is a known
 # injection route), read-only repo access, and Claude can run only the gh commands listed below.
 # PR and issue text are treated as data. The action is pinned to an exact commit.
@@ -16,16 +16,18 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: claude-product-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
 jobs:
   review:
     name: Claude product review
     # Skips drafts, forks and bot PRs (release-please, Dependabot: the owner approves those).
     # The "claude-review" label re-runs it by hand; other labels do nothing.
     if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type != 'Bot' && github.actor != 'dependabot[bot]' && (github.event.action != 'labeled' || github.event.label.name == 'claude-review') }}
+    # Job-level, not workflow-level: the `if` above is checked first, so a skipped run (a
+    # label other than claude-review) never cancels a review in progress. A new push still
+    # cancels the older review of the same PR.
+    concurrency:
+      group: claude-product-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
