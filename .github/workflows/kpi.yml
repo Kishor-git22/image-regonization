@@ -1,11 +1,15 @@
 name: KPI report
 
 # Rebuilds docs/kpi/ and the KPI block in README.md from GitHub and the repository, then
-# commits the result to main. What the report shows is set in docs/kpi/settings.toml.
+# proposes the result as a pull request from the kpi/update branch: main accepts changes only
+# through pull requests (infra/README.md "Merge rules"). What the report shows is set in
+# docs/kpi/settings.toml.
 #
 # Runs every day, after every merge to main (so a new recognition result in
 # docs/kpi/recognition.csv shows up at once), and on demand with an optional date range.
-# Its own commit uses the default token, which never starts another workflow run.
+# The branch and the pull request are made with a one-hour token from the repo's "ArtLens Bot"
+# GitHub App, so CI and SonarCloud run on the pull request (anything done with the default token
+# starts no other workflow). The app has no bypass: it cannot push to main.
 
 # Where jobs run: GitHub-hosted runners (free monthly minutes) when the "Pick runner" job can run;
 # otherwise the self-hosted Mac runner (free, no limit). The repo variable CI_RUNNER overrides:
@@ -103,16 +107,17 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # The only job that can write. It runs no code from the repository: it copies the report in
-  # and pushes it.
+  # The only job that can write, and only through the ArtLens Bot app's token: to kpi/update and
+  # its pull request, never to main (the ruleset blocks that too). It runs no code from the
+  # repository: it copies the report in, pushes the branch and opens or updates the pull request.
   commit:
-    name: Commit the KPI report
+    name: Propose the KPI report
     needs: report
     if: ${{ !cancelled() && needs.report.result == 'success' && inputs.period == '' && inputs.since == '' && inputs.until == '' }}
     runs-on: ${{ (needs.report.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 5
     permissions:
-      contents: write   # push README.md, docs/kpi/ and website/data/kpi.json
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -124,10 +129,23 @@ jobs:
           name: kpi-report
           path: ${{ runner.temp }}/kpi-report
 
-      - name: Commit if anything changed
+      # One hour, this repository only, contents and pull requests only.
+      - name: Token for the ArtLens Bot app
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Propose the report if anything changed
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BOT: ${{ steps.app.outputs.app-slug }}
           REPORT: ${{ runner.temp }}/kpi-report
+          REPO: ${{ github.repository }}
         run: |
           # Only these paths are taken from the report job; the report always writes the same files.
           cp "$REPORT/README.md" README.md
@@ -138,10 +156,18 @@ jobs:
             echo "No change to the KPI report."
             exit 0
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "${BOT}[bot]"
+          git config user.email "${BOT}[bot]@users.noreply.github.com"
           git commit -m "chore(kpi): update the KPI report"
+          # kpi/update always holds just the latest report on top of main, so it is force-pushed.
           # The token goes in a header for this one command, never into the repository config.
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
           echo "::add-mask::$auth"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin HEAD:main
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push --force origin HEAD:refs/heads/kpi/update
+          if [ -z "$(gh pr list --repo "$REPO" --head kpi/update --base main --state open --json number --jq '.[].number')" ]; then
+            gh pr create --repo "$REPO" --base main --head kpi/update \
+              --title "chore(kpi): update the KPI report" \
+              --body "Daily KPI report from the KPI workflow: README.md, docs/kpi/ and website/data/kpi.json only. Approve once CI and SonarCloud pass."
+          else
+            echo "The open KPI pull request now has the latest report."
+          fi
