@@ -1,6 +1,8 @@
 # The ArtLens API as a systemd service on an InstaBox machine (#255). docs/instabox.md installs
-# it, filling in @USER@ (the login user), @DIR@ (the repo checkout) and @HOST@ (the address
-# uvicorn listens on; 127.0.0.1 unless the proxy probe in the runbook says otherwise).
+# it, filling in @USER@ (the login user) and @DIR@ (the repo checkout). uvicorn listens on
+# 127.0.0.1:8001 only; Caddy (infra/instabox/Caddyfile) takes the published port 8000 and is the
+# one way in (#163). uvicorn trusts X-Forwarded-For from Caddy alone: never
+# --forwarded-allow-ips='*', or callers could pick their own address.
 # Secrets stay in @DIR@/.env, which the app reads itself; none belong in this file.
 
 [Unit]
@@ -13,7 +15,7 @@ Type=simple
 User=@USER@
 WorkingDirectory=@DIR@
 Environment=PYTHONUNBUFFERED=1
-ExecStart=@DIR@/.venv/bin/uvicorn artlens_api.main:app --host @HOST@ --port 8000 --workers 1 --no-server-header
+ExecStart=@DIR@/.venv/bin/uvicorn artlens_api.main:app --host 127.0.0.1 --port 8001 --proxy-headers --forwarded-allow-ips 127.0.0.1 --workers 1 --no-server-header
 Restart=on-failure
 RestartSec=5
 

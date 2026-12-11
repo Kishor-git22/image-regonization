@@ -1,0 +1,73 @@
+# Caddy in front of the ArtLens API on InstaBox (#163). docs/instabox.md step 8 installs it,
+# filling in the two placeholders: the address Caddy listens on (from the step 7 probe), and the
+# InstaBox proxy's address ranges, only if the probe showed that proxy sends X-Forwarded-For.
+# With no ranges, Caddy trusts no proxy and every caller is counted as the InstaBox proxy.
+# InstaBox ends HTTPS and forwards plain HTTP here; Caddy forwards to uvicorn on 127.0.0.1:8001.
+{
+	admin off
+	auto_https off
+	servers {
+		trusted_proxies static @TRUSTED@
+		trusted_proxies_strict
+		# A caller that trickles its headers in, or holds an idle connection, is dropped. No body
+		# timeout: a 10-photo upload over a slow phone network can take minutes.
+		timeouts {
+			read_header 10s
+			idle 2m
+		}
+	}
+}
+
+http://:8000 {
+	bind @HOST@
+
+	# A little over the API's own largest body (a 10-photo batch, ~80 MiB), so the API's clearer
+	# 413 answers first; anything bigger is refused here before it reaches the app.
+	# A declared oversized body gets 413 before any of it is read; a chunked one is cut off with
+	# 413 once it passes max_size while it streams, so the app never gets the rest.
+	@too_big expression int({http.request.header.Content-Length}.size() > 0 ? {http.request.header.Content-Length} : "0") > 84934656
+	respond @too_big `{"detail":"The request is too large"}` 413 {
+		close
+	}
+	request_body {
+		max_size 81MiB
+	}
+
+	header {
+		defer
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		-Server
+		-Via
+	}
+
+	# Caddy's own errors (the API is down, a cut-off body) get the same headers and a JSON body.
+	handle_errors 413 {
+		header {
+			Strict-Transport-Security "max-age=31536000"
+			X-Content-Type-Options "nosniff"
+			Cache-Control "no-store"
+			-Server
+		}
+		respond `{"detail":"The request is too large"}` 413
+	}
+	handle_errors {
+		header {
+			Strict-Transport-Security "max-age=31536000"
+			X-Content-Type-Options "nosniff"
+			Cache-Control "no-store"
+			-Server
+		}
+		respond `{"detail":"Service unavailable. Try again shortly."}` {err.status_code}
+	}
+
+	reverse_proxy 127.0.0.1:8001 {
+		# Replace, never append to, what the caller sent: the API counts per-network limits by
+		# this address, so a caller must not be able to choose it. {client_ip} is the InstaBox
+		# proxy's address, or the real caller's when that proxy is listed in trusted_proxies.
+		header_up X-Forwarded-For {client_ip}
+		header_up -Forwarded
+		header_up -X-Real-IP
+		header_down -Server
+	}
+}

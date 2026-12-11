@@ -79,6 +79,9 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 # Image, line-drawing and gallery reads per API key a minute. One scan screen loads a few images.
 READS_PER_MINUTE = 600
 
+# HTTPS is ended by the proxy in front (docs/instabox.md); this tells browsers to keep using it.
+HSTS = "max-age=31536000"
+
 # One set of clients for the process: each opens a connection pool.
 _clients: dict[str, object] = {}
 
@@ -163,6 +166,7 @@ class BodyLimitAndHeaders:
                 started = True
                 headers = MutableHeaders(scope=message)
                 headers["X-Content-Type-Options"] = "nosniff"
+                headers["Strict-Transport-Security"] = HSTS
                 if headers.get("content-type", "").startswith("application/json"):
                     headers["Cache-Control"] = "no-store"
             await send(message)
@@ -208,6 +212,55 @@ async def log_activity(request: Request, call_next):
         raise
     activity.record(request, response.status_code, started)
     return response
+
+
+# Requests to /v1 a minute from all callers together (#163): the last line behind the per-key and
+# per-network limits, so a flood from many addresses can't take the one worker down. Counted in
+# this process, which is exact because the API runs a single worker (artlens-api.service).
+REQUESTS_PER_MINUTE = 3000
+CEILING_WINDOW_SECONDS = 60
+
+
+class RequestCeiling:
+    """Refuses /v1 requests with 429 once REQUESTS_PER_MINUTE is reached, before the body is read.
+
+    /status stays outside it, so the uptime monitor still sees the API while it is busy."""
+
+    def __init__(self, app, clock=time.monotonic):
+        self.app = app
+        self.clock = clock
+        self.lock = threading.Lock()
+        self.window_ends = 0.0
+        self.used = 0
+
+    def admit(self) -> bool:
+        with self.lock:
+            now = self.clock()
+            if now >= self.window_ends:
+                if self.used > REQUESTS_PER_MINUTE:
+                    logger.warning("request ceiling: %d refused last minute", self.used - REQUESTS_PER_MINUTE)
+                self.window_ends, self.used = now + CEILING_WINDOW_SECONDS, 0
+            self.used += 1
+            return self.used <= REQUESTS_PER_MINUTE
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"].startswith("/v1/") and not self.admit():
+            response = JSONResponse(
+                {"detail": "Too many requests. Try again shortly."},
+                status_code=429,
+                headers={
+                    "Retry-After": str(CEILING_WINDOW_SECONDS),
+                    "Cache-Control": "no-store",
+                    "Strict-Transport-Security": HSTS,
+                    "X-Content-Type-Options": "nosniff",
+                },
+            )
+            await response(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(RequestCeiling)
 
 
 class BrowserAccess:
