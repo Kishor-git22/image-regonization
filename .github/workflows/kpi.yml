@@ -60,7 +60,10 @@ jobs:
   report:
     name: Build the KPI report
     needs: pick
-    if: ${{ !cancelled() && (needs.pick.result == 'success' || vars.CI_RUNNER == 'self-hosted' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    # Not for the push that merges the KPI pull request itself (a merge from kpi/update, or a
+    # squashed "chore(kpi): ..." commit): every report has a new timestamp, so that run would open
+    # the next KPI pull request, and so on. The daily run still refreshes the report.
+    if: ${{ !cancelled() && (needs.pick.result == 'success' || vars.CI_RUNNER == 'self-hosted' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !(github.event_name == 'push' && (contains(github.event.head_commit.message, '/kpi/update') || startsWith(github.event.head_commit.message, 'chore(kpi):'))) }}
     runs-on: ${{ (vars.CI_RUNNER == 'github' || needs.pick.result == 'success') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     outputs:
       on_github: ${{ runner.environment == 'github-hosted' }}

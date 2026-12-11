@@ -155,6 +155,17 @@ def test_the_kpi_report_goes_to_a_pull_request_never_to_main():
     assert run.index("git diff --cached --quiet") < run.index("git commit")  # no change, no PR
 
 
+def test_merging_the_kpi_pull_request_does_not_start_the_next_one():
+    report_if = load(KPI)["jobs"]["report"]["if"]
+    guard = (
+        "!(github.event_name == 'push' && (contains(github.event.head_commit.message, '/kpi/update')"
+        " || startsWith(github.event.head_commit.message, 'chore(kpi):')))"
+    )
+    assert guard in report_if
+    # The commit job depends on the report job, so it is skipped with it.
+    assert "needs.report.result == 'success'" in load(KPI)["jobs"]["commit"]["if"]
+
+
 def test_manual_kpi_runs_with_a_period_or_dates_never_propose():
     job = load(KPI)["jobs"]["commit"]
     for value in ("inputs.period == ''", "inputs.since == ''", "inputs.until == ''"):
