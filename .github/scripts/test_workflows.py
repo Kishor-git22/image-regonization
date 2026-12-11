@@ -129,26 +129,70 @@ def test_the_job_that_runs_the_kpi_script_cannot_write():
     assert "env" not in workflow or "GH_TOKEN" not in workflow["env"]
 
 
-def test_the_job_that_can_write_runs_no_repository_code():
+def test_no_kpi_job_writes_with_the_default_token():
     workflow = load(KPI)
-    writers = {name: job for name, job in workflow["jobs"].items() if writes_contents(workflow, job)}
-    assert list(writers) == ["commit"]
-    for step in writers["commit"]["steps"]:
+    assert [name for name, job in workflow["jobs"].items() if writes_contents(workflow, job)] == []
+
+
+def kpi_commit_steps():
+    return load(KPI)["jobs"]["commit"]["steps"]
+
+
+def test_the_kpi_proposing_job_runs_no_repository_code():
+    for step in kpi_commit_steps():
         run = step.get("run", "")
         assert ".github/scripts" not in run and "python" not in run and "uv run" not in run and "make " not in run
+
+
+def test_the_kpi_report_goes_to_a_pull_request_never_to_main():
+    text = KPI.read_text()
+    assert "HEAD:main" not in text and "push origin main" not in text
+    propose = next(step for step in kpi_commit_steps() if step.get("name") == "Propose the report if anything changed")
+    run = propose["run"]
+    assert "push --force origin HEAD:refs/heads/kpi/update" in run
+    assert 'gh pr list --repo "$REPO" --head kpi/update --base main --state open' in run
+    assert 'gh pr create --repo "$REPO" --base main --head kpi/update' in run
+    assert run.index("git diff --cached --quiet") < run.index("git commit")  # no change, no PR
+
+
+def test_merging_the_kpi_pull_request_does_not_start_the_next_one():
+    report_if = load(KPI)["jobs"]["report"]["if"]
+    guard = (
+        "!(github.event_name == 'push' && (contains(github.event.head_commit.message, '/kpi/update')"
+        " || startsWith(github.event.head_commit.message, 'chore(kpi):')))"
+    )
+    assert guard in report_if
+    # The commit job depends on the report job, so it is skipped with it.
+    assert "needs.report.result == 'success'" in load(KPI)["jobs"]["commit"]["if"]
+
+
+def test_manual_kpi_runs_with_a_period_or_dates_never_propose():
+    job = load(KPI)["jobs"]["commit"]
+    for value in ("inputs.period == ''", "inputs.since == ''", "inputs.until == ''"):
+        assert value in job["if"]
+
+
+def test_the_kpi_app_token_is_narrow_and_the_key_stays_in_its_step():
+    steps = kpi_commit_steps()
+    app = next(step for step in steps if step.get("id") == "app")
+    assert re.fullmatch(r"actions/create-github-app-token@[0-9a-f]{40}", app["uses"])
+    assert app["with"]["repositories"] == "${{ github.event.repository.name }}"
+    perms = {k: v for k, v in app["with"].items() if k.startswith("permission-")}
+    assert perms == {"permission-contents": "write", "permission-pull-requests": "write"}
+    for step in steps:
+        assert ("secrets.BOT_APP_KEY" in str(step)) == (step is app), step.get("name")
 
 
 def test_the_kpi_push_gets_the_token_only_for_that_command():
     job = load(KPI)["jobs"]["commit"]
     assert "GH_TOKEN" not in (job.get("env") or {})
     steps = job["steps"]
-    commit = next(step for step in steps if step.get("name") == "Commit if anything changed")
-    assert "GH_TOKEN" in commit["env"]
-    assert "extraheader" in commit["run"] and "push origin HEAD:main" in commit["run"]
-    assert "::add-mask::" in commit["run"]
-    others = [step for step in steps if step is not commit]
+    propose = next(step for step in steps if step.get("name") == "Propose the report if anything changed")
+    assert "steps.app.outputs.token" in propose["env"]["GH_TOKEN"]
+    assert "extraheader" in propose["run"] and "::add-mask::" in propose["run"]
+    others = [step for step in steps if step is not propose]
     assert all("GH_TOKEN" not in (s.get("env") or {}) and "github.token" not in str(s.get("env")) for s in others)
-    assert all("push origin" not in s.get("run", "") for s in others)
+    assert all("push" not in s.get("run", "") for s in others)
 
 
 API_ACL_COMMANDS = {
