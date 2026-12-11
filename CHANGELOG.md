@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.46.2](https://github.com/Kishor-git22/image-regonization/compare/v1.46.1...v1.46.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **ci:** job-level concurrency for the Claude review; drop the SonarCloud summary comment ([291cadd](https://github.com/Kishor-git22/image-regonization/commit/291caddb3448361d785f634fd8e981b1bd665392))
+
+
+### Maintenance
+
+* Claude product review (issue fit, product, flow, business) and main merge rules ([149e92f](https://github.com/Kishor-git22/image-regonization/commit/149e92fbfefce2cc877440f434b16ff5267e700d))
+* **kpi:** update the KPI report ([adf8cf9](https://github.com/Kishor-git22/image-regonization/commit/adf8cf9eb67346eea5d4b60055bf5c38c59fee9f))
+
 ## [1.46.1](https://github.com/Kishor-git22/image-regonization/compare/v1.46.0...v1.46.1) (2026-12-10)
 
 
