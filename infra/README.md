@@ -59,3 +59,27 @@ It sets `KeepAlive` (restart whenever it exits) and `ThrottleInterval` 30 s on e
 - `/status` is public and says only `ok` or `degraded`; `/health` (with the details) stays local-only.
 - Nothing about Better Stack is in this repo: no token, no account id. Change the monitor in the Better Stack dashboard (Monitors → ArtLens API → Configure).
 - If the API moves (for example off InstaBox), update the monitor's URL there and the API address in `website/vercel.json` here.
+
+## Merge rules (`main`)
+
+A pull request can merge into `main` only when all of these hold. A repository ruleset
+("main merge rules") enforces them:
+
+- **CI status** passed (`.github/workflows/ci.yml`).
+- **SonarCloud Code Analysis** passed: SonarSource's own check, which fails when the Quality Gate
+  fails. The scan runs in CI stage 6.
+- **One approval** on the latest commit. Approvals are dismissed on every push. On the owner's own
+  PRs this is the `claude[bot]` product review (`.github/workflows/claude-product-review.yml`),
+  which checks issue fit, product, flow and business on every push. The owner approves bot PRs
+  (release-please, Dependabot) by hand; Claude skips them.
+- All review conversations resolved; the branch is up to date with `main`.
+- No force-push to `main` and no deleting it.
+
+The repository admin can bypass the rules in an emergency (Claude or SonarCloud down); GitHub
+records each bypass on the pull request.
+
+To re-apply the ruleset (needs admin):
+
+```bash
+gh api -X POST repos/Kishor-git22/image-regonization/rulesets --input infra/main-ruleset.json
+```
