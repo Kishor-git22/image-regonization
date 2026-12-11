@@ -274,6 +274,7 @@ def test_the_claude_product_review_is_pinned_and_limited_to_read_and_review_comm
     tools = re.search(r'--allowedTools "([^"]+)"', claude["with"]["claude_args"]).group(1).split(",")
     pr = "${{ github.event.pull_request.number }}"
     assert tools == [
+        "Bash(python3 .github/scripts/claude_threads.py:*)",
         f"Bash(gh pr view {pr}:*)",
         f"Bash(gh pr diff {pr}:*)",
         "Bash(gh issue view:*)",
@@ -288,7 +289,16 @@ def test_the_claude_product_review_is_pinned_and_limited_to_read_and_review_comm
         assert area.rstrip(":") in prompt, area
     assert "inline comment on the exact changed line" in prompt
     assert "no summary, no review comment, no pull request comment" in prompt
-    assert "Only if every requirement is delivered and you posted no finding, approve" in prompt
+    assert "claude_threads.py list` shows your open threads" in prompt  # re-check comes first
+    assert prompt.index("claude_threads.py list") < prompt.index("gh pr diff")
+    assert "Only if it shows no\n" in prompt and "open thread, every requirement is delivered" in prompt
+    assert "Never post the same finding again" in prompt
+    env = claude["env"]
+    assert env == {
+        "REPO": "${{ github.repository }}",
+        "PR": "${{ github.event.pull_request.number }}",
+        "SHA": "${{ github.event.pull_request.head.sha }}",
+    }  # no token here: gh in the action already posts as claude[bot]
 
 
 def test_a_skipped_label_run_cannot_cancel_a_claude_review_in_progress():
