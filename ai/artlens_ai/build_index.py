@@ -290,7 +290,8 @@ def refresh_faint(settings: Settings, client, cache, backup: Path) -> dict[str, 
 
     For a catalogue indexed before faint lines were lifted: a plain run skips artworks already
     indexed, and --rebuild redoes all of them. Safe to re-run: an artwork lifted above
-    FAINT_KEYPOINTS is not picked again. To roll back, copy the backup files back.
+    FAINT_KEYPOINTS is not picked again. The backup is for comparing before and after: the refresh
+    also rewrites words, low-res reference and embedding, so roll back from a snapshot.
     """
     counts = {"faint": 0, "refreshed": 0, "still_faint": 0, "failed": 0}
     with connect(settings) as connection:
