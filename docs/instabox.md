@@ -332,6 +332,18 @@ If any step after the move fails, it goes back to the commit that was running an
 
 A rollback doesn't undo migrations, so write migrations the previous code can still run on. Take a snapshot before a risky deploy.
 
+### Once, after the faint-artworks fix (#323)
+
+A catalogue indexed before #323 keeps faint artworks (pale pencil sketches) with too few keypoints to match; a plain `build_index` skips them because they are already indexed. Re-fingerprint only those, after a snapshot:
+
+**box:**
+```bash
+cd /data/home/artlens && uv run python -m artlens_ai.build_index --refresh-faint data/backup-faint
+sudo systemctl restart artlens-api
+```
+
+It copies each faint artwork's keypoint files to `data/backup-faint/` first, logs `<id>: <before> -> <after> keypoints`, and ends with the counts (about 300 artworks, a few minutes). Running it again picks only those still faint. To roll back, copy `data/backup-faint/keypoints*` back into `data/` and restart the API.
+
 ## Roll back further, or start over
 
 - **A whole machine:** on the Mac, `instabox restore artlens --snapshot artlens-ready` puts back the machine as it was at the snapshot (data included); everything since is lost.

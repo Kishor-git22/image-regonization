@@ -1197,3 +1197,148 @@ def test_no_phash_hit_is_no_exact_match_and_nothing_is_verified(monkeypatch):
     monkeypatch.setattr(search.index, "phash_lookup", lambda cache, value: [])
     monkeypatch.setattr(search, "_verified", lambda *a: pytest.fail("verified with no hit"))
     assert search._exact_match(None, None, SimpleNamespace(phash=1), search.VERIFY_TOP) is None
+
+
+# ---------- faint catalogue artworks (#323) ----------
+
+
+def _faint_sketch(seed: int = 0):
+    """Pale grey strokes on cream paper: a pencil sketch that barely registers."""
+    import cv2
+    import numpy as np
+
+    rng = np.random.default_rng(seed)
+    paper = np.full((600, 800, 3), (214, 226, 232), np.uint8)
+    for _ in range(400):
+        x, y = rng.integers(0, 800), rng.integers(0, 600)
+        end = (int(x + rng.integers(-40, 40)), int(y + rng.integers(-40, 40)))
+        cv2.line(paper, (int(x), int(y)), end, (200, 211, 217), 1, cv2.LINE_AA)
+    return paper
+
+
+def _busy_painting(seed: int = 0):
+    import numpy as np
+
+    rng = np.random.default_rng(seed)
+    return rng.integers(0, 256, (600, 800, 3), np.uint8)
+
+
+def test_a_faint_sketch_is_stored_with_enough_points_to_match():
+    from artlens_ai.fingerprint import fingerprint
+    from artlens_ai.search import FAINT_KEYPOINTS, with_faint_lines_lifted
+
+    sketch = _faint_sketch()
+    assert len(fingerprint(sketch).keypoints) < FAINT_KEYPOINTS
+    assert len(with_faint_lines_lifted(sketch).keypoints) >= FAINT_KEYPOINTS
+
+
+def test_a_faint_sketch_keeps_its_phash_skeleton_and_palette():
+    import numpy as np
+    from artlens_ai.fingerprint import fingerprint
+    from artlens_ai.search import with_faint_lines_lifted
+
+    sketch = _faint_sketch()
+    plain, lifted = fingerprint(sketch), with_faint_lines_lifted(sketch)
+    assert lifted.phash == plain.phash
+    assert np.array_equal(lifted.skeleton, plain.skeleton)
+    assert np.array_equal(lifted.palette, plain.palette)
+    assert lifted.size == plain.size
+    assert len(lifted.keypoints) == len(lifted.descriptors)
+
+
+def test_an_artwork_with_enough_points_is_stored_as_before():
+    import numpy as np
+    from artlens_ai.fingerprint import fingerprint
+    from artlens_ai.search import with_faint_lines_lifted
+
+    painting = _busy_painting()
+    plain, stored = fingerprint(painting), with_faint_lines_lifted(painting)
+    assert np.array_equal(stored.keypoints, plain.keypoints)
+    assert np.array_equal(stored.descriptors, plain.descriptors)
+
+
+def test_a_blank_image_is_stored_as_before():
+    import numpy as np
+    from artlens_ai.search import with_faint_lines_lifted
+
+    blank = np.full((300, 400, 3), 200, np.uint8)
+    assert len(with_faint_lines_lifted(blank).keypoints) == 0
+
+
+def test_fingerprint_file_lifts_a_faint_sketch(tmp_path):
+    import cv2
+    from artlens_ai.search import FAINT_KEYPOINTS, fingerprint_file
+
+    path = tmp_path / "sketch.jpg"
+    cv2.imwrite(str(path), _faint_sketch(), [cv2.IMWRITE_JPEG_QUALITY, 95])
+    assert len(fingerprint_file(path).keypoints) >= FAINT_KEYPOINTS
+
+
+def _phone_photo(image):
+    import cv2
+    import numpy as np
+
+    height, width = image.shape[:2]
+    corners = np.float32([[30, 20], [width - 10, 40], [width - 40, height - 15], [15, height - 30]])
+    matrix = cv2.getPerspectiveTransform(np.float32([[0, 0], [width, 0], [width, height], [0, height]]), corners)
+    return cv2.warpPerspective(image, matrix, (width, height), borderMode=cv2.BORDER_REPLICATE)
+
+
+def _inliers(photo, stored) -> int:
+    from artlens_ai.fingerprint import QUERY_KEYPOINTS, fingerprint
+    from artlens_ai.search import even_out_light
+    from artlens_ai.verify import verify
+
+    query = fingerprint(even_out_light(photo), QUERY_KEYPOINTS)
+    return verify(query.keypoints, query.descriptors, stored.keypoints, stored.descriptors, query.size).inliers
+
+
+def test_a_phone_photo_of_a_faint_sketch_matches_only_the_lifted_reference():
+    from artlens_ai.fingerprint import fingerprint
+    from artlens_ai.search import MATCH_INLIERS, with_faint_lines_lifted
+
+    sketch = _faint_sketch()
+    photo = _phone_photo(sketch)
+    assert _inliers(photo, fingerprint(sketch)) < MATCH_INLIERS
+    assert _inliers(photo, with_faint_lines_lifted(sketch)) >= MATCH_INLIERS
+
+
+def test_a_lifted_reference_does_not_match_a_different_faint_sketch():
+    from artlens_ai.search import CANDIDATE_INLIERS, with_faint_lines_lifted
+
+    other = _phone_photo(_faint_sketch(seed=1))
+    assert _inliers(other, with_faint_lines_lifted(_faint_sketch(seed=0))) < CANDIDATE_INLIERS
+
+
+def _with_points(monkeypatch, plain: int, lifted: int):
+    """Make the plain pass find `plain` keypoints and the lifted pass `lifted`."""
+    import numpy as np
+    from artlens_ai import fingerprint as fp
+    from artlens_ai import search
+
+    def fake(count):
+        return np.zeros((count, 2), np.float32), np.zeros((count, 128), np.uint8)
+
+    monkeypatch.setattr(fp, "keypoints", lambda image, limit=fp.MAX_KEYPOINTS: fake(plain))
+    monkeypatch.setattr(search, "keypoints", lambda image, limit=fp.MAX_KEYPOINTS: fake(lifted))
+
+
+def test_the_plain_print_is_kept_when_lifting_finds_fewer_points(monkeypatch):
+    from artlens_ai.search import with_faint_lines_lifted
+
+    _with_points(monkeypatch, plain=40, lifted=10)
+    assert len(with_faint_lines_lifted(_busy_painting()).keypoints) == 40
+
+
+def test_an_artwork_just_below_the_faint_line_is_lifted(monkeypatch):
+    from artlens_ai.search import FAINT_KEYPOINTS, with_faint_lines_lifted
+
+    _with_points(monkeypatch, plain=FAINT_KEYPOINTS - 1, lifted=900)
+    assert len(with_faint_lines_lifted(_busy_painting()).keypoints) == 900
+
+
+def test_an_artwork_at_the_faint_line_is_not_lifted(monkeypatch):
+    from artlens_ai.search import FAINT_KEYPOINTS, with_faint_lines_lifted
+
+    _with_points(monkeypatch, plain=FAINT_KEYPOINTS, lifted=900)
+    assert len(with_faint_lines_lifted(_busy_painting()).keypoints) == FAINT_KEYPOINTS
