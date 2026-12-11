@@ -190,7 +190,8 @@ InstaBox still provides the HTTPS certificate.
 
 **box**, install Caddy 2.10 or newer from Caddy's own Debian repository (Debian's own package is too old for this config):
 ```bash
-sudo apt-get install -y debian-keyring debian-archive-keyring apt-transport-https curl
+sudo apt-get update                     # the box's package lists can be old
+sudo apt-get install -y apt-transport-https curl gnupg   # Debian 13: no extra keyring package needed
 curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
 curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
 sudo apt-get update && sudo apt-get install -y caddy
@@ -226,8 +227,10 @@ TRUSTED_CHECK
   sed "s#@HOST@#$HOST#g; s#@TRUSTED@#$TRUSTED#g" infra/instabox/Caddyfile | sudo tee /etc/caddy/Caddyfile >/dev/null
   caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
   sudo systemctl daemon-reload
-  sudo systemctl enable --now artlens-api
-  sudo systemctl enable caddy && sudo systemctl restart caddy
+  # restart, not just enable --now: a running API must move to port 8001 before Caddy takes 8000
+  sudo systemctl enable artlens-api caddy
+  sudo systemctl restart artlens-api
+  sudo systemctl restart caddy
 )
 curl -s localhost:8000/status           # {"status":"ok"}
 health() { curl -s -H @<(printf 'X-Health-Token: %s\n' "$(sed -n 's/^HEALTH_TOKEN=//p' .env)") localhost:8000/health; }
