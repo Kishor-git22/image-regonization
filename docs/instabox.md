@@ -332,6 +332,29 @@ If any step after the move fails, it goes back to the commit that was running an
 
 A rollback doesn't undo migrations, so write migrations the previous code can still run on. Take a snapshot before a risky deploy.
 
+### Once, after the faint-artworks fix (#323)
+
+A catalogue indexed before #323 keeps faint artworks (pale pencil sketches) with too few keypoints to match; a plain `build_index` skips them because they are already indexed. Re-fingerprint only those.
+
+**Mac**, first, because the snapshot is the way back:
+```bash
+instabox stop artlens
+instabox snapshot save artlens --name artlens-pre-faint
+instabox start artlens
+```
+
+**box:**
+```bash
+cd /data/home/artlens && uv run python -m artlens_ai.build_index --refresh-faint data/backup-faint
+sudo systemctl restart artlens-api
+```
+
+It logs `<id>: <before> -> <after> keypoints` for each artwork (a few minutes) and ends with the counts. On the Mac's catalogue (11 Dec) it gave `faint 302, refreshed 302, still_faint 16, failed 0`; a different catalogue gives different numbers; `failed` above 0 names the artworks in the warnings above it. Running it again picks only the ones still faint.
+
+**Check:** scan #30 *Diana and Callisto* (`aic:23547`) from the demo slideshow with the phone; it should match.
+
+**Roll back:** `instabox restore artlens --snapshot artlens-pre-faint` on the Mac. The refresh also rewrites each artwork's visual words, low-res reference and embedding in Qdrant, so copying back `data/backup-faint/` (the old keypoint files) alone does not undo it; that copy is only for comparing before and after.
+
 ## Roll back further, or start over
 
 - **A whole machine:** on the Mac, `instabox restore artlens --snapshot artlens-ready` puts back the machine as it was at the snapshot (data included); everything since is lost.

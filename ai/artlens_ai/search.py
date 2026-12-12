@@ -115,6 +115,10 @@ SKELETON_WEIGHT = 0.85
 # Lightness percentiles mapped to black and white when evening out a poor photo's light.
 LIGHT_PERCENTILES = (1, 99)
 MIN_LIGHT_RANGE = 8
+# A catalogue artwork with fewer SIFT points than this is too faint to prove a match: a pale
+# pencil sketch on cream paper gave 50, against up to 3,000 for most artworks (#323). Its
+# keypoints are taken with the light evened out instead, as a poor photo's are.
+FAINT_KEYPOINTS = 200
 PALETTE_WEIGHT = 0.15
 # With ArtLens-1 (#238), each of the words and the embedding shortlist this many, so a miss checks
 # about 20 candidates instead of 200. 8 Dec 2026, 400 photos per seed (200 of artworks we hold, 200
@@ -526,4 +530,19 @@ def fingerprint_file(path: "object") -> Fingerprint:
     image = cv2.imread(str(path), cv2.IMREAD_COLOR)
     if image is None:
         raise ValueError(f"could not read {path}")
-    return fingerprint(np.ascontiguousarray(image))
+    return with_faint_lines_lifted(np.ascontiguousarray(image))
+
+
+def with_faint_lines_lifted(image: np.ndarray) -> Fingerprint:
+    """Fingerprint a catalogue image, lifting faint lines when it has too few keypoints.
+
+    Only the keypoints change, so pHash, skeleton and palette still match an exact copy, and an
+    artwork with enough points is stored exactly as before.
+    """
+    print_ = fingerprint(image)
+    if len(print_.keypoints) >= FAINT_KEYPOINTS:
+        return print_
+    points, descriptors = keypoints(even_out_light(image))
+    if len(points) <= len(print_.keypoints):
+        return print_
+    return replace(print_, keypoints=points, descriptors=descriptors)

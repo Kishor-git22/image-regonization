@@ -15,14 +15,16 @@ Safe to stop and re-run: artworks already in the index are skipped unless --rebu
 import argparse
 import logging
 import math
+import shutil
 import time
+from pathlib import Path
 
 import cv2
 import numpy as np
 
 from artlens_ai import duplicates, embedding, index, vocabulary
 from artlens_ai.db import connect, migrate
-from artlens_ai.search import fingerprint_file
+from artlens_ai.search import FAINT_KEYPOINTS, fingerprint_file
 from artlens_ai.settings import Settings
 
 logger = logging.getLogger(__name__)
@@ -273,6 +275,49 @@ def index_one(settings: Settings, client, cache, artwork_id: str, image_path) ->
     return True
 
 
+def faint_ids(settings: Settings, artwork_ids: list[str]) -> list[str]:
+    """The artworks whose stored keypoints are too few to prove a match (#323)."""
+    faint = []
+    for artwork_id in artwork_ids:
+        stored = index.load_keypoints(settings, artwork_id)
+        if stored is not None and len(stored[0]) < FAINT_KEYPOINTS:
+            faint.append(artwork_id)
+    return faint
+
+
+def refresh_faint(settings: Settings, client, cache, backup: Path) -> dict[str, int]:
+    """Re-fingerprint only the faint artworks, after copying their keypoint files to `backup`.
+
+    For a catalogue indexed before faint lines were lifted: a plain run skips artworks already
+    indexed, and --rebuild redoes all of them. Safe to re-run: an artwork lifted above
+    FAINT_KEYPOINTS is not picked again. The backup is for comparing before and after: the refresh
+    also rewrites words, low-res reference and embedding, so roll back from a snapshot.
+    """
+    counts = {"faint": 0, "refreshed": 0, "still_faint": 0, "failed": 0}
+    with connect(settings) as connection:
+        paths = dict(connection.execute("SELECT id, image_path FROM artworks WHERE image_path IS NOT NULL").fetchall())
+    for artwork_id in faint_ids(settings, sorted(index.indexed_ids(client))):
+        counts["faint"] += 1
+        before = index.load_keypoints(settings, artwork_id)
+        try:
+            for source in (index.keypoint_path(settings, artwork_id), index.lowres_keypoint_path(settings, artwork_id)):
+                if source.exists():
+                    target = backup / source.relative_to(settings.data_dir)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(source, target)
+            index_one(settings, client, cache, artwork_id, settings.data_dir / paths[artwork_id])
+        except Exception as exc:  # noqa: BLE001 - one unreadable file must not stop the rest
+            logger.warning("%s failed: %s: %s", artwork_id, type(exc).__name__, exc)
+            counts["failed"] += 1
+            continue
+        after = index.load_keypoints(settings, artwork_id)
+        points = len(after[0]) if after is not None else 0
+        logger.info("%s: %d -> %d keypoints", artwork_id, len(before[0]) if before is not None else 0, points)
+        counts["refreshed"] += 1
+        counts["still_faint"] += points < FAINT_KEYPOINTS
+    return counts
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--limit", type=int, help="stop after this many newly indexed artworks")
@@ -287,12 +332,22 @@ def main() -> None:
         action="store_true",
         help="rewrite older compressed keypoint files uncompressed (faster scans), then stop",
     )
+    parser.add_argument(
+        "--refresh-faint",
+        type=Path,
+        metavar="BACKUP_DIR",
+        help="re-fingerprint only artworks with too few keypoints, backing their files up here first, then stop",
+    )
     arguments = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     settings = Settings()
     if arguments.uncompress_keypoints:
         logger.info("rewrote %d keypoint files uncompressed", index.uncompress_keypoints(settings))
+        return
+    if arguments.refresh_faint:
+        counts = refresh_faint(settings, index.qdrant(settings), index.valkey(settings), arguments.refresh_faint)
+        logger.info("refreshed faint artworks: %s", counts)
         return
     started = time.monotonic()
     counts = run(settings, arguments.limit, arguments.rebuild, arguments.rebuild_vocabulary)
