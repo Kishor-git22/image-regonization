@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.46.4](https://github.com/Kishor-git22/image-regonization/compare/v1.46.3...v1.46.4) (2026-12-12)
+
+
+### Bug Fixes
+
+* roll back the faint refresh from a snapshot and say what to expect ([080fd70](https://github.com/Kishor-git22/image-regonization/commit/080fd70e8743e33547840badc765e077c4d5c149))
+* store faint artworks with light-evened keypoints so pencil sketches match ([599ae52](https://github.com/Kishor-git22/image-regonization/commit/599ae521ef624f8174147cb6aea524f95ceaf736))
+
+
+### Maintenance
+
+* merge coverage on partial runs so SonarCloud always gets it ([2135ec4](https://github.com/Kishor-git22/image-regonization/commit/2135ec4751c6b393e1fcab46a8a37d080f9b2862))
+* merge coverage on partial runs so SonarCloud always gets it ([9a41918](https://github.com/Kishor-git22/image-regonization/commit/9a41918656b8adf5a542fd53cd9fc5c5b55d9b73))
+
 ## [1.46.3](https://github.com/Kishor-git22/image-regonization/compare/v1.46.2...v1.46.3) (2026-12-11)
 
 
