@@ -415,3 +415,22 @@ def test_no_workflow_posts_its_own_sonarcloud_summary_comment():
     assert not (ROOT / ".github" / "scripts" / "sonar_review.py").exists()
     for path in WORKFLOWS:
         assert "sonar_review.py" not in path.read_text(), path.name
+
+
+def test_coverage_is_merged_on_partial_runs_too_so_sonarcloud_always_gets_it():
+    # #325: an ai-only pull request ran no stage 5, so SonarCloud scored its new code at 0%.
+    job = load(CI)["jobs"]["coverage"]
+    assert "run_full" not in job["if"]
+    assert "needs.test.result == 'success'" in job["if"]
+
+
+def test_the_coverage_threshold_applies_only_to_full_runs():
+    job = load(CI)["jobs"]["coverage"]
+    # '' is falsy in a GitHub expression, so `full && '' || '0'` would always give '0'.
+    assert job["env"]["FAIL_UNDER"] == "${{ needs.test.outputs.run_full != 'true' && '0' || '' }}"
+    step = next(s for s in job["steps"] if s.get("name") == "Merge coverage and check the threshold")
+    reports = [line.strip() for line in step["run"].splitlines() if re.search(r"coverage (report|html|xml)", line)]
+    assert len(reports) == 4
+    for line in reports:
+        assert line.endswith('"${threshold[@]}"'), line
+    assert '[ -z "$FAIL_UNDER" ] || threshold=(--fail-under="$FAIL_UNDER")' in step["run"]
