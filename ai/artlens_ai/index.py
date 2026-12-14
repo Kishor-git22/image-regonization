@@ -32,6 +32,9 @@ WORDS = "words"
 # vectors from different models never mix: a new model (or a rollback) gets its own collection,
 # and search ignores it until build_index has filled it.
 EMBEDDINGS_COLLECTION = f"artwork_embeddings_{EMBEDDING_SHA256[:12]}"
+# ArtLens-1 vectors of each artwork's crops (crops.py), many points per artwork, for zoomed and
+# partial photos (#268). Named after the model like EMBEDDINGS_COLLECTION.
+CROPS_COLLECTION = f"artwork_crops_{EMBEDDING_SHA256[:12]}"
 WORDS_BATCH = 256
 # pHash is split into 4 bands of 16 bits. Two near-identical images share at least one band,
 # so a lookup is a few set reads instead of a scan over every artwork.
@@ -65,6 +68,13 @@ def point_id(artwork_id: str) -> str:
     import uuid
 
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"artlens:{artwork_id}"))
+
+
+def crop_point_id(artwork_id: str, crop: int) -> str:
+    """A stable UUID per artwork crop, so re-indexing replaces each crop's point."""
+    import uuid
+
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"artlens:{artwork_id}#crop{crop}"))
 
 
 def ensure_collection(client: QdrantClient) -> bool:
@@ -134,6 +144,8 @@ def remove(client: QdrantClient, cache: redis.Redis, settings: Settings, artwork
     for collection in (COLLECTION, WORDS_COLLECTION, LOWRES_WORDS_COLLECTION, EMBEDDINGS_COLLECTION):
         if client.collection_exists(collection):
             client.delete(collection, points_selector=models.PointIdsList(points=[point_id(artwork_id)]), wait=True)
+    if client.collection_exists(CROPS_COLLECTION):
+        client.delete(CROPS_COLLECTION, points_selector=_of_artwork(artwork_id), wait=True)
     stored = cache.hget(phash_values_key(), artwork_id)
     pipeline = cache.pipeline()
     if stored is not None:
@@ -330,6 +342,63 @@ def search_embeddings(client: QdrantClient, vector: np.ndarray, limit: int) -> l
     """Artworks whose ArtLens-1 vector is closest to the query's, best first."""
     hits = client.query_points(EMBEDDINGS_COLLECTION, query=vector.tolist(), limit=limit).points
     return [(hit.payload["artwork_id"], hit.score) for hit in hits]
+
+
+def _of_artwork(artwork_id: str) -> models.FilterSelector:
+    return models.FilterSelector(
+        filter=models.Filter(must=[models.FieldCondition(key="artwork_id", match=models.MatchValue(value=artwork_id))])
+    )
+
+
+def ensure_crops_collection(client: QdrantClient, recreate: bool = False) -> bool:
+    """Create the crop-vector collection, with an index on artwork_id for grouping. True if created now."""
+    if recreate and client.collection_exists(CROPS_COLLECTION):
+        client.delete_collection(CROPS_COLLECTION)
+    if client.collection_exists(CROPS_COLLECTION):
+        return False
+    client.create_collection(
+        CROPS_COLLECTION, vectors_config=models.VectorParams(size=EMBEDDING_DIM, distance=models.Distance.COSINE)
+    )
+    client.create_payload_index(CROPS_COLLECTION, "artwork_id", models.PayloadSchemaType.KEYWORD, wait=True)
+    return True
+
+
+def store_crops(client: QdrantClient, items: list[tuple[str, list[np.ndarray]]]) -> None:
+    """Save every crop vector of several artworks; an artwork's crops replace its earlier ones.
+
+    Each upsert holds whole artworks only, so an interrupted build never leaves an artwork with
+    some of its crops: build_index treats an artwork with any crop as done.
+    """
+    batch: list[models.PointStruct] = []
+    for artwork_id, vectors in items:
+        points = [
+            models.PointStruct(
+                id=crop_point_id(artwork_id, crop),
+                vector=vector.tolist(),
+                payload={"artwork_id": artwork_id, "crop": crop},
+            )
+            for crop, vector in enumerate(vectors)
+        ]
+        if batch and len(batch) + len(points) > WORDS_BATCH:
+            client.upsert(CROPS_COLLECTION, points=batch, wait=True)
+            batch = []
+        batch.extend(points)
+    if batch:
+        client.upsert(CROPS_COLLECTION, points=batch, wait=True)
+
+
+def remove_crops(client: QdrantClient, artwork_id: str) -> None:
+    """Delete one artwork's crop vectors, if any."""
+    if client.collection_exists(CROPS_COLLECTION):
+        client.delete(CROPS_COLLECTION, points_selector=_of_artwork(artwork_id), wait=True)
+
+
+def search_crops(client: QdrantClient, vector: np.ndarray, limit: int) -> list[tuple[str, float]]:
+    """Artworks whose closest crop is nearest the query, best first: one entry per artwork."""
+    groups = client.query_points_groups(
+        CROPS_COLLECTION, query=vector.tolist(), group_by="artwork_id", limit=limit, group_size=1
+    ).groups
+    return [(str(group.id), group.hits[0].score) for group in groups if group.hits]
 
 
 def store_lowres(settings: Settings, artwork_id: str, image: np.ndarray) -> np.ndarray:

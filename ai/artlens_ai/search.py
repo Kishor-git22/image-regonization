@@ -15,7 +15,9 @@ prove it (first iPhone scan: 98 inliers, not in the top 50; cropped to the drawi
 188 inliers). So centre crops of the photo, where people aim, shortlist too.
 
 With the ArtLens-1 model (embedding.py) the shortlist is much shorter: the visual words' top
-EMBEDDING_TOP plus ArtLens-1's top EMBEDDING_TOP, instead of 200 by words alone (#238).
+EMBEDDING_TOP plus ArtLens-1's top EMBEDDING_TOP, instead of 200 by words alone (#238). Up to
+EMBEDDING_TOP more artworks that only one of their crops (crops.py) found are added after
+ArtLens-1's whole-image top, so a zoomed photo can find the artwork from the part it shows (#268).
 """
 
 import logging
@@ -28,7 +30,7 @@ import numpy as np
 import redis
 from qdrant_client import QdrantClient
 
-from artlens_ai import embedding, index, timing, vocabulary
+from artlens_ai import crops, embedding, index, timing, vocabulary
 from artlens_ai.fingerprint import (
     LOWRES_KEYPOINTS,
     LOWRES_SIDE,
@@ -305,6 +307,55 @@ def _embeddings_ready(client: QdrantClient) -> bool:
     return _ready
 
 
+def _crops_ready(client: QdrantClient) -> bool:
+    """Whether (nearly) every indexed artwork has its crop vectors. Checked once a minute.
+
+    Crops of only some artworks would favour those over the rest, so search waits for build_index.
+    """
+    global _crops_checked_at, _crops_ready_now
+    now = time.monotonic()
+    if now - _crops_checked_at < READY_CHECK_S:
+        return _crops_ready_now
+    _crops_checked_at = now
+    try:
+        if not client.collection_exists(index.CROPS_COLLECTION):
+            stored, total = 0, 1
+        else:
+            stored = client.count(index.CROPS_COLLECTION, exact=True).count
+            total = client.count(index.EMBEDDINGS_COLLECTION, exact=True).count * crops.CROP_COUNT
+    except Exception as exc:  # noqa: BLE001 - an unanswered check must not fail the scan; the whole image still answers
+        logger.error("could not count ArtLens-1 crop vectors (%s), using whole images alone", type(exc).__name__)
+        _crops_ready_now = False
+        return _crops_ready_now
+    _crops_ready_now = total > 0 and stored >= total * EMBEDDINGS_READY_SHARE
+    if stored and not _crops_ready_now:
+        logger.warning(
+            "ArtLens-1 crops of %d of %d artworks: not used until build_index stores the rest",
+            stored // crops.CROP_COUNT,
+            total // crops.CROP_COUNT,
+        )
+    return _crops_ready_now
+
+
+def _with_crop_hits(
+    client: QdrantClient, vector: np.ndarray, nearest: list[tuple[str, float]]
+) -> list[tuple[str, float]]:
+    """The whole-image shortlist, kept whole, plus up to EMBEDDING_TOP artworks only a crop found.
+
+    Crop hits get their own slots: a small crop of a busy artwork can outscore the right
+    full view, so pooling both into one top 10 would push the right artwork out.
+    """
+    global _crops_ready_now
+    try:
+        found = index.search_crops(client, vector, EMBEDDING_TOP)
+    except Exception as exc:  # noqa: BLE001 - a failed crop search must not fail the scan; the whole image still answers
+        logger.error("ArtLens-1 crop search failed (%s), using whole images alone", type(exc).__name__)
+        _crops_ready_now = False
+        return nearest
+    seen = {artwork_id for artwork_id, _ in nearest}
+    return nearest + [(artwork_id, score) for artwork_id, score in found if artwork_id not in seen]
+
+
 def _embedded(image: np.ndarray, settings: Settings, client: QdrantClient) -> np.ndarray | None:
     """The photo's ArtLens-1 vector, or None (visual words alone) when it cannot be used."""
     if not embedding.available(settings) or not _embeddings_ready(client):
@@ -443,6 +494,9 @@ def _search(
             route = "words+artlens"
             with timing.stage("words"):
                 nearest = index.search_embeddings(client, vector, EMBEDDING_TOP)
+            if _crops_ready(client) and settings.crop_embeddings:
+                with timing.stage("artlens_crops"):
+                    nearest = _with_crop_hits(client, vector, nearest)
             ranked = _with_nearest(ranked, nearest)
     else:
         global _warned_no_vocabulary
@@ -517,6 +571,8 @@ _warned_no_vocabulary = False
 _warned_no_lowres = False
 _ready_checked_at = -READY_CHECK_S
 _ready = False
+_crops_checked_at = -READY_CHECK_S
+_crops_ready_now = False
 
 
 def _vocabulary(settings: Settings) -> vocabulary.Vocabulary | None:

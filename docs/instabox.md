@@ -355,6 +355,30 @@ It logs `<id>: <before> -> <after> keypoints` for each artwork (a few minutes) a
 
 **Roll back:** `instabox restore artlens --snapshot artlens-pre-faint` on the Mac. The refresh also rewrites each artwork's visual words, low-res reference and embedding in Qdrant, so copying back `data/backup-faint/` (the old keypoint files) alone does not undo it; that copy is only for comparing before and after.
 
+### Once, after the artwork crops (#268)
+
+The scanner searches 14 crops of every artwork only once 99% of artworks have them; until then it works as before. A plain `build_index` adds the crops and skips everything else already indexed. On the Mac it took ~100 min for 10,045 artworks and grew Qdrant from 415 to 701 MB; on 4 vCPUs expect longer.
+
+**Mac**, first:
+```bash
+instabox stop artlens
+instabox snapshot save artlens --name artlens-pre-crops
+instabox start artlens
+```
+
+**box**, in `tmux` so a dropped connection doesn't stop it:
+```bash
+cd /data/home/artlens && uv run python -m artlens_ai.build_index
+```
+
+Crops are used once 99% of the artworks with an ArtLens-1 vector have them; if `crops_too_small` plus `crops_failed` in the summary is over 1% of the catalogue, they stay off and the API logs `ArtLens-1 crops of N of M artworks` each minute. It logs `crops: {...}` every 500 artworks and ends with `ArtLens-1 crops: {'crops_indexed': ..., 'crops_too_small': ..., 'crops_failed': 0}`. Stopped halfway, run it again: it carries on where it stopped. No restart is needed; the API notices the crops within a minute.
+
+**Check:** scan an artwork close up with the phone; it should match.
+
+**Turn off without rolling back:** add `CROP_EMBEDDINGS=false` to the API's environment and `sudo systemctl restart artlens-api`.
+
+**Roll back:** `instabox restore artlens --snapshot artlens-pre-crops` on the Mac.
+
 ## Roll back further, or start over
 
 - **A whole machine:** on the Mac, `instabox restore artlens --snapshot artlens-ready` puts back the machine as it was at the snapshot (data included); everything since is lost.

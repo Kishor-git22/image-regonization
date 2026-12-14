@@ -67,6 +67,7 @@ def test_big_pictures_are_drawn_at_most_1024_pixels():
 def calls(monkeypatch):
     seen = {"store": [], "words": [], "lowres_words": []}
     monkeypatch.setattr(build_index.index, "ensure_collection", lambda client: None)
+    monkeypatch.setattr(build_index.index, "remove_crops", lambda client, artwork_id: None)
     monkeypatch.setattr(build_index.index, "ensure_words_collection", lambda client, collection=None: None)
     monkeypatch.setattr(
         build_index.index, "store", lambda client, cache, settings, artwork_id, print_: seen["store"].append(artwork_id)
@@ -127,16 +128,57 @@ def test_shapes_that_differ_only_in_colour_are_drawn():
     assert drawing[100, 48:53].min() == 0
 
 
-def test_with_artlens_a_new_artwork_gets_its_embedding_too(monkeypatch, calls, photo, tmp_path):
-    stored = []
+@pytest.fixture
+def with_artlens_upload(monkeypatch, tmp_path):
+    """index_one with the model: records what is stored and removed, in order."""
+    events = []
     monkeypatch.setattr(build_index.embedding, "available", lambda settings: True)
     monkeypatch.setattr(build_index.embedding, "embed", lambda settings, image: np.ones(3, np.float32))
     monkeypatch.setattr(build_index.index, "ensure_embeddings_collection", lambda client: None)
-    monkeypatch.setattr(build_index.index, "store_embeddings", lambda client, items: stored.extend(items))
+    monkeypatch.setattr(
+        build_index.index, "store_embeddings", lambda client, items: events.extend(("embedding", *i) for i in items)
+    )
+    monkeypatch.setattr(
+        build_index.index, "remove_crops", lambda client, artwork_id: events.append(("remove", artwork_id))
+    )
+    monkeypatch.setattr(build_index.index, "ensure_crops_collection", lambda client: None)
+    monkeypatch.setattr(
+        build_index.index, "store_crops", lambda client, items: events.extend(("crops", a, len(v)) for a, v in items)
+    )
     monkeypatch.setattr(build_index.vocabulary, "load", lambda source: None)
-    settings = type("S", (), {"data_dir": tmp_path})()
-    build_index.index_one(settings, object(), object(), "gallery:abc", photo)
-    assert [(artwork_id, list(vector)) for artwork_id, vector in stored] == [("gallery:abc", [1, 1, 1])]
+    return type("Upload", (), {"events": events, "settings": type("S", (), {"data_dir": tmp_path})()})()
+
+
+def test_with_artlens_a_new_artwork_gets_its_embedding_too(calls, with_artlens_upload, photo):
+    u = with_artlens_upload
+    build_index.index_one(u.settings, object(), object(), "gallery:abc", photo)
+    embedding_event = next(e for e in u.events if e[0] == "embedding")
+    assert (embedding_event[1], list(embedding_event[2])) == ("gallery:abc", [1, 1, 1])
+    # Its crops too, so a zoomed photo of a new upload is found straight away (#268); any old
+    # crops (a replaced image) go first, so they never answer for the new image.
+    crop_events = [e for e in u.events if e[0] != "embedding"]
+    assert crop_events == [("remove", "gallery:abc"), ("crops", "gallery:abc", build_index.crops.CROP_COUNT)]
+
+
+def test_a_replacement_image_too_small_to_crop_keeps_no_old_crops(calls, with_artlens_upload, photo, monkeypatch):
+    u = with_artlens_upload
+    monkeypatch.setattr(build_index.crops, "crops", lambda image: [])
+    build_index.index_one(u.settings, object(), object(), "gallery:abc", photo)
+    assert [e for e in u.events if e[0] != "embedding"] == [("remove", "gallery:abc")]
+
+
+def test_an_upload_whose_crops_fail_keeps_its_embedding_and_says_why(
+    calls, with_artlens_upload, photo, monkeypatch, caplog
+):
+    u = with_artlens_upload
+
+    def broken(settings, image):
+        raise RuntimeError("onnx says no")
+
+    monkeypatch.setattr(build_index, "_crop_vectors", broken)
+    build_index.index_one(u.settings, object(), object(), "gallery:abc", photo)
+    assert [e[0] for e in u.events] == ["remove", "embedding"]
+    assert "gallery:abc crops failed: RuntimeError" in caplog.text
 
 
 def test_without_artlens_a_new_artwork_stores_no_embedding(monkeypatch, calls, photo, tmp_path):

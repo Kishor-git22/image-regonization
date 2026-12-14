@@ -10,6 +10,7 @@ photo ─► fingerprint (resize to 1 024 px; pHash; SIFT keypoints)
    ▼
  SIFT keypoints ─► visual words ─► sparse search in Qdrant ─► top 200 (50 on the even-light retry)
    or, with ArtLens-1: words top 10 + ArtLens-1 top 10 (cosine search in Qdrant)
+   + up to 10 more artworks that only one of their 14 crops found (ArtLens-1 against every artwork's crops)
    + centre crops (70%, 50%) of the photo ─► visual words ─► top 10 each
    ▼
  cheap first pass per candidate (every 4th photo point; ≥ 5 matches to go on)
@@ -27,6 +28,7 @@ photo ─► fingerprint (resize to 1 024 px; pHash; SIFT keypoints)
 - **Centre crops** keep a busy background (a wall, a keyboard, a frame) from drowning the artwork: people aim at what they photograph. On the first real iPhone scan the artwork wasn't in the whole photo's top 50, but ranked 9th in the 50% crop.
 - **SIFT + RANSAC** is the proof: a homography with many consistent keypoints only exists between two views of the same flat surface. Vectors shortlist; geometry decides.
 - **ArtLens-1** shortlists by what the whole picture looks like, so ~20 candidates are checked instead of 200 and a miss is about 1.6× faster (p50 1071 → 660 ms on held-out seed 41). With it, the even-light retry runs only on photos whose light spans less than 150 of 255; brighter misses get the retry's wider words-only shortlist instead. Without the model or its stored vectors, everything works as before.
+- **Artwork crops** (#268) let ArtLens-1 find a close-up: every artwork is also stored as 14 crops (four quarters and the centre at half size, a 3×3 grid at a third), and up to 10 artworks that only a crop found are added after the whole-image top 10, which stays whole. Used only once 99% of the artworks with an ArtLens-1 vector have their crops (artworks under 96 px on a side get none, so more than 1% of those keeps crops off; the build's `crops_too_small` says how many); `CROP_EMBEDDINGS=false` turns it off.
 - Until a vocabulary has been built, the shortlist falls back to the older skeleton (edge) vector.
 
 ## Commands
@@ -37,7 +39,7 @@ Run from the repository root, with the data services up (`make up`).
 |---|---|
 | `uv run python -m artlens_ai.ingest --source met --limit 200` | Adds up to 200 **new** CC0 works and their images. `--source aic` for the Art Institute of Chicago. Safe to stop and re-run |
 | `make model` | Downloads ArtLens-1 from the repository's `artlens-1` release with your GitHub login (`gh auth login`) into `data/models/` and checks its SHA-256. Run before `build_index` |
-| `uv run python -m artlens_ai.build_index` | Fingerprints every stored artwork, trains the vocabulary the first time, stores every artwork's words and, with the model, its ArtLens-1 vector. Resumable. `--rebuild` redoes everything; `--rebuild-vocabulary` retrains the words |
+| `uv run python -m artlens_ai.build_index` | Fingerprints every stored artwork, trains the vocabulary the first time, stores every artwork's words and, with the model, its ArtLens-1 vector and the vectors of its 14 crops. Resumable. `--rebuild` redoes everything; `--rebuild-vocabulary` retrains the words |
 | `uv run python -m artlens_ai.eval --synthetic 1400 --unknown 200` | Measures recall, wrong matches and speed on generated phone-like views: 200 per view type, plus 200 views of artworks we do not hold, where any match is a mistake (fetch those once with `--fetch-unknown 200`). Every scan's outcome is saved, and `--compare before.json after.json` lists the photos that changed between two runs. Add `--kpi "What changed" --kpi-note "one line"` to record the run in the [KPI report](../docs/kpi/README.md) once it is merged; it also adds a scan-speed row |
 | `uv run python -m artlens_ai.speed phone --since "2026-12-07 11:14" --label "What was tested" --ref "#239"` | Records a live phone session's scan times from the API's activity log in [`docs/kpi/speed.csv`](../docs/kpi/speed.csv): recognised and not-recognised p50/p95 and each stage's median. `--until` ends the window; `--dry-run` only prints. Keeps timings and results only, never keys, install ids, IPs or devices |
 | `uv run python -m artlens_ai.duplicates` | Groups records that show the same artwork (pHash close, ≥ 40 inliers, ≥ 90% coverage, and the middles of the two pictures correlate at ≥ 0.9, so a shared mount, border or colour strip cannot join different works). `build_index` also runs it |
@@ -93,6 +95,7 @@ not-recognised times. CI tool and test-suite times, failure and flaky rates are 
 | `LOWRES_SIDE` / `LOWRES_GATE_POINTS` | 384 px / 250 | Poor-camera photos that failed had a median of 28 SIFT points at 1,024 px. At 384 px against a 384 px reference: poor camera 71% → 82%, none lost, 0 wrong on unknown artworks, p95 unchanged |
 | `LOWRES_MIN_COVERAGE` | 50% | Wrong small-reference candidates covered 0% of the artwork, right ones 96–100% |
 | `EMBEDDING_TOP` | 10 | With ArtLens-1, words and embedding each shortlist 10. On held-out seed 41: 176 right, 0 wrong (`main`: 176, 1), misses p50 1 071 → 660 ms. 5 lost a match; 20 gained none |
+| `CROP_EMBEDDINGS` | on | 14 crops per artwork; up to 10 artworks only a crop found join the whole-image top 10. Seeds 41 / 13 / 29: right first time 93.0 → 95.5%, 92.5 → 93.5%, 95.0 → 95.0%; zoomed 72.4 → 89.7%, 72.4 → 79.3%, 86.2 → 86.2%; partial and old camera unchanged; 0 wrong; p50 518 → 525, 613 → 640, 599 → 623 ms. Pooling crops into one top 10 instead gave a wrong match (a pair of screens, `aic:198899`, as the record of its left screen, `aic:23481`) and lost an old-camera photo. Qdrant 415 → 701 MB; the build takes ~100 min on the Mac |
 | `LIGHT_GATE` | 150 | With ArtLens-1, the even-light retry only for photos whose light spans less; brighter misses get a words-only top-50 pass instead. Every match the light retry rescued on seeds 41 and 13 was below |
 | `CANDIDATE_INLIERS` | 12 | Low on purpose: candidates are a question to the user |
 | Vocabulary | 32 768 words | 4 096 words gave 82.4% overall and 33% on close-ups; 16 384 gave 85.2% and 43%; 32 768 gave 86.9% and 45% |

@@ -34,3 +34,7 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("data")
     ingest_user_agent: str = "artlens-ingest"
+
+    # ArtLens-1 crop vectors in the shortlist, for zoomed and partial photos (#268). false: whole
+    # image only, as before, without rebuilding anything.
+    crop_embeddings: bool = True

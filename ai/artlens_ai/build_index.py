@@ -22,7 +22,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from artlens_ai import duplicates, embedding, index, vocabulary
+from artlens_ai import crops, duplicates, embedding, index, vocabulary
 from artlens_ai.db import connect, migrate
 from artlens_ai.search import FAINT_KEYPOINTS, fingerprint_file
 from artlens_ai.settings import Settings
@@ -66,6 +66,7 @@ def run(
     counts |= index_words(settings, client, rebuild_vocabulary or rebuild, words)
     counts |= index_lowres(settings, client, recreate=rebuild_vocabulary or rebuild, refresh=rebuild)
     counts |= index_embeddings(settings, client, recreate=rebuild)
+    counts |= index_crops(settings, client, recreate=rebuild)
     groups = duplicates.find(settings, cache, dict(rows))
     save_duplicates(settings, groups)
     return counts | duplicates.summary(groups)
@@ -241,6 +242,60 @@ def index_embeddings(settings: Settings, client, recreate: bool = False) -> dict
     return result
 
 
+# Log the crop build's progress about every this many artworks: it runs for hours on a small box.
+CROPS_PROGRESS_EVERY = 500
+
+
+def _crop_vectors(settings: Settings, image: np.ndarray) -> list[np.ndarray]:
+    return [embedding.embed(settings, crop) for crop in crops.crops(image)]
+
+
+def index_crops(settings: Settings, client, recreate: bool = False) -> dict[str, int]:
+    """Store ArtLens-1 vectors of every indexed artwork's crops (#268). Skipped, with a warning, without the model.
+
+    Resumable: an artwork with its crops stored already is skipped. An image too small to crop
+    is counted and gets none; search still finds it by its whole-image vector.
+    """
+    result = {"crops_indexed": 0, "crops_too_small": 0, "crops_failed": 0}
+    indexed = index.indexed_ids(client)
+    if not indexed:
+        return result
+    if not embedding.available(settings):
+        logger.warning("no ArtLens-1 model, so no crop vectors stored; run `make model`, then build_index")
+        return result
+    index.ensure_crops_collection(client, recreate=recreate)
+    done = index.indexed_ids(client, index.CROPS_COLLECTION)
+    with connect(settings) as connection:
+        rows = connection.execute(
+            "SELECT id, image_path FROM artworks WHERE image_path IS NOT NULL ORDER BY id"
+        ).fetchall()
+    batch: list[tuple[str, list[np.ndarray]]] = []
+    for artwork_id, image_path in rows:
+        if artwork_id not in indexed or artwork_id in done:
+            continue
+        try:
+            vectors = _crop_vectors(settings, _read(settings.data_dir / image_path))
+        except Exception as exc:  # noqa: BLE001 - one unreadable file must not stop a long build
+            logger.warning("%s crops failed: %s: %s", artwork_id, type(exc).__name__, exc)
+            result["crops_failed"] += 1
+            continue
+        if not vectors:
+            result["crops_too_small"] += 1
+            continue
+        batch.append((artwork_id, vectors))
+        if len(batch) >= index.WORDS_BATCH // crops.CROP_COUNT:
+            index.store_crops(client, batch)
+            result["crops_indexed"] += len(batch)
+            batch = []
+            if result["crops_indexed"] % CROPS_PROGRESS_EVERY < index.WORDS_BATCH // crops.CROP_COUNT:
+                logger.info("crops: %s", result)
+    if batch:
+        index.store_crops(client, batch)
+        result["crops_indexed"] += len(batch)
+    logger.info("ArtLens-1 crops: %s", result)
+    return result
+
+
 def index_one(settings: Settings, client, cache, artwork_id: str, image_path) -> bool:
     """Make one newly stored artwork findable straight away, without a full rebuild.
 
@@ -250,6 +305,8 @@ def index_one(settings: Settings, client, cache, artwork_id: str, image_path) ->
     index.ensure_collection(client)
     print_ = fingerprint_file(image_path)
     index.store(client, cache, settings, artwork_id, print_)
+    # A replaced image's old crops must never answer for the new one.
+    index.remove_crops(client, artwork_id)
     if embedding.available(settings):
         try:
             vector = embedding.embed(settings, _read(image_path))
@@ -258,6 +315,14 @@ def index_one(settings: Settings, client, cache, artwork_id: str, image_path) ->
         else:
             index.ensure_embeddings_collection(client)
             index.store_embeddings(client, [(artwork_id, vector)])
+            try:
+                vectors = _crop_vectors(settings, _read(image_path))
+            except Exception as exc:  # noqa: BLE001 - the whole-image vector still finds it; build_index retries
+                logger.warning("%s crops failed: %s", artwork_id, type(exc).__name__)
+            else:
+                if vectors:
+                    index.ensure_crops_collection(client)
+                    index.store_crops(client, [(artwork_id, vectors)])
     model = vocabulary.load(vocabulary.path(settings.data_dir))
     if model is None:
         logger.warning("no vocabulary yet: %s is findable by pHash only until build_index runs", artwork_id)
