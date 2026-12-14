@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-10T16:51:00Z",
+ "generated": "2026-12-14T10:16:53Z",
  "speed": [
   {
    "date": "2026-12-03",
@@ -56,6 +56,38 @@
    "all_p95_ms": 827.0,
    "source": "eval",
    "what_changed": "ArtLens-1 shortlist after review (seed 29): words top 10 + ArtLens-1 top 10, crops re-fingerprinted, well-lit misses get a words-only top-50 pass (#238): seed…"
+  },
+  {
+   "date": "2026-12-11",
+   "scans": 1600.0,
+   "all_p50_ms": 159.0,
+   "all_p95_ms": 698.0,
+   "source": "eval",
+   "what_changed": "faint-artworks: Faint catalogue artworks (pencil sketches) stored with light-evened keypoints, #323"
+  },
+  {
+   "date": "2026-12-14",
+   "scans": 400.0,
+   "all_p50_ms": 525.0,
+   "all_p95_ms": 873.0,
+   "source": "eval",
+   "what_changed": "multi-crop index seed 41: #268: up to 10 crop-only artworks added to the shortlist"
+  },
+  {
+   "date": "2026-12-14",
+   "scans": 400.0,
+   "all_p50_ms": 640.0,
+   "all_p95_ms": 936.0,
+   "source": "eval",
+   "what_changed": "multi-crop index seed 13: #268: up to 10 crop-only artworks added to the shortlist"
+  },
+  {
+   "date": "2026-12-14",
+   "scans": 400.0,
+   "all_p50_ms": 623.0,
+   "all_p95_ms": 940.0,
+   "source": "eval",
+   "what_changed": "multi-crop index seed 29: #268: up to 10 crop-only artworks added to the shortlist"
   }
  ],
  "recognition": [
@@ -233,6 +265,34 @@
    "p50_ms": 558.7,
    "p95_ms": 826.6,
    "stage": "ArtLens-1 shortlist after review (seed 29): words top 10 + ArtLens-1 top 10, crops re-fingerprinted, well-lit misses get a words-only top-50 pass (#238)"
+  },
+  {
+   "date": "2026-12-11",
+   "recall_overall": 0.941,
+   "p50_ms": 159.1,
+   "p95_ms": 697.6,
+   "stage": "faint-artworks"
+  },
+  {
+   "date": "2026-12-14",
+   "recall_overall": 0.955,
+   "p50_ms": 524.9,
+   "p95_ms": 872.7,
+   "stage": "multi-crop index seed 41"
+  },
+  {
+   "date": "2026-12-14",
+   "recall_overall": 0.935,
+   "p50_ms": 639.5,
+   "p95_ms": 936.4,
+   "stage": "multi-crop index seed 13"
+  },
+  {
+   "date": "2026-12-14",
+   "recall_overall": 0.95,
+   "p50_ms": 622.8,
+   "p95_ms": 940.0,
+   "stage": "multi-crop index seed 29"
   }
  ],
  "tests": [
@@ -347,6 +407,10 @@
   {
    "date": "2026-12-10",
    "test_functions": 954.0
+  },
+  {
+   "date": "2026-12-14",
+   "test_functions": 1017.0
   }
  ],
  "releases": [
@@ -721,6 +785,22 @@
   {
    "tag": "v1.46.1",
    "date": "2026-12-10"
+  },
+  {
+   "tag": "v1.46.2",
+   "date": "2026-12-11"
+  },
+  {
+   "tag": "v1.46.3",
+   "date": "2026-12-11"
+  },
+  {
+   "tag": "v1.46.4",
+   "date": "2026-12-12"
+  },
+  {
+   "tag": "v1.47.0",
+   "date": "2026-12-14"
   }
  ]
 }
