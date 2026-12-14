@@ -381,7 +381,13 @@ Crops are used once 99% of the artworks with an ArtLens-1 vector have them; if `
 cd /data/home/artlens && uv run python -c "from artlens_ai import index, search; from artlens_ai.settings import Settings; s = Settings(); print('crops live:', s.crop_embeddings and search._crops_ready(index.qdrant(s)))"
 journalctl -u artlens-api --since "-5 min" | grep "ArtLens-1 crops of" || echo "no crops-not-ready warning"
 ```
-It must print `crops live: True` and `no crops-not-ready warning`. `False`, or the warning, means crops are off: the warning says how many artworks have them; compare with `crops_too_small` and `crops_failed` in the build summary. Then scan an artwork close up with the phone; it should match.
+It must print `crops live: True` and `no crops-not-ready warning`.
+
+**If crops stay off** (`False`, or the warning, which says how many artworks have crops), scanning still works exactly as before; nothing needs rolling back. Read the build summary:
+- `crops_failed` above 0: run the same `build_index` again. It retries only the artworks without crops, and the warnings above the summary name each failure.
+- `crops_too_small` plus any lasting `crops_failed` over 1% of the catalogue: crops stay off by design, because crops of only some artworks would favour those. Add `CROP_EMBEDDINGS=false` to the API's environment, `sudo systemctl restart artlens-api` to stop the warning, and open an issue with the counts. Don't lower the threshold on the box.
+
+**Scan a close-up:** open *Landscape with a Battle between Two Rams* (`met:437084`, https://www.metmuseum.org/art/collection/search/437084) on a laptop screen and photograph only one corner, about a quarter of the picture, with the phone. It should match `met:437084`. In the eval, a close-up of it matched only with crops.
 
 **Record:** post the `real` time from `time`, both `du` sizes and the build summary on #268, then close #268.
 
