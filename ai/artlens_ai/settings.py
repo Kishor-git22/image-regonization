@@ -38,3 +38,7 @@ class Settings(BaseSettings):
     # ArtLens-1 crop vectors in the shortlist, for zoomed and partial photos (#268). false: whole
     # image only, as before, without rebuilding anything.
     crop_embeddings: bool = True
+
+    # ArtLens-1 answers a scan on its own when it is very sure (#269). false: every scan is proven
+    # by SIFT + RANSAC, as before.
+    fast_path: bool = True
