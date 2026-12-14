@@ -941,6 +941,8 @@ def with_artlens(monkeypatch, with_words):
     monkeypatch.setattr(search.index, "search_words", fake_search_words)
     monkeypatch.setattr(search.index, "search_embeddings", fake_search_embeddings)
     monkeypatch.setattr(search, "_embedded", lambda image, settings, client: np.ones(4, np.float32))
+    # Crop vectors not built yet, unless a test says otherwise (#268).
+    monkeypatch.setattr(search, "_crops_ready", lambda client: False)
     return SimpleNamespace(stored=with_words, asked=asked)
 
 
@@ -1342,3 +1344,149 @@ def test_an_artwork_at_the_faint_line_is_not_lifted(monkeypatch):
 
     _with_points(monkeypatch, plain=FAINT_KEYPOINTS, lifted=900)
     assert len(with_faint_lines_lifted(_busy_painting()).keypoints) == FAINT_KEYPOINTS
+
+
+# ---------- ArtLens-1 crop vectors (#268) ----------
+
+
+def test_crop_hits_are_added_after_the_whole_image_shortlist_which_stays_whole(monkeypatch):
+    whole = [(f"w{n}", 0.5) for n in range(10)]
+    monkeypatch.setattr(search.index, "search_crops", lambda client, vector, limit: [("c", 0.9), ("w3", 0.95)])
+    assert search._with_crop_hits(None, None, whole) == [*whole, ("c", 0.9)]
+
+
+def test_a_failed_crop_search_keeps_the_whole_image_shortlist_and_stops_using_crops(monkeypatch, caplog):
+    def down(client, vector, limit):
+        raise ConnectionError("qdrant down")
+
+    monkeypatch.setattr(search.index, "search_crops", down)
+    monkeypatch.setattr(search, "_crops_ready_now", True)
+    whole = [("w", 0.5)]
+    assert search._with_crop_hits(None, None, whole) == whole
+    assert search._crops_ready_now is False
+    assert "crop search failed (ConnectionError)" in caplog.text
+
+
+@pytest.fixture
+def with_crops(with_artlens, monkeypatch):
+    """Crop vectors built: search_crops answers from `client.crop_hits`."""
+
+    def fake_search_crops(client, vector, limit):
+        with_artlens.asked.append(("crops", limit))
+        return client.crop_hits[:limit]
+
+    monkeypatch.setattr(search.index, "search_crops", fake_search_crops)
+    monkeypatch.setattr(search, "_crops_ready", lambda client: True)
+    return with_artlens
+
+
+def test_an_artwork_only_its_crops_find_is_shortlisted_and_proven_by_geometry(with_crops):
+    image = artwork(44, (600, 500))
+    register(with_crops.stored, "met:1", image)
+    words = [(f"met:decoy{n}", 0.9) for n in range(30)]
+    client = artlens_client(words, [(f"met:far{n}", 0.5) for n in range(10)])
+    client.crop_hits = [("met:1", 0.8)]
+    result = run_search(jpeg(image), SimpleNamespace(crop_embeddings=True), client, FakeValkey())
+    assert (result.status, result.artwork_id) == ("match", "met:1")
+    assert ("crops", search.EMBEDDING_TOP) in with_crops.asked
+
+
+def test_with_crops_switched_off_only_the_whole_image_is_searched(with_crops):
+    image = artwork(45, (600, 500))
+    register(with_crops.stored, "met:1", image)
+    words = [(f"met:decoy{n}", 0.9) for n in range(30)]
+    client = artlens_client(words, [(f"met:far{n}", 0.5) for n in range(10)])
+    client.crop_hits = [("met:1", 0.8)]
+    result = run_search(jpeg(image), SimpleNamespace(crop_embeddings=False), client, FakeValkey())
+    assert all(kind != "crops" for kind, _ in with_crops.asked)
+    assert result.artwork_id != "met:1"
+
+
+def test_a_crop_found_artwork_that_geometry_rejects_is_never_a_match(with_crops):
+    register(with_crops.stored, "met:other", artwork(46, (600, 500)))
+    client = artlens_client([], [])
+    client.crop_hits = [("met:other", 0.99)]
+    result = run_search(jpeg(artwork(47, (600, 500))), SimpleNamespace(crop_embeddings=True), client, FakeValkey())
+    assert result.status == "no_match"
+
+
+def test_ten_higher_scoring_crop_hits_do_not_push_out_the_right_whole_image_hit(with_crops):
+    image = artwork(48, (600, 500))
+    register(with_crops.stored, "met:1", image)
+    client = artlens_client([], [("met:1", 0.4)])
+    client.crop_hits = [(f"met:busy{n}", 0.9) for n in range(10)]
+    result = run_search(jpeg(image), SimpleNamespace(crop_embeddings=True), client, FakeValkey())
+    assert (result.status, result.artwork_id) == ("match", "met:1")
+
+
+def test_a_crop_search_that_fails_mid_scan_still_finds_the_artwork(with_crops, monkeypatch):
+    image = artwork(49, (600, 500))
+    register(with_crops.stored, "met:1", image)
+
+    def down(client, vector, limit):
+        raise ConnectionError("qdrant down")
+
+    monkeypatch.setattr(search.index, "search_crops", down)
+    client = artlens_client([], [("met:1", 0.4)])
+    result = run_search(jpeg(image), SimpleNamespace(crop_embeddings=True), client, FakeValkey())
+    assert (result.status, result.artwork_id) == ("match", "met:1")
+
+
+class _Counts:
+    """A Qdrant stand-in for the readiness check: point counts per collection."""
+
+    def __init__(self, counts: dict[str, int]):
+        self.counts = counts
+
+    def collection_exists(self, name):
+        return name in self.counts
+
+    def count(self, name, exact=True):
+        return SimpleNamespace(count=self.counts[name])
+
+
+@pytest.fixture
+def fresh_crop_check(monkeypatch):
+    monkeypatch.setattr(search, "_crops_checked_at", -search.READY_CHECK_S)
+    monkeypatch.setattr(search, "_crops_ready_now", False)
+
+
+def test_crops_are_used_once_nearly_every_artwork_has_them(fresh_crop_check):
+    full = 100 * search.crops.CROP_COUNT
+    client = _Counts({search.index.EMBEDDINGS_COLLECTION: 100, search.index.CROPS_COLLECTION: full})
+    assert search._crops_ready(client) is True
+
+
+def test_crops_wait_while_the_build_is_partway_and_say_so(fresh_crop_check, caplog):
+    half = 50 * search.crops.CROP_COUNT
+    client = _Counts({search.index.EMBEDDINGS_COLLECTION: 100, search.index.CROPS_COLLECTION: half})
+    assert search._crops_ready(client) is False
+    assert "crops of 50 of 100 artworks" in caplog.text
+
+
+def test_crops_are_counted_against_the_artworks_with_an_artlens_vector(fresh_crop_check):
+    full = 100 * search.crops.CROP_COUNT
+    client = _Counts(
+        {search.index.COLLECTION: 120, search.index.EMBEDDINGS_COLLECTION: 100, search.index.CROPS_COLLECTION: full}
+    )
+    assert search._crops_ready(client) is True
+
+
+def test_crops_are_not_used_before_their_collection_exists(fresh_crop_check):
+    assert search._crops_ready(_Counts({search.index.EMBEDDINGS_COLLECTION: 100})) is False
+
+
+def test_an_unanswered_crop_check_falls_back_to_whole_images(fresh_crop_check):
+    class Down:
+        def collection_exists(self, name):
+            raise ConnectionError("qdrant down")
+
+    assert search._crops_ready(Down()) is False
+
+
+def test_the_crop_check_is_cached_for_a_minute(fresh_crop_check):
+    full = 100 * search.crops.CROP_COUNT
+    client = _Counts({search.index.EMBEDDINGS_COLLECTION: 100, search.index.CROPS_COLLECTION: full})
+    assert search._crops_ready(client) is True
+    client.counts[search.index.CROPS_COLLECTION] = 0
+    assert search._crops_ready(client) is True

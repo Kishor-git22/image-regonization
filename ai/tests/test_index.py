@@ -5,7 +5,7 @@ import os
 import cv2
 import numpy as np
 import pytest
-from artlens_ai import build_index, embedding, index
+from artlens_ai import build_index, crops, embedding, index
 from artlens_ai.fingerprint import fingerprint
 from artlens_ai.index import PHASH_BANDS, bands, point_id
 from artlens_ai.settings import Settings
@@ -13,7 +13,13 @@ from helpers_ai import artwork
 
 integration = pytest.mark.skipif(os.getenv("ARTLENS_INTEGRATION") != "1", reason="needs the docker compose services")
 # build_index counts when the ArtLens-1 model is not downloaded, as in CI.
-NO_MODEL = {"embeddings_indexed": 0, "embeddings_failed": 0}
+NO_MODEL = {
+    "embeddings_indexed": 0,
+    "embeddings_failed": 0,
+    "crops_indexed": 0,
+    "crops_too_small": 0,
+    "crops_failed": 0,
+}
 
 
 def test_point_id_is_stable_and_unique_per_artwork():
@@ -47,6 +53,7 @@ def services(tmp_path, monkeypatch):
     monkeypatch.setattr(index, "WORDS_COLLECTION", "artwork_words_test")
     monkeypatch.setattr(index, "LOWRES_WORDS_COLLECTION", "artwork_words_lowres_test")
     monkeypatch.setattr(index, "EMBEDDINGS_COLLECTION", "artwork_embeddings_test")
+    monkeypatch.setattr(index, "CROPS_COLLECTION", "artwork_crops_test")
     monkeypatch.setattr(index, "PHASH_PREFIX", "phash-test")
 
     def clean() -> None:
@@ -55,6 +62,7 @@ def services(tmp_path, monkeypatch):
             index.WORDS_COLLECTION,
             index.LOWRES_WORDS_COLLECTION,
             index.EMBEDDINGS_COLLECTION,
+            index.CROPS_COLLECTION,
         ):
             if client.collection_exists(collection):
                 client.delete_collection(collection)
@@ -229,6 +237,9 @@ def test_build_index_counts_an_unreadable_file_as_failed_and_carries_on(services
         "lowres_failed": 0,
         "embeddings_indexed": 0,
         "embeddings_failed": 0,
+        "crops_indexed": 0,
+        "crops_too_small": 0,
+        "crops_failed": 0,
         "duplicate_groups": 0,
         "duplicate_artworks": 0,
     }
@@ -479,3 +490,74 @@ def test_search_finds_a_phone_view_with_and_without_artlens(services, catalog, m
     assert result.route.startswith("words") and ("artlens" in result.route) is model
     if model:
         assert index.search_embeddings(client, vectors[0], 1)[0][0] == "met:6"
+
+
+# ---------- ArtLens-1 crop vectors (#268) ----------
+
+
+@integration
+def test_crops_are_found_one_entry_per_artwork_at_its_best_crop(services):
+    _, client, _ = services
+    assert index.ensure_crops_collection(client) is True
+    assert index.ensure_crops_collection(client) is False
+    index.store_crops(client, [("aic:1", [unit(10), unit(11), unit(12)]), ("aic:2", [unit(20), unit(21)])])
+    found = index.search_crops(client, unit(11), 5)
+    assert [artwork_id for artwork_id, _ in found] == ["aic:1", "aic:2"]
+    assert found[0][1] == pytest.approx(1.0, abs=1e-4)
+    assert index.indexed_ids(client, index.CROPS_COLLECTION) == {"aic:1", "aic:2"}
+
+
+@integration
+def test_storing_an_artworks_crops_again_replaces_them(services):
+    _, client, _ = services
+    index.ensure_crops_collection(client)
+    index.store_crops(client, [("aic:1", [unit(1), unit(2)])])
+    index.store_crops(client, [("aic:1", [unit(3), unit(4)])])
+    assert client.count(index.CROPS_COLLECTION, exact=True).count == 2
+    assert index.search_crops(client, unit(3), 1)[0][1] == pytest.approx(1.0, abs=1e-4)
+
+
+@integration
+def test_each_store_holds_whole_artworks_only(services, monkeypatch):
+    _, client, _ = services
+    index.ensure_crops_collection(client)
+    sizes = []
+    real = client.upsert
+
+    def upsert(collection, points, wait):
+        sizes.append(len(points))
+        return real(collection, points=points, wait=wait)
+
+    monkeypatch.setattr(client, "upsert", upsert)
+    monkeypatch.setattr(index, "WORDS_BATCH", 5)
+    index.store_crops(client, [(f"aic:{n}", [unit(n * 10 + c) for c in range(3)]) for n in range(1, 4)])
+    assert sizes == [3, 3, 3]
+
+
+@integration
+def test_removing_an_artwork_removes_all_its_crops(services):
+    settings, client, cache = services
+    index.ensure_crops_collection(client)
+    index.store(client, cache, settings, "aic:1", fingerprint(artwork(1, (600, 500))))
+    index.store_crops(client, [("aic:1", [unit(1), unit(2)]), ("aic:2", [unit(3)])])
+    index.remove(client, cache, settings, "aic:1")
+    assert index.indexed_ids(client, index.CROPS_COLLECTION) == {"aic:2"}
+
+
+@integration
+def test_build_index_stores_every_artworks_crops_and_resumes(services, catalog, fake_model):
+    settings, client, _ = services
+    catalog([5, 6, 7])
+    assert build_index.run(settings, words=64)["crops_indexed"] == 3
+    assert build_index.run(settings, words=64)["crops_indexed"] == 0
+    assert client.count(index.CROPS_COLLECTION, exact=True).count == 3 * crops.CROP_COUNT
+    assert build_index.run(settings, rebuild=True, words=64)["crops_indexed"] == 3
+
+
+@integration
+def test_removing_one_artworks_crops_leaves_the_others(services):
+    _, client, _ = services
+    index.ensure_crops_collection(client)
+    index.store_crops(client, [("aic:1", [unit(1), unit(2)]), ("aic:2", [unit(3)])])
+    index.remove_crops(client, "aic:1")
+    assert index.indexed_ids(client, index.CROPS_COLLECTION) == {"aic:2"}
