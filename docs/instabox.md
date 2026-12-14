@@ -366,14 +366,24 @@ instabox snapshot save artlens --name artlens-pre-crops
 instabox start artlens
 ```
 
-**box**, in `tmux` so a dropped connection doesn't stop it:
+**box**, in `tmux` so a dropped connection doesn't stop it, timed and with Qdrant's size before and after:
 ```bash
-cd /data/home/artlens && uv run python -m artlens_ai.build_index
+cd /data/home/artlens
+docker compose --env-file .env -f infra/docker-compose.yml exec -T qdrant du -sh /qdrant/storage
+time uv run python -m artlens_ai.build_index
+docker compose --env-file .env -f infra/docker-compose.yml exec -T qdrant du -sh /qdrant/storage
 ```
 
 Crops are used once 99% of the artworks with an ArtLens-1 vector have them; if `crops_too_small` plus `crops_failed` in the summary is over 1% of the catalogue, they stay off and the API logs `ArtLens-1 crops of N of M artworks` each minute. It logs `crops: {...}` every 500 artworks and ends with `ArtLens-1 crops: {'crops_indexed': ..., 'crops_too_small': ..., 'crops_failed': 0}`. Stopped halfway, run it again: it carries on where it stopped. No restart is needed; the API notices the crops within a minute.
 
-**Check:** scan an artwork close up with the phone; it should match.
+**Check that crops are live**, a minute after the build ends (a close-up that matches doesn't prove it: the whole image may have matched):
+```bash
+cd /data/home/artlens && uv run python -c "from artlens_ai import index, search; from artlens_ai.settings import Settings; s = Settings(); print('crops live:', s.crop_embeddings and search._crops_ready(index.qdrant(s)))"
+journalctl -u artlens-api --since "-5 min" | grep "ArtLens-1 crops of" || echo "no crops-not-ready warning"
+```
+It must print `crops live: True` and `no crops-not-ready warning`. `False`, or the warning, means crops are off: the warning says how many artworks have them; compare with `crops_too_small` and `crops_failed` in the build summary. Then scan an artwork close up with the phone; it should match.
+
+**Record:** post the `real` time from `time`, both `du` sizes and the build summary on #268, then close #268.
 
 **Turn off without rolling back:** add `CROP_EMBEDDINGS=false` to the API's environment and `sudo systemctl restart artlens-api`.
 
