@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.47.0](https://github.com/Kishor-git22/image-regonization/compare/v1.46.4...v1.47.0) (2026-12-14)
+
+
+### Features
+
+* ArtLens-1 multi-crop index for close-up photos ([b6a9547](https://github.com/Kishor-git22/image-regonization/commit/b6a9547c05257de8e4d867b4663942260c42f0e9))
+* ArtLens-1 multi-crop index for close-up photos ([fadf3b0](https://github.com/Kishor-git22/image-regonization/commit/fadf3b0683be49101ed5545ac52e5bd28583b40f))
+
+
+### Documentation
+
+* check crops are live and record box figures for [#268](https://github.com/Kishor-git22/image-regonization/issues/268) ([3760293](https://github.com/Kishor-git22/image-regonization/commit/3760293d0fe1969ea7ff9620cf456a3cb800a64d))
+* what to do when crops stay off, and a known close-up to scan ([8cbcc94](https://github.com/Kishor-git22/image-regonization/commit/8cbcc946446876ac06631481313f2ec30cb42487))
+
 ## [1.46.4](https://github.com/Kishor-git22/image-regonization/compare/v1.46.3...v1.46.4) (2026-12-12)
 
 
