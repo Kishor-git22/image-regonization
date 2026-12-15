@@ -17,22 +17,22 @@
 <text x="393.6" y="236" text-anchor="middle" fill="#555">30 Nov</text>
 <text x="508.8" y="236" text-anchor="middle" fill="#555">07 Dec</text>
 <text x="624.0" y="236" text-anchor="end" fill="#555">14 Dec</text>
-<path d="M48.0,124.2 L163.2,183.4 L278.4,166.5 L393.6,176.3 L508.8,136.9 L624.0,191.8" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+<path d="M48.0,124.2 L163.2,183.4 L278.4,166.5 L393.6,176.3 L508.8,136.9 L624.0,187.6" fill="none" stroke="#2f6fdf" stroke-width="2"/>
 <circle cx="48.0" cy="124.2" r="3" fill="#2f6fdf"/>
 <circle cx="163.2" cy="183.4" r="3" fill="#2f6fdf"/>
 <circle cx="278.4" cy="166.5" r="3" fill="#2f6fdf"/>
 <circle cx="393.6" cy="176.3" r="3" fill="#2f6fdf"/>
 <circle cx="508.8" cy="136.9" r="3" fill="#2f6fdf"/>
-<circle cx="624.0" cy="191.8" r="3" fill="#2f6fdf"/>
+<circle cx="624.0" cy="187.6" r="3" fill="#2f6fdf"/>
 <rect x="48" y="246" width="10" height="10" fill="#2f6fdf"/>
 <text x="62" y="255" fill="#333">PRs merged</text>
-<path d="M48.0,101.6 L163.2,172.1 L278.4,132.6 L393.6,143.9 L508.8,50.9 L624.0,132.6" fill="none" stroke="#c2410c" stroke-width="2"/>
+<path d="M48.0,101.6 L163.2,172.1 L278.4,134.0 L393.6,143.9 L508.8,50.9 L624.0,127.0" fill="none" stroke="#c2410c" stroke-width="2"/>
 <circle cx="48.0" cy="101.6" r="3" fill="#c2410c"/>
 <circle cx="163.2" cy="172.1" r="3" fill="#c2410c"/>
-<circle cx="278.4" cy="132.6" r="3" fill="#c2410c"/>
+<circle cx="278.4" cy="134.0" r="3" fill="#c2410c"/>
 <circle cx="393.6" cy="143.9" r="3" fill="#c2410c"/>
 <circle cx="508.8" cy="50.9" r="3" fill="#c2410c"/>
-<circle cx="624.0" cy="132.6" r="3" fill="#c2410c"/>
+<circle cx="624.0" cy="127.0" r="3" fill="#c2410c"/>
 <rect x="148" y="246" width="10" height="10" fill="#c2410c"/>
 <text x="162" y="255" fill="#333">CI runs passed</text>
 <path d="M48.0,177.7 L163.2,207.3 L278.4,203.1 L393.6,201.7 L508.8,187.6 L624.0,215.8" fill="none" stroke="#15803d" stroke-width="2"/>
