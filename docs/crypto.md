@@ -48,6 +48,24 @@ Post-quantum works when it prints `Negotiated TLS1.3 group: X25519MLKEM768`. `Ci
 3. **Not done:** routing the app through Vercel. Only the phone → Vercel hop would be post-quantum, it adds a hop to every scan, and the rate limits would see Vercel's addresses instead of the phone's.
 4. **Later:** post-quantum certificate signatures (ML-DSA), once public CAs and phones support them.
 
+## Tested: Caddy with post-quantum TLS
+
+Caddy 2.10.2 on a Mac with `tls internal` and no TLS settings, 15 Dec 2026. Caddy offers X25519MLKEM768 by default; clients without it fall back to X25519 or P-256.
+
+| Client | Default (TLS 1.2 + 1.3) | `protocols tls1.3` |
+|---|---|---|
+| Chromium (web scanner, website) | ✅ shares X25519MLKEM768 | ✅ |
+| Node 26 | ✅ X25519MLKEM768 | ✅ |
+| Node 22, macOS curl (LibreSSL) | ✅ classic fallback | ✅ |
+| Python httpx, OpenSSL 3.5.9 (KPI and timing scripts) | ✅ | ✅ |
+| X25519 only or P-256 only | ✅ | ✅ |
+| TLS 1.2 only | ✅ | ❌ no shared version |
+| P-384 only | ❌ not in Caddy's default groups | ❌ |
+
+- **Keep TLS 1.2 on.** The app supports Android 7 and up (`minSdk` 24), and Android turns on TLS 1.3 only from Android 10. Turning TLS 1.2 off needs a minimum of Android 10 first.
+- **P-384:** no ArtLens client offers P-384 alone. If one ever does, add it with `tls { curves x25519mlkem768 x25519 secp256r1 secp384r1 }`.
+- **Rate limits:** once Caddy terminates TLS itself, it sees each phone's own address. Update the trusted-proxy setting from [instabox.md](instabox.md) step 7 on that host.
+
 ## Phones
 
 Post-quantum key exchange also needs the phone's TLS stack to offer it. Recent iOS versions offer X25519MLKEM768 by default in URLSession. Android support depends on the OS version and the networking library. Record the minimum versions once the API side can negotiate it: until then there's nothing to measure.
