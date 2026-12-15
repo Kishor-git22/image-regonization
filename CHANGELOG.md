@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.48.3](https://github.com/Kishor-git22/image-regonization/compare/v1.48.2...v1.48.3) (2026-12-15)
+
+
+### Documentation
+
+* list where ArtLens uses cryptography and its post-quantum status ([2c21e30](https://github.com/Kishor-git22/image-regonization/commit/2c21e3041f984b9c26fefce344d9b5fc7448696d))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([919c1de](https://github.com/Kishor-git22/image-regonization/commit/919c1de93a3a0a2002bb1673c58d4a2e29eb0e39))
+* **kpi:** update the KPI report ([75a6120](https://github.com/Kishor-git22/image-regonization/commit/75a612027450a4170d5394468376e4c2668cd36f))
+
 ## [1.48.2](https://github.com/Kishor-git22/image-regonization/compare/v1.48.1...v1.48.2) (2026-12-15)
 
 
