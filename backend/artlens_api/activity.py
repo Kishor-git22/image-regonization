@@ -79,15 +79,16 @@ def record(request: Request, status: int, started: float) -> None:
     elapsed = round((time.perf_counter() - started) * 1000)
     scan = getattr(request.state, "scan", None)
     if status < 400 and scan:
-        result, artwork = scan
+        result, artwork, route = scan
         stages = timing.as_field(getattr(request.state, "stages", {}) or {}) or "-"
         logger.info(
-            "event=scan result=%s artwork=%s status=%s ms=%s stages=%s %s",
+            "event=scan result=%s artwork=%s status=%s ms=%s stages=%s %s %s",
             result,
             artwork or "-",
             status,
             elapsed,
             stages,
+            _field("route", route or "-"),
             tail,
         )
     elif status < 400:
