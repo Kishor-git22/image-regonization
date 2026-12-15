@@ -61,6 +61,8 @@ uv run uvicorn artlens_api.main:app --port 8000
 
 Then `curl localhost:8000/health`. Before every commit, run `make ci`.
 
+The mobile app and website need Node 26 LTS, the version in [.nvmrc](.nvmrc) (`fnm use` or `nvm use`). CI reads the same file and checks that Node's OpenSSL offers post-quantum TLS (X25519MLKEM768) and ML-KEM/ML-DSA.
+
 ## Where to read more
 
 | Topic | Read |
