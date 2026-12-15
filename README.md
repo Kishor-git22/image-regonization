@@ -15,11 +15,11 @@ Point a phone at an artwork (full, angled, zoomed, partial or on a screen) and s
 <!-- KPI:START -->
 ## KPIs
 
-Updated daily by a GitHub Action · last run 15 Dec 2026, 11:22 UTC · [full report](docs/kpi/README.md)
+Updated daily by a GitHub Action · last run 15 Dec 2026, 16:05 UTC · [full report](docs/kpi/README.md)
 
 | Recognition (overall) | Wrong matches shown | Scan time, p50 (recognised) | Scan time, p95 | Artworks indexed | Automated tests | Test suites, summed time | CI failure rate | Flaky CI runs | PR lead time, median | Releases |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **96%** 🟢 | **0** 🟢 | **274 ms** 🔴 | **1,068 ms** 🟢 | **10,046** | **1,034** | **114 s** 🟢 | **5%** 🟢 | **1%** 🟢 | **19 min** 🟢 | **103** |
+| **96%** 🟢 | **0** 🟢 | **274 ms** 🔴 | **1,068 ms** 🟢 | **10,046** | **1,034** | **113 s** 🟢 | **4%** 🟢 | **1%** 🟢 | **20 min** 🟢 | **104** |
 
 ![Recognition by view](docs/kpi/recall.svg)
 
