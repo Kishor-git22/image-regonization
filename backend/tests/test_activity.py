@@ -185,3 +185,16 @@ def test_the_log_file_is_written_only_where_a_data_folder_exists(tmp_path, monke
     assert len(activity.logger.handlers) == 2
     for handler in activity.logger.handlers:
         handler.close()
+
+
+@pytest.mark.parametrize(
+    ("route", "logged"),
+    [
+        ("artlens_fast", " route=artlens_fast "),
+        ("vector, nearest from vector+light", ' route="vector, nearest from vector+light" '),
+    ],
+)
+def test_a_scan_line_records_which_path_answered(client, auth, lines, monkeypatch, route, logged):
+    monkeypatch.setattr(main.search, "search", lambda *_: Result(status="no_match", confidence=0.0, route=route))
+    scan(client, auth | PHONE)
+    assert any(logged in line for line in lines() if line.startswith("event=scan"))

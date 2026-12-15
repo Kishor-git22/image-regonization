@@ -10,7 +10,7 @@ const STORE = 'artlens-team-key';
 
 const CALLS = {
   window: '24h',
-  calls: [{ endpoint: 'scan', calls: 12, errors: 2, errors_by_reason: { 'photo too large': 2 }, p50_ms: 250, p95_ms: 480 }],
+  calls: [{ endpoint: 'scan', calls: 12, errors: 2, errors_by_reason: { 'photo too large': 2 }, p50_ms: 250, p95_ms: 480, routes: { artlens_fast: 7, vector: 3 } }],
 };
 const DEVICES = {
   new_installs: [
@@ -22,7 +22,7 @@ const DEVICES = {
 };
 const SCANS = {
   scans: [
-    { at: '2026-12-10T10:00:00', result: 'match', artwork: 'met:1', reason: null, status: 200, ms: 240, stages: 'decode:9', app: '1.2.0', install: '3f2a9c1e' },
+    { at: '2026-12-10T10:00:00', result: 'match', artwork: 'met:1', reason: null, status: 200, ms: 240, stages: 'decode:9', route: 'artlens_fast', app: '1.2.0', install: '3f2a9c1e' },
     { at: '2026-12-10T09:00:00', result: 'error', artwork: null, reason: '=HYPERLINK("x")', status: 413, ms: 4, stages: null, app: '<b>1.1</b>', install: null },
   ],
 };
@@ -114,6 +114,8 @@ test('signing in shows calls, installs and the scan log', async ({ page }) => {
   await expect(page.locator('#device-tiles')).toContainText('Active, last 24 hours4');
   await expect(page.locator('#new-installs')).toHaveText('New installs by day: 2026-12-10: 3');
   await expect(page.locator('#scans tbody tr')).toHaveCount(2);
+  await expect(page.locator('#scans tbody tr').first()).toContainText('artlens_fast'); // which path answered (#269)
+  await expect(page.locator('#calls tbody tr').first()).toContainText('artlens_fast: 7, vector: 3'); // share per path
   expect(seen.every((r) => r.key === KEY)).toBe(true);
   expect(errors).toEqual([]);
 });
@@ -319,7 +321,7 @@ test('signing out while answers are still on their way leaves nothing behind', a
   const downloading = page.waitForEvent('download');
   await page.evaluate(() => (document.getElementById('export') as HTMLButtonElement).click());
   const download = await downloading;
-  expect(readFileSync(await download.path(), 'utf8')).toBe('at,result,artwork,reason,ms,stages,app,install\r\n'); // header only
+  expect(readFileSync(await download.path(), 'utf8')).toBe('at,result,artwork,reason,ms,stages,route,app,install\r\n'); // header only
 });
 
 for (const view of ['calls', 'devices'] as const) {
@@ -390,15 +392,15 @@ test('CSV export: every scan, quoted, special characters kept, every formula sta
   await signIn(page);
   const lines = await csvOf(page);
   expect(lines).toEqual([
-    'at,result,artwork,reason,ms,stages,app,install',
-    `"t0","error","","'=HYPERLINK(""x"")","4","{""decode"":9}","",""`,
-    `"t1","error","","'+1","4","","",""`,
-    `"t2","error","","'-1","4","","",""`,
-    `"t3","error","","'@SUM(1)","4","","",""`,
-    `"t4","error","","'\tx","4","","",""`,
-    `"t5","error","","'\rx","4","","",""`,
-    `"t6","error","","a,""b""\nc","4","","",""`,
-    `"t7","error","","plain","4","","",""`,
+    'at,result,artwork,reason,ms,stages,route,app,install',
+    `"t0","error","","'=HYPERLINK(""x"")","4","{""decode"":9}","","",""`,
+    `"t1","error","","'+1","4","","","",""`,
+    `"t2","error","","'-1","4","","","",""`,
+    `"t3","error","","'@SUM(1)","4","","","",""`,
+    `"t4","error","","'\tx","4","","","",""`,
+    `"t5","error","","'\rx","4","","","",""`,
+    `"t6","error","","a,""b""\nc","4","","","",""`,
+    `"t7","error","","plain","4","","","",""`,
   ]);
 });
 
