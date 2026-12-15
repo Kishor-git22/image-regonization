@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.47.2](https://github.com/Kishor-git22/image-regonization/compare/v1.47.1...v1.47.2) (2026-12-15)
+
+
+### Documentation
+
+* crop build runbook fixes from the first box run ([0cb2312](https://github.com/Kishor-git22/image-regonization/commit/0cb23129457b12c3c070fa5dd4aaa7f8ca96d718))
+* crop build runbook fixes from the first box run ([0a8aecf](https://github.com/Kishor-git22/image-regonization/commit/0a8aecf4911a491dc898bebd04402fd7b9cb8401))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([9a31ba6](https://github.com/Kishor-git22/image-regonization/commit/9a31ba69e2ff9ea67067a9de2df86653d1e95034))
+* **kpi:** update the KPI report ([51c2601](https://github.com/Kishor-git22/image-regonization/commit/51c26012ad8cf19d51faadc0d2952629faa78ca4))
+
 ## [1.47.1](https://github.com/Kishor-git22/image-regonization/compare/v1.47.0...v1.47.1) (2026-12-14)
 
 
