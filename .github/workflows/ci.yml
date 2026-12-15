@@ -324,10 +324,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
+          node-version-file: .nvmrc
           # The Mac keeps ~/.npm on disk; only GitHub's empty runners need the GitHub cache.
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
           cache-dependency-path: mobile/package-lock.json
+      # Node 26 LTS bundles OpenSSL 3.5: hybrid X25519MLKEM768 in node:tls, ML-KEM and ML-DSA in node:crypto.
+      - name: Check post-quantum crypto in Node
+        run: |
+          node -e '
+            const tls = require("node:tls"), crypto = require("node:crypto");
+            const [major, minor] = process.versions.openssl.split(".").map(Number);
+            if (major < 3 || (major === 3 && minor < 5)) throw new Error("OpenSSL " + process.versions.openssl + " < 3.5");
+            tls.createSecureContext({ ecdhCurve: "X25519MLKEM768" });
+            const kem = crypto.generateKeyPairSync("ml-kem-768");
+            const { sharedKey, ciphertext } = crypto.encapsulate(kem.publicKey);
+            if (!crypto.decapsulate(kem.privateKey, ciphertext).equals(sharedKey)) throw new Error("ML-KEM round trip failed");
+            crypto.generateKeyPairSync("ml-dsa-65");
+            console.log("Node " + process.version + ", OpenSSL " + process.versions.openssl + ": X25519MLKEM768, ML-KEM, ML-DSA ok");
+          '
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
       - name: Lint
@@ -373,7 +387,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
+          node-version-file: .nvmrc
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
           cache-dependency-path: website/package-lock.json
       - name: Install dependencies
