@@ -134,6 +134,15 @@ EMBEDDING_TOP = 10
 # 255, between LIGHT_PERCENTILES); a brighter miss gets the retry's wider words-only shortlist on the
 # photo as it is instead. On seeds 41 and 13 every match the light retry rescued was below 150.
 LIGHT_GATE = 150
+# Confident fast path (#269): when ArtLens-1's closest artwork scores at least FAST_SIMILARITY and
+# leads the next different artwork by at least FAST_MARGIN, it answers without words or SIFT.
+# Chosen on seed 41 and then checked on six fresh seeds (53, 61, 67, 71, 79, 83; margins.py,
+# data/eval/20261214-103547-margins.json): 0 of 601 wrong or unknown views let through (95% bound
+# < 0.5%), 704 of 1,200 known views answered. #267's check on seed 53: 0 of 144. The next artwork
+# here is any other id: duplicate records count as rivals, so the margin is never larger than the
+# one measured and the path is only ever stricter.
+FAST_SIMILARITY = 0.80
+FAST_MARGIN = 0.15
 # ArtLens-1 is used only once this share of indexed artworks has a vector (see _embeddings_ready).
 EMBEDDINGS_READY_SHARE = 0.99
 READY_CHECK_S = 60.0
@@ -356,6 +365,34 @@ def _with_crop_hits(
     return nearest + [(artwork_id, score) for artwork_id, score in found if artwork_id not in seen]
 
 
+def _fast_on(settings: Settings) -> bool:
+    return settings.fast_path
+
+
+def _fast(vector: np.ndarray, client: QdrantClient) -> Result | None:
+    """ArtLens-1's answer when it is sure enough on its own (FAST_SIMILARITY, FAST_MARGIN), else None."""
+    try:
+        nearest = index.search_embeddings(client, vector, 2)
+    except Exception as exc:  # noqa: BLE001 - the full check still answers
+        logger.error("ArtLens-1 fast path failed (%s), using the full check", type(exc).__name__)
+        return None
+    if len(nearest) < 2:
+        return None
+    (artwork_id, similarity), (_, rival) = nearest
+    sure = similarity >= FAST_SIMILARITY and similarity - rival >= FAST_MARGIN
+    logger.info(
+        "ArtLens-1 fast path %s: similarity %.3f, margin %.3f",
+        "answered" if sure else "passed",
+        similarity,
+        similarity - rival,
+    )
+    if not sure:
+        return None
+    # Passing both gates is as sure as a full SIFT match (0 of 601 let through), so it reports 1.0 on
+    # the same scale as _confidence rather than the raw similarity.
+    return Result(status="match", confidence=1.0, artwork_id=artwork_id, route="artlens_fast")
+
+
 def _embedded(image: np.ndarray, settings: Settings, client: QdrantClient) -> np.ndarray | None:
     """The photo's ArtLens-1 vector, or None (visual words alone) when it cannot be used."""
     if not embedding.available(settings) or not _embeddings_ready(client):
@@ -382,14 +419,19 @@ def search(
     """
     with timing.stage("decode"):
         image = decode(image_bytes)
+    # ArtLens-1 first: a sure answer needs no fingerprint, words or SIFT (#269). (Embedding in a
+    # thread alongside the fingerprint was slower: the two compete for the same cores, #238.)
+    vector = _embedded(image, settings, client)
+    if vector is not None and _fast_on(settings):
+        with timing.stage("fast"):
+            fast = _fast(vector, client)
+        if fast is not None:
+            return fast
     with timing.stage("fingerprint"):
         print_ = fingerprint(image, QUERY_KEYPOINTS)
-    # An exact copy is found by pHash without the model, so it is not embedded. (Embedding in a
-    # thread alongside the fingerprint was slower: the two compete for the same cores, #238.)
     exact = _exact_match(settings, cache, print_, VERIFY_TOP)
     if exact is not None:
         return exact
-    vector = _embedded(image, settings, client)
     first = _search(image, settings, client, cache, VERIFY_TOP, print_, vector, phash_checked=True)
     if first.status == "match":
         return first

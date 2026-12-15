@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.48.0](https://github.com/Kishor-git22/image-regonization/compare/v1.47.2...v1.48.0) (2026-12-15)
+
+
+### Features
+
+* **matcher:** ArtLens-1 answers alone when it is sure ([#269](https://github.com/Kishor-git22/image-regonization/issues/269)) ([8f2fccd](https://github.com/Kishor-git22/image-regonization/commit/8f2fccd493ed9ef3c6090248011e4bae09170708))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([5d8cc57](https://github.com/Kishor-git22/image-regonization/commit/5d8cc57731750e8323aa14957c13e77d32cf614d))
+* **kpi:** update the KPI report ([eab85be](https://github.com/Kishor-git22/image-regonization/commit/eab85beb2b0e4059f0c31c7074851017ab30c4c6))
+
+## [1.47.2](https://github.com/Kishor-git22/image-regonization/compare/v1.47.1...v1.47.2) (2026-12-15)
+
+
+### Documentation
+
+* crop build runbook fixes from the first box run ([0cb2312](https://github.com/Kishor-git22/image-regonization/commit/0cb23129457b12c3c070fa5dd4aaa7f8ca96d718))
+* crop build runbook fixes from the first box run ([0a8aecf](https://github.com/Kishor-git22/image-regonization/commit/0a8aecf4911a491dc898bebd04402fd7b9cb8401))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([9a31ba6](https://github.com/Kishor-git22/image-regonization/commit/9a31ba69e2ff9ea67067a9de2df86653d1e95034))
+* **kpi:** update the KPI report ([51c2601](https://github.com/Kishor-git22/image-regonization/commit/51c26012ad8cf19d51faadc0d2952629faa78ca4))
+
 ## [1.47.1](https://github.com/Kishor-git22/image-regonization/compare/v1.47.0...v1.47.1) (2026-12-14)
 
 
