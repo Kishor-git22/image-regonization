@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.48.4](https://github.com/Kishor-git22/image-regonization/compare/v1.48.3...v1.48.4) (2026-12-15)
+
+
+### Documentation
+
+* add the Caddy post-quantum TLS client test to crypto.md ([44c9e5e](https://github.com/Kishor-git22/image-regonization/commit/44c9e5e434efcb376df3b8091ced162d0e3d0eb4))
+* mark the phone TLS points in crypto.md as not yet measured ([8bfc6cc](https://github.com/Kishor-git22/image-regonization/commit/8bfc6cc1bb2d8fe85d94d267cf73c3f61b772af5))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([a89da1f](https://github.com/Kishor-git22/image-regonization/commit/a89da1fa73e13843a7900cee1aefb48b85145201))
+* **kpi:** update the KPI report ([9bd5865](https://github.com/Kishor-git22/image-regonization/commit/9bd5865a13220678c48aba78b6017e266fabaadf))
+
 ## [1.48.3](https://github.com/Kishor-git22/image-regonization/compare/v1.48.2...v1.48.3) (2026-12-15)
 
 
