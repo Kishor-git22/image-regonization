@@ -357,7 +357,7 @@ It logs `<id>: <before> -> <after> keypoints` for each artwork (a few minutes) a
 
 ### Once, after the artwork crops (#268)
 
-The scanner searches 14 crops of every artwork only once 99% of artworks have them; until then it works as before. A plain `build_index` adds the crops and skips everything else already indexed. On the Mac it took ~100 min for 10,045 artworks and grew Qdrant from 415 to 701 MB; on 4 vCPUs expect longer.
+The scanner searches 14 crops of every artwork only once 99% of artworks have them; until then it works as before. A plain `build_index` adds the crops and skips everything else already indexed. On the Mac it took ~100 min for 10,045 artworks and grew Qdrant from 415 to 701 MB. On the box (4 vCPU / 8 GB, 14 Dec) it took 8 h 14 min, 406 → 692 MB: it slowed from about 13 to 3 artworks a minute after the first ~3,000, likely CPU throttling, so start it in the morning. `tmux` isn't installed on the box; `nohup` keeps it running after you disconnect.
 
 **Mac**, first:
 ```bash
@@ -366,11 +366,13 @@ instabox snapshot save artlens --name artlens-pre-crops
 instabox start artlens
 ```
 
-**box**, in `tmux` so a dropped connection doesn't stop it, timed and with Qdrant's size before and after:
+**box**, in the background so a dropped connection doesn't stop it, timed and with Qdrant's size before and after:
 ```bash
 cd /data/home/artlens
 docker compose --env-file .env -f infra/docker-compose.yml exec -T qdrant du -sh /qdrant/storage
-time uv run python -m artlens_ai.build_index
+nohup bash -c 'time uv run python -m artlens_ai.build_index' > crops-build.log 2>&1 &
+tail -f crops-build.log   # Ctrl+C stops watching, not the build
+# when the log ends with `finished` and `real`:
 docker compose --env-file .env -f infra/docker-compose.yml exec -T qdrant du -sh /qdrant/storage
 ```
 
@@ -379,9 +381,9 @@ Crops are used once 99% of the artworks with an ArtLens-1 vector have them; if `
 **Check that crops are live**, a minute after the build ends (a close-up that matches doesn't prove it: the whole image may have matched):
 ```bash
 cd /data/home/artlens && uv run python -c "from artlens_ai import index, search; from artlens_ai.settings import Settings; s = Settings(); print('crops live:', s.crop_embeddings and search._crops_ready(index.qdrant(s)))"
-journalctl -u artlens-api --since "-5 min" | grep "ArtLens-1 crops of" || echo "no crops-not-ready warning"
+sudo journalctl -u artlens-api --since "-5 min" | grep "ArtLens-1 crops of" || echo "no crops-not-ready warning"
 ```
-It must print `crops live: True` and `no crops-not-ready warning`.
+It must print `crops live: True` and `no crops-not-ready warning`. The log needs `sudo`: without it, `journalctl` hides the API's messages and always prints "no warning".
 
 **If crops stay off** (`False`, or the warning, which says how many artworks have crops), scanning still works exactly as before; nothing needs rolling back. Read the build summary:
 - `crops_failed` above 0: run the same `build_index` again. It retries only the artworks without crops, and the warnings above the summary name each failure.
