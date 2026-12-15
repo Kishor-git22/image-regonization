@@ -92,7 +92,7 @@ const reasons = (byReason) =>
 async function showCalls() {
   const range = document.querySelector('input[name="window"]:checked').value;
   const body = await team(`/v1/team/calls?window=${encodeURIComponent(range)}`, 'calls');
-  fill($('calls').tBodies[0], body.calls || [], ['endpoint', 'calls', 'errors', (r) => reasons(r.errors_by_reason), 'p50_ms', 'p95_ms'], 'No calls in this window.');
+  fill($('calls').tBodies[0], body.calls || [], ['endpoint', 'calls', 'errors', (r) => reasons(r.errors_by_reason), 'p50_ms', 'p95_ms', (r) => reasons(r.routes)], 'No calls in this window.');
 }
 
 function tile(label, value) {
@@ -133,7 +133,7 @@ function scanQuery() {
 }
 
 let lastScans = [];
-const SCAN_COLUMNS = ['at', 'result', 'artwork', 'reason', 'ms', 'stages', 'app', 'install'];
+const SCAN_COLUMNS = ['at', 'result', 'artwork', 'reason', 'ms', 'stages', 'route', 'app', 'install'];
 
 async function showScans() {
   const query = scanQuery();
