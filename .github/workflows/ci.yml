@@ -330,17 +330,34 @@ jobs:
           cache-dependency-path: mobile/package-lock.json
       # Node 26 LTS bundles OpenSSL 3.5: hybrid X25519MLKEM768 in node:tls, ML-KEM and ML-DSA in node:crypto.
       - name: Check post-quantum crypto in Node
+        # A throwaway self-signed cert for a local handshake with default TLS options; it never leaves the runner.
         run: |
-          node -e '
-            const tls = require("node:tls"), crypto = require("node:crypto");
+          PQC_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/pqc.XXXXXX")"
+          trap 'rm -rf "$PQC_DIR"' EXIT
+          openssl req -x509 -newkey rsa:2048 -nodes -subj "/CN=localhost" -days 1 \
+            -keyout "$PQC_DIR/key.pem" -out "$PQC_DIR/cert.pem" 2>/dev/null
+          PQC_DIR="$PQC_DIR" node -e '
+            const tls = require("node:tls"), crypto = require("node:crypto"), fs = require("node:fs");
+            const fail = (msg) => { console.error("PQC check failed: " + msg); process.exit(1); };
             const [major, minor] = process.versions.openssl.split(".").map(Number);
-            if (major < 3 || (major === 3 && minor < 5)) throw new Error("OpenSSL " + process.versions.openssl + " < 3.5");
-            tls.createSecureContext({ ecdhCurve: "X25519MLKEM768" });
+            if (major < 3 || (major === 3 && minor < 5)) fail("OpenSSL " + process.versions.openssl + " < 3.5");
             const kem = crypto.generateKeyPairSync("ml-kem-768");
             const { sharedKey, ciphertext } = crypto.encapsulate(kem.publicKey);
-            if (!crypto.decapsulate(kem.privateKey, ciphertext).equals(sharedKey)) throw new Error("ML-KEM round trip failed");
+            if (!crypto.decapsulate(kem.privateKey, ciphertext).equals(sharedKey)) fail("ML-KEM round trip");
             crypto.generateKeyPairSync("ml-dsa-65");
-            console.log("Node " + process.version + ", OpenSSL " + process.versions.openssl + ": X25519MLKEM768, ML-KEM, ML-DSA ok");
+            const dir = process.env.PQC_DIR;
+            const server = tls.createServer({ key: fs.readFileSync(dir + "/key.pem"), cert: fs.readFileSync(dir + "/cert.pem") }, (s) => s.end());
+            setTimeout(() => fail("TLS handshake timed out"), 10000).unref();
+            server.listen(0, "127.0.0.1", () => {
+              // Default client options: proves X25519MLKEM768 is offered by default, not only when asked for.
+              const client = tls.connect({ port: server.address().port, host: "127.0.0.1", rejectUnauthorized: false }, () => {
+                const group = client.getEphemeralKeyInfo().name;
+                client.end(); server.close();
+                if (group !== "X25519MLKEM768") fail("default TLS group is " + group);
+                console.log("Node " + process.version + ", OpenSSL " + process.versions.openssl + ": default TLS group X25519MLKEM768, ML-KEM, ML-DSA ok");
+              });
+              client.on("error", (e) => fail(e.message));
+            });
           '
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
