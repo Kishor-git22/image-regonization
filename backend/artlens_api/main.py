@@ -746,7 +746,7 @@ def scan(
     if response.nearest is not None:
         # How often a nearest artwork is shown, and how weak it is; no image or personal data.
         logger.info("no match; nearest shown with %d inliers", result.nearest.inliers)
-    request.state.scan = (response.status, response.artwork["id"] if response.artwork else None)
+    request.state.scan = (response.status, response.artwork["id"] if response.artwork else None, result.route)
     return response
 
 

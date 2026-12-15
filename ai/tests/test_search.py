@@ -1,5 +1,6 @@
 """The decision logic, driven by fake index results so no services are needed."""
 
+import logging
 from types import SimpleNamespace
 
 import numpy as np
@@ -943,6 +944,8 @@ def with_artlens(monkeypatch, with_words):
     monkeypatch.setattr(search, "_embedded", lambda image, settings, client: np.ones(4, np.float32))
     # Crop vectors not built yet, unless a test says otherwise (#268).
     monkeypatch.setattr(search, "_crops_ready", lambda client: False)
+    # The full check, unless a test turns the fast path on (#269).
+    monkeypatch.setattr(search, "_fast_on", lambda settings: False)
     return SimpleNamespace(stored=with_words, asked=asked)
 
 
@@ -1004,6 +1007,7 @@ def gated(monkeypatch):
 
     def arrange(vector, light: float, answers=(NOTHING, MATCH)):
         answers = iter(answers)
+        monkeypatch.setattr(search, "_fast_on", lambda settings: False)
         monkeypatch.setattr(search, "decode", lambda data: np.zeros((10, 10, 3), np.uint8))
         monkeypatch.setattr(search, "even_out_light", lambda image: "lifted")
         monkeypatch.setattr(search, "_embedded", lambda image, settings, client: vector)
@@ -1122,6 +1126,7 @@ def test_with_artlens_a_well_lit_low_detail_miss_still_gets_the_small_reference_
     small = Result(status="match", confidence=1.0, artwork_id="s", route="lowres")
     monkeypatch.setattr(search, "decode", lambda data: artwork(36, (600, 500)))
     monkeypatch.setattr(search, "_embedded", lambda image, settings, client: np.ones(4))
+    monkeypatch.setattr(search, "_fast_on", lambda settings: False)
     monkeypatch.setattr(search, "light_range", lambda image: 255.0)
     monkeypatch.setattr(search, "_search", lambda *a, **kw: calls.append("search") or NOTHING)
     monkeypatch.setattr(search, "_exact_match", lambda *a: None)
@@ -1140,10 +1145,14 @@ def test_an_unanswered_readiness_check_falls_back_to_words(model_loaded, caplog)
     assert "TimeoutError" in caplog.text
 
 
-def test_an_exact_copy_found_by_phash_is_never_embedded(monkeypatch):
+def test_an_exact_copy_the_fast_path_does_not_answer_is_found_by_phash(monkeypatch):
+    # ArtLens-1 now runs before the fingerprint (#269), so an exact copy is embedded too; when
+    # the fast path is not sure, pHash still answers it before any search.
     exact = Result(status="match", confidence=1.0, artwork_id="met:1", route="phash")
     monkeypatch.setattr(search, "decode", lambda data: artwork(44, (300, 260)))
-    monkeypatch.setattr(search, "_embedded", lambda *a: pytest.fail("embedded an exact copy"))
+    monkeypatch.setattr(search, "_embedded", lambda *a: np.ones(4))
+    monkeypatch.setattr(search, "_fast_on", lambda settings: True)
+    monkeypatch.setattr(search, "_fast", lambda vector, client: None)
     monkeypatch.setattr(search, "_exact_match", lambda *a: exact)
     monkeypatch.setattr(search, "_search", lambda *a, **kw: pytest.fail("searched past an exact copy"))
     assert search.search(b"x", None, None, None) is exact
@@ -1154,6 +1163,7 @@ def test_without_a_phash_match_the_vector_reaches_the_search_and_phash_is_not_ch
     seen = []
     monkeypatch.setattr(search, "decode", lambda data: artwork(45, (300, 260)))
     monkeypatch.setattr(search, "_embedded", lambda *a: vector)
+    monkeypatch.setattr(search, "_fast_on", lambda settings: False)
     monkeypatch.setattr(search, "_exact_match", lambda *a: None)
     monkeypatch.setattr(search, "_search", lambda *a, **kw: seen.append((a[6], kw)) or MATCH)
     assert search.search(b"x", None, None, None) is MATCH
@@ -1490,3 +1500,121 @@ def test_the_crop_check_is_cached_for_a_minute(fresh_crop_check):
     assert search._crops_ready(client) is True
     client.counts[search.index.CROPS_COLLECTION] = 0
     assert search._crops_ready(client) is True
+
+
+# ---------- ArtLens-1 confident fast path (#269) ----------
+
+
+class _Nearest:
+    """A Qdrant stand-in answering the whole-image search with fixed scores."""
+
+    def __init__(self, nearest):
+        self.nearest = nearest
+        self.asked = []
+
+    def query_points(self, collection, query, limit):
+        self.asked.append((collection, limit))
+        return SimpleNamespace(
+            points=[SimpleNamespace(payload={"artwork_id": a}, score=s) for a, s in self.nearest[:limit]]
+        )
+
+
+def _sure(similarity=search.FAST_SIMILARITY, margin=search.FAST_MARGIN):
+    return _Nearest([("met:1", similarity), ("met:2", round(similarity - margin, 6))])
+
+
+def test_a_sure_pick_at_both_thresholds_answers_at_once():
+    result = search._fast(np.ones(4), _sure())
+    assert (result.status, result.artwork_id, result.route) == ("match", "met:1", "artlens_fast")
+    assert result.confidence == 1.0  # the same scale as a full SIFT match, not the raw similarity
+    assert result.region is None  # nothing was matched geometrically
+
+
+def test_just_below_the_similarity_threshold_takes_the_full_check():
+    assert search._fast(np.ones(4), _sure(similarity=search.FAST_SIMILARITY - 0.001)) is None
+
+
+def test_just_below_the_margin_threshold_takes_the_full_check():
+    assert search._fast(np.ones(4), _sure(margin=search.FAST_MARGIN - 0.001)) is None
+
+
+def test_a_duplicate_record_counts_as_a_rival_so_the_path_is_stricter():
+    client = _Nearest([("aic:1", 0.95), ("aic:1-copy", 0.94)])
+    assert search._fast(np.ones(4), client) is None
+
+
+def test_without_a_rival_the_margin_is_unknown_so_the_full_check_runs():
+    assert search._fast(np.ones(4), _Nearest([("met:1", 0.99)])) is None
+
+
+def test_a_failed_fast_search_falls_back_to_the_full_check(caplog):
+    class Down:
+        def query_points(self, *args, **kwargs):
+            raise ConnectionError("qdrant down")
+
+    assert search._fast(np.ones(4), Down()) is None
+    assert "fast path failed (ConnectionError)" in caplog.text
+
+
+@pytest.fixture
+def fast_scan(monkeypatch):
+    """search() with ArtLens-1 on; records whether the full check ran."""
+    full = []
+    monkeypatch.setattr(search, "decode", lambda data: np.zeros((10, 10, 3), np.uint8))
+    monkeypatch.setattr(search, "_embedded", lambda image, settings, client: np.ones(4))
+    monkeypatch.setattr(search, "fingerprint", lambda image, count: full.append("fingerprint") or pytest.fail("full"))
+    return full
+
+
+def test_a_sure_scan_skips_the_fingerprint_words_and_sift(fast_scan):
+    result = search.search(b"x", SimpleNamespace(fast_path=True), _sure(similarity=0.9), None)
+    assert (result.status, result.route) == ("match", "artlens_fast")
+    assert fast_scan == []
+
+
+def test_with_the_switch_off_a_sure_scan_still_takes_the_full_check(fast_scan):
+    with pytest.raises(pytest.fail.Exception):
+        search.search(b"x", SimpleNamespace(fast_path=False), _sure(similarity=0.9), None)
+    assert fast_scan == ["fingerprint"]
+
+
+def test_an_unsure_scan_takes_the_full_check(fast_scan):
+    with pytest.raises(pytest.fail.Exception):
+        search.search(b"x", SimpleNamespace(fast_path=True), _sure(similarity=0.7), None)
+    assert fast_scan == ["fingerprint"]
+
+
+def test_every_fast_check_logs_its_similarity_and_margin(caplog):
+    with caplog.at_level(logging.INFO, logger=search.logger.name):
+        search._fast(np.ones(4), _sure(similarity=0.9))
+        search._fast(np.ones(4), _sure(similarity=0.7))
+    assert "answered: similarity 0.900, margin 0.150" in caplog.text
+    assert "passed: similarity 0.700, margin 0.150" in caplog.text
+
+
+def _settings_from_env():
+    from artlens_ai.settings import Settings
+
+    return Settings(_env_file=None, postgres_db="t", api_postgres_password="t", valkey_password="t", qdrant_api_key="t")
+
+
+def test_the_fast_path_is_on_by_default(monkeypatch):
+    monkeypatch.delenv("FAST_PATH", raising=False)
+    assert search._fast_on(_settings_from_env()) is True
+
+
+def test_fast_path_false_in_the_environment_rolls_it_back(monkeypatch, fast_scan):
+    monkeypatch.setenv("FAST_PATH", "false")
+    settings = _settings_from_env()
+    assert search._fast_on(settings) is False
+    with pytest.raises(pytest.fail.Exception):
+        search.search(b"x", settings, _sure(similarity=0.9), None)
+    assert fast_scan == ["fingerprint"]
+
+
+def test_without_an_artlens_vector_the_fast_path_is_never_asked(fast_scan, monkeypatch):
+    monkeypatch.setattr(search, "_embedded", lambda image, settings, client: None)
+    monkeypatch.setattr(search, "_fast", lambda vector, client: pytest.fail("fast path asked without a vector"))
+    with pytest.raises(pytest.fail.Exception, match="full"):
+        search.search(b"x", SimpleNamespace(fast_path=True), None, None)
+    assert fast_scan == ["fingerprint"]
