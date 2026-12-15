@@ -1,0 +1,43 @@
+# Runs infra/instabox/backup.sh <command> (#28): artlens-backup@backup nightly and
+# artlens-backup@verify monthly, started by artlens-backup.timer and artlens-backup-verify.timer.
+# docs/instabox.md installs it, filling in @USER@ (the login user), @DIR@ (the repo checkout) and
+# @HOME@. The B2 key and restic password stay in @HOME@/.config/artlens-backup.env (mode 600),
+# which backup.sh reads and checks itself (no EnvironmentFile=, so a timer run and a manual run
+# read it the same way); none belong in this file.
+
+[Unit]
+Description=ArtLens backup: %i
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=@USER@
+WorkingDirectory=@DIR@
+Environment=HOME=@HOME@
+ExecStart=@DIR@/infra/instabox/backup.sh %i
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=3h
+
+# Hardening. The script talks to Docker through its socket, so the file system stays writable
+# where Docker and restic need it; everything else that can be shut is. No PrivateTmp: the lock
+# in /var/tmp/artlens-backup must be shared with manual runs. Membership of the docker group is
+# root-equivalent anyway, so this limits mistakes more than attackers.
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+SystemCallArchitectures=native
+LockPersonality=yes
+CapabilityBoundingSet=
+UMask=0077

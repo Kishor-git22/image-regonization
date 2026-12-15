@@ -1,0 +1,291 @@
+#!/usr/bin/env bash
+# Test infra/instabox/backup.sh and its systemd units (#28), with docker, curl, restic and
+# systemctl stubbed: a fake Postgres and Qdrant answer, and restic "stores" into a local folder.
+# Run: bash infra/tests/test_backup.sh
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")/.." && pwd)"
+script="$here/instabox/backup.sh"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+failures=0
+fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
+
+QDRANT_SECRET=qdrant-secret-value-1234
+RESTIC_SECRET=restic-secret-value-5678
+B2_SECRET=b2-secret-value-9012
+PING_ID=fake-ping-id
+
+mkdir -p "$work/bin" "$work/repo"
+cat > "$work/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+# Fake docker: compose exec / exec run the given "sh -c" script against a fake Postgres.
+echo "docker $*" >> "$W/calls"
+cmd="${*: -1}"
+case "$*" in
+  *" ps -q "*) echo cid ;;
+  "inspect "*) echo sha256:image ;;
+  "run "*) echo container-id ;;
+  "port "*) echo 127.0.0.1:55555 ;;
+  "rm "*|"network "*) ;;
+  *) case "$cmd" in
+       *pg_dumpall*) echo "-- globals" ;;
+       *"cat /tmp/artlens-backup.dump"*) [ -f "$W/pg_dump_empty" ] || echo "DUMP" ;;
+       *"pg_dump -U"*) echo "LIVE-DUMP" ;;
+       *'echo "$POSTGRES_USER"'*) echo artlens ;;
+       *'echo "$POSTGRES_DB"'*) echo artlens ;;
+       *"psql -X -q -At"*) sql=$(cat)
+                            if [[ $sql == *pg_export_snapshot* ]]; then
+                              [[ $sql == *'--snapshot="$SNAP"'* ]] || echo "dump not in the snapshot" >&2
+                              cat "$W/pg_live"
+                            elif [[ "$*" == *" exec -i "* ]]; then cat "$W/pg_verify"; else cat "$W/pg_live"; fi ;;
+       *"psql -X -q -U"*|*pg_restore*) cat >/dev/null ;;
+       *pg_isready*) ;;
+     esac ;;
+esac
+EOF
+cat > "$work/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+# Fake Qdrant API (live on 6333, the throwaway copy on 55555) and ping monitor (-K config).
+echo "curl $*" >> "$W/calls"
+method=GET; out=""; url=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -X) method=$2; shift ;;
+    -o) out=$2; shift ;;
+    -K) cat "$2" >> "$W/pings"; exit 0 ;;
+    -H|-d|-F|-m|--retry) shift ;;
+    http*) url=$1 ;;
+  esac
+  shift
+done
+side=live; [[ $url == *:55555* ]] && side=verify
+count() { # pops the next value from count_seq_<side>_<name> if there is one
+  local seq="$W/count_seq_${side}_$1"
+  if [ -s "$seq" ]; then head -n 1 "$seq"; sed -i.bak 1d "$seq"; else cat "$W/count_${side}_$1"; fi
+}
+case "$method $url" in
+  "GET "*/collections) cat "$W/collections" ;;
+  "POST "*/points/count) n=${url%/points/count}; n=${n##*/}; echo "{\"result\":{\"count\":$(count "$n")}}" ;;
+  "POST "*/snapshots/upload*) echo '{}' ;;
+  "POST "*/snapshots?wait=true) n=${url%/snapshots*}; n=${n##*/}; echo "{\"result\":{\"name\":\"$n-1-2026.snapshot\"}}" ;;
+  "GET "*/snapshots/*) [ ! -f "$W/download_fails" ] || exit 22; echo SNAP > "$out" ;;
+  "DELETE "*) echo '{}' ;;
+  "GET "*/aliases) echo '{"result":{"aliases":[]}}' ;;
+  *) echo "unexpected curl $method $url" >&2; exit 22 ;;
+esac
+EOF
+cat > "$work/bin/restic" <<'EOF'
+#!/usr/bin/env bash
+echo "restic $*" >> "$W/calls"
+case "$1" in
+  cat) [ -f "$W/repo/config" ] ;;
+  init) touch "$W/repo/config" ;;
+  backup) [ ! -f "$W/restic_backup_fails" ] || exit 1
+          [ ! -f "$W/hold" ] || sleep 3
+          rm -rf "$W/repo/current"; cp -R "${*: -1}" "$W/repo/current" ;;
+  restore) target=${*: -1}; mkdir -p "$target/var/tmp/x"; cp -R "$W/repo/current" "$target/var/tmp/x/current" ;;
+  stats) echo '{"total_size": 1048576}' ;;
+  snapshots) echo "[{\"time\": \"$(cat "$W/snapshot_time")\"}]" ;;
+  forget|check) ;;
+esac
+EOF
+cat > "$work/bin/systemctl" <<'EOF'
+#!/usr/bin/env bash
+echo "systemctl $*" >> "$W/calls"
+[ -f "$W/api_active" ]
+EOF
+chmod +x "$work/bin/"*
+
+setup() {
+  rm -rf "$work/checkout" "$work/stage" "$work/repo/current" "$work/pings"
+  rm -f "$work"/count_seq_* "$work/restic_backup_fails" "$work/download_fails" "$work/pg_dump_empty" "$work/api_active" "$work/hold"
+  : > "$work/calls"
+  touch "$work/repo/config"
+  mkdir -p "$work/checkout/infra" "$work/home/.config"
+  mkdir -m 700 "$work/stage"
+  printf 'QDRANT_API_KEY="%s"\nQDRANT_PORT=6333\n' "$QDRANT_SECRET" > "$work/checkout/.env"
+  printf 'RESTIC_REPOSITORY=b2:bucket:artlens\nRESTIC_PASSWORD=%s\nB2_ACCOUNT_ID=id123\nB2_ACCOUNT_KEY=%s\nBACKUP_PING_URL=https://hc.example/%s\n' \
+    "$RESTIC_SECRET" "$B2_SECRET" "$PING_ID" > "$work/home/.config/artlens-backup.env"
+  chmod 600 "$work/home/.config/artlens-backup.env"
+  echo '{"result":{"collections":[{"name":"artworks"},{"name":"artwork_crops_abc"}]}}' > "$work/collections"
+  printf 'public.galleries 3\npublic.users 5\n' | tee "$work/pg_live" > "$work/pg_verify"
+  for side in live verify; do echo 10 > "$work/count_${side}_artworks"; echo 140 > "$work/count_${side}_artwork_crops_abc"; done
+  date -u +%Y-%m-%dT%H:%M:%S.123456789Z > "$work/snapshot_time"
+}
+
+run() { # command, then extra VAR=value settings
+  local cmd=$1; shift
+  (cd "$work" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/home" W="$work" \
+    ARTLENS_DIR="$work/checkout" STAGING_DIR="$work/stage" MIN_FREE_MB=1 WAIT_SECONDS=0 ATTEMPTS=2 \
+    "$@" bash "$script" "$cmd") > "$work/out" 2>&1 < "${STDIN:-/dev/null}"
+}
+
+# 1. backup: Postgres and every collection go to restic, then the retention prunes.
+setup
+if run backup; then
+  grep -q "pg_dumpall" "$work/calls" || fail "backup: no globals dump"
+  for c in artworks artwork_crops_abc; do
+    grep -q "X DELETE http://127.0.0.1:6333/collections/$c/snapshots/$c-1-2026.snapshot" "$work/calls" \
+      || fail "backup: $c snapshot not removed from Qdrant"
+    [ -f "$work/repo/current/qdrant/$c.snapshot" ] || fail "backup: $c snapshot not saved"
+  done
+  manifest=$(cat "$work/repo/current/manifest.txt" 2>/dev/null || true)
+  [[ $manifest == *"qdrant artworks 10"* && $manifest == *"pg public.users 5"* && $manifest == *"meta postgres_db artlens"* ]] \
+    || fail "backup: manifest is $manifest"
+  [ "$(cat "$work/repo/current/postgres.dump" 2>/dev/null)" = DUMP ] || fail "backup: postgres.dump not saved"
+  grep -q -- "restic forget --host artlens --tag artlens-nightly --keep-daily 7 --keep-weekly 4 --prune" "$work/calls" \
+    || fail "backup: retention not applied"
+  [ "$(grep -n '^restic backup' "$work/calls" | cut -d: -f1)" -lt "$(grep -n '^restic forget' "$work/calls" | cut -d: -f1)" ] \
+    || fail "backup: pruned before saving"
+  [ ! -e "$work/stage/current" ] && [ ! -e "$work/stage/backup-header" ] \
+    || fail "backup: local copies left behind"
+  [ "$(cat "$work/pings" 2>/dev/null)" = "url = \"https://hc.example/$PING_ID\"" ] || fail "backup: success ping is $(cat "$work/pings" 2>/dev/null)"
+else
+  fail "backup: failed: $(cat "$work/out")"
+fi
+grep -q "dump not in the snapshot" "$work/out" && fail "backup: pg_dump not run in the counts' snapshot"
+
+# 2. No secret on any command line or in the log (the .env value is quoted: quotes are removed).
+for s in "$QDRANT_SECRET" "$RESTIC_SECRET" "$B2_SECRET" "$PING_ID"; do
+  ! grep -q "$s" "$work/calls" "$work/out" || fail "secrets: a secret appeared in a command or the log"
+done
+grep -q "^api-key: \"" "$work/stage/"* 2>/dev/null && fail "secrets: quotes kept in the API key"
+
+# 3. A failed upload still deletes the local copies, pings /fail, and doesn't prune.
+setup; touch "$work/restic_backup_fails"
+if run backup; then fail "upload failure: backup reported success"; fi
+[ ! -e "$work/stage/current" ] || fail "upload failure: local copies left behind"
+grep -q "^restic forget" "$work/calls" && fail "upload failure: pruned after a failed save"
+grep -q "/fail\"$" "$work/pings" 2>/dev/null || fail "upload failure: no failure ping"
+
+# 4. A failed download still deletes the snapshot from Qdrant's storage.
+setup; touch "$work/download_fails"
+if run backup; then fail "download failure: backup reported success"; fi
+grep -q "X DELETE http://127.0.0.1:6333/collections/artworks/snapshots/artworks-1-2026.snapshot" "$work/calls" \
+  || fail "download failure: snapshot left in Qdrant"
+
+# 5. A collection that changes during its snapshot is snapshotted again; one that never settles fails.
+setup; printf '140\n141\n141\n141\n' > "$work/count_seq_live_artwork_crops_abc"
+run backup || fail "retry: failed: $(cat "$work/out")"
+[ "$(grep -c "X POST http://127.0.0.1:6333/collections/artwork_crops_abc/snapshots?wait=true" "$work/calls")" = 2 ] \
+  || fail "retry: not snapshotted twice"
+grep -q "qdrant artwork_crops_abc 141" "$work/repo/current/manifest.txt" || fail "retry: manifest has the wrong count"
+setup; printf '1\n2\n3\n4\n5\n6\n' > "$work/count_seq_live_artworks"
+if run backup; then fail "never settles: backup ran"; fi
+grep -q "kept changing" "$work/out" || fail "never settles: message is $(cat "$work/out")"
+
+# 6. Missing or exposed settings stop it before anything is read.
+setup; sed -i.bak '/RESTIC_PASSWORD/d' "$work/home/.config/artlens-backup.env"
+if run backup; then fail "missing password: backup ran"; fi
+grep -q "RESTIC_PASSWORD is not set" "$work/out" || fail "missing password: message is $(cat "$work/out")"
+grep -q "^docker" "$work/calls" && fail "missing password: touched the databases"
+setup; chmod 644 "$work/home/.config/artlens-backup.env"
+if run backup; then fail "readable env file: backup ran"; fi
+grep -q "readable by you alone" "$work/out" || fail "readable env file: message is $(cat "$work/out")"
+
+# 7. No repository (or a wrong password): it refuses rather than creating one.
+setup; rm -f "$work/repo/config"
+if run backup; then fail "no repository: backup ran"; fi
+grep -q "backup.sh init" "$work/out" || fail "no repository: message is $(cat "$work/out")"
+run init || fail "init: failed"
+[ -f "$work/repo/config" ] || fail "init: no repository made"
+
+# 8. Odd names, empty Qdrant, an empty dump and too little disk are refused.
+setup; echo '{"result":{"collections":[{"name":"../etc"}]}}' > "$work/collections"
+if run backup; then fail "bad name: backup ran"; fi
+grep -q "unexpected name" "$work/out" || fail "bad name: message is $(cat "$work/out")"
+setup; echo '{"result":{"collections":[]}}' > "$work/collections"
+if run backup; then fail "empty qdrant: backup ran"; fi
+setup; touch "$work/pg_dump_empty"
+if run backup; then fail "empty dump: backup ran"; fi
+setup
+if run backup MIN_FREE_MB=999999999; then fail "low disk: backup ran"; fi
+grep -q "MB free" "$work/out" || fail "low disk: message is $(cat "$work/out")"
+
+# 9. One run at a time (flock); the lock goes with the process that held it.
+setup
+python3 -c 'import fcntl, sys, time; f = open(sys.argv[1], "a"); fcntl.flock(f, fcntl.LOCK_EX); open(sys.argv[2], "w").close(); time.sleep(30)' \
+  "$work/stage/lock" "$work/locked" & holder=$!
+for _ in $(seq 50); do [ -f "$work/locked" ] && break; sleep 0.1; done
+if run backup; then fail "lock: ran beside an active run"; fi
+grep -q "another backup run is active" "$work/out" || fail "lock: message is $(cat "$work/out")"
+kill "$holder"; wait "$holder" 2>/dev/null || true; rm -f "$work/locked"
+run backup || fail "lock: not free after the holder ended: $(cat "$work/out")"
+
+# 9b. The staging folder must be a private folder of ours: not open to others, not a symlink.
+setup; chmod 755 "$work/stage"
+if run backup; then fail "open staging: backup ran"; fi
+grep -q "must be a folder of yours with mode 700" "$work/out" || fail "open staging: message is $(cat "$work/out")"
+setup; rm -rf "$work/stage"; mkdir -m 700 "$work/elsewhere"; ln -s "$work/elsewhere" "$work/stage"
+if run backup; then fail "symlink staging: backup ran"; fi
+rm -rf "$work/stage" "$work/elsewhere"
+
+# 9c. A ping URL that could inject curl options, or a Qdrant key with a line break, is refused.
+setup; sed -i.bak 's#^BACKUP_PING_URL=.*#BACKUP_PING_URL=https://hc.example/x" output = "/tmp/pwn#' "$work/home/.config/artlens-backup.env"
+if run backup; then fail "bad ping url: backup ran"; fi
+grep -q "plain https:// URL" "$work/out" || fail "bad ping url: message is $(cat "$work/out")"
+setup; printf 'QDRANT_API_KEY=abc def\n' > "$work/checkout/.env"
+if run backup; then fail "bad qdrant key: backup ran"; fi
+grep -q "spaces or line breaks" "$work/out" || fail "bad qdrant key: message is $(cat "$work/out")"
+
+# 10. verify: restores into throwaway containers, matches counts, removes them and their volumes.
+setup; run backup || fail "verify setup: backup failed"
+: > "$work/calls"; rm -f "$work/pings"
+if run verify; then
+  grep -q "verify passed: 2 tables and 2 collections match" "$work/out" || fail "verify: output is $(cat "$work/out")"
+  grep -q -- "--network none" "$work/calls" || fail "verify: throwaway Postgres has a network"
+  grep -q -- "--network artlens-verify-[0-9]* -p 127.0.0.1::6333 --memory 3g --pids-limit 512 --cap-drop ALL" "$work/calls" \
+    || fail "verify: throwaway Qdrant not locked down"
+  grep -q -- "--network none --memory 1g --pids-limit 256 --cap-drop ALL" "$work/calls" || fail "verify: throwaway Postgres not capped"
+  grep -q "^docker network rm artlens-verify-" "$work/calls" || fail "verify: network not removed"
+  grep -q "^docker rm -fv artlens-verify-pg-" "$work/calls" || fail "verify: containers or volumes not removed"
+  grep -q "^restic check --read-data-subset 5%" "$work/calls" || fail "verify: no restic check"
+  grep -q "compose.* exec -T" "$work/calls" && fail "verify: touched the live databases"
+  [ ! -e "$work/stage/restore" ] || fail "verify: restored files left behind"
+  grep -q "^url = \"https://hc.example/$PING_ID\"$" "$work/pings" 2>/dev/null || fail "verify: no success ping"
+else
+  fail "verify: failed: $(cat "$work/out")"
+fi
+echo 9 > "$work/count_verify_artworks"
+if run verify; then fail "verify: passed with a missing point"; fi
+grep -q "verify FAILED" "$work/out" || fail "verify mismatch: message is $(cat "$work/out")"
+grep -q "^docker rm -fv artlens-verify-pg-" "$work/calls" || fail "verify mismatch: containers not removed"
+setup; run backup || fail "stale setup: backup failed"
+echo "2020-01-01T00:00:00Z" > "$work/snapshot_time"
+if run verify; then fail "stale backup: verify passed"; fi
+grep -q "hours old" "$work/out" || fail "stale backup: message is $(cat "$work/out")"
+
+# 11. restore: refuses while the API runs, or without the exact confirmation; with it, keeps a
+#     copy of the live database and loads the backup in one transaction.
+setup; run backup || fail "restore setup: backup failed"
+: > "$work/calls"; echo "restore artlens" > "$work/answer"; touch "$work/api_active"
+if STDIN="$work/answer" run restore; then fail "restore: ran while the API was up"; fi
+grep -q "is running; stop it first" "$work/out" || fail "restore with API up: message is $(cat "$work/out")"
+rm -f "$work/api_active"
+if STDIN="$work/answer" run restore SYSTEMCTL=no-such-systemctl; then fail "restore: ran without a way to check the API"; fi
+grep -q "ALLOW_NO_SYSTEMCTL" "$work/out" || fail "restore without systemctl: message is $(cat "$work/out")"
+echo yes > "$work/answer"
+if STDIN="$work/answer" run restore; then fail "restore: ran without confirmation"; fi
+grep -qE "^restic restore|pg_restore" "$work/calls" && fail "restore: changed something without confirmation"
+echo "restore artlens" > "$work/answer"
+if STDIN="$work/answer" run restore; then
+  grep -q "pg_restore .*--single-transaction" "$work/calls" || fail "restore: Postgres not restored in one transaction"
+  grep -q "X POST -F snapshot=@.*artworks.snapshot http://127.0.0.1:6333/collections/artworks/snapshots/upload" "$work/calls" \
+    || fail "restore: Qdrant not restored"
+  ls "$work/stage"/pre-restore-*.dump >/dev/null 2>&1 || fail "restore: no copy of the live database kept"
+else
+  fail "restore: failed: $(cat "$work/out")"
+fi
+
+# 12. The units: placeholders filled at install, secrets from the env file only, timers point right.
+unit="$here/instabox/artlens-backup@.service"
+grep -q "^EnvironmentFile=" "$unit" && fail "unit: EnvironmentFile parses the secrets differently from backup.sh"
+grep -q "^ExecStart=@DIR@/infra/instabox/backup.sh %i$" "$unit" || fail "unit: ExecStart"
+grep -qE "^(Environment=.*(PASSWORD|KEY)|.*b2:)" "$unit" && fail "unit: a secret in the unit"
+grep -q "^Unit=artlens-backup@backup.service$" "$here/instabox/artlens-backup.timer" || fail "timer: backup unit"
+grep -q "^Persistent=true$" "$here/instabox/artlens-backup.timer" || fail "timer: not persistent"
+grep -q "^Unit=artlens-backup@verify.service$" "$here/instabox/artlens-backup-verify.timer" || fail "verify timer: unit"
+
+if [ "$failures" -gt 0 ]; then echo "$failures failure(s)"; exit 1; fi
+echo "backup: all checks passed"

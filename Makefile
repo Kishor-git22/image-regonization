@@ -65,6 +65,7 @@ ci: ## Reproduce CI exactly. Run before every commit (needs `make up` and Docker
 	bash infra/tests/test_ci_slot.sh
 	bash infra/tests/test_runner_keepalive.sh
 	bash infra/tests/test_instabox.sh
+	bash infra/tests/test_backup.sh
 	bash infra/tests/test_android_apk.sh
 	bash infra/tests/test_ios_ipa.sh
 	uv run coverage combine -q

@@ -1,0 +1,13 @@
+# Monthly restore drill (#28): restores the newest backup into throwaway containers and checks
+# the counts. A failure shows in `systemctl status artlens-backup@verify`.
+
+[Unit]
+Description=Monthly ArtLens restore drill
+
+[Timer]
+OnCalendar=*-*-01 04:00:00 UTC
+Persistent=true
+Unit=artlens-backup@verify.service
+
+[Install]
+WantedBy=timers.target
