@@ -732,3 +732,7 @@ def test_without_kpi_neither_row_is_written(monkeypatch, tmp_path):
     speeds: list[dict] = []
     assert _run_main(monkeypatch, tmp_path, ["--synthetic", "1"], result=_timed_result(), speed_rows=speeds) == []
     assert speeds == []
+
+
+def test_the_artlens_stages_are_reported_in_the_order_a_scan_runs_them():
+    assert evaluation.STAGES[:4] == ("decode", "embed", "fast", "fingerprint")

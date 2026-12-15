@@ -129,6 +129,8 @@ def scans(
                 "status": _int(entry.get("status")),
                 "ms": _int(entry.get("ms")),
                 "stages": entry.get("stages") if entry.get("stages") not in (None, "-") else None,
+                # Which path answered (#269), e.g. artlens_fast; absent in lines logged before it.
+                "route": entry.get("route") if entry.get("route") not in (None, "-") else None,
                 "app": entry.get("app") if entry.get("app") != "unknown" else None,
                 "install": _install(entry.get("install")),
             }
@@ -146,15 +148,28 @@ def _percentile(values: list[int], share: float) -> int | None:
     return round(statistics.quantiles(values, n=100, method="inclusive")[round(share * 100) - 1])
 
 
+def _route_label(route: str | None) -> str | None:
+    """The path that answered, for counting (#269): the "nearest from ..." note is dropped, so
+    "vector, nearest from vector+light" counts as "vector". A retry that answered keeps its own
+    label (vector+light). None for lines logged before routes."""
+    if route in (None, "-"):
+        return None
+    return route.split(",")[0].strip() or None
+
+
 def calls(log: list[dict], window: str, now: datetime) -> list[dict]:
-    """Per kind of request (scan, image, other) in the window: calls, errors by reason, p50/p95 ms."""
+    """Per kind of request (scan, image, other) in the window: calls, errors by reason, p50/p95 ms,
+    and for scans how many each path answered (successful scans only: a failed one has no route)."""
     start = now - WINDOWS[window]
     kinds: dict[str, dict] = {}
     for entry in _requests(log):
         if entry["at"] < start:
             continue
-        kind = kinds.setdefault(_kind(entry), {"calls": 0, "errors": {}, "ms": []})
+        kind = kinds.setdefault(_kind(entry), {"calls": 0, "errors": {}, "ms": [], "routes": {}})
         kind["calls"] += 1
+        label = _route_label(entry.get("route"))
+        if label:
+            kind["routes"][label] = kind["routes"].get(label, 0) + 1
         if entry["event"] == "error":
             reason = entry.get("reason", "server error")
             kind["errors"][reason] = kind["errors"].get(reason, 0) + 1
@@ -169,6 +184,7 @@ def calls(log: list[dict], window: str, now: datetime) -> list[dict]:
             "errors_by_reason": dict(sorted(data["errors"].items())),
             "p50_ms": _percentile(data["ms"], 0.5),
             "p95_ms": _percentile(data["ms"], 0.95),
+            "routes": dict(sorted(data["routes"].items())),
         }
         for name, data in sorted(kinds.items())
     ]

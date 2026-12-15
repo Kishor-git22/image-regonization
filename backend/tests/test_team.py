@@ -46,7 +46,7 @@ def log(clients):
     (folder / "api.log.1").write_text(
         f'{_ago(now, days=3)} device=new install={INSTALL} model="iPhone 13" app=1.0.0 ip=192.168.68.105\n'
         f"{_ago(now, days=3)} event=scan result=match artwork=met:1 status=200 ms=300 stages=decode:9 "
-        f'install={INSTALL} model="iPhone 13" app=1.0.0 ip=192.168.68.105\n'
+        f'route=artlens_fast install={INSTALL} model="iPhone 13" app=1.0.0 ip=192.168.68.105\n'
     )
     (folder / "api.log").write_text(
         "not an activity line\n"
@@ -134,12 +134,14 @@ def test_team_answers_are_never_cached(client, member, log):
 def test_scans_are_newest_first_with_only_the_allowed_fields(client, member, log):
     scans = client.get("/v1/team/scans", headers=member).json()["scans"]
     assert [s["result"] for s in scans] == ["no_match", "error", "match"]
-    assert set(scans[0]) == {"at", "result", "artwork", "reason", "status", "ms", "stages", "app", "install"}
+    assert set(scans[0]) == {"at", "result", "artwork", "reason", "status", "ms", "stages", "route", "app", "install"}
     assert scans[1] | {"at": None} == {
         "at": None, "result": "error", "artwork": None, "reason": "photo too large", "status": 413,
-        "ms": 4, "stages": None, "app": "1.1.0", "install": "3f2a9c1e",
+        "ms": 4, "stages": None, "route": None, "app": "1.1.0", "install": "3f2a9c1e",
     }  # fmt: skip
     assert scans[2]["artwork"] == "met:1" and scans[2]["stages"] == "decode:9"
+    assert scans[2]["route"] == "artlens_fast"  # which path answered (#269)
+    assert scans[0]["route"] is None  # a line logged before routes were recorded
     assert scans[0]["install"] is None  # "unknown" is not shown as an install
 
 
@@ -199,11 +201,33 @@ def test_calls_per_kind_with_errors_and_times(client, member, log):
     by_kind = {row["endpoint"]: row for row in body["calls"]}
     assert by_kind["scan"] == {
         "endpoint": "scan", "calls": 2, "errors": 1, "errors_by_reason": {"photo too large": 1},
-        "p50_ms": 252, "p95_ms": 475,
+        "p50_ms": 252, "p95_ms": 475, "routes": {},
     }  # fmt: skip
     assert by_kind["image"]["calls"] == 1 and by_kind["image"]["p50_ms"] == 20
     week = {row["endpoint"]: row for row in client.get("/v1/team/calls?window=7d", headers=member).json()["calls"]}
     assert week["scan"]["calls"] == 3  # the backup log counts too
+    assert week["scan"]["routes"] == {"artlens_fast": 1}  # lines from before routes count no path
+
+
+def test_a_route_with_a_comma_and_spaces_reads_back_whole():
+    line = (
+        '2026-12-15 10:00:00 event=scan result=no_match status=200 ms=9 route="vector, nearest from vector+light" app=1'
+    )
+    assert team.parse(line)["route"] == "vector, nearest from vector+light"
+
+
+def test_each_path_is_counted_under_one_label_with_zero_fast_answers():
+    now = datetime.now()
+    at = _ago(now, minutes=5)
+    log = [
+        team.parse(f"{at} event=scan result=match status=200 ms=90 route=vector"),
+        team.parse(f'{at} event=scan result=no_match status=200 ms=900 route="vector, nearest from vector+light"'),
+        team.parse(f"{at} event=scan result=match status=200 ms=400 route=vector+light"),
+        team.parse(f"{at} event=error reason=busy path=scan status=503 ms=4"),
+    ]
+    (scan,) = team.calls(log, "24h", now)
+    assert scan["calls"] == 4
+    assert scan["routes"] == {"vector": 2, "vector+light": 1}  # no artlens_fast key: zero fast answers
 
 
 def test_calls_refuse_an_unknown_window(client, member):
