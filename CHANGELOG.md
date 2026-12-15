@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.48.2](https://github.com/Kishor-git22/image-regonization/compare/v1.48.1...v1.48.2) (2026-12-15)
+
+
+### Maintenance
+
+* check Node offers X25519MLKEM768 by default via a local TLS handshake ([ce5170c](https://github.com/Kishor-git22/image-regonization/commit/ce5170c0226111f8b71ded4ea93738583b570d05))
+* **kpi:** update the KPI report ([15a1364](https://github.com/Kishor-git22/image-regonization/commit/15a13649520c6b9cdcd357018b0dec8bddc452f1))
+* **kpi:** update the KPI report ([c9cd4c1](https://github.com/Kishor-git22/image-regonization/commit/c9cd4c129f3c0cbfc081a4f73da56d01cbea19af))
+* move CI and local dev to Node 26 LTS with a post-quantum crypto check ([ade5070](https://github.com/Kishor-git22/image-regonization/commit/ade50702a96271900cbd10b76648fd818eaa4828))
+* move CI and local dev to Node 26 LTS with a post-quantum crypto check ([b66b10e](https://github.com/Kishor-git22/image-regonization/commit/b66b10e8c502ad32c4ca8837d9e0928c2de05815)), closes [#257](https://github.com/Kishor-git22/image-regonization/issues/257)
+
 ## [1.48.1](https://github.com/Kishor-git22/image-regonization/compare/v1.48.0...v1.48.1) (2026-12-15)
 
 
