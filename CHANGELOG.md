@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.48.0](https://github.com/Kishor-git22/image-regonization/compare/v1.47.2...v1.48.0) (2026-12-15)
+
+
+### Features
+
+* **matcher:** ArtLens-1 answers alone when it is sure ([#269](https://github.com/Kishor-git22/image-regonization/issues/269)) ([8f2fccd](https://github.com/Kishor-git22/image-regonization/commit/8f2fccd493ed9ef3c6090248011e4bae09170708))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([5d8cc57](https://github.com/Kishor-git22/image-regonization/commit/5d8cc57731750e8323aa14957c13e77d32cf614d))
+* **kpi:** update the KPI report ([eab85be](https://github.com/Kishor-git22/image-regonization/commit/eab85beb2b0e4059f0c31c7074851017ab30c4c6))
+
 ## [1.47.2](https://github.com/Kishor-git22/image-regonization/compare/v1.47.1...v1.47.2) (2026-12-15)
 
 
