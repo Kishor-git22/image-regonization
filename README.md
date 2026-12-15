@@ -73,6 +73,7 @@ The mobile app and website need Node 26 LTS, the version in [.nvmrc](.nvmrc) (`f
 | Docker services, ports and settings | [infra/README.md](infra/README.md) |
 | CI, security checks, releases and deploy | [docs/ci-cd.md](docs/ci-cd.md) |
 | Running it online on a free InstaBox machine | [docs/instabox.md](docs/instabox.md) |
+| Cryptography and post-quantum status | [docs/crypto.md](docs/crypto.md) |
 | Architecture, data model, image sources | [docs/architecture.md](docs/architecture.md) |
 | The plan and roadmap | [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) |
 | CI helper scripts | [.github/scripts/README.md](.github/scripts/README.md) |
