@@ -62,8 +62,10 @@ Caddy 2.10.2 on a Mac with `tls internal` and no TLS settings, 15 Dec 2026. Cadd
 | TLS 1.2 only | ✅ | ❌ no shared version |
 | P-384 only | ❌ not in Caddy's default groups | ❌ |
 
-- **Keep TLS 1.2 on.** The app supports Android 7 and up (`minSdk` 24), and Android turns on TLS 1.3 only from Android 10. Turning TLS 1.2 off needs a minimum of Android 10 first.
-- **P-384:** no ArtLens client offers P-384 alone. If one ever does, add it with `tls { curves x25519mlkem768 x25519 secp256r1 secp384r1 }`.
+**Not yet measured on phones.** The table covers the browser, CI and script clients only. The ArtLens app was not tested on a real iPhone or Android device, or an emulator. The two points below are expectations from the platforms' documented TLS support, not test results.
+
+- **Keep TLS 1.2 on (expected, not measured).** The app supports Android 7 and up (`minSdk` 24), and Android turns on TLS 1.3 only from Android 10. Turning TLS 1.2 off needs a minimum of Android 10 first. The TLS 1.2 criterion in #233 stays open until the app is tested on one iPhone and one Android 7–9 device (or emulator) against this setup.
+- **P-384 (expected, not measured on phones):** none of the clients in the table offers P-384 alone, and the iOS and Android TLS stacks also offer X25519 or P-256. If a client ever offers only P-384, add it with `tls { curves x25519mlkem768 x25519 secp256r1 secp384r1 }`.
 - **Rate limits:** once Caddy terminates TLS itself, it sees each phone's own address. Update the trusted-proxy setting from [instabox.md](instabox.md) step 7 on that host.
 
 ## Phones
