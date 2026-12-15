@@ -10,7 +10,7 @@ dependencies = [
     "pydantic-settings>=2.16.4",
     "opencv-python-headless>=5.1.0.95",
     "numpy>=2.1",
-    "qdrant-client>=1.15",
+    "qdrant-client>=1.20.1",
     "onnxruntime>=1.32",
 ]
 
