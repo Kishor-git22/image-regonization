@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.49.0](https://github.com/Kishor-git22/image-regonization/compare/v1.48.4...v1.49.0) (2026-12-16)
+
+
+### Features
+
+* fail the monthly drill when backups near B2's free 10 GB; document size and caps ([8f79bc1](https://github.com/Kishor-git22/image-regonization/commit/8f79bc147c94f6a644188ddfb8c1538e72d18e7c))
+* nightly encrypted Postgres and Qdrant backups to B2 with a monthly restore drill ([04ff675](https://github.com/Kishor-git22/image-regonization/commit/04ff675c5de51e20eaf7f739d297653a6342079a))
+* nightly encrypted Postgres and Qdrant backups to B2 with a monthly restore drill ([4a66539](https://github.com/Kishor-git22/image-regonization/commit/4a66539ed4f5c874ab3a910aeadeca66791d348b)), closes [#28](https://github.com/Kishor-git22/image-regonization/issues/28)
+* use B2's S3-compatible API for restic and drop the Object Lock advice ([cf0b3fb](https://github.com/Kishor-git22/image-regonization/commit/cf0b3fbaf4347dd3c3a421cb47f68c206767bab9))
+
+
+### Documentation
+
+* use the measured first-backup size in the install step ([9317364](https://github.com/Kishor-git22/image-regonization/commit/9317364b2fb50c38e171fc33345489e54d23bc20))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([5999c9f](https://github.com/Kishor-git22/image-regonization/commit/5999c9f3f34f9b78ae540723f0ce9fb33a3f2fa7))
+* **kpi:** update the KPI report ([c03198d](https://github.com/Kishor-git22/image-regonization/commit/c03198d6fede8824f2c0fd6c1768b7552caec6c7))
+
 ## [1.48.4](https://github.com/Kishor-git22/image-regonization/compare/v1.48.3...v1.48.4) (2026-12-15)
 
 
