@@ -1,0 +1,14 @@
+# Nightly backup of Postgres and Qdrant to B2 (#28). Persistent: a run missed while the
+# machine was off happens when it starts again.
+
+[Unit]
+Description=Nightly ArtLens backup
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 UTC
+RandomizedDelaySec=15m
+Persistent=true
+Unit=artlens-backup@backup.service
+
+[Install]
+WantedBy=timers.target

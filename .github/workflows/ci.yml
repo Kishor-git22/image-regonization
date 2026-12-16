@@ -281,6 +281,7 @@ jobs:
           uv run pytest .github/scripts -q
           bash infra/tests/test_ci_slot.sh
           bash infra/tests/test_instabox.sh
+          bash infra/tests/test_backup.sh
           bash infra/tests/test_android_apk.sh
           bash infra/tests/test_ios_ipa.sh
 

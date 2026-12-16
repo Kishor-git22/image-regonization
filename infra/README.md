@@ -39,7 +39,7 @@ Start the Docker runtime first (`colima start`, or `brew services start colima` 
 
 ## Planned
 
-Caddy for HTTPS, launchd to auto-start the API, Tailscale for phones away from home, nightly backups. Not built yet.
+Nothing. The API runs on an InstaBox machine ([docs/instabox.md](../docs/instabox.md)): systemd starts it, Caddy fronts it, InstaBox gives it a public HTTPS address (so no launchd or Tailscale), and nightly backups go to Backblaze B2 (#28).
 
 ## Self-hosted runners restart themselves
 

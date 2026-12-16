@@ -313,6 +313,82 @@ instabox start artlens
 
 The snapshot holds `.env`, the data and the GitHub token from step 2, so never share it or make a machine from it for anyone else. The free plan keeps 5. If a snapshot might have leaked, revoke the token on GitHub and change every value in `.env`.
 
+## 13. Nightly backups (#28)
+
+Snapshots stay with InstaBox, so losing the machine or the account loses them too. Every night, [`infra/instabox/backup.sh`](../infra/instabox/backup.sh):
+
+1. dumps Postgres (roles and the database);
+2. snapshots every Qdrant collection;
+3. sends both to [Backblaze B2](https://www.backblaze.com/cloud-storage) (free up to 10 GB) with [restic](https://restic.net).
+
+restic encrypts on the box, so B2 only stores ciphertext, and it stores only what changed since the last night. It keeps 7 daily and 4 weekly backups. The API keeps running: Postgres is dumped and counted inside one database snapshot, and a Qdrant collection that changes during its snapshot is snapshotted again. On the 1st of each month, a restore drill restores the newest backup into throwaway containers and checks every table's row count and every collection's point count against the backup. It fails if the newest backup is more than 36 hours old. The live databases are never touched by the drill.
+
+**Size and the free 10 GB.** Measured on the Mac's copy of the data: the first backup is about 700 MB (restic compresses it). After that, a night adds only what changed: a few MB on a normal day. Rebuilding a whole Qdrant collection (the crop index, for example) adds up to its size again, and that stays for 4 weeks of weeklies plus 30 days of kept prior versions (longer with Object Lock). Expect about 1–2 GB normally, and up to about 5 GB after a couple of rebuilds in one month. The monthly drill fails, and pings `/fail`, when the repository passes 8 GB (`MAX_REPO_MB`). If B2's cap is reached anyway, uploads fail, so the nightly backup fails and pings `/fail`; the backups already stored stay readable. To free room: `restic forget --keep-daily 3 --keep-weekly 2 --prune`, after the 30-day versions expire.
+
+Disk: the work folder is `/var/tmp/artlens-backup` (on the root disk, with Docker). It must be yours with mode 700: the script makes it so, and refuses one made by anyone else. A backup needs about twice its size free there, and the drill about three times. Both check first and stop if there isn't enough.
+
+`data/` (images and keypoints) isn't backed up: it can be downloaded and built again.
+
+**Backblaze (browser):**
+1. Create a **private** bucket, for example `artlens-backup-<something random>`, in the region closest to the box (EU Central for InstaBox). Turn default encryption on and **Object Lock off**: locked files can't be deleted, so restic's nightly prune would fail. Note the bucket's **Endpoint** (for example `s3.eu-central-003.backblazeb2.com`).
+2. In its lifecycle settings, choose **Keep prior versions for 30 days**. Then a deleted or overwritten backup can still be recovered for 30 days, even if the box is broken into.
+3. Under Application Keys, add a key **allowed to access this bucket only**, with read and write. It must not be able to manage keys or other buckets (a bucket-only key can't). restic needs delete too, to prune old backups, so anyone who takes over the box can delete backups with it: the 30-day setting in step 2 is what lets you get them back.
+4. The key ID and key are shown once: put them straight into your password manager, and nowhere else (not a chat, ticket or file in git). If one is ever exposed, delete the key in Backblaze and make a new one.
+5. Under **Caps & Alerts**, set the daily storage cap to the free amount ($0) and turn on its email alerts, so going over the free tier stops uploads instead of charging you.
+
+**Box:** write the settings into a file only you can read. Type the values in the editor, never on the command line, where they'd stay in the shell history:
+```bash
+install -m 600 /dev/null ~/.config/artlens-backup.env
+nano ~/.config/artlens-backup.env
+```
+```
+RESTIC_REPOSITORY=s3:<endpoint>/<bucket name>/artlens
+RESTIC_PASSWORD=<new: openssl rand -hex 32>
+AWS_ACCESS_KEY_ID=<key ID>
+AWS_SECRET_ACCESS_KEY=<key>
+AWS_DEFAULT_REGION=<the region in the endpoint, e.g. eu-central-003>
+BACKUP_PING_URL=<optional: a free healthchecks.io check URL>
+```
+
+This uses B2's S3-compatible API, which restic's own guide recommends for B2 over its native `b2:` backend. Write values without quotes. `BACKUP_PING_URL` is optional but recommended: the backup and the drill ping it when they finish, and ping `<url>/fail` when they fail, so [healthchecks.io](https://healthchecks.io) (free) emails you when a night fails or never runs. Set its period to 1 day and its grace to a few hours.
+
+**Save `RESTIC_PASSWORD` in your password manager now.** Without it the backups can't be read, by anyone. Nobody can reset it. Keep it out of `.env` and out of every snapshot you share.
+
+Install restic and the timers, then make the repository and the first backup, and run the drill once:
+```bash
+cd /data/home/artlens
+sudo apt-get install -y restic
+(
+  set -e
+  case "$PWD$(whoami)$HOME" in *[!A-Za-z0-9/._-]*) echo "unexpected characters in the path or user name"; exit 1 ;; esac
+  sed "s#@USER@#$(whoami)#g; s#@DIR@#$PWD#g; s#@HOME@#$HOME#g" infra/instabox/artlens-backup@.service \
+    | sudo tee /etc/systemd/system/artlens-backup@.service >/dev/null
+  sudo cp infra/instabox/artlens-backup.timer infra/instabox/artlens-backup-verify.timer /etc/systemd/system/
+  sudo systemctl daemon-reload
+)
+bash infra/instabox/backup.sh init
+sudo systemctl start artlens-backup@backup      # the first backup: about 700 MB stored in B2
+sudo systemctl start artlens-backup@verify      # the restore drill: ends with "verify passed"
+sudo journalctl -u artlens-backup@backup -u artlens-backup@verify --since today --no-pager | grep 'backup:'
+sudo systemctl enable --now artlens-backup.timer artlens-backup-verify.timer
+systemctl list-timers 'artlens-backup*'
+```
+
+A failed run shows as `failed` in `systemctl status artlens-backup@backup` (or `@verify`), with the reason in `sudo journalctl -u artlens-backup@backup`, and pings the monitor's `/fail`. In the drill, "role … already exists" is expected. Only one run happens at a time: a second one stops with "another backup run is active".
+
+The timers run as your login user, which is in the `docker` group and so can do anything on the box. Keep the box itself locked down; the backup can't add protection beyond that.
+
+**Restore for real** (the databases are lost or broken): this replaces the live Postgres database and Qdrant collections with the newest backup.
+```bash
+sudo systemctl stop artlens-api
+bash infra/instabox/backup.sh restore           # refuses while the API runs; asks you to type: restore artlens
+shred -u /var/tmp/artlens-backup/pre-restore-*.dump   # once the restored data looks right
+sudo systemctl start artlens-api
+```
+It first saves the live database to `/var/tmp/artlens-backup/pre-restore-<time>.dump`, kept in case the backup was the wrong one, and restores Postgres in one transaction, so a failure leaves it as it was. Qdrant collections are replaced one by one. Qdrant aliases are saved but not put back (ArtLens uses none). That copy is plaintext user data: delete it (the `shred` line) as soon as the restore is confirmed. The restore also puts back the database roles' passwords as they were at the backup: if you changed a role's password since, set it again afterwards. Without `systemctl` (on the Mac, for example), restore can't check that the API is stopped and refuses; once it is, run it with `ALLOW_NO_SYSTEMCTL=1`. On a new machine, do steps 1–4 first (the services must be running), then write `~/.config/artlens-backup.env` again with the same values and install restic.
+
+The drill also runs anywhere with Docker and restic, the Mac included: set the same four values in the environment and run `bash infra/instabox/backup.sh verify` from the repo root.
+
 ## Deploy a new version
 
 **box:**
