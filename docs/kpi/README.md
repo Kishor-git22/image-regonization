@@ -1,18 +1,18 @@
 # ArtLens KPI report
 
-Updated 15 Dec 2026, 16:17 UTC by the daily KPI job · covering 09 Nov 2026 to 15 Dec 2026.
+Updated 16 Dec 2026, 16:26 UTC by the daily KPI job · covering 09 Nov 2026 to 16 Dec 2026.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed | Scan time, p50 (recognised) | Test suites, summed time | CI failure rate | Flaky CI runs |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| **96%** 🟢 | **0** 🟢 | **1,068 ms** 🟢 | **10,046** | **1,034** | **96%** 🟢 | **19 min** 🟢 | **250** | **105** | **5%** | **6.0 h** | **90** | **274 ms** 🔴 | **113 s** 🟢 | **4%** 🟢 | **1%** 🟢 |
+| **96%** 🟢 | **0** 🟢 | **1,068 ms** 🟢 | **10,046** | **1,034** | **96%** 🟢 | **20 min** 🟢 | **253** | **106** | **4%** | **6.0 h** | **91** | **274 ms** 🔴 | **113 s** 🟢 | **4%** 🟢 | **1%** 🟢 |
 
 ## For the CEO
 
 - **Running cost:** $0 a month. Everything is free and runs locally.
 - **Catalog:** 10,046 artworks indexed, 20% of the 50,000 cap.
 - **Recognition:** 96% of test photos recognised, 0 wrong answers.
-- **Delivery:** 250 changes merged, 105 releases.
+- **Delivery:** 253 changes merged, 106 releases.
 
 **Top risks**
 
@@ -143,9 +143,9 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | DORA metric | Value | How it is measured |
 |---|--:|---|
-| Release frequency | 105 | Published GitHub releases |
-| Lead time for changes | 19 min | Pull request opened to merged, median |
-| Change failure rate | 5% | Share of CI runs on main that failed |
+| Release frequency | 106 | Published GitHub releases |
+| Lead time for changes | 20 min | Pull request opened to merged, median |
+| Change failure rate | 4% | Share of CI runs on main that failed |
 | Time to recover | 6.0 h | Failed CI run on main to the next passing one, median |
 
 ![Test functions](tests.svg)
@@ -164,20 +164,20 @@ From the last 100 CI runs' step timings. CI failure rate 4%, flaky runs 1%, pass
 
 | Group | Tool or suite | Runs | Failed | Median | p95 | Slowest | Latest |
 |---|---|--:|--:|--:|--:|--:|---|
-| Lint | Mobile lint | 52 | 0% | 5 s | 7 s | 7 s | ✅ |
-| Lint | Mobile type-check | 52 | 0% | 3 s | 4 s | 4 s | ✅ |
-| Lint | Ruff format | 95 | 0% | < 1 s | 1 s | 1 s | ✅ |
-| Lint | Ruff lint | 95 | 0% | < 1 s | < 1 s | 1 s | ✅ |
-| Security | Bandit | 93 | 0% | 1 s | 1 s | 2 s | ✅ |
-| Security | Gitleaks | 66 | 0% | < 1 s | 1 s | 1 s | ✅ |
-| Security | Semgrep | 92 | 0% | 21 s | 29 s | 36 s | ✅ |
-| Security | npm audit | 52 | 0% | 2 s | 2 s | 2 s | ✅ |
-| Security | pip-audit | 165 | 0% | 1 s | 3 s | 8 s | ✅ |
-| Tests | AI tests | 52 | 0% | 44 s | 65 s | 66 s | ✅ |
-| Tests | API tests | 52 | 0% | 38 s | 54 s | 61 s | ✅ |
-| Tests | CI script tests | 52 | 0% | 7 s | 9 s | 15 s | ✅ |
-| Tests | Coverage merge | 52 | 0% | 2 s | 3 s | 3 s | ✅ |
-| Tests | Mobile tests | 52 | 0% | 22 s | 27 s | 28 s | ✅ |
+| Lint | Mobile lint | 51 | 0% | 5 s | 7 s | 7 s | ✅ |
+| Lint | Mobile type-check | 51 | 0% | 3 s | 4 s | 4 s | ✅ |
+| Lint | Ruff format | 94 | 0% | < 1 s | 1 s | 1 s | ✅ |
+| Lint | Ruff lint | 94 | 0% | < 1 s | < 1 s | 1 s | ✅ |
+| Security | Bandit | 91 | 0% | 1 s | 2 s | 2 s | ✅ |
+| Security | Gitleaks | 65 | 0% | 1 s | 1 s | 1 s | ✅ |
+| Security | Semgrep | 90 | 0% | 21 s | 30 s | 36 s | ✅ |
+| Security | npm audit | 51 | 0% | 2 s | 2 s | 2 s | ✅ |
+| Security | pip-audit | 163 | 0% | 1 s | 3 s | 8 s | ✅ |
+| Tests | AI tests | 51 | 0% | 44 s | 66 s | 66 s | ✅ |
+| Tests | API tests | 51 | 0% | 38 s | 54 s | 61 s | ✅ |
+| Tests | CI script tests | 51 | 0% | 7 s | 12 s | 15 s | ✅ |
+| Tests | Coverage merge | 51 | 0% | 2 s | 3 s | 3 s | ✅ |
+| Tests | Mobile tests | 51 | 0% | 22 s | 27 s | 28 s | ✅ |
 
 ## Delivery
 
@@ -193,18 +193,19 @@ From the last 100 CI runs' step timings. CI failure rate 4%, flaky runs 1%, pass
 | Weeks 6–8 – Matcher fixes | 2027-01-06 | 22 | 0 | ██████████ 100% |
 | ArtLens-1 – Our own model | 2027-01-20 | 4 | 7 | ████░░░░░░ 36% |
 | Weeks 9–10 – Catalog to 50k works | 2027-01-20 | 3 | 0 | ██████████ 100% |
-| Weeks 11–12 – Polish and harden | 2027-02-03 | 124 | 10 | █████████░ 93% |
+| Weeks 11–12 – Polish and harden | 2027-02-03 | 126 | 9 | █████████░ 93% |
 
 ## Daily
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Tue 15 Dec | 23 | 6.1 h | 57 | 100% | 5.5 min | 6 | 3 | 1034 |
+| Wed 16 Dec | 2 | 22.9 h | 6 | 100% | 5.8 min | 1 | 1 | 1034 |
+| Tue 15 Dec | 24 | 5.2 h | 61 | 100% | 5.6 min | 6 | 3 | 1034 |
 | Mon 14 Dec | 5 | 34 min | 19 | 100% | 5.8 min | 2 | 0 | 1017 |
 | Sat 12 Dec | 3 | 6.5 h | 5 | 100% | 5.8 min | 1 | 2 | — |
 | Fri 11 Dec | 7 | 50 min | 18 | 100% | 6.0 min | 2 | 4 | — |
 | Thu 10 Dec | 15 | 1.9 h | 33 | 82% | 4.2 min | 8 | 7 | 954 |
-| Wed 09 Dec | 10 | 44 min | 20 | 100% | 4.1 min | 5 | 3 | 858 |
+| Wed 09 Dec | 10 | 44 min | 21 | 100% | 4.1 min | 5 | 3 | 858 |
 | Tue 08 Dec | 15 | 49 min | 33 | 97% | 4.2 min | 7 | 3 | 850 |
 | Mon 07 Dec | 9 | 5.1 h | 18 | 100% | 3.7 min | 2 | 4 | 711 |
 | Sun 06 Dec | 8 | 15 min | 15 | 100% | 3.7 min | 4 | 1 | 666 |
@@ -236,8 +237,8 @@ From the last 100 CI runs' step timings. CI failure rate 4%, flaky runs 1%, pass
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 14 Dec – 20 Dec | 28 | 4.0 h | 76 | 100% | 5.7 min | 8 | 3 | 1034 |
-| 07 Dec – 13 Dec | 59 | 1.1 h | 127 | 94% | 4.2 min | 25 | 23 | 954 |
+| 14 Dec – 20 Dec | 31 | 4.0 h | 86 | 100% | 5.7 min | 9 | 4 | 1034 |
+| 07 Dec – 13 Dec | 59 | 1.1 h | 128 | 95% | 4.2 min | 25 | 23 | 954 |
 | 30 Nov – 06 Dec | 31 | 26 min | 57 | 95% | 4.6 min | 14 | 13 | 666 |
 | 23 Nov – 29 Nov | 38 | 30 min | 66 | 92% | 3.8 min | 16 | 12 | 556 |
 | 16 Nov – 22 Nov | 26 | 5 min | 34 | 100% | 3.2 min | 11 | 9 | 438 |
@@ -247,7 +248,7 @@ From the last 100 CI runs' step timings. CI failure rate 4%, flaky runs 1%, pass
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 07 Dec – 20 Dec | 87 | 1.1 h | 203 | 97% | 4.7 min | 33 | 26 | 1034 |
+| 07 Dec – 20 Dec | 90 | 1.1 h | 214 | 97% | 4.7 min | 34 | 27 | 1034 |
 | 23 Nov – 06 Dec | 69 | 26 min | 123 | 93% | 4.1 min | 30 | 25 | 666 |
 | 09 Nov – 22 Nov | 94 | 4 min | 123 | 96% | 2.9 min | 42 | 39 | 438 |
 
@@ -255,7 +256,7 @@ From the last 100 CI runs' step timings. CI failure rate 4%, flaky runs 1%, pass
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Dec 2026 | 105 | 53 min | 237 | 96% | 4.5 min | 42 | 32 | 1034 |
+| Dec 2026 | 108 | 60 min | 248 | 96% | 4.6 min | 43 | 33 | 1034 |
 | Nov 2026 | 145 | 6 min | 212 | 95% | 3.2 min | 63 | 58 | 601 |
 
 ## Definitions
