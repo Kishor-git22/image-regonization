@@ -366,7 +366,7 @@ sudo apt-get install -y restic
   sudo systemctl daemon-reload
 )
 bash infra/instabox/backup.sh init
-sudo systemctl start artlens-backup@backup      # the first backup, about 1.6 GB
+sudo systemctl start artlens-backup@backup      # the first backup: about 700 MB stored in B2
 sudo systemctl start artlens-backup@verify      # the restore drill: ends with "verify passed"
 sudo journalctl -u artlens-backup@backup -u artlens-backup@verify --since today --no-pager | grep 'backup:'
 sudo systemctl enable --now artlens-backup.timer artlens-backup-verify.timer
