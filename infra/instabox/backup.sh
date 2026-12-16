@@ -9,7 +9,9 @@
 #
 # restic encrypts on this machine, so B2 only ever stores ciphertext. Settings come from the
 # environment or BACKUP_ENV_FILE (mode 600, outside git): RESTIC_REPOSITORY, RESTIC_PASSWORD,
-# B2_ACCOUNT_ID, B2_ACCOUNT_KEY and, optionally, BACKUP_PING_URL (a healthchecks.io-style URL
+# and the storage key: AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY for B2's S3-compatible API (an
+# s3: repository, which restic recommends for B2), or B2_ACCOUNT_ID / B2_ACCOUNT_KEY for a b2:
+# one. Optionally AWS_DEFAULT_REGION and BACKUP_PING_URL (a healthchecks.io-style URL
 # pinged on success, and with /fail on failure). Secrets never go on a command line or into the log.
 set -euo pipefail
 umask 077
@@ -72,7 +74,8 @@ load_backup_env() {
     # shellcheck disable=SC2012 # one known path; ls -ln is the portable way to read its mode
     [ -O "$BACKUP_ENV_FILE" ] && [ "$(ls -ln "$BACKUP_ENV_FILE" | cut -c5-10)" = "------" ] \
       || die "$BACKUP_ENV_FILE must be yours and readable by you alone (chmod 600)"
-    for key in RESTIC_REPOSITORY RESTIC_PASSWORD B2_ACCOUNT_ID B2_ACCOUNT_KEY BACKUP_PING_URL; do
+    for key in RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_DEFAULT_REGION \
+        B2_ACCOUNT_ID B2_ACCOUNT_KEY BACKUP_PING_URL; do
       if [ -z "${!key:-}" ]; then
         export "$key=$(env_value "$BACKUP_ENV_FILE" "$key")"
       fi
@@ -84,8 +87,13 @@ load_backup_env() {
   if [ -n "${BACKUP_PING_URL:-}" ] && ! [[ $BACKUP_PING_URL =~ ^https://[A-Za-z0-9._~:/?\&=%-]+$ ]]; then
     die "BACKUP_PING_URL must be a plain https:// URL"
   fi
-  if [[ $RESTIC_REPOSITORY == b2:* ]]; then
-    for key in B2_ACCOUNT_ID B2_ACCOUNT_KEY; do
+  local needed=()
+  case "$RESTIC_REPOSITORY" in
+    s3:*) needed=(AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY) ;;
+    b2:*) needed=(B2_ACCOUNT_ID B2_ACCOUNT_KEY) ;;
+  esac
+  if [ "${#needed[@]}" -gt 0 ]; then
+    for key in "${needed[@]}"; do
       [ -n "${!key:-}" ] || die "$key is not set (in $BACKUP_ENV_FILE or the environment)"
     done
   fi

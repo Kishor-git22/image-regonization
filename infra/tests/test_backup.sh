@@ -105,7 +105,7 @@ setup() {
   mkdir -p "$work/checkout/infra" "$work/home/.config"
   mkdir -m 700 "$work/stage"
   printf 'QDRANT_API_KEY="%s"\nQDRANT_PORT=6333\n' "$QDRANT_SECRET" > "$work/checkout/.env"
-  printf 'RESTIC_REPOSITORY=b2:bucket:artlens\nRESTIC_PASSWORD=%s\nB2_ACCOUNT_ID=id123\nB2_ACCOUNT_KEY=%s\nBACKUP_PING_URL=https://hc.example/%s\n' \
+  printf 'RESTIC_REPOSITORY=s3:s3.eu-central-003.backblazeb2.com/bucket/artlens\nRESTIC_PASSWORD=%s\nAWS_ACCESS_KEY_ID=id123\nAWS_SECRET_ACCESS_KEY=%s\nAWS_DEFAULT_REGION=eu-central-003\nBACKUP_PING_URL=https://hc.example/%s\n' \
     "$RESTIC_SECRET" "$B2_SECRET" "$PING_ID" > "$work/home/.config/artlens-backup.env"
   chmod 600 "$work/home/.config/artlens-backup.env"
   echo '{"result":{"collections":[{"name":"artworks"},{"name":"artwork_crops_abc"}]}}' > "$work/collections"
@@ -184,6 +184,9 @@ grep -q "^docker" "$work/calls" && fail "missing password: touched the databases
 setup; chmod 644 "$work/home/.config/artlens-backup.env"
 if run backup; then fail "readable env file: backup ran"; fi
 grep -q "readable by you alone" "$work/out" || fail "readable env file: message is $(cat "$work/out")"
+setup; sed -i.bak '/AWS_SECRET_ACCESS_KEY/d' "$work/home/.config/artlens-backup.env"
+if run backup; then fail "missing storage key: backup ran"; fi
+grep -q "AWS_SECRET_ACCESS_KEY is not set" "$work/out" || fail "missing storage key: message is $(cat "$work/out")"
 
 # 7. No repository (or a wrong password): it refuses rather than creating one.
 setup; rm -f "$work/repo/config"
@@ -290,7 +293,7 @@ fi
 unit="$here/instabox/artlens-backup@.service"
 grep -q "^EnvironmentFile=" "$unit" && fail "unit: EnvironmentFile parses the secrets differently from backup.sh"
 grep -q "^ExecStart=@DIR@/infra/instabox/backup.sh %i$" "$unit" || fail "unit: ExecStart"
-grep -qE "^(Environment=.*(PASSWORD|KEY)|.*b2:)" "$unit" && fail "unit: a secret in the unit"
+grep -qE "^(Environment=.*(PASSWORD|KEY)|.*(b2|s3):)" "$unit" && fail "unit: a secret in the unit"
 grep -q "^Unit=artlens-backup@backup.service$" "$here/instabox/artlens-backup.timer" || fail "timer: backup unit"
 grep -q "^Persistent=true$" "$here/instabox/artlens-backup.timer" || fail "timer: not persistent"
 grep -q "^Unit=artlens-backup@verify.service$" "$here/instabox/artlens-backup-verify.timer" || fail "verify timer: unit"

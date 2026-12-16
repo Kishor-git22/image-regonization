@@ -330,10 +330,10 @@ Disk: the work folder is `/var/tmp/artlens-backup` (on the root disk, with Docke
 `data/` (images and keypoints) isn't backed up: it can be downloaded and built again.
 
 **Backblaze (browser):**
-1. Create a **private** bucket, for example `artlens-backup-<something random>`.
+1. Create a **private** bucket, for example `artlens-backup-<something random>`, in the region closest to the box (EU Central for InstaBox). Turn default encryption on and **Object Lock off**: locked files can't be deleted, so restic's nightly prune would fail. Note the bucket's **Endpoint** (for example `s3.eu-central-003.backblazeb2.com`).
 2. In its lifecycle settings, choose **Keep prior versions for 30 days**. Then a deleted or overwritten backup can still be recovered for 30 days, even if the box is broken into.
-3. Under Application Keys, add a key **allowed to access this bucket only**, with read and write. It must not be able to manage keys or other buckets (a bucket-only key can't). restic needs delete too, to prune old backups, so anyone who takes over the box can delete backups with it: the 30-day setting in step 2 is what lets you get them back. **Recommended:** also turn on B2 Object Lock for the bucket, with a default retention of 30 days. Then not even this key can delete a backup during that time.
-4. Note the key ID and key. They're shown once.
+3. Under Application Keys, add a key **allowed to access this bucket only**, with read and write. It must not be able to manage keys or other buckets (a bucket-only key can't). restic needs delete too, to prune old backups, so anyone who takes over the box can delete backups with it: the 30-day setting in step 2 is what lets you get them back.
+4. The key ID and key are shown once: put them straight into your password manager, and nowhere else (not a chat, ticket or file in git). If one is ever exposed, delete the key in Backblaze and make a new one.
 5. Under **Caps & Alerts**, set the daily storage cap to the free amount ($0) and turn on its email alerts, so going over the free tier stops uploads instead of charging you.
 
 **Box:** write the settings into a file only you can read. Type the values in the editor, never on the command line, where they'd stay in the shell history:
@@ -342,14 +342,15 @@ install -m 600 /dev/null ~/.config/artlens-backup.env
 nano ~/.config/artlens-backup.env
 ```
 ```
-RESTIC_REPOSITORY=b2:<bucket name>:artlens
+RESTIC_REPOSITORY=s3:<endpoint>/<bucket name>/artlens
 RESTIC_PASSWORD=<new: openssl rand -hex 32>
-B2_ACCOUNT_ID=<key ID>
-B2_ACCOUNT_KEY=<key>
+AWS_ACCESS_KEY_ID=<key ID>
+AWS_SECRET_ACCESS_KEY=<key>
+AWS_DEFAULT_REGION=<the region in the endpoint, e.g. eu-central-003>
 BACKUP_PING_URL=<optional: a free healthchecks.io check URL>
 ```
 
-Write values without quotes. `BACKUP_PING_URL` is optional but recommended: the backup and the drill ping it when they finish, and ping `<url>/fail` when they fail, so [healthchecks.io](https://healthchecks.io) (free) emails you when a night fails or never runs. Set its period to 1 day and its grace to a few hours.
+This uses B2's S3-compatible API, which restic's own guide recommends for B2 over its native `b2:` backend. Write values without quotes. `BACKUP_PING_URL` is optional but recommended: the backup and the drill ping it when they finish, and ping `<url>/fail` when they fail, so [healthchecks.io](https://healthchecks.io) (free) emails you when a night fails or never runs. Set its period to 1 day and its grace to a few hours.
 
 **Save `RESTIC_PASSWORD` in your password manager now.** Without it the backups can't be read, by anyone. Nobody can reset it. Keep it out of `.env` and out of every snapshot you share.
 
