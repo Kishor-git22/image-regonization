@@ -26,6 +26,7 @@ BACKUP_ENV_FILE=${BACKUP_ENV_FILE:-$HOME/.config/artlens-backup.env}
 STAGING_DIR=${STAGING_DIR:-/var/tmp/artlens-backup}
 MIN_FREE_MB=${MIN_FREE_MB:-2048}
 MAX_AGE_HOURS=${MAX_AGE_HOURS:-36}
+MAX_REPO_MB=${MAX_REPO_MB:-8192}   # B2's free tier is 10 GB; leave room for kept prior versions
 WAIT_SECONDS=${WAIT_SECONDS:-2}
 ATTEMPTS=${ATTEMPTS:-60}
 SNAPSHOT_TRIES=${SNAPSHOT_TRIES:-3}
@@ -283,6 +284,15 @@ print(int((time.time() - t) // 3600))')
   [ "$age" -le "$MAX_AGE_HOURS" ] || die "the newest backup is $age hours old (limit $MAX_AGE_HOURS): are the nightly runs failing?"
 }
 
+# Fails (and so pings /fail) when the stored, encrypted data nears B2's free 10 GB, well before
+# uploads start failing at the cap.
+check_repo_size() {
+  local mb
+  mb=$($RESTIC stats --mode raw-data --json | json 'print(d["total_size"] // 1048576)')
+  log "repository holds $mb MB (limit $MAX_REPO_MB MB)"
+  [ "$mb" -le "$MAX_REPO_MB" ] || die "the repository holds $mb MB, over $MAX_REPO_MB MB: B2's free 10 GB is close (docs/instabox.md, section 13)"
+}
+
 # Restores the newest backup into $STAGING_DIR/restore and prints the folder with manifest.txt.
 restore_files() {
   local target="$STAGING_DIR/restore" manifest
@@ -328,6 +338,7 @@ do_verify() {
   local dir pg_image qd_image pg qd port url header="$STAGING_DIR/verify-header" user db names name want got key
   pg="artlens-verify-pg-$$"; qd="artlens-verify-qdrant-$$"
   CLEAN_PATHS+=("$STAGING_DIR/restore" "$header")
+  check_repo_size
   log "restic: checking 5% of the stored data"
   $RESTIC check --read-data-subset 5%
   dir=$(restore_files)

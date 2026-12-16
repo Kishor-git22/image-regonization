@@ -323,6 +323,8 @@ Snapshots stay with InstaBox, so losing the machine or the account loses them to
 
 restic encrypts on the box, so B2 only stores ciphertext, and it stores only what changed since the last night. It keeps 7 daily and 4 weekly backups. The API keeps running: Postgres is dumped and counted inside one database snapshot, and a Qdrant collection that changes during its snapshot is snapshotted again. On the 1st of each month, a restore drill restores the newest backup into throwaway containers and checks every table's row count and every collection's point count against the backup. It fails if the newest backup is more than 36 hours old. The live databases are never touched by the drill.
 
+**Size and the free 10 GB.** Measured on the Mac's copy of the data: the first backup is about 700 MB (restic compresses it). After that, a night adds only what changed: a few MB on a normal day. Rebuilding a whole Qdrant collection (the crop index, for example) adds up to its size again, and that stays for 4 weeks of weeklies plus 30 days of kept prior versions (longer with Object Lock). Expect about 1–2 GB normally, and up to about 5 GB after a couple of rebuilds in one month. The monthly drill fails, and pings `/fail`, when the repository passes 8 GB (`MAX_REPO_MB`). If B2's cap is reached anyway, uploads fail, so the nightly backup fails and pings `/fail`; the backups already stored stay readable. To free room: `restic forget --keep-daily 3 --keep-weekly 2 --prune`, after the 30-day versions expire.
+
 Disk: the work folder is `/var/tmp/artlens-backup` (on the root disk, with Docker). It must be yours with mode 700: the script makes it so, and refuses one made by anyone else. A backup needs about twice its size free there, and the drill about three times. Both check first and stop if there isn't enough.
 
 `data/` (images and keypoints) isn't backed up: it can be downloaded and built again.
@@ -332,6 +334,7 @@ Disk: the work folder is `/var/tmp/artlens-backup` (on the root disk, with Docke
 2. In its lifecycle settings, choose **Keep prior versions for 30 days**. Then a deleted or overwritten backup can still be recovered for 30 days, even if the box is broken into.
 3. Under Application Keys, add a key **allowed to access this bucket only**, with read and write. It must not be able to manage keys or other buckets (a bucket-only key can't). restic needs delete too, to prune old backups, so anyone who takes over the box can delete backups with it: the 30-day setting in step 2 is what lets you get them back. **Recommended:** also turn on B2 Object Lock for the bucket, with a default retention of 30 days. Then not even this key can delete a backup during that time.
 4. Note the key ID and key. They're shown once.
+5. Under **Caps & Alerts**, set the daily storage cap to the free amount ($0) and turn on its email alerts, so going over the free tier stops uploads instead of charging you.
 
 **Box:** write the settings into a file only you can read. Type the values in the editor, never on the command line, where they'd stay in the shell history:
 ```bash

@@ -85,7 +85,7 @@ case "$1" in
           [ ! -f "$W/hold" ] || sleep 3
           rm -rf "$W/repo/current"; cp -R "${*: -1}" "$W/repo/current" ;;
   restore) target=${*: -1}; mkdir -p "$target/var/tmp/x"; cp -R "$W/repo/current" "$target/var/tmp/x/current" ;;
-  stats) echo '{"total_size": 1048576}' ;;
+  stats) if [[ "$*" == *raw-data* ]]; then echo "{\"total_size\": $(cat "$W/repo_bytes")}"; else echo '{"total_size": 1048576}'; fi ;;
   snapshots) echo "[{\"time\": \"$(cat "$W/snapshot_time")\"}]" ;;
   forget|check) ;;
 esac
@@ -112,6 +112,7 @@ setup() {
   printf 'public.galleries 3\npublic.users 5\n' | tee "$work/pg_live" > "$work/pg_verify"
   for side in live verify; do echo 10 > "$work/count_${side}_artworks"; echo 140 > "$work/count_${side}_artwork_crops_abc"; done
   date -u +%Y-%m-%dT%H:%M:%S.123456789Z > "$work/snapshot_time"
+  echo $((700 * 1048576)) > "$work/repo_bytes"
 }
 
 run() { # command, then extra VAR=value settings
@@ -255,6 +256,13 @@ setup; run backup || fail "stale setup: backup failed"
 echo "2020-01-01T00:00:00Z" > "$work/snapshot_time"
 if run verify; then fail "stale backup: verify passed"; fi
 grep -q "hours old" "$work/out" || fail "stale backup: message is $(cat "$work/out")"
+
+# 10b. verify fails when the repository nears B2's free 10 GB.
+setup; run backup || fail "size setup: backup failed"
+echo $((9000 * 1048576)) > "$work/repo_bytes"
+if run verify; then fail "repo size: verify passed at 9000 MB"; fi
+grep -q "holds 9000 MB, over 8192 MB" "$work/out" || fail "repo size: message is $(cat "$work/out")"
+grep -q "/fail\"$" "$work/pings" 2>/dev/null || fail "repo size: no failure ping"
 
 # 11. restore: refuses while the API runs, or without the exact confirmation; with it, keeps a
 #     copy of the live database and loads the backup in one transaction.
