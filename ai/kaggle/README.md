@@ -50,6 +50,9 @@ checks that the locked PyTorch can use the GPU Kaggle gave you; it stops there i
 may lack support in a new PyTorch: choose the **T4** accelerator then). Mixed precision (`--amp`)
 runs only on that GPU; the Mac's tests cover its full-precision fallback, not the GPU path.
 
+Training only reads and writes files inside one folder (`--root`, the current folder by default;
+the notebook passes `/kaggle`), and refuses any path outside it.
+
 Outputs, in `/kaggle/working/<RUN>/`: `artlens-1.onnx`, `weights.pt`, `checkpoints/last.pt` and
 `run.txt`. The log's last line gives the ONNX file's SHA-256.
 

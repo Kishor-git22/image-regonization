@@ -95,13 +95,13 @@ def main() -> None:
         "--manifest", f"{DATASET}/manifest.csv",
         "--out", str(out / "weights.pt"),
         "--device", "cuda", "--amp",
-        "--checkpoint-dir", str(checkpoint),
+        "--checkpoint-dir", str(checkpoint), "--root", "/kaggle",
         *common, *OPTIONS, *resume,
         env=token_env,
     )  # fmt: skip
     run(
         sys.executable, "-m", "artlens_ai.train",
-        "--export", str(out / "weights.pt"), "--onnx", str(out / "artlens-1.onnx"), *common,
+        "--export", str(out / "weights.pt"), "--onnx", str(out / "artlens-1.onnx"), "--root", "/kaggle", *common,
         env=token_env,
     )  # fmt: skip
     pack = json.loads((Path(DATASET) / "holdout.json").read_text())

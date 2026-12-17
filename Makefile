@@ -60,7 +60,7 @@ ci: ## Reproduce CI exactly. Run before every commit (needs `make up` and Docker
 	ARTLENS_INTEGRATION=1 DATA_DIR=$(NO_DATA) ARTLENS_DATA_DIR=$(NO_DATA) COVERAGE_FILE=.coverage.api \
 		uv run pytest backend/tests -q --cov --cov-report= --cov-fail-under=0
 	ARTLENS_INTEGRATION=1 DATA_DIR=$(NO_DATA) ARTLENS_DATA_DIR=$(NO_DATA) COVERAGE_FILE=.coverage.ai \
-		uv run pytest ai/tests -q --cov --cov-report= --cov-fail-under=0
+		uv run --all-packages --extra train pytest ai/tests -q --cov --cov-report= --cov-fail-under=0
 	uv run pytest .github/scripts -q
 	bash infra/tests/test_ci_slot.sh
 	bash infra/tests/test_runner_keepalive.sh

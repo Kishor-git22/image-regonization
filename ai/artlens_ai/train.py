@@ -24,6 +24,7 @@ import contextlib
 import csv
 import json
 import logging
+import os
 import random
 import time
 from pathlib import Path
@@ -450,6 +451,18 @@ def export(model, onnx_path: Path) -> str:
     return embedding.sha256(onnx_path)
 
 
+def confine(path: Path | None, root: str) -> Path | None:
+    """`path` with links and `..` resolved, if it is inside `root` (itself resolved); else an error.
+    Every file the command reads or writes goes through this, so a mistaken or injected path can't
+    reach files elsewhere."""
+    if path is None:
+        return None
+    real = os.path.realpath(path)
+    if real != root and not real.startswith(root + os.sep):
+        raise ValueError(f"{path} is outside {root}; pass --root to allow another folder")
+    return Path(real)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, help="train, and save the weights here")
@@ -473,6 +486,7 @@ def main() -> None:
     parser.add_argument("--manifest", type=Path, help="train on a kaggle_pack file list, without the databases")
     parser.add_argument("--checkpoint-dir", type=Path, help="save each epoch here, for --resume")
     parser.add_argument("--resume", action="store_true", help="carry on from --checkpoint-dir")
+    parser.add_argument("--root", type=Path, help="every file path must be inside this folder (default: here)")
     arguments = parser.parse_args()
     if arguments.resume and not arguments.checkpoint_dir:
         parser.error("--resume needs --checkpoint-dir")
@@ -481,6 +495,12 @@ def main() -> None:
     for name in ("epochs", "batch", "layers", "views"):
         if getattr(arguments, name) < 1:
             parser.error(f"--{name} must be 1 or more")
+    root = os.path.realpath(arguments.root or Path.cwd())
+    try:
+        for name in ("manifest", "checkpoint_dir", "out", "export", "onnx"):
+            setattr(arguments, name, confine(getattr(arguments, name), root))
+    except ValueError as error:
+        parser.error(str(error))
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     import torch
 

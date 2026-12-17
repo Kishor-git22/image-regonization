@@ -1,6 +1,7 @@
 """ArtLens-1 training (#238). The data parts run anywhere; a tiny training run needs the train extra."""
 
 import sys
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -386,7 +387,11 @@ def test_training_from_a_manifest_needs_no_databases(monkeypatch, tmp_path):
 
     monkeypatch.setattr(train, "train", fake_train)
     manifest = _pack(tmp_path)
-    monkeypatch.setattr(sys, "argv", ["train", "--manifest", str(manifest), "--out", str(tmp_path / "w.pt"), "--amp"])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["train", "--manifest", str(manifest), "--out", str(tmp_path / "w.pt"), "--amp", "--root", str(tmp_path)],
+    )
     train.main()
     assert [artwork_id for artwork_id, _ in seen["items"]] == ["met:1"] and seen["groups"] == {"met:1": "g"}
     config = seen["config"]
@@ -472,7 +477,37 @@ def test_main_resumes_from_the_checkpoint_folder_with_the_pack_images_strict(mon
 
     monkeypatch.setattr(train, "train", fake_train)
     manifest = _pack(tmp_path)
-    argv = ["train", "--manifest", str(manifest), "--out", str(tmp_path / "w.pt")]
+    argv = ["train", "--manifest", str(manifest), "--out", str(tmp_path / "w.pt"), "--root", str(tmp_path)]
     monkeypatch.setattr(sys, "argv", [*argv, "--checkpoint-dir", str(tmp_path / "ckpt"), "--resume"])
     train.main()
-    assert seen["resume"] is True and seen["checkpoint_dir"] == tmp_path / "ckpt" and seen["strict_images"] is True
+    assert seen["resume"] is True and seen["strict_images"] is True
+    assert seen["checkpoint_dir"] == (tmp_path / "ckpt").resolve()
+
+
+def test_paths_must_stay_inside_the_root(tmp_path):
+    import os
+
+    root = os.path.realpath(tmp_path / "root")
+    (tmp_path / "root" / "data").mkdir(parents=True)
+    assert train.confine(None, root) is None
+    assert train.confine(tmp_path / "root" / "data" / "w.pt", root) == Path(root) / "data" / "w.pt"
+    assert train.confine(tmp_path / "root", root) == Path(root)
+    for outside in [tmp_path / "root" / ".." / "w.pt", tmp_path / "rootless" / "w.pt", Path("/etc/passwd")]:
+        with pytest.raises(ValueError, match="outside"):
+            train.confine(outside, root)
+    (tmp_path / "root" / "escape").symlink_to(tmp_path)
+    with pytest.raises(ValueError, match="outside"):
+        train.confine(tmp_path / "root" / "escape" / "w.pt", root)
+
+
+@pytest.mark.parametrize("option", ["--manifest", "--checkpoint-dir", "--out", "--export", "--onnx"])
+def test_the_command_refuses_a_file_path_outside_the_root(monkeypatch, tmp_path, option):
+    pytest.importorskip("torch")
+    root = tmp_path / "root"
+    root.mkdir()
+    argv = ["train", "--root", str(root), "--out", str(root / "w.pt"), "--export", str(root / "w.pt")]
+    argv += ["--onnx", str(root / "m.onnx"), option, str(tmp_path / "elsewhere")]
+    monkeypatch.setattr(train, "load_base", lambda *a: pytest.fail("nothing may load"))
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit):
+        train.main()
