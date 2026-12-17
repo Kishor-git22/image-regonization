@@ -458,7 +458,7 @@ def confine(path: Path | None, root: str) -> Path | None:
     if path is None:
         return None
     real = os.path.realpath(path)
-    if real != root and not real.startswith(root + os.sep):
+    if os.path.commonpath([root, real]) != root:
         raise ValueError(f"{path} is outside {root}; pass --root to allow another folder")
     return Path(real)
 
@@ -497,17 +497,20 @@ def main() -> None:
             parser.error(f"--{name} must be 1 or more")
     root = os.path.realpath(arguments.root or Path.cwd())
     try:
-        for name in ("manifest", "checkpoint_dir", "out", "export", "onnx"):
-            setattr(arguments, name, confine(getattr(arguments, name), root))
+        manifest = confine(arguments.manifest, root)
+        checkpoint_dir = confine(arguments.checkpoint_dir, root)
+        out = confine(arguments.out, root)
+        weights = confine(arguments.export, root)
+        onnx_path = confine(arguments.onnx, root)
     except ValueError as error:
         parser.error(str(error))
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     import torch
 
-    if arguments.out:
-        if arguments.manifest:
-            items, groups = read_manifest(arguments.manifest)
-            record = check_holdout(arguments.manifest, items, arguments.hold_out_seed)
+    if out:
+        if manifest:
+            items, groups = read_manifest(manifest)
+            record = check_holdout(manifest, items, arguments.hold_out_seed)
             seed, manifest_sha = record["seed"], record["manifest_sha256"]
         else:
             settings = Settings()
@@ -547,17 +550,17 @@ def main() -> None:
             tcm_positive=arguments.tcm_positive,
             tcm_negative=arguments.tcm_negative,
             amp=arguments.amp,
-            checkpoint_dir=arguments.checkpoint_dir,
+            checkpoint_dir=checkpoint_dir,
             resume=arguments.resume,
             config=config,
-            strict_images=arguments.manifest is not None,  # a pack's images were all readable when packed
+            strict_images=manifest is not None,  # a pack's images were all readable when packed
         )
-        arguments.out.parent.mkdir(parents=True, exist_ok=True)
-        torch.save(model.state_dict(), arguments.out)
-    if arguments.export:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        torch.save(model.state_dict(), out)
+    if weights:
         model = load_base(arguments.base, arguments.base_revision)
-        model.load_state_dict(torch.load(arguments.export, map_location="cpu", weights_only=True))
-        logger.info("wrote %s, SHA-256 %s", arguments.onnx, export(model, arguments.onnx))
+        model.load_state_dict(torch.load(weights, map_location="cpu", weights_only=True))
+        logger.info("wrote %s, SHA-256 %s", onnx_path, export(model, onnx_path))
 
 
 if __name__ == "__main__":
