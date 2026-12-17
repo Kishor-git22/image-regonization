@@ -521,7 +521,7 @@ def test_the_command_refuses_a_file_path_outside_the_allowed_folders(monkeypatch
     pytest.importorskip("torch")
     root = tmp_path / "root"
     root.mkdir()
-    monkeypatch.setattr(train, "ALLOWED_ROOTS", (os.path.realpath(root),))
+    monkeypatch.setattr(train, "ALLOWED_ROOTS", (os.path.realpath(root), os.path.realpath(root)))
     argv = ["train", "--out", str(root / "w.pt"), "--export", str(root / "w.pt")]
     argv += ["--onnx", str(root / "m.onnx"), option, str(tmp_path / "elsewhere")]
     monkeypatch.setattr(train, "load_base", lambda *a: pytest.fail("nothing may load"))

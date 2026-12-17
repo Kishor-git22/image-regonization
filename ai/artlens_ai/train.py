@@ -464,11 +464,11 @@ def confine(path: Path | None) -> Path | None:
     reach files elsewhere."""
     if path is None:
         return None
+    data_root, kaggle_root = ALLOWED_ROOTS
     real = os.path.realpath(path)
-    for root in ALLOWED_ROOTS:
-        if os.path.commonpath([root, real]) == root:
-            return Path(real)
-    raise ValueError(f"{path} is outside the allowed folders ({', '.join(ALLOWED_ROOTS)})")
+    if os.path.commonpath([data_root, real]) != data_root and os.path.commonpath([kaggle_root, real]) != kaggle_root:
+        raise ValueError(f"{path} is outside the allowed folders ({data_root}, {kaggle_root})")
+    return Path(real)
 
 
 def main() -> None:
