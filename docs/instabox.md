@@ -334,7 +334,7 @@ Disk: the work folder is `/var/tmp/artlens-backup` (on the root disk, with Docke
 2. In its lifecycle settings, choose **Keep prior versions for 30 days**. Then a deleted or overwritten backup can still be recovered for 30 days, even if the box is broken into.
 3. Under Application Keys, add a key **allowed to access this bucket only**, with read and write. It must not be able to manage keys or other buckets (a bucket-only key can't). restic needs delete too, to prune old backups, so anyone who takes over the box can delete backups with it: the 30-day setting in step 2 is what lets you get them back.
 4. The key ID and key are shown once: put them straight into your password manager, and nowhere else (not a chat, ticket or file in git). If one is ever exposed, delete the key in Backblaze and make a new one.
-5. Under **Caps & Alerts**, set the daily storage cap to the free amount ($0) and turn on its email alerts, so going over the free tier stops uploads instead of charging you.
+5. Under **Caps & Alerts**, turn on the email alerts. Without a card on the account, Backblaze keeps every cap at the free daily amount, so going over the free tier stops the call instead of charging you; changing a cap needs a card. Reads are capped too: about 1 GB of downloads and 2,500 read (Class B) calls a day, reset at 00:00 UTC. A nightly backup reads very little, and the monthly drill (about 700 MB) fits, but several drills or restores in one day use it up: every run then fails with `download_cap_exceeded` until the reset, the nightly backup included.
 
 **Box:** write the settings into a file only you can read. Type the values in the editor, never on the command line, where they'd stay in the shell history:
 ```bash
@@ -374,6 +374,8 @@ sudo systemctl enable --now artlens-backup.timer artlens-backup-verify.timer
 systemctl list-timers 'artlens-backup*'
 ```
 
+On the free plan the box sleeps and pauses (see the top of this page). A backup due while it's off runs when it starts again (the timer is `Persistent`), so a night can be late; one missed for more than 36 hours fails the next drill.
+
 A failed run shows as `failed` in `systemctl status artlens-backup@backup` (or `@verify`), with the reason in `sudo journalctl -u artlens-backup@backup`, and pings the monitor's `/fail`. In the drill, "role … already exists" is expected. Only one run happens at a time: a second one stops with "another backup run is active".
 
 The timers run as your login user, which is in the `docker` group and so can do anything on the box. Keep the box itself locked down; the backup can't add protection beyond that.
@@ -385,6 +387,9 @@ bash infra/instabox/backup.sh restore           # refuses while the API runs; as
 shred -u /var/tmp/artlens-backup/pre-restore-*.dump   # once the restored data looks right
 sudo systemctl start artlens-api
 ```
+
+Without a card on the Backblaze account, a restore must fit in that day's free downloads (about 1 GB): run no drill or test restore earlier the same day.
+
 It first saves the live database to `/var/tmp/artlens-backup/pre-restore-<time>.dump`, kept in case the backup was the wrong one, and restores Postgres in one transaction, so a failure leaves it as it was. Qdrant collections are replaced one by one. Qdrant aliases are saved but not put back (ArtLens uses none). That copy is plaintext user data: delete it (the `shred` line) as soon as the restore is confirmed. The restore also puts back the database roles' passwords as they were at the backup: if you changed a role's password since, set it again afterwards. Without `systemctl` (on the Mac, for example), restore can't check that the API is stopped and refuses; once it is, run it with `ALLOW_NO_SYSTEMCTL=1`. On a new machine, do steps 1–4 first (the services must be running), then write `~/.config/artlens-backup.env` again with the same values and install restic.
 
 The drill also runs anywhere with Docker and restic, the Mac included: set the same four values in the environment and run `bash infra/instabox/backup.sh verify` from the repo root.
