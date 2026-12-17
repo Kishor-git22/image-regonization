@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.49.2](https://github.com/Kishor-git22/image-regonization/compare/v1.49.1...v1.49.2) (2026-12-17)
+
+
+### Documentation
+
+* explain Backblaze free-tier caps and box sleep for backups ([17e64d4](https://github.com/Kishor-git22/image-regonization/commit/17e64d4666aab7740727dce847984435c4fa690e))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([22d1b7e](https://github.com/Kishor-git22/image-regonization/commit/22d1b7ee2e3a352ca8a00adf2238b1d547208f97))
+* **kpi:** update the KPI report ([5621a36](https://github.com/Kishor-git22/image-regonization/commit/5621a36993016a5059f3c9b882b81d6538f01882))
+
 ## [1.49.1](https://github.com/Kishor-git22/image-regonization/compare/v1.49.0...v1.49.1) (2026-12-16)
 
 
