@@ -1,5 +1,6 @@
 """ArtLens-1 training (#238). The data parts run anywhere; a tiny training run needs the train extra."""
 
+import os
 import sys
 from pathlib import Path
 
@@ -9,6 +10,13 @@ import pytest
 from artlens_ai import embedding, train
 from artlens_ai.settings import Settings
 from helpers_ai import artwork
+
+REAL_ALLOWED_ROOTS = train.ALLOWED_ROOTS
+
+
+@pytest.fixture(autouse=True)
+def _allow_tmp(monkeypatch, tmp_path):
+    monkeypatch.setattr(train, "ALLOWED_ROOTS", (os.path.realpath(tmp_path / "root"), os.path.realpath(tmp_path)))
 
 
 def test_held_out_artworks_take_their_duplicate_records_with_them():
@@ -390,7 +398,7 @@ def test_training_from_a_manifest_needs_no_databases(monkeypatch, tmp_path):
     monkeypatch.setattr(
         sys,
         "argv",
-        ["train", "--manifest", str(manifest), "--out", str(tmp_path / "w.pt"), "--amp", "--root", str(tmp_path)],
+        ["train", "--manifest", str(manifest), "--out", str(tmp_path / "w.pt"), "--amp"],
     )
     train.main()
     assert [artwork_id for artwork_id, _ in seen["items"]] == ["met:1"] and seen["groups"] == {"met:1": "g"}
@@ -477,35 +485,44 @@ def test_main_resumes_from_the_checkpoint_folder_with_the_pack_images_strict(mon
 
     monkeypatch.setattr(train, "train", fake_train)
     manifest = _pack(tmp_path)
-    argv = ["train", "--manifest", str(manifest), "--out", str(tmp_path / "w.pt"), "--root", str(tmp_path)]
+    argv = ["train", "--manifest", str(manifest), "--out", str(tmp_path / "w.pt")]
     monkeypatch.setattr(sys, "argv", [*argv, "--checkpoint-dir", str(tmp_path / "ckpt"), "--resume"])
     train.main()
     assert seen["resume"] is True and seen["strict_images"] is True
     assert seen["checkpoint_dir"] == (tmp_path / "ckpt").resolve()
 
 
-def test_paths_must_stay_inside_the_root(tmp_path):
-    import os
+def test_the_allowed_folders_are_the_repo_data_and_kaggle():
+    repo = Path(train.__file__).resolve().parents[2]
+    expected = (os.path.realpath(repo / "data"), os.path.realpath("/kaggle"))
+    assert expected == REAL_ALLOWED_ROOTS
 
+
+def test_paths_must_stay_inside_the_allowed_folders(monkeypatch, tmp_path):
     root = os.path.realpath(tmp_path / "root")
+    monkeypatch.setattr(train, "ALLOWED_ROOTS", (root, os.path.realpath(tmp_path / "other")))
     (tmp_path / "root" / "data").mkdir(parents=True)
-    assert train.confine(None, root) is None
-    assert train.confine(tmp_path / "root" / "data" / "w.pt", root) == Path(root) / "data" / "w.pt"
-    assert train.confine(tmp_path / "root", root) == Path(root)
+    assert train.confine(None) is None
+    assert train.confine(tmp_path / "root" / "data" / "w.pt") == Path(root) / "data" / "w.pt"
+    assert train.confine(tmp_path / "root") == Path(root)
+    assert train.confine(tmp_path / "other" / "w.pt") == Path(os.path.realpath(tmp_path / "other")) / "w.pt"
     for outside in [tmp_path / "root" / ".." / "w.pt", tmp_path / "rootless" / "w.pt", Path("/etc/passwd")]:
         with pytest.raises(ValueError, match="outside"):
-            train.confine(outside, root)
+            train.confine(outside)
+    with pytest.raises(ValueError, match="outside"):
+        train.confine(Path(root + "x") / "w.pt")
     (tmp_path / "root" / "escape").symlink_to(tmp_path)
     with pytest.raises(ValueError, match="outside"):
-        train.confine(tmp_path / "root" / "escape" / "w.pt", root)
+        train.confine(tmp_path / "root" / "escape" / "w.pt")
 
 
 @pytest.mark.parametrize("option", ["--manifest", "--checkpoint-dir", "--out", "--export", "--onnx"])
-def test_the_command_refuses_a_file_path_outside_the_root(monkeypatch, tmp_path, option):
+def test_the_command_refuses_a_file_path_outside_the_allowed_folders(monkeypatch, tmp_path, option):
     pytest.importorskip("torch")
     root = tmp_path / "root"
     root.mkdir()
-    argv = ["train", "--root", str(root), "--out", str(root / "w.pt"), "--export", str(root / "w.pt")]
+    monkeypatch.setattr(train, "ALLOWED_ROOTS", (os.path.realpath(root),))
+    argv = ["train", "--out", str(root / "w.pt"), "--export", str(root / "w.pt")]
     argv += ["--onnx", str(root / "m.onnx"), option, str(tmp_path / "elsewhere")]
     monkeypatch.setattr(train, "load_base", lambda *a: pytest.fail("nothing may load"))
     monkeypatch.setattr(sys, "argv", argv)

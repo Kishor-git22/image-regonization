@@ -451,16 +451,24 @@ def export(model, onnx_path: Path) -> str:
     return embedding.sha256(onnx_path)
 
 
-def confine(path: Path | None, root: str) -> Path | None:
-    """`path` with links and `..` resolved, if it is inside `root` (itself resolved); else an error.
+# Fixed in code, not taken from the command line, so no argument can widen them.
+ALLOWED_ROOTS = (
+    os.path.realpath(Path(__file__).resolve().parents[2] / "data"),
+    os.path.realpath("/kaggle"),
+)
+
+
+def confine(path: Path | None) -> Path | None:
+    """`path` with links and `..` resolved, if it is inside one of `ALLOWED_ROOTS`; else an error.
     Every file the command reads or writes goes through this, so a mistaken or injected path can't
     reach files elsewhere."""
     if path is None:
         return None
     real = os.path.realpath(path)
-    if os.path.commonpath([root, real]) != root:
-        raise ValueError(f"{path} is outside {root}; pass --root to allow another folder")
-    return Path(real)
+    for root in ALLOWED_ROOTS:
+        if os.path.commonpath([root, real]) == root:
+            return Path(real)
+    raise ValueError(f"{path} is outside the allowed folders ({', '.join(ALLOWED_ROOTS)})")
 
 
 def main() -> None:
@@ -486,7 +494,6 @@ def main() -> None:
     parser.add_argument("--manifest", type=Path, help="train on a kaggle_pack file list, without the databases")
     parser.add_argument("--checkpoint-dir", type=Path, help="save each epoch here, for --resume")
     parser.add_argument("--resume", action="store_true", help="carry on from --checkpoint-dir")
-    parser.add_argument("--root", type=Path, help="every file path must be inside this folder (default: here)")
     arguments = parser.parse_args()
     if arguments.resume and not arguments.checkpoint_dir:
         parser.error("--resume needs --checkpoint-dir")
@@ -495,13 +502,12 @@ def main() -> None:
     for name in ("epochs", "batch", "layers", "views"):
         if getattr(arguments, name) < 1:
             parser.error(f"--{name} must be 1 or more")
-    root = os.path.realpath(arguments.root or Path.cwd())
     try:
-        manifest = confine(arguments.manifest, root)
-        checkpoint_dir = confine(arguments.checkpoint_dir, root)
-        out = confine(arguments.out, root)
-        weights = confine(arguments.export, root)
-        onnx_path = confine(arguments.onnx, root)
+        manifest = confine(arguments.manifest)
+        checkpoint_dir = confine(arguments.checkpoint_dir)
+        out = confine(arguments.out)
+        weights = confine(arguments.export)
+        onnx_path = confine(arguments.onnx)
     except ValueError as error:
         parser.error(str(error))
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
