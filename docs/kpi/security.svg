@@ -20,14 +20,14 @@
 <circle cx="336.0" cy="211.9" r="3" fill="#c2410c"/>
 <rect x="141" y="246" width="10" height="10" fill="#c2410c"/>
 <text x="155" y="255" fill="#333">Bandit</text>
-<path d="M336.0,50.9" fill="none" stroke="#15803d" stroke-width="2"/>
-<circle cx="336.0" cy="50.9" r="3" fill="#15803d"/>
+<path d="M336.0,220.0" fill="none" stroke="#15803d" stroke-width="2"/>
+<circle cx="336.0" cy="220.0" r="3" fill="#15803d"/>
 <rect x="213" y="246" width="10" height="10" fill="#15803d"/>
-<text x="227" y="255" fill="#333">Semgrep</text>
-<path d="M336.0,211.9" fill="none" stroke="#7c3aed" stroke-width="2"/>
-<circle cx="336.0" cy="211.9" r="3" fill="#7c3aed"/>
-<rect x="292" y="246" width="10" height="10" fill="#7c3aed"/>
-<text x="306" y="255" fill="#333">Gitleaks</text>
+<text x="227" y="255" fill="#333">Gitleaks</text>
+<path d="M336.0,50.9" fill="none" stroke="#7c3aed" stroke-width="2"/>
+<circle cx="336.0" cy="50.9" r="3" fill="#7c3aed"/>
+<rect x="299" y="246" width="10" height="10" fill="#7c3aed"/>
+<text x="313" y="255" fill="#333">Semgrep</text>
 <path d="M336.0,203.9" fill="none" stroke="#b45309" stroke-width="2"/>
 <circle cx="336.0" cy="203.9" r="3" fill="#b45309"/>
 <rect x="378" y="246" width="10" height="10" fill="#b45309"/>
