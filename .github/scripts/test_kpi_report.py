@@ -813,8 +813,8 @@ def test_the_recognition_table_shows_precision_and_rejection(tmp_path):
     report = kpi.build(kpi.load_settings(REAL_SETTINGS), _raw(), root, NOW)[root / "docs" / "kpi" / "README.md"]
     assert "| Wrong | Precision (answers) | No answer | p95 |" in report
     assert "| 2 | — | — | 150 ms |" in report
-    assert "| 0 | 99.5% (412) | 12.0% | 78 ms |" in report
-    lines[2] = lines[2].replace(",412,", ",,")  # a hand-edited row without the answer count
+    assert "| 0 | 99.5% (412) 🟢 | 12.0% | 78 ms |" in report
+    lines[2] = lines[2].replace(",412,0.995,", ",,0.98,")  # below target, and no answer count
     csv_path.write_text("\n".join(lines) + "\n")
     report = kpi.build(kpi.load_settings(REAL_SETTINGS), _raw(), root, NOW)[root / "docs" / "kpi" / "README.md"]
-    assert "| 0 | 99.5% | 12.0% | 78 ms |" in report
+    assert "| 0 | 98.0% 🔴 | 12.0% | 78 ms |" in report

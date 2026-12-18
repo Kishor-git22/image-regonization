@@ -45,6 +45,8 @@ KPI_FIELDS = [
     "nearest_shown_known", "nearest_right_known", "p50_ms", "p95_ms",
     "answered", "precision", "rejection_rate", "evidence",
 ]  # fmt: skip
+# #301 target: of the firm answers the app gives, at least this share must be right.
+PRECISION_TARGET = 0.99
 # Outcomes that count as the right answer when two runs are compared.
 RIGHT_OUTCOMES = frozenset({"hit", "correct_refusal"})
 
@@ -389,7 +391,8 @@ def report(result: dict) -> str:
     headline = (
         f"queries {totals['queries']}  recall@1 {totals['recall_1']}  "
         f"false matches {totals['false_matches']}  "
-        f"precision {_dash(totals.get('precision'))} of {totals.get('answered', '-')} answers  "
+        f"precision {_dash(totals.get('precision'))} of {totals.get('answered', '-')} answers"
+        f"{_target_note(totals.get('precision'))}  "
         f"rejected {_dash(totals.get('rejection_rate'))}  "
         f"p50 {totals['p50_ms']} ms  p95 {totals['p95_ms']} ms"
     )
@@ -465,6 +468,14 @@ def kpi_row(result: dict, stage: str, what_changed: str, indexed: int) -> dict:
         "rejection_rate": _blank_none(totals.get("rejection_rate")),
         "evidence": f"saved eval run ({result.get('source', 'unknown')})",
     }
+
+
+def _target_note(precision: float | None) -> str:
+    """Whether the precision meets the #301 target, so nobody has to compare by eye."""
+    if precision is None:
+        return ""
+    met = precision >= PRECISION_TARGET
+    return f" ({'meets' if met else 'below'} {PRECISION_TARGET:.0%} target)"
 
 
 def _dash(value: float | None) -> float | str:

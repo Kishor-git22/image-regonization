@@ -791,7 +791,7 @@ def test_precision_and_rejection_reach_the_report_and_the_kpi_row(monkeypatch, t
         {b"right": Result(status="match", confidence=1.0, artwork_id="met:1"), b"none": Result("no_match", 0.0)},
     )
     saved = evaluation.evaluate([("met:1", "full", b"right"), ("met:2", "full", b"none")], _settings(tmp_path), {})
-    assert "precision 1.0 of 1 answers  rejected 0.5" in report(saved)
+    assert "precision 1.0 of 1 answers (meets 99% target)  rejected 0.5" in report(saved)
     row = evaluation.kpi_row(saved, "Sure-Shot", "", 1)
     assert (row["answered"], row["precision"], row["rejection_rate"]) == (1, 1.0, 0.5)
     assert evaluation.KPI_FIELDS[-4:] == ["answered", "precision", "rejection_rate", "evidence"]
@@ -838,3 +838,12 @@ def test_a_demo_row_leaves_the_new_columns_empty():
               "p50_ms": 1.0, "p95_ms": 1.0}  # fmt: skip
     row = demo.kpi_row(scored, 1, datetime(2026, 12, 18, tzinfo=UTC))
     assert row["answered"] == row["precision"] == row["rejection_rate"] == ""
+
+
+def test_the_report_says_when_precision_is_below_the_target(monkeypatch, tmp_path):
+    right = Result(status="match", confidence=1.0, artwork_id="met:1")
+    _by_photo(monkeypatch, {b"r": right, b"w": Result(status="match", confidence=1.0, artwork_id="met:9")})
+    queries = [("met:1", "full", b"r")] * 95 + [("met:2", "full", b"w")]
+    assert "precision 0.989 of 96 answers (below 99% target)" in report(
+        evaluation.evaluate(queries, _settings(tmp_path), {})
+    )
