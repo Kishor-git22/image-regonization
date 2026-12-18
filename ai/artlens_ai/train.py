@@ -84,9 +84,13 @@ def read_manifest(path: Path) -> tuple[list[tuple[str, Path]], dict[str, str]]:
     """A kaggle_pack file list: each artwork id and its image (relative to the manifest's folder),
     and the duplicate groups. A path that leaves that folder is refused, so a changed manifest
     can't read other files."""
-    root = path.parent.resolve()
+    data_root, kaggle_root = ALLOWED_ROOTS
+    real = os.path.realpath(path)
+    if not (real.startswith(data_root + os.sep) or real.startswith(kaggle_root + os.sep)):
+        raise ValueError(f"{path} is outside the allowed folders ({data_root}, {kaggle_root})")
+    root = Path(real).parent
     items, groups = [], {}
-    with path.open(newline="") as handle:
+    with open(real, newline="") as handle:  # noqa: PTH123 - opened by the checked string path
         reader = csv.DictReader(handle)
         if reader.fieldnames != MANIFEST_FIELDS:
             raise ValueError(f"{path}: expected the columns {MANIFEST_FIELDS}, got {reader.fieldnames}")

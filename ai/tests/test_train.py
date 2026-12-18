@@ -528,3 +528,16 @@ def test_the_command_refuses_a_file_path_outside_the_allowed_folders(monkeypatch
     monkeypatch.setattr(sys, "argv", argv)
     with pytest.raises(SystemExit):
         train.main()
+
+
+def test_reading_a_manifest_outside_the_allowed_folders_is_refused(monkeypatch, tmp_path):
+    inside, outside = tmp_path / "in", tmp_path / "inx"
+    inside.mkdir()
+    outside.mkdir()
+    (outside / "manifest.csv").write_text("id,path,group\n")
+    monkeypatch.setattr(train, "ALLOWED_ROOTS", (os.path.realpath(inside), os.path.realpath(inside)))
+    with pytest.raises(ValueError, match="outside"):
+        train.read_manifest(outside / "manifest.csv")
+    (inside / "escape").symlink_to(outside)
+    with pytest.raises(ValueError, match="outside"):
+        train.read_manifest(inside / "escape" / "manifest.csv")

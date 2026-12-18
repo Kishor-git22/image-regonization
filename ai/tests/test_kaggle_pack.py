@@ -2,11 +2,17 @@
 
 import csv
 import json
+import os
 
 import cv2
 import pytest
 from artlens_ai import kaggle_pack, train
 from helpers_ai import artwork
+
+
+@pytest.fixture(autouse=True)
+def _allow_tmp(monkeypatch, tmp_path):
+    monkeypatch.setattr(train, "ALLOWED_ROOTS", (os.path.realpath(tmp_path), os.path.realpath(tmp_path)))
 
 
 def test_artwork_ids_become_safe_file_names():
