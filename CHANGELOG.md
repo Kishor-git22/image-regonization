@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.52.0](https://github.com/Kishor-git22/image-regonization/compare/v1.51.0...v1.52.0) (2026-12-18)
+
+
+### Features
+
+* **app:** keep the matched artwork's label on the camera and follow it ([#376](https://github.com/Kishor-git22/image-regonization/issues/376)) ([92c7971](https://github.com/Kishor-git22/image-regonization/commit/92c7971b331d3770c4ab159f028a72aa259508cc))
+
+
+### Documentation
+
+* add the Sticky Lens speed figure to the README ([#376](https://github.com/Kishor-git22/image-regonization/issues/376)) ([f85743d](https://github.com/Kishor-git22/image-regonization/commit/f85743de515d4d4e822037af16e8ea46d0191d0b))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([f256d4c](https://github.com/Kishor-git22/image-regonization/commit/f256d4c3924460ac425b73b9ca7287ebf06cda9e))
+* **kpi:** update the KPI report ([77f143a](https://github.com/Kishor-git22/image-regonization/commit/77f143ab6f1c53a8dbacf4b46ed9b12dc5f23ca5))
+
 ## [1.51.0](https://github.com/Kishor-git22/image-regonization/compare/v1.50.1...v1.51.0) (2026-12-18)
 
 
