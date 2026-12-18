@@ -5,6 +5,7 @@ import App from '../../App';
 import { HOLD_MS, SAME_ARTWORK_WAIT_MS } from '../autoFrame/useAutoCapture';
 import { ScanError, type ScanResult, scan } from '../api';
 import { DEV_SAMPLES } from '../devSamples';
+import { features } from '../features';
 import { uploadArtworks } from '../uploads';
 import { prepareForUpload } from '../photo';
 import { builtInApiUrl, register } from '../register';
@@ -50,10 +51,25 @@ jest.mock('react-native-vision-camera', () => {
     Camera: () => <View />,
   };
 });
-const mockAuto = { state: 'searching' as 'searching' | 'perfect' };
+type MockDetection = { x: number; y: number; width: number; height: number; score: number } | null;
+const mockAuto = { state: 'searching' as 'searching' | 'perfect', detection: null as MockDetection, missing: false };
 jest.mock('../autoFrame/useAutoFrame', () => ({
-  useAutoFrame: () => ({ output: {}, state: mockAuto.state, detection: null, frameSize: null, receive: jest.fn() }),
+  useAutoFrame: () => ({
+    output: {},
+    state: mockAuto.state,
+    detection: mockAuto.detection,
+    frameSize: mockAuto.detection ? { width: 400, height: 800 } : null,
+    missing: mockAuto.missing,
+    rescale: jest.fn(),
+    receive: jest.fn(),
+  }),
 }));
+// Sticky Lens is off for the tests written for the result-screen flow; its own tests switch it on.
+jest.mock('../features', () => {
+  const actual = jest.requireActual('../features');
+  return { ...actual, features: { ...actual.features, stickyLens: false } };
+});
+const mockFeatures = features as { stickyLens: boolean };
 const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
@@ -68,6 +84,9 @@ beforeEach(() => {
   mockQueue.waiting = 0;
   mockQueue.ready = [];
   mockAuto.state = 'searching';
+  mockAuto.detection = null;
+  mockAuto.missing = false;
+  mockFeatures.stickyLens = false;
 });
 
 it('asks for settings on first use, then opens the camera', async () => {
@@ -694,5 +713,111 @@ describe('renewing a refused key (#272 review)', () => {
     await expect(settle(() => send(PHOTO, own, {}))).rejects.toThrow('keychain locked');
     await expect(settle(() => send(PHOTO, own, {}))).resolves.toEqual({ status: 'no_match' });
     expect(register).toHaveBeenCalledTimes(2);
+  });
+});
+
+
+describe('Sticky Lens (#376)', () => {
+  const sample = DEV_SAMPLES.find((one) => one.name === 'Match')!.result as Extract<ScanResult, { status: 'match' }>;
+  const shown: ScanResult = { ...sample, artwork: { ...sample.artwork, id: 'aic:1', title: 'The labelled artwork' } };
+  beforeEach(() => {
+    mockFeatures.stickyLens = true;
+    jest.mocked(loadSettings).mockResolvedValue(settings);
+    jest.mocked(scan).mockReset();
+  });
+
+  it('after a match, stays on the camera with the label; Details opens the result, and back to scanning drops it', async () => {
+    jest.mocked(scan).mockResolvedValue(shown);
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    expect(await screen.findByTestId('sticky-label')).toBeTruthy();
+    expect(screen.getByText('The labelled artwork')).toBeTruthy();
+    expect(screen.queryByText('Scan another')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Details about The labelled artwork' }));
+    expect(await screen.findByText('Scan another')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Scan another'));
+    expect(await screen.findByLabelText('Scan')).toBeTruthy();
+    expect(screen.queryByTestId('sticky-label')).toBeNull();
+  });
+
+  it('a miss still opens the result screen, with no label', async () => {
+    jest.mocked(scan).mockResolvedValue({ status: 'no_match' });
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    expect(await screen.findByText('No match')).toBeTruthy();
+    expect(screen.queryByTestId('sticky-label')).toBeNull();
+  });
+
+  it('a new match replaces the label', async () => {
+    jest
+      .mocked(scan)
+      .mockResolvedValueOnce(shown)
+      .mockResolvedValueOnce({ ...shown, artwork: { ...shown.artwork, id: 'aic:2', title: 'The next artwork' } });
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    expect(await screen.findByText('The labelled artwork')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Scan'));
+    expect(await screen.findByText('The next artwork')).toBeTruthy();
+    expect(screen.queryByText('The labelled artwork')).toBeNull();
+  });
+
+  it('in Auto, the label goes once the artwork leaves the frame, and scanning carries on', async () => {
+    jest.mocked(scan).mockResolvedValue(shown);
+    mockAuto.detection = { x: 0.1, y: 0.4, width: 0.8, height: 0.4, score: 1 };
+    const view = await render(<App />);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Auto' }));
+    await fireEvent.press(screen.getByLabelText('Scan'));
+    expect(await screen.findByTestId('sticky-label')).toBeTruthy();
+    mockAuto.missing = true;
+    await view.rerender(<App />);
+    await waitFor(() => expect(screen.queryByTestId('sticky-label')).toBeNull());
+    expect(screen.getByLabelText('Scan')).toBeTruthy();
+    // Cleared in the app too: the next match of the same artwork labels it again.
+    mockAuto.missing = false;
+    await fireEvent.press(screen.getByLabelText('Scan'));
+    expect(await screen.findByTestId('sticky-label')).toBeTruthy();
+  });
+
+  it('a failed scan drops the old label, so the error is not read as its answer', async () => {
+    mockQueue.enabled = false;
+    jest.mocked(scan).mockResolvedValueOnce(shown).mockRejectedValueOnce(new ScanError('No connection to ArtLens.', true));
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    expect(await screen.findByTestId('sticky-label')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Scan'));
+    expect(await screen.findByText('No connection to ArtLens.')).toBeTruthy();
+    expect(screen.queryByTestId('sticky-label')).toBeNull();
+  });
+
+  it('leaving the camera for Settings drops the label', async () => {
+    jest.mocked(scan).mockResolvedValue(shown);
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    expect(await screen.findByTestId('sticky-label')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Settings'));
+    await fireEvent.press(await screen.findByText('Save'));
+    expect(await screen.findByLabelText('Scan')).toBeTruthy();
+    expect(screen.queryByTestId('sticky-label')).toBeNull();
+  });
+
+  it('Hands-free re-checking the labelled artwork keeps its label', async () => {
+    jest.mocked(scan).mockResolvedValue(shown);
+    const view = await render(<App />);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Hands-free' }));
+    await fireEvent.press(screen.getByLabelText('Scan'));
+    expect(await screen.findByTestId('sticky-label')).toBeTruthy();
+    jest.useFakeTimers({ doNotFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'nextTick', 'setImmediate', 'queueMicrotask'] });
+    try {
+      mockAuto.state = 'perfect'; // still facing the artwork, which never moves
+      await view.rerender(<App />);
+      await act(async () => {
+        jest.advanceTimersByTime(SAME_ARTWORK_WAIT_MS + HOLD_MS);
+      });
+      await waitFor(() => expect(scan).toHaveBeenCalledTimes(2));
+      expect(screen.getByTestId('sticky-label')).toBeTruthy();
+      expect(screen.getByText('The labelled artwork')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

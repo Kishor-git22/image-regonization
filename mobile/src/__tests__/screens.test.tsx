@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { AccessibilityInfo, Image, Linking } from 'react-native';
+import { AccessibilityInfo, Image, Linking, Platform, StyleSheet } from 'react-native';
 
 import type { ScanResult } from '../api';
 import { toPreview } from '../autoFrame/judge';
+import type { StickyArtwork } from '../autoFrame/sticky';
 import { frameFor } from '../frameModes';
 import { cropForFrame } from '../photo';
-import { CameraScreen, reportCameraError, widen } from '../screens/CameraScreen';
+import { CameraScreen, STICKY_UNTRACKED_MS, reportCameraError, widen } from '../screens/CameraScreen';
 import { QueueBanner } from '../screens/QueueBanner';
 import { LARGE_TEXT_SCALE, ResultScreen } from '../screens/ResultScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
@@ -572,6 +573,131 @@ describe('CameraScreen', () => {
     const { Text } = jest.requireActual('react-native');
     await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} banner={<Text>2 waiting</Text>} />);
     expect(screen.getByText('2 waiting')).toBeTruthy();
+  });
+});
+
+describe('CameraScreen: Sticky Lens (#376)', () => {
+  const sticky: StickyArtwork = { id: 'met:1', title: 'Wheat Field with Cypresses', artist: 'Vincent van Gogh' };
+  const layout = { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 800 } } };
+  type Extra = { sticky?: StickyArtwork | null; onDetails?: () => void; onStickyLost?: () => void; busy?: string | null };
+  const camera = ({ busy = null, ...props }: Extra = {}) => (
+    <CameraScreen busy={busy} error={null} onCapture={jest.fn()} onSettings={jest.fn()} sticky={sticky} {...props} />
+  );
+  const tagStyle = () => StyleSheet.flatten(screen.getByTestId('sticky-label').props.style) as { top?: number; bottom?: number };
+  const onArtwork = { x: 0.1, y: 0.4, width: 0.8, height: 0.4, score: 1 };
+  /** In Auto, with the artwork found, and then a match comes in. */
+  async function labelledInAuto(extra: Extra = {}, detection = onArtwork) {
+    mockAuto.state = 'perfect';
+    mockAuto.frameSize = { width: 400, height: 800 };
+    mockAuto.detection = detection;
+    const view = await render(camera({ ...extra, sticky: null }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Auto' }));
+    await fireEvent(screen.getByTestId('camera-area'), 'layout', layout);
+    await view.rerender(camera(extra));
+    return view;
+  }
+
+  it('labels the matched artwork on the camera, and Details opens the full result', async () => {
+    const onDetails = jest.fn();
+    await render(camera({ onDetails }));
+    await fireEvent(screen.getByTestId('camera-area'), 'layout', layout);
+    expect(screen.getByText('Wheat Field with Cypresses')).toBeTruthy();
+    expect(screen.getByText('Vincent van Gogh')).toBeTruthy();
+    expect(screen.getByLabelText('Wheat Field with Cypresses, Vincent van Gogh')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Details about Wheat Field with Cypresses' }));
+    expect(onDetails).toHaveBeenCalledTimes(1);
+  });
+
+  it('without an artist or a Details action, shows the title alone', async () => {
+    await render(camera({ sticky: { ...sticky, artist: null } }));
+    expect(screen.getByLabelText('Wheat Field with Cypresses')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Details/ })).toBeNull();
+  });
+
+  it('outside Auto nothing tracks, so the label sits at the bottom, above the scanning card when there is one', async () => {
+    const view = await render(camera());
+    expect(tagStyle().bottom).toBe(12);
+    await view.rerender(camera({ busy: 'Sending to ArtLens…' }));
+    expect(tagStyle().bottom).toBe(76);
+  });
+
+  it('outside Auto the label fades after a while, as nothing tells it the phone moved on', async () => {
+    jest.useFakeTimers({ doNotFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'nextTick', 'setImmediate', 'queueMicrotask'] });
+    try {
+      const onStickyLost = jest.fn();
+      await render(camera({ onStickyLost }));
+      expect(screen.getByTestId('sticky-label')).toBeTruthy();
+      await act(async () => {
+        jest.advanceTimersByTime(STICKY_UNTRACKED_MS);
+      });
+      expect(screen.queryByTestId('sticky-label')).toBeNull();
+      expect(onStickyLost).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('a new frame shape drops the label', async () => {
+    const onStickyLost = jest.fn();
+    await render(camera({ onStickyLost }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Landscape' }));
+    expect(screen.queryByTestId('sticky-label')).toBeNull();
+    expect(onStickyLost).toHaveBeenCalledTimes(1);
+  });
+
+  it('in Auto, sits just above the artwork and follows it as the phone moves', async () => {
+    const view = await labelledInAuto();
+    const first = tagStyle().top!;
+    expect(first).toBeLessThan(0.4 * 800);
+    mockAuto.detection = { ...onArtwork, y: 0.45 };
+    await view.rerender(camera());
+    expect(tagStyle().top).toBeGreaterThan(first);
+  });
+
+  it('in Auto, goes below an artwork at the top of the view', async () => {
+    await labelledInAuto({}, { ...onArtwork, y: 0 });
+    expect(tagStyle().top).toBeGreaterThan(0.4 * 800);
+  });
+
+  it.each([
+    ['leaves the frame', onArtwork, true],
+    ['jumps to another view', { x: 0.6, y: 0.0, width: 0.3, height: 0.3, score: 1 }, false],
+  ])('in Auto, drops the label once when the artwork %s', async (_case, after, missing) => {
+    const onStickyLost = jest.fn();
+    const view = await labelledInAuto({ onStickyLost });
+    expect(screen.getByTestId('sticky-label')).toBeTruthy();
+    mockAuto.detection = after;
+    mockAuto.missing = missing;
+    await view.rerender(camera({ onStickyLost }));
+    await waitFor(() => expect(onStickyLost).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('sticky-label')).toBeNull();
+  });
+
+  it('in Auto, does not label an artwork already lost when the match arrives', async () => {
+    const onStickyLost = jest.fn();
+    mockAuto.missing = true;
+    await labelledInAuto({ onStickyLost });
+    expect(screen.queryByTestId('sticky-label')).toBeNull();
+    await waitFor(() => expect(onStickyLost).toHaveBeenCalledTimes(1));
+  });
+
+  it('on iPhone, VoiceOver says the artwork once when its label appears', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    const os = Platform.OS;
+    Platform.OS = 'ios';
+    try {
+      const view = await render(camera());
+      await view.rerender(camera());
+      expect(announce).toHaveBeenCalledTimes(1);
+      expect(announce).toHaveBeenCalledWith('Wheat Field with Cypresses, Vincent van Gogh');
+    } finally {
+      Platform.OS = os;
+    }
+  });
+
+  it('shows no label without a match', async () => {
+    await render(camera({ sticky: null }));
+    expect(screen.queryByTestId('sticky-label')).toBeNull();
   });
 });
 
