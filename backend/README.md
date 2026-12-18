@@ -102,6 +102,10 @@ What is sent: only unhandled exceptions (not logged errors, and not expected 5xx
 
 The free plan allows 1,000 events a month, so at most 30 errors a day are sent (about 900 a month), shared between the API workers: set `API_WORKERS` to the number of uvicorn workers (default 1). Each worker counts its own share, and a restart starts a fresh count, so an API that keeps crashing at start-up can send more. Turn it off by emptying `GLITCHTIP_DSN` and restarting.
 
+Repeats are grouped before they are sent: the same error (its type and the file and function it was raised in) goes out at most once an hour, and the next one that does carries `repeats_dropped`, the number held back. Repeats never use up the daily cap, so a bug that fails on every scan still leaves room for other errors.
+
+**Before setting the DSN (privacy, #328):** GlitchTip stores these events outside the box. Read and accept GlitchTip's terms and its data processing agreement (DPA) for the hosted service first; the list above is everything it receives. Until that decision is made, leave `GLITCHTIP_DSN` empty: nothing is sent. Self-hosting GlitchTip is the alternative if the DPA is not acceptable.
+
 ## API docs
 
 `/docs`, `/redoc` and `/openapi.json` are off (404): they list every endpoint to anyone. For local development set `API_DOCS=true` in `.env` and restart the API; never on a server others can reach.

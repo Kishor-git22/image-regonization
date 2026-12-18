@@ -44,6 +44,9 @@ SECRET_TEXT = re.compile(
 # shared equally between the API workers.
 DAILY_LIMIT = 30
 DAY_SECONDS = 24 * 60 * 60
+# The same error (type and the place it was raised) is sent at most once per hour; repeats are counted.
+REPEAT_SECONDS = 60 * 60
+MAX_TRACKED_ERRORS = 1000
 
 
 class DailyLimit:
@@ -69,6 +72,47 @@ class DailyLimit:
                 return False
             self.sent += 1
             return True
+
+
+class RepeatLimit:
+    """Lets each distinct error through once per `window` seconds and counts the repeats it held back.
+
+    Thread-safe; remembers at most `max_tracked` errors (the oldest are forgotten first).
+    """
+
+    def __init__(
+        self, window: float = REPEAT_SECONDS, clock=time.monotonic, max_tracked: int = MAX_TRACKED_ERRORS
+    ) -> None:
+        self.window = window
+        self.clock = clock
+        self.max_tracked = max_tracked
+        self.last_sent: dict[tuple, float] = {}
+        self.held_back: dict[tuple, int] = {}
+        self.lock = threading.Lock()
+
+    def allow(self, key: tuple) -> tuple[bool, int]:
+        """(send it?, repeats held back since it was last sent)."""
+        with self.lock:
+            now = self.clock()
+            sent_at = self.last_sent.get(key)
+            if sent_at is not None and now - sent_at < self.window:
+                self.held_back[key] = self.held_back.get(key, 0) + 1
+                return False, 0
+            if key not in self.last_sent and len(self.last_sent) >= self.max_tracked:
+                oldest = min(self.last_sent, key=self.last_sent.__getitem__)
+                self.last_sent.pop(oldest)
+                self.held_back.pop(oldest, None)
+            self.last_sent[key] = now
+            return True, self.held_back.pop(key, 0)
+
+
+def fingerprint(event: dict[str, Any]) -> tuple:
+    """The error's identity: each exception's type and the file and function it was raised in."""
+    parts = []
+    for value in (event.get("exception") or {}).get("values") or []:
+        frames = (value.get("stacktrace") or {}).get("frames") or [{}]
+        parts.append((value.get("type"), frames[-1].get("filename"), frames[-1].get("function")))
+    return tuple(parts) or (event.get("message") or (event.get("logentry") or {}).get("message"),)
 
 
 def redact(text: Any) -> Any:
@@ -122,10 +166,18 @@ def scrub(event: dict[str, Any]) -> dict[str, Any]:
     return clean
 
 
-def before_send(limit: DailyLimit):
+def before_send(limit: DailyLimit, repeats: RepeatLimit | None = None):
+    repeats = repeats or RepeatLimit()
+
     def hook(event: dict[str, Any], _hint: dict[str, Any]) -> dict[str, Any] | None:
         clean = scrub(event)
-        return clean if limit.allow() else None
+        send, held_back = repeats.allow(fingerprint(clean))
+        # Repeats are dropped before the daily cap, so one noisy bug can't use up the day's events.
+        if not send or not limit.allow():
+            return None
+        if held_back:
+            clean["extra"] = {"repeats_dropped": held_back}
+        return clean
 
     return hook
 

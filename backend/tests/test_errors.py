@@ -136,8 +136,8 @@ def test_daily_limit_resets_after_a_day():
 
 def test_before_send_drops_events_over_the_limit():
     hook = errors.before_send(errors.DailyLimit(limit=1))
-    assert hook(event(), {}) is not None
-    assert hook(event(), {}) is None
+    assert hook(crash_event("A"), {}) is not None
+    assert hook(crash_event("B"), {}) is None
 
 
 def test_the_cap_is_shared_between_workers(monkeypatch):
@@ -145,7 +145,51 @@ def test_the_cap_is_shared_between_workers(monkeypatch):
     monkeypatch.setattr(sentry_sdk, "init", lambda **kw: seen.update(kw))
     errors.init_error_tracking(settings(glitchtip_dsn=SecretStr(DSN), api_workers=4))
     hook = seen["before_send"]
-    assert sum(hook(event(), {}) is not None for _ in range(20)) == errors.DAILY_LIMIT // 4
+    assert sum(hook(crash_event(str(n)), {}) is not None for n in range(20)) == errors.DAILY_LIMIT // 4
+
+
+def crash_event(kind: str = "E", function: str = "f") -> dict:
+    return {
+        "exception": {
+            "values": [
+                {"type": kind, "value": "x", "stacktrace": {"frames": [{"filename": "a.py", "function": function}]}}
+            ]
+        }
+    }
+
+
+def test_the_same_error_is_sent_once_an_hour_and_counts_repeats():
+    now = [0.0]
+    hook = errors.before_send(errors.DailyLimit(limit=100), errors.RepeatLimit(clock=lambda: now[0]))
+    assert hook(crash_event(), {}) is not None
+    assert [hook(crash_event(), {}) for _ in range(5)] == [None] * 5
+    now[0] = errors.REPEAT_SECONDS
+    again = hook(crash_event(), {})
+    assert again["extra"] == {"repeats_dropped": 5}
+    assert "extra" not in hook(crash_event("Other"), {})
+
+
+def test_a_different_error_gets_through_while_one_repeats():
+    hook = errors.before_send(errors.DailyLimit(limit=100))
+    assert hook(crash_event(), {}) is not None
+    assert hook(crash_event(), {}) is None
+    assert hook(crash_event(function="g"), {}) is not None
+    assert hook(crash_event("KeyError"), {}) is not None
+
+
+def test_repeats_do_not_use_up_the_daily_cap():
+    hook = errors.before_send(errors.DailyLimit(limit=2))
+    for _ in range(50):
+        hook(crash_event(), {})
+    assert hook(crash_event("Second"), {}) is not None
+    assert hook(crash_event("Third"), {}) is None
+
+
+def test_repeat_memory_is_bounded():
+    limit = errors.RepeatLimit(max_tracked=2)
+    for key in ("a", "b", "c"):
+        assert limit.allow((key,)) == (True, 0)
+    assert len(limit.last_sent) == 2 and ("a",) not in limit.last_sent
 
 
 @pytest.mark.parametrize(
