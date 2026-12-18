@@ -513,7 +513,7 @@ LABELS = {
     "flaky_rate": ("Flaky CI runs", lambda v: f"{v:.0%}"),
 }
 # Whether a bigger number is better, for comparing against a target.
-HIGHER_BETTER = frozenset({"recall", "ci_pass_rate"})
+HIGHER_BETTER = frozenset({"recall", "ci_pass_rate", "precision"})
 LOWER_BETTER = frozenset(
     {"wrong_matches", "p95_ms", "lead_time", "scan_p50_ms", "test_time", "ci_failure_rate", "flaky_rate"}
 )
@@ -1013,9 +1013,9 @@ def full_report(
             "",
             (
                 "| Step | Date | Change | Artworks | Overall | Full | Angled | Screen | Partial | Zoomed "
-                "| Cluttered | Old camera | Not sure | Wrong | p95 |"
+                "| Cluttered | Old camera | Not sure | Wrong | Precision (answers) | No answer | p95 |"
             ),
-            "|--:|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
+            "|--:|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
         ]
         for i, r in enumerate(recognition, 1):
             pct = [
@@ -1025,7 +1025,13 @@ def full_report(
             out.append(
                 f"| {i} | {r['date']} | {md(r['stage'])} | {int(float(r['indexed_artworks'])):,} | "
                 + " | ".join(pct)
-                + f" | {r['false_matches']} | {f'{float(r["p95_ms"]):.0f} ms' if r.get('p95_ms') else '—'} |"
+                + f" | {r['false_matches']} | "
+                + (f"{float(r['precision']):.1%}" if r.get("precision") else "—")
+                + (f" ({int(float(r['answered'])):,})" if r.get("precision") and r.get("answered") else "")
+                + (f" {status('precision', float(r['precision']), targets)}".rstrip() if r.get("precision") else "")
+                + " | "
+                + (f"{float(r['rejection_rate']):.1%}" if r.get("rejection_rate") else "—")
+                + f" | {f'{float(r["p95_ms"]):.0f} ms' if r.get('p95_ms') else '—'} |"
             )
         out.append("")
     if sections["speed"]:

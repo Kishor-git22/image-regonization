@@ -736,3 +736,114 @@ def test_without_kpi_neither_row_is_written(monkeypatch, tmp_path):
 
 def test_the_artlens_stages_are_reported_in_the_order_a_scan_runs_them():
     assert evaluation.STAGES[:4] == ("decode", "embed", "fast", "fingerprint")
+
+
+def _by_photo(monkeypatch, results: dict[bytes, Result]) -> None:
+    """The matcher answers each photo (by its bytes) with its own result."""
+    monkeypatch.setattr(evaluation.search, "search", lambda image, *_: results[image])
+    monkeypatch.setattr(evaluation.index, "qdrant", lambda settings: None)
+    monkeypatch.setattr(evaluation.index, "valkey", lambda settings: None)
+
+
+def test_precision_counts_every_firm_answer_and_rejection_only_known_photos(monkeypatch, tmp_path):
+    offered = Result(status="candidates", confidence=0.4, candidates=[Candidate("met:3", 20, 0.9)])
+    _by_photo(
+        monkeypatch,
+        {
+            b"right": Result(status="match", confidence=1.0, artwork_id="met:1"),
+            b"wrong": Result(status="match", confidence=1.0, artwork_id="met:9"),
+            b"unsure": offered,
+            b"none": Result(status="no_match", confidence=0.0),
+            b"unknown": Result(status="match", confidence=1.0, artwork_id="met:5"),
+            b"refused": Result(status="no_match", confidence=0.0),
+        },
+    )
+    queries = [
+        ("met:1", "full", b"right"),
+        ("met:2", "full", b"wrong"),
+        ("met:3", "zoomed", b"unsure"),  # right artwork, but only "not sure": no firm answer
+        ("met:4", "zoomed", b"none"),
+        ("none:aic:5", "full", b"unknown"),
+        ("none:aic:6", "full", b"refused"),
+    ]
+    totals = evaluation.evaluate(queries, _settings(tmp_path), groups={})["totals"]
+    # Firm answers: right, wrong, unknown matched; 1 of 3 right.
+    assert (totals["answered"], totals["precision"]) == (3, 0.333)
+    # Known photos with no firm answer: "not sure" and no match, 2 of 4. Unknown refusals are correct, not rejections.
+    assert totals["rejection_rate"] == 0.5
+
+
+def test_precision_and_rejection_are_empty_when_nothing_could_be_worked_out(monkeypatch, tmp_path):
+    _by_photo(monkeypatch, {b"refused": Result(status="no_match", confidence=0.0)})
+    totals = evaluation.evaluate([("none:aic:6", "full", b"refused")], _settings(tmp_path), groups={})["totals"]
+    assert totals["answered"] == 0
+    assert totals["precision"] is None and totals["rejection_rate"] is None
+    assert "precision - of 0 answers  rejected -" in report(
+        {"totals": {**totals, "queries": 1, "recall_1": None, "p50_ms": 0.0, "p95_ms": 0.0}, "by_view": {}}
+    )
+    row = evaluation.kpi_row({**_result(), "totals": {**_result()["totals"], **totals}}, "Nothing answered", "", 1)
+    assert row["answered"] == 0 and row["precision"] == row["rejection_rate"] == ""
+
+
+def test_precision_and_rejection_reach_the_report_and_the_kpi_row(monkeypatch, tmp_path):
+    _by_photo(
+        monkeypatch,
+        {b"right": Result(status="match", confidence=1.0, artwork_id="met:1"), b"none": Result("no_match", 0.0)},
+    )
+    saved = evaluation.evaluate([("met:1", "full", b"right"), ("met:2", "full", b"none")], _settings(tmp_path), {})
+    assert "precision 1.0 of 1 answers (meets 99% target)  rejected 0.5" in report(saved)
+    row = evaluation.kpi_row(saved, "Sure-Shot", "", 1)
+    assert (row["answered"], row["precision"], row["rejection_rate"]) == (1, 1.0, 0.5)
+    assert evaluation.KPI_FIELDS[-4:] == ["answered", "precision", "rejection_rate", "evidence"]
+
+
+def test_a_run_saved_before_precision_existed_leaves_the_columns_empty():
+    row = evaluation.kpi_row(_result(), "Older run", "", 1)
+    assert row["answered"] == row["precision"] == row["rejection_rate"] == ""
+
+
+def test_a_failed_known_scan_is_a_rejection_not_an_answer(monkeypatch, tmp_path):
+    def search(image, *_):
+        if image == b"broken":
+            raise RuntimeError("down")
+        return Result(status="match", confidence=1.0, artwork_id="met:1")
+
+    _by_photo(monkeypatch, {})
+    monkeypatch.setattr(evaluation.search, "search", search)
+    queries = [("met:1", "full", b"ok"), ("met:2", "full", b"broken")]
+    totals = evaluation.evaluate(queries, _settings(tmp_path), {})["totals"]
+    assert (totals["answered"], totals["precision"], totals["rejection_rate"]) == (1, 1.0, 0.5)
+
+
+def test_another_record_of_the_same_artwork_is_a_right_answer(monkeypatch, tmp_path):
+    _by_photo(monkeypatch, {b"x": Result(status="match", confidence=1.0, artwork_id="met:2")})
+    groups = {"met:1": "g", "met:2": "g"}
+    totals = evaluation.evaluate([("met:1", "full", b"x")], _settings(tmp_path), groups)["totals"]
+    assert (totals["precision"], totals["rejection_rate"]) == (1.0, 0.0)
+
+
+def test_precision_just_under_the_target_never_rounds_up_to_it(monkeypatch, tmp_path):
+    right = Result(status="match", confidence=1.0, artwork_id="met:1")
+    _by_photo(monkeypatch, {b"r": right, b"w": Result(status="match", confidence=1.0, artwork_id="met:9")})
+    queries = [("met:1", "full", b"r")] * 95 + [("met:2", "full", b"w")]  # 95 of 96 = 0.98958...
+    assert evaluation.evaluate(queries, _settings(tmp_path), {})["totals"]["precision"] == 0.989
+
+
+def test_a_demo_row_leaves_the_new_columns_empty():
+    from datetime import UTC, datetime
+
+    from artlens_ai import demo
+
+    scored = {"counts": {"right": 1, "wrong": 0, "not_sure": 0, "no_match": 0}, "rows": [{}], "scans": 1,
+              "p50_ms": 1.0, "p95_ms": 1.0}  # fmt: skip
+    row = demo.kpi_row(scored, 1, datetime(2026, 12, 18, tzinfo=UTC))
+    assert row["answered"] == row["precision"] == row["rejection_rate"] == ""
+
+
+def test_the_report_says_when_precision_is_below_the_target(monkeypatch, tmp_path):
+    right = Result(status="match", confidence=1.0, artwork_id="met:1")
+    _by_photo(monkeypatch, {b"r": right, b"w": Result(status="match", confidence=1.0, artwork_id="met:9")})
+    queries = [("met:1", "full", b"r")] * 95 + [("met:2", "full", b"w")]
+    assert "precision 0.989 of 96 answers (below 99% target)" in report(
+        evaluation.evaluate(queries, _settings(tmp_path), {})
+    )

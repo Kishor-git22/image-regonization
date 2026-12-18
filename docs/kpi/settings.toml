@@ -34,6 +34,7 @@ delivery = true   # pull requests, issues closed, milestone progress
 [targets]
 recall = 0.80
 wrong_matches = 0
+precision = 0.99        # of firm answers, right (#301)
 p95_ms = 1500
 catalog = 50000
 ci_pass_rate = 0.90
