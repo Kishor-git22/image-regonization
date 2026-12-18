@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.50.0](https://github.com/Kishor-git22/image-regonization/compare/v1.49.2...v1.50.0) (2026-12-18)
+
+
+### Features
+
+* **artlens-1:** train on a Kaggle GPU with resumable runs and stronger options ([3f84b79](https://github.com/Kishor-git22/image-regonization/commit/3f84b79f8185cb29156e82c0c8c6ec036a89dd37))
+* **artlens-1:** train on a Kaggle GPU with resumable runs and stronger options ([#371](https://github.com/Kishor-git22/image-regonization/issues/371)) ([2c1511d](https://github.com/Kishor-git22/image-regonization/commit/2c1511dcc9d35eaa18c3785d8156c4d734e330a9))
+
+
+### Bug Fixes
+
+* **artlens-1:** check the manifest path inside read_manifest before opening it ([#371](https://github.com/Kishor-git22/image-regonization/issues/371)) ([68dace3](https://github.com/Kishor-git22/image-regonization/commit/68dace311e58a1d72bb64cd2e2a546122277ec0b))
+* **artlens-1:** check the two training folders without a loop so SonarCloud sees the guard ([#371](https://github.com/Kishor-git22/image-regonization/issues/371)) ([459c82f](https://github.com/Kishor-git22/image-regonization/commit/459c82fc8452cf31e08fbdfaf11430da101596a8))
+* **artlens-1:** check training paths with explicit variables so SonarCloud sees the guard ([#371](https://github.com/Kishor-git22/image-regonization/issues/371)) ([fe4485e](https://github.com/Kishor-git22/image-regonization/commit/fe4485e029508732d1a7cdc880d9da99eda03028))
+* **artlens-1:** keep training file paths inside --root and run the training tests in CI ([#371](https://github.com/Kishor-git22/image-regonization/issues/371)) ([d7eb1b8](https://github.com/Kishor-git22/image-regonization/commit/d7eb1b8f496fbaf81d89564efd96053a80f581c3))
+* **artlens-1:** limit training file paths to fixed folders instead of --root ([#371](https://github.com/Kishor-git22/image-regonization/issues/371)) ([19da907](https://github.com/Kishor-git22/image-regonization/commit/19da907967a874939b0e6ebc2a78a4d3cb79c44e))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([a0773b4](https://github.com/Kishor-git22/image-regonization/commit/a0773b4f30cadb8e77fd138fd78ff8722a6de4ed))
+* **kpi:** update the KPI report ([0baac4a](https://github.com/Kishor-git22/image-regonization/commit/0baac4af16e3db40438bcf77818df1953cc24b24))
+
 ## [1.49.2](https://github.com/Kishor-git22/image-regonization/compare/v1.49.1...v1.49.2) (2026-12-17)
 
 
