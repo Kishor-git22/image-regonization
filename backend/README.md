@@ -90,6 +90,22 @@ On a host that sleeps when idle (InstaBox free, #255), a monitor that calls `/st
 - The catalog is read through a **read-only** Postgres role (`artlens_api`), which can only `SELECT` from `artworks` and `artists`.
 - The image endpoint takes the file path from the database, never from the request, and refuses any path outside the image folder.
 
+## Error tracking (GlitchTip, free)
+
+Unhandled API errors can go to [GlitchTip](https://glitchtip.com) (#386), so a crash is seen without reading the box's logs. It is off until `GLITCHTIP_DSN` is set.
+
+1. Create a free GlitchTip account and a Python project. Copy its DSN.
+2. On the box, put it in `.env` yourself as `GLITCHTIP_DSN=…` (never in git or chat), then restart the API. Only `https://` DSNs are accepted; a wrong one stops the API at start-up, and the message never shows the value.
+3. Check it with `uv run python -m artlens_api.errors --test`: one test error should appear in GlitchTip.
+
+What is sent: only unhandled exceptions (not logged errors, and not expected 5xx answers such as a 503 while Valkey is down), with the error type and message, the stack trace's file, function and line (no source lines), the request's method and path (no host, no query string), and the `Content-Type`, `Content-Length`, `Accept` and `User-Agent` headers. Never sent: API, team or health keys, any other header, cookies, query strings, request bodies or photos, IP addresses, user details, local variables, tags, breadcrumbs, traces or sessions. The SDK is told not to collect them, and `errors.scrub` then rebuilds each event from that allowlist and replaces URL credentials, query strings, long tokens and IP addresses inside error messages with `[redacted]`.
+
+The free plan allows 1,000 events a month, so at most 30 errors a day are sent (about 900 a month), shared between the API workers: set `API_WORKERS` to the number of uvicorn workers (default 1). Each worker counts its own share, and a restart starts a fresh count, so an API that keeps crashing at start-up can send more. Turn it off by emptying `GLITCHTIP_DSN` and restarting.
+
+Repeats are grouped before they are sent: the same error (its type and the file and function it was raised in) goes out at most once an hour, and the next one that does carries `repeats_dropped`, the number held back. Repeats never use up the daily cap, so a bug that fails on every scan still leaves room for other errors.
+
+**Before setting the DSN (privacy, #328):** GlitchTip stores these events outside the box. Read and accept GlitchTip's terms and its data processing agreement (DPA) for the hosted service first; the list above is everything it receives. Until that decision is made, leave `GLITCHTIP_DSN` empty: nothing is sent. Self-hosting GlitchTip is the alternative if the DPA is not acceptable.
+
 ## API docs
 
 `/docs`, `/redoc` and `/openapi.json` are off (404): they list every endpoint to anyone. For local development set `API_DOCS=true` in `.env` and restart the API; never on a server others can reach.
