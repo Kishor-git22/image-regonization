@@ -35,7 +35,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 from starlette.datastructures import MutableHeaders
 from starlette.middleware.cors import CORSMiddleware
 
-from artlens_api import activity, catalog, galleries, keys, team, thumbnails, uploads
+from artlens_api import activity, catalog, errors, galleries, keys, team, thumbnails, uploads
 from artlens_api.config import Settings, get_settings
 from artlens_api.health import CHECK_ERRORS, CHECKS
 from artlens_api.ratelimit import RateLimitUnavailable, allow
@@ -103,7 +103,8 @@ ClientsDep = Annotated[dict, Depends(get_clients)]
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    get_settings()  # refuse to start with missing or weak configuration
+    settings = get_settings()  # refuse to start with missing or weak configuration
+    errors.init_error_tracking(settings)
     clients = get_clients()
     activity.configure(clients["ai"].data_dir)
     yield

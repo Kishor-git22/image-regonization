@@ -1,10 +1,15 @@
 import re
 from functools import lru_cache
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 HEALTH_TOKEN_MIN_LENGTH = 32
+# https://<key>@<host>/<project id>: the shape Sentry-compatible services hand out.
+GLITCHTIP_DSN = re.compile(
+    r"https://[A-Za-z0-9]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::[0-9]{1,5})?/[0-9]+"
+)
+ENVIRONMENT_NAME = re.compile(r"[a-z0-9_-]{1,32}")
 
 
 CORS_ORIGIN = re.compile(
@@ -63,6 +68,12 @@ class Settings(BaseSettings):
     # could make outside callers look local (InstaBox). Unset: /health is local-only, as before.
     health_token: SecretStr | None = None
 
+    # Unhandled errors go to GlitchTip when set (#386); empty: nothing is sent. Only https DSNs.
+    glitchtip_dsn: SecretStr | None = None
+    glitchtip_environment: str = "production"
+    # API worker processes (uvicorn --workers): the daily error cap is shared between them.
+    api_workers: int = Field(default=1, ge=1, le=64)
+
     @field_validator("cors_origins")
     @classmethod
     def _cors_origins_exact_https(cls, value: str) -> str:
@@ -76,6 +87,24 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [part.strip() for part in self.cors_origins.split(",") if part.strip()]
+
+    @field_validator("glitchtip_dsn", mode="before")
+    @classmethod
+    def _glitchtip_dsn_https(cls, value: object) -> object:
+        if value in (None, ""):
+            return None
+        text = value.get_secret_value() if isinstance(value, SecretStr) else str(value)
+        # The message never contains the value: a DSN holds a key.
+        if not GLITCHTIP_DSN.fullmatch(text):
+            raise ValueError("GLITCHTIP_DSN must be an https DSN, e.g. https://<key>@app.glitchtip.com/<project>")
+        return value
+
+    @field_validator("glitchtip_environment")
+    @classmethod
+    def _glitchtip_environment_plain(cls, value: str) -> str:
+        if not ENVIRONMENT_NAME.fullmatch(value):
+            raise ValueError("GLITCHTIP_ENVIRONMENT must be 1-32 of a-z, 0-9, _ and -")
+        return value
 
     @field_validator("health_token", mode="before")
     @classmethod

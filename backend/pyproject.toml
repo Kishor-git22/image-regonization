@@ -13,6 +13,7 @@ dependencies = [
     "redis>=8.2.0",
     "httpx>=0.28",
     "artlens-ai",
+    "sentry-sdk[fastapi]>=3.1.0",
 ]
 
 [tool.uv.sources]
