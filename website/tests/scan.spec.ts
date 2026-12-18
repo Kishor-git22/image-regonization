@@ -228,7 +228,7 @@ test('the scanner page has the strict headers, allows only the ArtLens server, a
   await mockApi(page);
   const { response } = await openScanner(page);
   const csp = response!.headers()['content-security-policy'];
-  expect(csp).toContain(`connect-src 'self' ${API};`);
+  expect(csp).toContain(`connect-src 'self' ${API} https://app.glitchtip.com;`);
   expect(csp).toContain("img-src 'self' blob: https://images.metmuseum.org;");
   expect(csp).toContain("script-src 'self';");
   expect(response!.headers()['permissions-policy']).toContain('camera=(self)');
