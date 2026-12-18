@@ -42,7 +42,8 @@ KPI_FIELDS = [
     "recall_full", "recall_angled", "recall_screen", "recall_partial", "recall_zoomed",
     "recall_cluttered", "recall_oldcam", "not_sure_rate", "false_matches", "unknown_queries",
     "false_matches_unknown", "nearest_shown_unknown", "nearest_unknown_rate", "no_match_known",
-    "nearest_shown_known", "nearest_right_known", "p50_ms", "p95_ms", "evidence",
+    "nearest_shown_known", "nearest_right_known", "p50_ms", "p95_ms",
+    "answered", "precision", "rejection_rate", "evidence",
 ]  # fmt: skip
 # Outcomes that count as the right answer when two runs are compared.
 RIGHT_OUTCOMES = frozenset({"hit", "correct_refusal"})
@@ -231,6 +232,7 @@ def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings, groups: 
             # For an artwork that is not indexed, anything other than no_match is a mistake.
             bucket["unknown"] += 1
             if result.status == "match":
+                bucket["answered"] += 1
                 bucket["false_match"] += 1
                 bucket["false_match_unknown"] += 1
                 record["outcome"] = "false_match"
@@ -247,7 +249,10 @@ def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings, groups: 
 
         shortlist = [candidate.artwork_id for candidate in result.candidates]
         if result.status == "match":
+            bucket["answered"] += 1
+            bucket["answered_known"] += 1
             if same_artwork(result.artwork_id, expected_id):
+                bucket["answered_right"] += 1
                 bucket["hit_1"] += 1
                 bucket["hit_5"] += 1
                 record["outcome"] = "hit"
@@ -306,6 +311,10 @@ def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings, groups: 
     known_queries = sum(1 for expected, _, _ in queries if is_known(expected))
     hits = sum(bucket["hit_1"] for bucket in by_view.values())
     false_matches = sum(bucket["hit_1"] * 0 + bucket["false_match"] for bucket in by_view.values())
+    answered = sum(bucket["answered"] for bucket in by_view.values())
+    answered_right = sum(bucket["answered_right"] for bucket in by_view.values())
+    # Known artworks given no firm answer: "not sure" candidates, no match, or a failed query.
+    rejected = known_queries - sum(bucket["answered_known"] for bucket in by_view.values())
     return {
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "thresholds": {"match_inliers": search.MATCH_INLIERS, "candidate_inliers": search.CANDIDATE_INLIERS},
@@ -313,6 +322,11 @@ def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings, groups: 
             "queries": len(queries),
             "recall_1": round(hits / known_queries, 3) if known_queries else None,
             "false_matches": false_matches,
+            # Of the firm answers the app gave (known and unknown photos), the share that were right.
+            "answered": answered,
+            # Rounded down, so a figure just under the 99% target never reads as meeting it.
+            "precision": math.floor(answered_right / answered * 1000) / 1000 if answered else None,
+            "rejection_rate": round(rejected / known_queries, 3) if known_queries else None,
             "unknown_queries": len(queries) - known_queries,
             "false_matches_unknown": sum(bucket["false_match_unknown"] for bucket in by_view.values()),
             "false_candidates_unknown": sum(bucket["false_candidates"] for bucket in by_view.values()),
@@ -375,6 +389,8 @@ def report(result: dict) -> str:
     headline = (
         f"queries {totals['queries']}  recall@1 {totals['recall_1']}  "
         f"false matches {totals['false_matches']}  "
+        f"precision {_dash(totals.get('precision'))} of {totals.get('answered', '-')} answers  "
+        f"rejected {_dash(totals.get('rejection_rate'))}  "
         f"p50 {totals['p50_ms']} ms  p95 {totals['p95_ms']} ms"
     )
     if totals.get("unknown_queries"):
@@ -444,8 +460,21 @@ def kpi_row(result: dict, stage: str, what_changed: str, indexed: int) -> dict:
         **_nearest_columns(totals),
         "p50_ms": totals["p50_ms"],
         "p95_ms": totals["p95_ms"],
+        "answered": totals.get("answered", ""),
+        "precision": _blank_none(totals.get("precision")),
+        "rejection_rate": _blank_none(totals.get("rejection_rate")),
         "evidence": f"saved eval run ({result.get('source', 'unknown')})",
     }
+
+
+def _dash(value: float | None) -> float | str:
+    """A figure for the printed report; "-" when it couldn't be worked out (or the run predates it)."""
+    return "-" if value is None else value
+
+
+def _blank_none(value: float | None) -> float | str:
+    """A figure for the CSV; empty when it couldn't be worked out (or the run predates it)."""
+    return "" if value is None else value
 
 
 def _nearest_columns(totals: dict) -> dict:
