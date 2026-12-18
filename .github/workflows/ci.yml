@@ -272,8 +272,9 @@ jobs:
         env:
           COVERAGE_FILE: .coverage.ai
         # One module covers only part of the code, so the threshold is checked once, on the
-        # merged total in stage 5, not here.
-        run: uv run pytest ai/tests -q --cov --cov-report= --cov-fail-under=0
+        # merged total in stage 5, not here. The training extra (PyTorch) is installed from uv.lock
+        # so ArtLens-1's training tests run and count for coverage (#371).
+        run: uv run --all-packages --locked --extra train pytest ai/tests -q --cov --cov-report= --cov-fail-under=0
 
       - name: Test ci
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && contains(fromJson(env.TARGETS), 'ci') }}
