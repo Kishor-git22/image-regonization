@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.51.0](https://github.com/Kishor-git22/image-regonization/compare/v1.50.1...v1.51.0) (2026-12-18)
+
+
+### Features
+
+* **eval:** report precision, answer count and rejection rate ([#375](https://github.com/Kishor-git22/image-regonization/issues/375)) ([a50bb6d](https://github.com/Kishor-git22/image-regonization/commit/a50bb6de478784a055b2866f70618dec0ff3adee))
+* **eval:** say whether precision meets the 99% target ([#375](https://github.com/Kishor-git22/image-regonization/issues/375)) ([e4b095e](https://github.com/Kishor-git22/image-regonization/commit/e4b095e01899cd988ddf16f954ef965158e35a93))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([d19f9a8](https://github.com/Kishor-git22/image-regonization/commit/d19f9a8f33b8a828cb18a436cba895addc854238))
+* **kpi:** update the KPI report ([3017328](https://github.com/Kishor-git22/image-regonization/commit/3017328a439023552d9ddc2c5493c044c836a4ea))
+
 ## [1.50.1](https://github.com/Kishor-git22/image-regonization/compare/v1.50.0...v1.50.1) (2026-12-18)
 
 
