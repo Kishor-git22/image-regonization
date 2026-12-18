@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.53.0](https://github.com/Kishor-git22/image-regonization/compare/v1.52.0...v1.53.0) (2026-12-18)
+
+
+### Features
+
+* **api:** send unhandled errors to GlitchTip without personal data ([730547f](https://github.com/Kishor-git22/image-regonization/commit/730547f2b0e0b101c48356335718836c719a9fec))
+* **api:** send unhandled errors to GlitchTip without personal data ([#386](https://github.com/Kishor-git22/image-regonization/issues/386)) ([b10111d](https://github.com/Kishor-git22/image-regonization/commit/b10111d13724502903c58719863c556db098e9d4))
+
+
+### Bug Fixes
+
+* **api:** group repeated errors before the daily cap; note the GlitchTip DPA ([#386](https://github.com/Kishor-git22/image-regonization/issues/386)) ([2950db7](https://github.com/Kishor-git22/image-regonization/commit/2950db7283aafca2deb9e6b59e13881bb99d1a60))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([97ee540](https://github.com/Kishor-git22/image-regonization/commit/97ee540d28a99176b1aca7514043f432d8b60527))
+* **kpi:** update the KPI report ([2188d46](https://github.com/Kishor-git22/image-regonization/commit/2188d46482867d63f9bcb7e0bbda5208b26ed385))
+
 ## [1.52.0](https://github.com/Kishor-git22/image-regonization/compare/v1.51.0...v1.52.0) (2026-12-18)
 
 
