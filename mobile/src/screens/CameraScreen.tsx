@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Animated,
   type GestureResponderEvent,
   Image,
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -15,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Camera, useCameraDevice, useCameraPermission, usePhotoOutput } from 'react-native-vision-camera';
 
 import { hintForAuto, toPreview } from '../autoFrame/judge';
+import { type StickyArtwork, type StickyLabel, follow } from '../autoFrame/sticky';
 import { useAutoCapture } from '../autoFrame/useAutoCapture';
 import { useAutoFrame } from '../autoFrame/useAutoFrame';
 import { useGlide } from '../autoFrame/useGlide';
@@ -42,6 +45,12 @@ interface CameraScreenBaseProps {
   waitForNewArtwork?: boolean;
   /** Hands-free's last capture was the artwork just shown: keep trying while the shot stays perfect. */
   sameArtwork?: boolean;
+  /** Sticky Lens (#376): the artwork just matched, labelled on the camera until it is lost. */
+  sticky?: StickyArtwork | null;
+  /** The label's Details button: open the full result. */
+  onDetails?: () => void;
+  /** The labelled artwork left the frame or the view changed: the label is gone and scanning carries on. */
+  onStickyLost?: () => void;
 }
 
 /** The frame mode, kept by the parent so it survives leaving the camera (for example to see a result); both or neither. */
@@ -49,7 +58,21 @@ type FrameModeProps = { mode: FrameMode; onModeChange: (mode: FrameMode) => void
 
 type CameraScreenProps = CameraScreenBaseProps & FrameModeProps;
 
-export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, banner, waitForNewArtwork, sameArtwork = false, mode: chosenMode, onModeChange }: CameraScreenProps) {
+export function CameraScreen({
+  busy,
+  error,
+  onCapture,
+  onSettings,
+  onGalleries,
+  banner,
+  waitForNewArtwork,
+  sameArtwork = false,
+  sticky = null,
+  onDetails,
+  onStickyLost,
+  mode: chosenMode,
+  onModeChange,
+}: CameraScreenProps) {
   const { hasPermission, requestPermission } = useCameraPermission();
   // The multi-lens camera where there is one: 0.5× (ultra-wide) to zoom out, switching lenses smoothly as it zooms.
   // A phone with a single lens still gets its normal back camera.
@@ -102,6 +125,43 @@ export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, 
       }
     }
   }
+
+  // Sticky Lens: the label follows each finder reading; a lost artwork drops it (and tells the parent once).
+  const [label, setLabel] = useState<StickyLabel | null>(null);
+  const [labelFor, setLabelFor] = useState<StickyArtwork | null>(null);
+  const [labelReading, setLabelReading] = useState<{ detection: typeof autoDetection; missing: boolean } | null>(null);
+  const [labelMode, setLabelMode] = useState(mode);
+  if (sticky !== labelFor) {
+    setLabelFor(sticky);
+    setLabelMode(mode);
+    setLabelReading({ detection: autoDetection, missing: auto.missing });
+    // In Auto the first reading already counts: an artwork lost during the upload is not labelled.
+    const fresh = sticky ? { artwork: sticky, at: null } : null;
+    setLabel(fresh && autoOn ? follow(fresh, autoDetection, auto.missing) : fresh);
+  } else if (label && mode !== labelMode) {
+    // A new frame shape means a new aim: the label belonged to the old one.
+    setLabelMode(mode);
+    setLabel(null);
+  } else if (label && autoOn && (labelReading?.detection !== autoDetection || labelReading?.missing !== auto.missing)) {
+    setLabelReading({ detection: autoDetection, missing: auto.missing });
+    setLabel(follow(label, autoDetection, auto.missing));
+  }
+  const lost = !!sticky && labelFor === sticky && !label;
+  useEffect(() => {
+    if (lost) onStickyLost?.();
+  }, [lost, onStickyLost]);
+  // Outside Auto nothing tracks the artwork, so the label cannot tell when the phone has moved on: it fades after a while.
+  const untracked = !!label && !autoOn;
+  useEffect(() => {
+    if (!untracked) return undefined;
+    const fade = setTimeout(() => setLabel(null), STICKY_UNTRACKED_MS);
+    return () => clearTimeout(fade);
+  }, [untracked, labelFor]);
+  // VoiceOver has no live regions: say the artwork once when its label appears (Android reads the live region).
+  const labelled = label?.artwork ?? null;
+  useEffect(() => {
+    if (labelled && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(labelText(labelled));
+  }, [labelled]);
 
   // The overflow memory fades, so walking back later can zoom in fully again.
   useEffect(() => {
@@ -271,6 +331,15 @@ export function CameraScreen({ busy, error, onCapture, onSettings, onGalleries, 
             </Text>
           </View>
         ) : null}
+        {label ? (
+          <StickyTag
+            artwork={label.artwork}
+            place={autoOn && view && label.at && auto.frameSize ? { rect: toPreview(label.at, auto.frameSize, view), view } : null}
+            // Docked, it sits above the scanning or error card rather than on it.
+            raised={!!(busy || message)}
+            onDetails={onDetails}
+          />
+        ) : null}
         {banner ? <View style={styles.banner}>{banner}</View> : null}
         {busy || message ? (
           <View style={styles.statusArea} pointerEvents="none">
@@ -374,6 +443,54 @@ function FrameOverlay({ view, frame, hint, ready }: { view: Size; frame: Rect; h
   );
 }
 
+/**
+ * The matched artwork's label. In Auto it sits just above the artwork the finder tracks (below it when
+ * there is no room); in the fixed frames nothing tracks, so it sits at the bottom of the camera view.
+ */
+function StickyTag({
+  artwork,
+  place,
+  raised,
+  onDetails,
+}: {
+  artwork: StickyArtwork;
+  place: { rect: Rect; view: Size } | null;
+  raised: boolean;
+  onDetails?: () => void;
+}) {
+  const top = place ? tagTop(place.rect, place.view) : null;
+  const position = top === null ? [styles.tagDocked, raised && styles.tagRaised] : { top, left: space.md, right: space.md };
+  return (
+    <View testID="sticky-label" style={[styles.tag, position]} accessible={false}>
+      <View style={styles.tagText} accessible accessibilityLiveRegion="polite" accessibilityLabel={labelText(artwork)}>
+        <Text style={styles.tagTitle} numberOfLines={1}>
+          {artwork.title}
+        </Text>
+        {artwork.artist ? (
+          <Text style={styles.tagArtist} numberOfLines={1}>
+            {artwork.artist}
+          </Text>
+        ) : null}
+      </View>
+      {onDetails ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Details about ${artwork.title}`} onPress={onDetails} style={styles.tagButton} hitSlop={12}>
+          <Text style={styles.tagButtonText}>Details</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function labelText(artwork: StickyArtwork): string {
+  return `${artwork.title}${artwork.artist ? `, ${artwork.artist}` : ''}`;
+}
+
+/** Just above the artwork, or just below it when there is no room above. */
+function tagTop(rect: Rect, view: Size): number {
+  const above = rect.y - TAG_HEIGHT - space.sm;
+  return above >= 0 ? above : Math.min(rect.y + rect.height + space.sm, view.height - TAG_HEIGHT);
+}
+
 /** The back lenses to combine, widest first. */
 const BACK_LENSES: ('ultra-wide-angle' | 'wide-angle' | 'telephoto')[] = ['ultra-wide-angle', 'wide-angle', 'telephoto'];
 
@@ -393,6 +510,10 @@ const ZOOM_OUT_WAIT_MS = 400;
 /** Detections to skip after a zoom change, so the next choice sees the artwork at the new zoom. */
 const ZOOM_SETTLE_READINGS = 2;
 const CORNER_WIDTH = 4;
+/** The label's height, to place it above or below the artwork. */
+const TAG_HEIGHT = 56;
+/** Outside Auto, the label fades after this long: nothing tells it when the phone has moved on. */
+export const STICKY_UNTRACKED_MS = 20000;
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.chrome },
@@ -449,6 +570,25 @@ const styles = StyleSheet.create({
   zoomBadgeLow: { top: 72 },
   zoomText: { color: colors.onChrome, fontSize: 13, fontWeight: '700' },
   banner: { position: 'absolute', top: space.md, left: space.md, right: space.md },
+  tag: {
+    position: 'absolute',
+    minHeight: TAG_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    backgroundColor: colors.wall,
+    borderRadius: radius.md,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.lg,
+  },
+  tagDocked: { left: space.md, right: space.md, bottom: space.md },
+  // Above the scanning or error card (about 50 pt tall) at the bottom of the view.
+  tagRaised: { bottom: space.md + 64 },
+  tagText: { flex: 1 },
+  tagTitle: { color: colors.ink, fontSize: 16, fontWeight: '700' },
+  tagArtist: { color: colors.muted, fontSize: 14 },
+  tagButton: { minHeight: 44, justifyContent: 'center', paddingVertical: 8, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.accent },
+  tagButtonText: { color: colors.onChrome, fontSize: 14, fontWeight: '700' },
   statusArea: { position: 'absolute', left: space.md, right: space.md, bottom: space.md },
   statusCard: {
     flexDirection: 'row',

@@ -1,10 +1,12 @@
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { type ScanResult, ScanError, scan } from './src/api';
+import type { StickyArtwork } from './src/autoFrame/sticky';
 import { deviceHeaders } from './src/device';
+import { features } from './src/features';
 import type { FrameMode } from './src/frameModes';
 import { type Photo, cropForFrame, prepareForUpload } from './src/photo';
 import type { Gallery, GalleryEvent } from './src/galleries';
@@ -47,6 +49,9 @@ export default function App() {
   const [hasScanned, setHasScanned] = useState(false);
   // Hands-free re-scanned the artwork already shown: stay on the camera and keep watching.
   const [sameArtwork, setSameArtwork] = useState(false);
+  // Sticky Lens (#376): the artwork just matched, labelled on the camera until it is lost.
+  const [sticky, setSticky] = useState<StickyArtwork | null>(null);
+  const clearSticky = useCallback(() => setSticky(null), []);
   // One renewal at a time: two scans refused together share it, so only one new key is made.
   const renewing = useRef<Promise<Settings> | null>(null);
   // The server refused to renew (cut off, already set up, or too many sign-ups): don't ask again
@@ -119,6 +124,7 @@ export default function App() {
   }
 
   function handleResultDone() {
+    setSticky(null);
     if (preview === null) {
       setScreen('camera');
     } else if (preview + 1 < DEV_SAMPLES.length) {
@@ -140,6 +146,8 @@ export default function App() {
     setHasScanned(true);
     setError(null);
     setSameArtwork(false);
+    // A tap on the shutter aims at something new; Hands-free re-checks the labelled artwork and keeps it meanwhile.
+    if (!automatic) setSticky(null);
     let small: Photo | null = null;
     const timer = startScanTimer();
     try {
@@ -153,12 +161,22 @@ export default function App() {
       timer.answered();
       if (automatic && answer.status === 'match' && result?.status === 'match' && answer.artwork.id === result.artwork.id) {
         setSameArtwork(true);
+        // Back on the artwork after its label was lost: label it again.
+        if (features.stickyLens) setSticky((before) => (before?.id === answer.artwork.id ? before : stickyFor(answer)));
         return;
       }
       setResult(answer);
+      if (features.stickyLens && answer.status === 'match') {
+        // Stay on the camera: the label follows the artwork, and Details opens the full result.
+        setSticky(stickyFor(answer));
+        return;
+      }
+      setSticky(null);
       setScreen('result');
       if (__DEV__) requestAnimationFrame(() => timer.shown(answer));
     } catch (failure: unknown) {
+      // The error card is about this scan: an older label beside it would read as its answer.
+      setSticky(null);
       if (queue.enabled && small && shouldQueue(failure)) {
         await queue.keep(small).then(
           () => setError('No signal. Saved — ArtLens will scan it when you are back online.'),
@@ -183,12 +201,21 @@ export default function App() {
           busy={busy}
           error={error}
           onCapture={handleCapture}
-          onSettings={() => setScreen('settings')}
-          onGalleries={() => setScreen('galleries')}
+          onSettings={() => {
+            setSticky(null);
+            setScreen('settings');
+          }}
+          onGalleries={() => {
+            setSticky(null);
+            setScreen('galleries');
+          }}
           mode={frameMode}
           onModeChange={setFrameMode}
           waitForNewArtwork={hasScanned}
           sameArtwork={sameArtwork}
+          sticky={sticky}
+          onDetails={() => setScreen('result')}
+          onStickyLost={clearSticky}
           banner={
             <QueueBanner
               waiting={queue.waiting}
@@ -237,4 +264,9 @@ export default function App() {
       ) : null}
     </SafeAreaProvider>
   );
+}
+
+/** The label Sticky Lens shows for a match. */
+function stickyFor(answer: Extract<ScanResult, { status: 'match' }>): StickyArtwork {
+  return { id: answer.artwork.id, title: answer.artwork.title, artist: answer.artist?.name ?? null };
 }

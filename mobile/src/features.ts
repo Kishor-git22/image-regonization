@@ -9,6 +9,7 @@
  *   EXPO_PUBLIC_AUTO_CAPTURE=false    in Auto, the visitor always taps the shutter themselves
  *   EXPO_PUBLIC_GALLERIES=false       no Gallery button: no map of galleries and their events
  *   EXPO_PUBLIC_GALLERY_UPLOADS=false no Add artworks button: galleries can be browsed but not changed
+ *   EXPO_PUBLIC_STICKY_LENS=false     a match opens the result screen at once, with no label on the camera
  *
  * EXPO_PUBLIC_ values are built into the app, so they are switches, never secrets.
  */
@@ -26,4 +27,5 @@ export const features = {
   autoCapture: enabled(process.env.EXPO_PUBLIC_AUTO_CAPTURE),
   galleries: enabled(process.env.EXPO_PUBLIC_GALLERIES),
   galleryUploads: enabled(process.env.EXPO_PUBLIC_GALLERY_UPLOADS),
+  stickyLens: enabled(process.env.EXPO_PUBLIC_STICKY_LENS),
 };
