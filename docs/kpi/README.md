@@ -1,18 +1,18 @@
 # ArtLens KPI report
 
-Updated 18 Dec 2026, 15:28 UTC by the daily KPI job · covering 09 Nov 2026 to 18 Dec 2026.
+Updated 18 Dec 2026, 16:09 UTC by the daily KPI job · covering 09 Nov 2026 to 18 Dec 2026.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed | Scan time, p50 (recognised) | Test suites, summed time | CI failure rate | Flaky CI runs |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| **96%** 🟢 | **0** 🟢 | **1,068 ms** 🟢 | **10,046** | **1,076** | **96%** 🟢 | **21 min** 🟢 | **261** | **109** | **4%** | **6.0 h** | **96** | **274 ms** 🔴 | **115 s** 🟢 | **4%** 🟢 | **1%** 🟢 |
+| **96%** 🟢 | **0** 🟢 | **1,068 ms** 🟢 | **10,046** | **1,086** | **96%** 🟢 | **21 min** 🟢 | **264** | **110** | **4%** | **6.0 h** | **97** | **274 ms** 🔴 | **2.1 min** 🟢 | **4%** 🟢 | **1%** 🟢 |
 
 ## For the CEO
 
 - **Running cost:** $0 a month. Everything is free and runs locally.
 - **Catalog:** 10,046 artworks indexed, 20% of the 50,000 cap.
 - **Recognition:** 96% of test photos recognised, 0 wrong answers.
-- **Delivery:** 261 changes merged, 109 releases.
+- **Delivery:** 264 changes merged, 110 releases.
 
 **Top risks**
 
@@ -27,43 +27,43 @@ the matcher; real phone photos will replace them.
 
 ![Recognition by view](recall.svg)
 
-| Step | Date | Change | Artworks | Overall | Full | Angled | Screen | Partial | Zoomed | Cluttered | Old camera | Not sure | Wrong | p95 |
-|--:|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| 1 | 2026-11-10 | Skeleton baseline | 1,348 | 54% | 100% | 60% | 77% | 30% | 3% | — | — | — | 0 | 156 ms |
-| 2 | 2026-11-10 | Skeleton baseline, larger index | 2,102 | 50% | 100% | 72% | 65% | 15% | 0% | — | — | — | 3 | 68 ms |
-| 3 | 2026-11-10 | Match threshold tuned (30 → 40) | 2,102 | 50% | 100% | 72% | 65% | 15% | 0% | — | — | — | 0 | 69 ms |
-| 4 | 2026-11-10 | Skeleton at full catalog | 10,088 | 44% | 98% | 50% | 52% | 21% | 1% | — | — | — | 6 | — |
-| 5 | 2026-11-10 | Visual words shortlist | 10,088 | 72% | 99% | 94% | 88% | 64% | 16% | — | — | — | 3 | 77 ms |
-| 6 | 2026-11-11 | Coverage check | 10,088 | 72% | 99% | 94% | 88% | 65% | 16% | — | — | — | 2 | 100 ms |
-| 7 | 2026-11-12 | Duplicate records grouped | 10,088 | 73% | 99% | 95% | 88% | 68% | 16% | — | — | — | 0 | 78 ms |
-| 8 | 2026-11-12 | Cluttered views added (baseline) | 10,088 | 68% | 97% | 94% | 83% | 64% | 19% | — | — | 5% | 0 | 580 ms |
-| 9 | 2026-11-12 | Centre-crop shortlist | 10,088 | 77% | 99% | 96% | 87% | 64% | 23% | — | — | 6% | 0 | 661 ms |
-| 10 | 2026-11-13 | Old-camera views added (baseline) | 10,079 | 78% | 98% | 98% | 93% | 58% | 20% | 88% | 90% | 6% | 0 | 148 ms |
-| 11 | 2026-11-13 | Any-camera views (baseline) | 10,079 | 74% | 98% | 98% | 93% | 58% | 20% | 88% | 60% | 5% | 0 | 142 ms |
-| 12 | 2026-11-13 | Even-light retry for poor cameras | 10,079 | 78% | 98% | 100% | 95% | 67% | 23% | 88% | 75% | 4% | 0 | 240 ms |
-| 13 | 2026-11-13 | Verify all 50 shortlisted | 10,079 | 81% | 98% | 100% | 95% | 78% | 32% | 88% | 77% | 5% | 0 | 452 ms |
-| 14 | 2026-11-14 | Larger reference images, 1024 px | 10,087 | 82% | 97% | 100% | 97% | 80% | 33% | 95% | 75% | 3% | 0 | 1050 ms |
-| 15 | 2026-11-14 | 32k visual words | 10,087 | 87% | 100% | 100% | 98% | 85% | 45% | 100% | 80% | 3% | 0 | 1017 ms |
-| 16 | 2026-11-14 | Larger test with unknown artworks | 10,087 | 86% | 100% | 100% | 98% | 80% | 53% | 98% | 75% | 5% | 0 | 1361 ms |
-| 17 | 2026-11-15 | Match threshold 30 | 10,046 | 86% | 99% | 98% | 98% | 84% | 56% | 96% | 72% | 4% | 1 | 1385 ms |
-| 18 | 2026-11-15 | 200 candidates with a cheap first pass | 10,045 | 88% | 99% | 98% | 100% | 90% | 64% | 96% | 71% | 4% | 1 | 1655 ms |
-| 19 | 2026-11-16 | Small reference for poor cameras | 10,045 | 90% | 99% | 98% | 100% | 90% | 64% | 96% | 82% | 3% | 1 | 3496 ms |
-| 20 | 2026-11-25 | Nearest artwork measured | 10,045 | 90% | 99% | 98% | 100% | 90% | 64% | 96% | 82% | 3% | 1 | 2866 ms |
-| 21 | 2026-12-03 | Demo: 50 real photos | 10,046 | 94% | — | — | 94% | — | — | — | — | 2% | 0 | 1687 ms |
-| 22 | 2026-12-08 | ArtLens-1 shortlist (seed 41) | 10,045 | 92% | 100% | 100% | 100% | 83% | 72% | 96% | 96% | 4% | 0 | 512 ms |
-| 23 | 2026-12-08 | ArtLens-1 shortlist (seed 13) | 10,045 | 92% | 100% | 97% | 96% | 90% | 69% | 100% | 89% | 3% | 0 | 545 ms |
-| 24 | 2026-12-08 | ArtLens-1 shortlist after review (seed 41): words top 10 + ArtLens-1 top 10, crops re-fingerprinted, well-lit misses get a words-only top-50 pass (\#238) | 10,045 | 92% | 100% | 100% | 100% | 83% | 69% | 96% | 96% | 4% | 0 | 802 ms |
-| 25 | 2026-12-08 | ArtLens-1 shortlist after review (seed 29): words top 10 + ArtLens-1 top 10, crops re-fingerprinted, well-lit misses get a words-only top-50 pass (\#238) | 10,045 | 95% | 100% | 100% | 100% | 93% | 86% | 100% | 86% | 5% | 0 | 827 ms |
-| 26 | 2026-12-11 | faint-artworks | 10,046 | 94% | 100% | 100% | 99% | 92% | 81% | 98% | 88% | 4% | 1 | 698 ms |
-| 27 | 2026-12-14 | multi-crop index seed 41 | 10,046 | 96% | 100% | 100% | 100% | 83% | 90% | 100% | 96% | 4% | 0 | 873 ms |
-| 28 | 2026-12-14 | multi-crop index seed 13 | 10,046 | 94% | 100% | 100% | 100% | 86% | 79% | 100% | 89% | 3% | 0 | 936 ms |
-| 29 | 2026-12-14 | multi-crop index seed 29 | 10,046 | 95% | 100% | 100% | 100% | 93% | 86% | 100% | 86% | 4% | 0 | 940 ms |
-| 30 | 2026-12-14 | fast path off seed 41 | 10,046 | 96% | 100% | 100% | 100% | 83% | 90% | 100% | 96% | 4% | 0 | 1330 ms |
-| 31 | 2026-12-14 | fast path on seed 41 | 10,046 | 96% | 100% | 100% | 100% | 86% | 90% | 100% | 96% | 4% | 0 | 849 ms |
-| 32 | 2026-12-14 | fast path off seed 13 | 10,046 | 94% | 100% | 100% | 100% | 86% | 79% | 100% | 89% | 3% | 0 | 2380 ms |
-| 33 | 2026-12-14 | fast path on seed 13 | 10,046 | 94% | 100% | 100% | 100% | 90% | 79% | 100% | 89% | 2% | 0 | 2438 ms |
-| 34 | 2026-12-14 | fast path off seed 29 | 10,046 | 95% | 100% | 100% | 100% | 93% | 86% | 100% | 86% | 4% | 0 | 1330 ms |
-| 35 | 2026-12-14 | fast path on seed 29 | 10,046 | 96% | 100% | 100% | 100% | 97% | 86% | 100% | 86% | 3% | 0 | 1068 ms |
+| Step | Date | Change | Artworks | Overall | Full | Angled | Screen | Partial | Zoomed | Cluttered | Old camera | Not sure | Wrong | Precision (answers) | No answer | p95 |
+|--:|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| 1 | 2026-11-10 | Skeleton baseline | 1,348 | 54% | 100% | 60% | 77% | 30% | 3% | — | — | — | 0 | — | — | 156 ms |
+| 2 | 2026-11-10 | Skeleton baseline, larger index | 2,102 | 50% | 100% | 72% | 65% | 15% | 0% | — | — | — | 3 | — | — | 68 ms |
+| 3 | 2026-11-10 | Match threshold tuned (30 → 40) | 2,102 | 50% | 100% | 72% | 65% | 15% | 0% | — | — | — | 0 | — | — | 69 ms |
+| 4 | 2026-11-10 | Skeleton at full catalog | 10,088 | 44% | 98% | 50% | 52% | 21% | 1% | — | — | — | 6 | — | — | — |
+| 5 | 2026-11-10 | Visual words shortlist | 10,088 | 72% | 99% | 94% | 88% | 64% | 16% | — | — | — | 3 | — | — | 77 ms |
+| 6 | 2026-11-11 | Coverage check | 10,088 | 72% | 99% | 94% | 88% | 65% | 16% | — | — | — | 2 | — | — | 100 ms |
+| 7 | 2026-11-12 | Duplicate records grouped | 10,088 | 73% | 99% | 95% | 88% | 68% | 16% | — | — | — | 0 | — | — | 78 ms |
+| 8 | 2026-11-12 | Cluttered views added (baseline) | 10,088 | 68% | 97% | 94% | 83% | 64% | 19% | — | — | 5% | 0 | — | — | 580 ms |
+| 9 | 2026-11-12 | Centre-crop shortlist | 10,088 | 77% | 99% | 96% | 87% | 64% | 23% | — | — | 6% | 0 | — | — | 661 ms |
+| 10 | 2026-11-13 | Old-camera views added (baseline) | 10,079 | 78% | 98% | 98% | 93% | 58% | 20% | 88% | 90% | 6% | 0 | — | — | 148 ms |
+| 11 | 2026-11-13 | Any-camera views (baseline) | 10,079 | 74% | 98% | 98% | 93% | 58% | 20% | 88% | 60% | 5% | 0 | — | — | 142 ms |
+| 12 | 2026-11-13 | Even-light retry for poor cameras | 10,079 | 78% | 98% | 100% | 95% | 67% | 23% | 88% | 75% | 4% | 0 | — | — | 240 ms |
+| 13 | 2026-11-13 | Verify all 50 shortlisted | 10,079 | 81% | 98% | 100% | 95% | 78% | 32% | 88% | 77% | 5% | 0 | — | — | 452 ms |
+| 14 | 2026-11-14 | Larger reference images, 1024 px | 10,087 | 82% | 97% | 100% | 97% | 80% | 33% | 95% | 75% | 3% | 0 | — | — | 1050 ms |
+| 15 | 2026-11-14 | 32k visual words | 10,087 | 87% | 100% | 100% | 98% | 85% | 45% | 100% | 80% | 3% | 0 | — | — | 1017 ms |
+| 16 | 2026-11-14 | Larger test with unknown artworks | 10,087 | 86% | 100% | 100% | 98% | 80% | 53% | 98% | 75% | 5% | 0 | — | — | 1361 ms |
+| 17 | 2026-11-15 | Match threshold 30 | 10,046 | 86% | 99% | 98% | 98% | 84% | 56% | 96% | 72% | 4% | 1 | — | — | 1385 ms |
+| 18 | 2026-11-15 | 200 candidates with a cheap first pass | 10,045 | 88% | 99% | 98% | 100% | 90% | 64% | 96% | 71% | 4% | 1 | — | — | 1655 ms |
+| 19 | 2026-11-16 | Small reference for poor cameras | 10,045 | 90% | 99% | 98% | 100% | 90% | 64% | 96% | 82% | 3% | 1 | — | — | 3496 ms |
+| 20 | 2026-11-25 | Nearest artwork measured | 10,045 | 90% | 99% | 98% | 100% | 90% | 64% | 96% | 82% | 3% | 1 | — | — | 2866 ms |
+| 21 | 2026-12-03 | Demo: 50 real photos | 10,046 | 94% | — | — | 94% | — | — | — | — | 2% | 0 | — | — | 1687 ms |
+| 22 | 2026-12-08 | ArtLens-1 shortlist (seed 41) | 10,045 | 92% | 100% | 100% | 100% | 83% | 72% | 96% | 96% | 4% | 0 | — | — | 512 ms |
+| 23 | 2026-12-08 | ArtLens-1 shortlist (seed 13) | 10,045 | 92% | 100% | 97% | 96% | 90% | 69% | 100% | 89% | 3% | 0 | — | — | 545 ms |
+| 24 | 2026-12-08 | ArtLens-1 shortlist after review (seed 41): words top 10 + ArtLens-1 top 10, crops re-fingerprinted, well-lit misses get a words-only top-50 pass (\#238) | 10,045 | 92% | 100% | 100% | 100% | 83% | 69% | 96% | 96% | 4% | 0 | — | — | 802 ms |
+| 25 | 2026-12-08 | ArtLens-1 shortlist after review (seed 29): words top 10 + ArtLens-1 top 10, crops re-fingerprinted, well-lit misses get a words-only top-50 pass (\#238) | 10,045 | 95% | 100% | 100% | 100% | 93% | 86% | 100% | 86% | 5% | 0 | — | — | 827 ms |
+| 26 | 2026-12-11 | faint-artworks | 10,046 | 94% | 100% | 100% | 99% | 92% | 81% | 98% | 88% | 4% | 1 | — | — | 698 ms |
+| 27 | 2026-12-14 | multi-crop index seed 41 | 10,046 | 96% | 100% | 100% | 100% | 83% | 90% | 100% | 96% | 4% | 0 | — | — | 873 ms |
+| 28 | 2026-12-14 | multi-crop index seed 13 | 10,046 | 94% | 100% | 100% | 100% | 86% | 79% | 100% | 89% | 3% | 0 | — | — | 936 ms |
+| 29 | 2026-12-14 | multi-crop index seed 29 | 10,046 | 95% | 100% | 100% | 100% | 93% | 86% | 100% | 86% | 4% | 0 | — | — | 940 ms |
+| 30 | 2026-12-14 | fast path off seed 41 | 10,046 | 96% | 100% | 100% | 100% | 83% | 90% | 100% | 96% | 4% | 0 | — | — | 1330 ms |
+| 31 | 2026-12-14 | fast path on seed 41 | 10,046 | 96% | 100% | 100% | 100% | 86% | 90% | 100% | 96% | 4% | 0 | — | — | 849 ms |
+| 32 | 2026-12-14 | fast path off seed 13 | 10,046 | 94% | 100% | 100% | 100% | 86% | 79% | 100% | 89% | 3% | 0 | — | — | 2380 ms |
+| 33 | 2026-12-14 | fast path on seed 13 | 10,046 | 94% | 100% | 100% | 100% | 90% | 79% | 100% | 89% | 2% | 0 | — | — | 2438 ms |
+| 34 | 2026-12-14 | fast path off seed 29 | 10,046 | 95% | 100% | 100% | 100% | 93% | 86% | 100% | 86% | 4% | 0 | — | — | 1330 ms |
+| 35 | 2026-12-14 | fast path on seed 29 | 10,046 | 96% | 100% | 100% | 100% | 97% | 86% | 100% | 86% | 3% | 0 | — | — | 1068 ms |
 
 ## Scan speed
 
@@ -143,7 +143,7 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | DORA metric | Value | How it is measured |
 |---|--:|---|
-| Release frequency | 109 | Published GitHub releases |
+| Release frequency | 110 | Published GitHub releases |
 | Lead time for changes | 21 min | Pull request opened to merged, median |
 | Change failure rate | 4% | Share of CI runs on main that failed |
 | Time to recover | 6.0 h | Failed CI run on main to the next passing one, median |
@@ -152,7 +152,7 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 ## CI tools and tests
 
-From the last 100 CI runs' step timings. CI failure rate 4%, flaky runs 1%, passing pipeline median 4.0 min.
+From the last 100 CI runs' step timings. CI failure rate 4%, flaky runs 1%, passing pipeline median 4.1 min.
 
 ![Test suite time](suites.svg)
 
@@ -164,20 +164,20 @@ From the last 100 CI runs' step timings. CI failure rate 4%, flaky runs 1%, pass
 
 | Group | Tool or suite | Runs | Failed | Median | p95 | Slowest | Latest |
 |---|---|--:|--:|--:|--:|--:|---|
-| Lint | Mobile lint | 46 | 0% | 5 s | 7 s | 7 s | ✅ |
-| Lint | Mobile type-check | 46 | 0% | 3 s | 4 s | 4 s | ✅ |
-| Lint | Ruff format | 97 | 0% | < 1 s | 1 s | 1 s | ✅ |
-| Lint | Ruff lint | 97 | 0% | < 1 s | < 1 s | 1 s | ✅ |
-| Security | Bandit | 94 | 0% | 1 s | 2 s | 2 s | ✅ |
-| Security | Gitleaks | 68 | 0% | < 1 s | 1 s | 1 s | ✅ |
-| Security | Semgrep | 91 | 0% | 22 s | 30 s | 32 s | ✅ |
-| Security | npm audit | 46 | 0% | 2 s | 2 s | 2 s | ✅ |
-| Security | pip-audit | 163 | 0% | 1 s | 3 s | 4 s | ✅ |
-| Tests | AI tests | 47 | 0% | 45 s | 83 s | 106 s | ✅ |
-| Tests | API tests | 47 | 0% | 38 s | 53 s | 55 s | ✅ |
-| Tests | CI script tests | 46 | 0% | 8 s | 13 s | 15 s | ✅ |
-| Tests | Coverage merge | 47 | 0% | 2 s | 3 s | 3 s | ✅ |
-| Tests | Mobile tests | 46 | 0% | 22 s | 27 s | 28 s | ✅ |
+| Lint | Mobile lint | 44 | 0% | 5 s | 7 s | 7 s | ✅ |
+| Lint | Mobile type-check | 44 | 0% | 2 s | 4 s | 4 s | ✅ |
+| Lint | Ruff format | 96 | 0% | < 1 s | 1 s | 1 s | ✅ |
+| Lint | Ruff lint | 96 | 0% | < 1 s | < 1 s | 1 s | ✅ |
+| Security | Bandit | 93 | 0% | 1 s | 2 s | 2 s | ✅ |
+| Security | Gitleaks | 66 | 0% | < 1 s | 1 s | 1 s | ✅ |
+| Security | Semgrep | 90 | 0% | 22 s | 29 s | 32 s | ✅ |
+| Security | npm audit | 44 | 0% | 2 s | 2 s | 2 s | ✅ |
+| Security | pip-audit | 159 | 0% | 1 s | 3 s | 4 s | ✅ |
+| Tests | AI tests | 45 | 0% | 57 s | 101 s | 106 s | ✅ |
+| Tests | API tests | 45 | 0% | 38 s | 53 s | 55 s | ✅ |
+| Tests | CI script tests | 44 | 0% | 10 s | 13 s | 15 s | ✅ |
+| Tests | Coverage merge | 45 | 0% | 2 s | 3 s | 3 s | ✅ |
+| Tests | Mobile tests | 44 | 0% | 22 s | 27 s | 28 s | ✅ |
 
 ## Delivery
 
@@ -191,7 +191,7 @@ From the last 100 CI runs' step timings. CI failure rate 4%, flaky runs 1%, pass
 | Weeks 2–4 – Thin phone app | 2026-12-09 | 26 | 0 | ██████████ 100% |
 | Week 5 – Hard conditions | 2026-12-16 | 8 | 0 | ██████████ 100% |
 | Weeks 6–8 – Matcher fixes | 2027-01-06 | 22 | 0 | ██████████ 100% |
-| ArtLens-1 – Our own model | 2027-01-20 | 7 | 6 | █████░░░░░ 54% |
+| ArtLens-1 – Our own model | 2027-01-20 | 9 | 7 | ██████░░░░ 56% |
 | Weeks 9–10 – Catalog to 50k works | 2027-01-20 | 3 | 0 | ██████████ 100% |
 | Weeks 11–12 – Polish and harden | 2027-02-03 | 130 | 8 | █████████░ 94% |
 
@@ -199,7 +199,7 @@ From the last 100 CI runs' step timings. CI failure rate 4%, flaky runs 1%, pass
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Fri 18 Dec | 2 | 24.2 h | 2 | 100% | 5.9 min | 1 | 2 | 1076 |
+| Fri 18 Dec | 5 | 3.7 h | 8 | 100% | 6.3 min | 2 | 3 | 1086 |
 | Thu 17 Dec | 5 | 1.1 h | 16 | 100% | 6.2 min | 2 | 3 | 1034 |
 | Wed 16 Dec | 3 | 18.8 h | 10 | 100% | 5.8 min | 1 | 1 | 1034 |
 | Tue 15 Dec | 24 | 5.2 h | 61 | 100% | 5.6 min | 6 | 3 | 1034 |
@@ -239,7 +239,7 @@ From the last 100 CI runs' step timings. CI failure rate 4%, flaky runs 1%, pass
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 14 Dec – 20 Dec | 39 | 4.4 h | 108 | 100% | 5.7 min | 12 | 9 | 1076 |
+| 14 Dec – 20 Dec | 42 | 3.7 h | 114 | 100% | 5.7 min | 13 | 10 | 1086 |
 | 07 Dec – 13 Dec | 59 | 1.1 h | 127 | 94% | 4.2 min | 25 | 23 | 954 |
 | 30 Nov – 06 Dec | 31 | 26 min | 57 | 95% | 4.6 min | 14 | 13 | 666 |
 | 23 Nov – 29 Nov | 38 | 30 min | 66 | 92% | 3.8 min | 16 | 12 | 556 |
@@ -250,7 +250,7 @@ From the last 100 CI runs' step timings. CI failure rate 4%, flaky runs 1%, pass
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 07 Dec – 20 Dec | 98 | 1.2 h | 235 | 97% | 4.8 min | 37 | 32 | 1076 |
+| 07 Dec – 20 Dec | 101 | 1.2 h | 241 | 97% | 4.9 min | 38 | 33 | 1086 |
 | 23 Nov – 06 Dec | 69 | 26 min | 123 | 93% | 4.1 min | 30 | 25 | 666 |
 | 09 Nov – 22 Nov | 94 | 4 min | 123 | 96% | 2.9 min | 42 | 39 | 438 |
 
@@ -258,7 +258,7 @@ From the last 100 CI runs' step timings. CI failure rate 4%, flaky runs 1%, pass
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Dec 2026 | 116 | 1.1 h | 269 | 97% | 4.7 min | 46 | 38 | 1076 |
+| Dec 2026 | 119 | 1.1 h | 275 | 97% | 4.7 min | 47 | 39 | 1086 |
 | Nov 2026 | 145 | 6 min | 212 | 95% | 3.2 min | 63 | 58 | 601 |
 
 ## Definitions
