@@ -66,7 +66,7 @@ The mobile app and website need Node 26 LTS, the version in [.nvmrc](.nvmrc) (`f
 
 ### Error tracking (GlitchTip)
 
-API and website errors can go to GlitchTip (#328). Each part is off until the owner sets its DSN: `GLITCHTIP_DSN` on the box for the API, and `GLITCHTIP_DSN_WEBSITE` in Vercel for the website. Nothing personal or secret is sent, and the free-plan limits apply. Setup, switches, limits, what is never sent and the one-time check: [docs/error-tracking.md](docs/error-tracking.md).
+API, website and phone app errors can go to GlitchTip (#328). Each part is off until the owner sets its DSN: `GLITCHTIP_DSN` on the box for the API, `GLITCHTIP_DSN_WEBSITE` in Vercel for the website, and `EXPO_PUBLIC_GLITCHTIP_DSN` in `mobile/.env` for the app. Nothing personal or secret is sent, and the free-plan limits apply. Setup, switches, limits, what is never sent and the one-time check: [docs/error-tracking.md](docs/error-tracking.md).
 
 ## Where to read more
 

@@ -21,6 +21,8 @@ OUT_JSON="$ROOT/website/data/ios.json"
 # (as Expo reads it). Exported, so the build uses exactly the value checked here.
 FROM_FILE="$(grep '^EXPO_PUBLIC_API_URL=' "$MOBILE/.env" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d "\"'" || true)"
 export EXPO_PUBLIC_API_URL="${EXPO_PUBLIC_API_URL:-$FROM_FILE}"
+# The Sentry SDK (#388) must never upload source maps or debug files from a build: no token is used.
+export SENTRY_DISABLE_AUTO_UPLOAD=true SENTRY_DISABLE_NATIVE_DEBUG_UPLOAD=true
 if [[ "$EXPO_PUBLIC_API_URL" != https://?* ]]; then
   echo "The app needs EXPO_PUBLIC_API_URL=https://… (the server built into it; set in mobile/.env)." >&2
   exit 1
