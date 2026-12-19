@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.55.0](https://github.com/Kishor-git22/image-regonization/compare/v1.54.1...v1.55.0) (2026-12-19)
+
+
+### Features
+
+* **app:** report JS errors to GlitchTip with a scrubbed allowlist ([38b3d04](https://github.com/Kishor-git22/image-regonization/commit/38b3d04688d160e78bbcf08169c0d30a4d752be7))
+* **app:** report JS errors to GlitchTip with a scrubbed allowlist ([#388](https://github.com/Kishor-git22/image-regonization/issues/388)) ([1270c87](https://github.com/Kishor-git22/image-regonization/commit/1270c87e891676bcf070d9c64f5de375f6c5873c))
+
+
+### Bug Fixes
+
+* **app:** cap app errors at 3 a day per phone and document the GlitchTip fleet limit ([#388](https://github.com/Kishor-git22/image-regonization/issues/388)) ([708dcb3](https://github.com/Kishor-git22/image-regonization/commit/708dcb3ae53e54a8e5fd17e89d35d1939a8651f4))
+
+
+### Documentation
+
+* **app:** hold the store DSN until privacy follow-up [#405](https://github.com/Kishor-git22/image-regonization/issues/405) is done ([#388](https://github.com/Kishor-git22/image-regonization/issues/388)) ([4416388](https://github.com/Kishor-git22/image-regonization/commit/4416388a13da420458cae401dc7c49bb122ad34a))
+* **app:** link the native-crash follow-up [#404](https://github.com/Kishor-git22/image-regonization/issues/404) ([#388](https://github.com/Kishor-git22/image-regonization/issues/388)) ([805a50e](https://github.com/Kishor-git22/image-regonization/commit/805a50e5f189380d3ca4de472850ea9d2a086971))
+* cap website and app GlitchTip projects at 50 events a month to fit the free plan ([#388](https://github.com/Kishor-git22/image-regonization/issues/388)) ([2284682](https://github.com/Kishor-git22/image-regonization/commit/22846828871e73704d7c87a53953ba2dfe25771b))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([35e928f](https://github.com/Kishor-git22/image-regonization/commit/35e928f257eda85d1526e9bba23518af18bd07a4))
+
 ## [1.54.1](https://github.com/Kishor-git22/image-regonization/compare/v1.54.0...v1.54.1) (2026-12-19)
 
 
