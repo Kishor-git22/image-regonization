@@ -75,7 +75,7 @@ A pull request can merge into `main` only when all of these hold. A repository r
 - All review conversations resolved; the branch is up to date with `main`.
 - No force-push to `main` and no deleting it.
 
-The daily KPI report (`.github/workflows/kpi.yml`) follows the same rules. Instead of pushing to
+The KPI report (`.github/workflows/kpi.yml`, after each real merge, #397) follows the same rules. Instead of pushing to
 `main`, it force-pushes the latest report to the `kpi/update` branch and opens one pull request
 (or updates the open one). It does this as the repo's **ArtLens Bot** GitHub App, with a one-hour
 token for this repository only (Contents and Pull requests: write), so CI and SonarCloud run on

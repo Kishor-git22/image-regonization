@@ -971,7 +971,7 @@ def full_report(
         "# ArtLens KPI report",
         "",
         (
-            f"Updated {now:%d %b %Y, %H:%M} UTC by the daily KPI job · "
+            f"Updated {now:%d %b %Y, %H:%M} UTC by the KPI job · "
             f"covering {since:%d %b %Y} to {min(until, now.date()):%d %b %Y}."
         ),
         "What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.",
@@ -1288,7 +1288,7 @@ def readme_block(settings: dict, values: dict, now: datetime) -> str:
         START_MARK,
         "## KPIs",
         "",
-        f"Updated daily by a GitHub Action · last run {now:%d %b %Y, %H:%M} UTC · [full report](docs/kpi/README.md)",
+        f"Updated after each merge to main · last run {now:%d %b %Y, %H:%M} UTC · [full report](docs/kpi/README.md)",
         "",
     ]
     if names:

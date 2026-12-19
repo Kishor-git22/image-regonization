@@ -5,8 +5,9 @@ name: KPI report
 # through pull requests (infra/README.md "Merge rules"). What the report shows is set in
 # docs/kpi/settings.toml.
 #
-# Runs every day, after every merge to main (so a new recognition result in
-# docs/kpi/recognition.csv shows up at once), and on demand with an optional date range.
+# Runs after every real merge to main (so a new recognition result in docs/kpi/recognition.csv
+# shows up at once), and on demand with an optional date range. Not on a schedule, and not after
+# merging a bot pull request (a KPI or release PR), so bot PRs never make more bot PRs (#397).
 # The branch and the pull request are made with a one-hour token from the repo's "ArtLens Bot"
 # GitHub App, so CI and SonarCloud run on the pull request (anything done with the default token
 # starts no other workflow). The app has no bypass: it cannot push to main.
@@ -17,8 +18,6 @@ name: KPI report
 #   gh variable set CI_RUNNER --body github        # always GitHub
 #   gh variable delete CI_RUNNER                   # automatic (default)
 on:
-  schedule:
-    - cron: "0 6 * * *"
   push:
     branches: [main]
   workflow_dispatch:
@@ -60,10 +59,12 @@ jobs:
   report:
     name: Build the KPI report
     needs: pick
-    # Not for the push that merges the KPI pull request itself (a merge from kpi/update, or a
-    # squashed "chore(kpi): ..." commit): every report has a new timestamp, so that run would open
-    # the next KPI pull request, and so on. The daily run still refreshes the report.
-    if: ${{ !cancelled() && (needs.pick.result == 'success' || vars.CI_RUNNER == 'self-hosted' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !(github.event_name == 'push' && (contains(github.event.head_commit.message, '/kpi/update') || startsWith(github.event.head_commit.message, 'chore(kpi):'))) }}
+    # Not for a push that merges a bot pull request (#397): the KPI PR itself (a merge from
+    # <owner>/kpi/update, or its squashed "chore(kpi): update the KPI report" commit), whose new
+    # timestamp would open the next KPI PR; or a release PR (a merge from
+    # <owner>/release-please--branches--...). Matched on the exact bot branch, so a real PR
+    # titled "chore: release ..." or a branch like feat/kpi/update-x still counts as real.
+    if: "${{ !cancelled() && (needs.pick.result == 'success' || vars.CI_RUNNER == 'self-hosted' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !(github.event_name == 'push' && (contains(github.event.head_commit.message, format('{0}/kpi/update', github.repository_owner)) || startsWith(github.event.head_commit.message, 'chore(kpi): update the KPI report') || contains(github.event.head_commit.message, format('{0}/release-please--branches--', github.repository_owner)))) }}"
     runs-on: ${{ (vars.CI_RUNNER == 'github' || needs.pick.result == 'success') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     outputs:
       on_github: ${{ runner.environment == 'github-hosted' }}

@@ -1,6 +1,6 @@
 name: Release
 
-# On every push to main, release-please keeps one "chore: release x.y.z" pull request open.
+# On every push to main except a KPI-report merge (#397), release-please keeps one "chore: release x.y.z" pull request open.
 # It collects the changelog from commit messages (feat:, fix:, chore:, ...). Nothing is
 # released until that pull request is merged; merging it creates the vX.Y.Z tag and the
 # GitHub Release, and the packages job then attaches the built wheels.
@@ -42,7 +42,10 @@ jobs:
   release-please:
     name: Release PR, tag and release
     needs: pick
-    if: ${{ !cancelled() && (needs.pick.result == 'success' || vars.CI_RUNNER == 'self-hosted' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    # Not for a push that merges the KPI pull request (a merge from <owner>/kpi/update, or its
+    # squashed "chore(kpi): update the KPI report" commit): it would open a release PR for the report alone, whose merge
+    # would open the next KPI PR (#397). The KPI commit still lands in the next real release.
+    if: "${{ !cancelled() && (needs.pick.result == 'success' || vars.CI_RUNNER == 'self-hosted' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !(github.event_name == 'push' && (contains(github.event.head_commit.message, format('{0}/kpi/update', github.repository_owner)) || startsWith(github.event.head_commit.message, 'chore(kpi): update the KPI report'))) }}"
     runs-on: ${{ (vars.CI_RUNNER == 'github' || needs.pick.result == 'success') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 10
     permissions:
