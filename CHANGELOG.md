@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.54.0](https://github.com/Kishor-git22/image-regonization/compare/v1.53.1...v1.54.0) (2026-12-19)
+
+
+### Features
+
+* **website:** report uncaught errors to GlitchTip without personal data ([7735e7d](https://github.com/Kishor-git22/image-regonization/commit/7735e7d47f7eee7630e013c0caa525984298fbcd))
+* **website:** report uncaught errors to GlitchTip without personal data ([#387](https://github.com/Kishor-git22/image-regonization/issues/387)) ([0d66e77](https://github.com/Kishor-git22/image-regonization/commit/0d66e7781a54a362728d426c4d15ca2ce2d16330))
+
+
+### Bug Fixes
+
+* **website:** satisfy SonarCloud on the error reporter ([#387](https://github.com/Kishor-git22/image-regonization/issues/387)) ([9a0d205](https://github.com/Kishor-git22/image-regonization/commit/9a0d20571dc6eeba7967ef0016f2a5f9658929c3))
+
+
+### Documentation
+
+* **website:** GlitchTip docs page and grouping fingerprint ([#387](https://github.com/Kishor-git22/image-regonization/issues/387)) ([db920f6](https://github.com/Kishor-git22/image-regonization/commit/db920f60d05fb44339b8cac2c2febdb81cf88247))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([93ec9b4](https://github.com/Kishor-git22/image-regonization/commit/93ec9b454f20372c8e30b26485a6513345357299))
+* **kpi:** update the KPI report ([a467c8c](https://github.com/Kishor-git22/image-regonization/commit/a467c8cbcecfc97c81435e040230421644ee3691))
+
 ## [1.53.1](https://github.com/Kishor-git22/image-regonization/compare/v1.53.0...v1.53.1) (2026-12-18)
 
 
