@@ -19,6 +19,8 @@ SERVICE="artlens-android-release"
 export JAVA_HOME="${JAVA_HOME:-$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home}"
 export PATH="$JAVA_HOME/bin:$PATH"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+# The Sentry SDK (#388) must never upload source maps or debug files from a build: no token is used.
+export SENTRY_DISABLE_AUTO_UPLOAD=true SENTRY_DISABLE_NATIVE_DEBUG_UPLOAD=true
 BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
 OUT_APK="$ROOT/website/downloads/ArtLens.apk"
 OUT_JSON="$ROOT/website/data/android.json"

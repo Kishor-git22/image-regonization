@@ -1,12 +1,12 @@
 # Error tracking (GlitchTip, free)
 
-Errors from the API, the website and, later, the phone app can go to [GlitchTip](https://glitchtip.com) (#328), so a crash is seen without reading logs or waiting for someone to report it. Each part is **off until its DSN is set**, and the DSN is always entered by the owner, never in git or chat.
+Errors from the API, the website and the phone app can go to [GlitchTip](https://glitchtip.com) (#328), so a crash is seen without reading logs or waiting for someone to report it. Each part is **off until its DSN is set**, and the DSN is always entered by the owner, never in git or chat.
 
 | Part | Issue | Switch | Where it is set | Limit |
 |---|---|---|---|---|
 | API (FastAPI) | #386 | `GLITCHTIP_DSN` | `.env` on the box, then restart the API | 30 a day, shared by `API_WORKERS` |
 | Website (scanner, dashboard, team pages) | #387 | `GLITCHTIP_DSN_WEBSITE` | Vercel → Project → Environment Variables, then redeploy | 10 a day and 3 per page load, per browser |
-| Phone app (Expo) | #388 | not built yet | — | — |
+| Phone app (Expo) | #388 | `EXPO_PUBLIC_GLITCHTIP_DSN` | `mobile/.env` when the app is built, then a new APK / IPA | 3 a day per phone, plus a GlitchTip project rate limit |
 
 The free plan allows **1,000 events a month** across all projects. These limits keep the total well under it: about 900 a month from the API at most, and the website's limits apply per browser.
 
@@ -44,7 +44,18 @@ The website uses a small built-in reporter, `website/errors.js`, not `@sentry/br
 
 ## Phone app (#388)
 
-Not built yet. This page will cover it when #388 is done.
+The app uses `@sentry/react-native` (8.28, the version Expo SDK 58 supports; checked for known vulnerabilities). It runs in **JS-only mode** (`enableNative: false`): the native SDK's crash events would skip the scrubber and the limits below, so **native crashes (in iOS/Android code, such as the camera module) are not reported**; JS errors are. Turning native reporting on needs a native-side filter first. Tracked in #404. The package still adds a native module, so setting it up needs new Android and iPhone builds.
+
+1. In GlitchTip, create a **React Native** project and copy its DSN.
+2. Put it in `mobile/.env` yourself as `EXPO_PUBLIC_GLITCHTIP_DSN=…` (not a secret, but kept out of git and set per build). **Do not set it for a store release until #405 (privacy labels and in-app disclosure/opt-out) is done.** Then build the apps again: `make android-apk` and `make ios-ipa`. Only `https://<key>@app.glitchtip.com/<project>` is accepted; anything else leaves error tracking off. The build scripts set `SENTRY_DISABLE_AUTO_UPLOAD=true`, so no source maps or debug files are uploaded and no Sentry token is needed.
+3. Send one test error: in a development build, run `throw new Error('ArtLens app test')` from a button or the debugger. In a release build, the next real crash will show.
+
+- **Sent:** crashes and unhandled JS errors and rejections. Each JS event holds the error type and redacted message, each stack frame's file name (no folders or query), function, line and column, the device model and family, OS name and version, app version and build, and a `fingerprint` (type, file, function) so repeats group into one issue.
+- **Never sent:** the API key, team key, install id, user details, IP addresses in the payload (`sendDefaultPii` off; GlitchTip still sees the phone's connection IP, so turn on its IP scrubbing for the project), transactions or logs (their hooks drop them; spans never start with tracing at 0), headers, URL query strings, request bodies or photos, breadcrumbs, screenshots, the view hierarchy, local variables, source lines, tags, the device name, timezone or locale. URL credentials, query strings, email addresses, tokens of 20+ characters, `name=value` pairs and IP addresses in messages are replaced with `[redacted]`. Messages are filtered by pattern, not allowlist: free text such as a name inside an error message is not caught, so never put personal data in error messages.
+- **Repeats and limits:** the same error at most once an hour, and at most 3 a day per phone. The counts are kept in the phone's secure store; broken or changed counts start a fresh day. The hook never reports its own failures.
+- **Fleet cap (owner, required):** the per-phone limit cannot stop many phones together from using up the free plan's 1,000 events a month, which the API shares. In GlitchTip, open the app project's settings and set an event rate limit (for example 50 events a day, or lower to leave room for the API) before setting the DSN. When the limit is hit, GlitchTip drops the extra app events and the API's events still get through.
+- **Known limits:** release builds have no uploaded source maps, so release stack frames point at the bundled file and are hard to read. The daily counts live in the Keychain on iPhone, so they survive a reinstall. The grouping key is type, file and function, so in release builds two errors of one type from unnamed functions can merge into one issue and share the hourly limit.
+- **Off:** empty `EXPO_PUBLIC_GLITCHTIP_DSN` and build the apps again. Apps already installed keep their built-in DSN until updated.
 
 ## One-time check with the real DSN (owner)
 

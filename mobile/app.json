@@ -40,6 +40,12 @@
           "cameraPermission": "ArtLens uses the camera to recognise the artwork in front of you. Photos are not stored.",
           "microphonePermission": false
         }
+      ],
+      [
+        "@sentry/react-native",
+        {
+          "disableAutoUpload": true
+        }
       ]
     ]
   }
