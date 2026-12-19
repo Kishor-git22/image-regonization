@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.54.1](https://github.com/Kishor-git22/image-regonization/compare/v1.54.0...v1.54.1) (2026-12-19)
+
+
+### Maintenance
+
+* also skip the KPI report for a squash-merged release PR ([#397](https://github.com/Kishor-git22/image-regonization/issues/397)) ([0cba7a8](https://github.com/Kishor-git22/image-regonization/commit/0cba7a83074e420ae4b2cc0aaa279fd1390fd949))
+* **kpi:** update the KPI report ([0fb48d5](https://github.com/Kishor-git22/image-regonization/commit/0fb48d544ddbae23b06f4911dd04d34b18d8f6be))
+* **kpi:** update the KPI report ([fc6172b](https://github.com/Kishor-git22/image-regonization/commit/fc6172b74af75c881602d8c60cd8c7249aa3a521))
+* open bot PRs (KPI, release) only after a real merge ([db53567](https://github.com/Kishor-git22/image-regonization/commit/db53567486bdfd56f5159279c71c1ad21de9b3e2))
+
 ## [1.54.0](https://github.com/Kishor-git22/image-regonization/compare/v1.53.1...v1.54.0) (2026-12-19)
 
 
