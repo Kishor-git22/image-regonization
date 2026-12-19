@@ -90,7 +90,8 @@ test('an error is sent with nothing secret: no team key, API key, query, cookie 
   const body = request.postData() || '';
   for (const secret of [TEAM_KEY, 'pw', '203.0.113.9', 'api_key']) expect(body).not.toContain(secret);
   const event = JSON.parse(body.split('\n')[2]);
-  expect(Object.keys(event).sort()).toEqual(['environment', 'event_id', 'exception', 'level', 'platform', 'request', 'timestamp']);
+  expect(Object.keys(event).sort()).toEqual(['environment', 'event_id', 'exception', 'fingerprint', 'level', 'platform', 'request', 'timestamp']);
+  for (const secret of [TEAM_KEY, 'pw', '203.0.113.9']) expect(event.fingerprint.join()).not.toContain(secret);
   expect(event.request).toEqual({ url: '/team' });
   const value = event.exception.values[0];
   expect(value.type).toBe('TypeError');
@@ -217,6 +218,22 @@ test('emails, short keys and JWTs in messages are redacted', async ({ page }) =>
   );
   for (const secret of ['a.b@example.com', SAMPLE.slice(0, 22), jwt, 'x_team_key']) expect(out).not.toContain(secret);
   expect(out).toContain('failed');
+});
+
+test('repeats of one error share a fingerprint so GlitchTip groups them; other errors differ', async ({ page }) => {
+  const sent = await glitchtip(page, { key: SAMPLE, project: '7' });
+  await page.goto('/');
+  await crash(page, 'first');
+  await crash(page, 'second');
+  await expect.poll(() => sent.length).toBe(2);
+  await page.evaluate(() => localStorage.removeItem('artlens-error-reports'));
+  await page.reload();
+  await crash(page, 'first');
+  await expect.poll(() => sent.length).toBe(3);
+  const prints = sent.map((request) => JSON.parse((request.postData() || '').split('\n')[2]).fingerprint);
+  expect(prints[0]).toHaveLength(1);
+  expect(prints[2]).toEqual(prints[0]);
+  expect(prints[1]).not.toEqual(prints[0]);
 });
 
 test('the counts survive a reload', async ({ page }) => {

@@ -155,7 +155,9 @@
         busy = true;
         try {
           const event = eventFor(error, location.pathname);
-          if (allow(fingerprint(event), Date.now())) {
+          // GlitchTip groups events with the same fingerprint into one issue ("repeats grouped").
+          event.fingerprint = [fingerprint(event)];
+          if (allow(event.fingerprint[0], Date.now())) {
             reported += 1;
             void send(config, event); // send() catches its own failures
           }

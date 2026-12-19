@@ -64,15 +64,9 @@ Then `curl localhost:8000/health`. Before every commit, run `make ci`.
 
 The mobile app and website need Node 26 LTS, the version in [.nvmrc](.nvmrc) (`fnm use` or `nvm use`). CI reads the same file and checks that Node's OpenSSL offers post-quantum TLS (X25519MLKEM768) and ML-KEM/ML-DSA.
 
-### Website error tracking (GlitchTip, #387)
+### Error tracking (GlitchTip)
 
-Uncaught errors on the website (`website/errors.js`) can go to [GlitchTip](https://glitchtip.com), like the API's ([backend/README.md](backend/README.md#error-tracking-glitchtip-free)). It is off until you set it up:
-
-1. Accept GlitchTip's terms and data processing agreement (DPA) first, the same decision as for the API (#328).
-2. Create a JavaScript project in GlitchTip and copy its DSN.
-3. In Vercel (project settings → Environment Variables), add `GLITCHTIP_DSN_WEBSITE` yourself (never in git or chat), then redeploy. The build (`website/scripts/glitchtip-config.mjs`) writes it to `/glitchtip.json`. It accepts only `https://<key>@app.glitchtip.com/<project>`, and a wrong value fails the build without printing it. Without the variable, error tracking stays off.
-
-A browser DSN is public by design: it can only send events. What is sent: the error's type and message, and each stack frame's file, function, line and column, plus the page path. Never sent: the query string or `#` part of the URL, headers, cookies, `localStorage` (the team key), user details or IP addresses. URL credentials, query strings, email addresses, tokens of 20+ characters (keys, JWTs) and IP addresses in error messages are replaced with `[redacted]`. The same error goes at most once an hour, at most 3 per page load, and each browser sends at most 10 a day (several tabs open at once can go slightly over), to stay inside the free plan's 1,000 events a month. An error inside the reporter itself is never reported, so it can't loop. The CSP allows `https://app.glitchtip.com` in `connect-src` only; no outside script is loaded. Turn it off by deleting the variable and redeploying.
+API and website errors can go to GlitchTip (#328). Each part is off until the owner sets its DSN: `GLITCHTIP_DSN` on the box for the API, and `GLITCHTIP_DSN_WEBSITE` in Vercel for the website. Nothing personal or secret is sent, and the free-plan limits apply. Setup, switches, limits, what is never sent and the one-time check: [docs/error-tracking.md](docs/error-tracking.md).
 
 ## Where to read more
 
@@ -85,6 +79,7 @@ A browser DSN is public by design: it can only send events. What is sent: the er
 | CI, security checks, releases and deploy | [docs/ci-cd.md](docs/ci-cd.md) |
 | Running it online on a free InstaBox machine | [docs/instabox.md](docs/instabox.md) |
 | Cryptography and post-quantum status | [docs/crypto.md](docs/crypto.md) |
+| Error tracking (GlitchTip): setup, limits, what is never sent | [docs/error-tracking.md](docs/error-tracking.md) |
 | Architecture, data model, image sources | [docs/architecture.md](docs/architecture.md) |
 | The plan and roadmap | [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) |
 | CI helper scripts | [.github/scripts/README.md](.github/scripts/README.md) |
