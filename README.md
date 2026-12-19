@@ -15,11 +15,11 @@ Point a phone at an artwork (full, angled, zoomed, partial or on a screen) and s
 <!-- KPI:START -->
 ## KPIs
 
-Updated daily by a GitHub Action · last run 18 Dec 2026, 18:59 UTC · [full report](docs/kpi/README.md)
+Updated daily by a GitHub Action · last run 19 Dec 2026, 04:25 UTC · [full report](docs/kpi/README.md)
 
 | Recognition (overall) | Wrong matches shown | Scan time, p50 (recognised) | Scan time, p95 | Artworks indexed | Automated tests | Test suites, summed time | CI failure rate | Flaky CI runs | PR lead time, median | Releases |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **96%** 🟢 | **0** 🟢 | **274 ms** 🔴 | **1,068 ms** 🟢 | **10,046** | **1,107** | **2.5 min** 🟢 | **4%** 🟢 | **1%** 🟢 | **23 min** 🟢 | **113** |
+| **96%** 🟢 | **0** 🟢 | **274 ms** 🔴 | **1,068 ms** 🟢 | **10,046** | **1,107** | **2.6 min** 🟢 | **4%** 🟢 | **1%** 🟢 | **23 min** 🟢 | **115** |
 
 ![Recognition by view](docs/kpi/recall.svg)
 
@@ -64,6 +64,10 @@ Then `curl localhost:8000/health`. Before every commit, run `make ci`.
 
 The mobile app and website need Node 26 LTS, the version in [.nvmrc](.nvmrc) (`fnm use` or `nvm use`). CI reads the same file and checks that Node's OpenSSL offers post-quantum TLS (X25519MLKEM768) and ML-KEM/ML-DSA.
 
+### Error tracking (GlitchTip)
+
+API and website errors can go to GlitchTip (#328). Each part is off until the owner sets its DSN: `GLITCHTIP_DSN` on the box for the API, and `GLITCHTIP_DSN_WEBSITE` in Vercel for the website. Nothing personal or secret is sent, and the free-plan limits apply. Setup, switches, limits, what is never sent and the one-time check: [docs/error-tracking.md](docs/error-tracking.md).
+
 ## Where to read more
 
 | Topic | Read |
@@ -75,6 +79,7 @@ The mobile app and website need Node 26 LTS, the version in [.nvmrc](.nvmrc) (`f
 | CI, security checks, releases and deploy | [docs/ci-cd.md](docs/ci-cd.md) |
 | Running it online on a free InstaBox machine | [docs/instabox.md](docs/instabox.md) |
 | Cryptography and post-quantum status | [docs/crypto.md](docs/crypto.md) |
+| Error tracking (GlitchTip): setup, limits, what is never sent | [docs/error-tracking.md](docs/error-tracking.md) |
 | Architecture, data model, image sources | [docs/architecture.md](docs/architecture.md) |
 | The plan and roadmap | [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) |
 | CI helper scripts | [.github/scripts/README.md](.github/scripts/README.md) |
