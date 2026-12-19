@@ -158,10 +158,12 @@ def test_the_kpi_report_goes_to_a_pull_request_never_to_main():
 def test_merging_the_kpi_pull_request_does_not_start_the_next_one():
     report_if = load(KPI)["jobs"]["report"]["if"]
     guard = (
-        "!(github.event_name == 'push' && (contains(github.event.head_commit.message, '/kpi/update')"
-        " || startsWith(github.event.head_commit.message, 'chore(kpi):')))"
+        "!(github.event_name == 'push' && (contains(github.event.head_commit.message, "
+        "format('{0}/kpi/update', github.repository_owner))"
     )
     assert guard in report_if
+    # Merging a release PR doesn't start one either (#397); test_bot_pr_loop.py checks the messages.
+    assert "format('{0}/release-please--branches--', github.repository_owner)" in report_if
     # The commit job depends on the report job, so it is skipped with it.
     assert "needs.report.result == 'success'" in load(KPI)["jobs"]["commit"]["if"]
 

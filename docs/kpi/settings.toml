@@ -1,5 +1,5 @@
 # What the KPI report shows. Edit this file to change the report; no code change needed.
-# The daily job (.github/workflows/kpi.yml) reads it and rewrites docs/kpi/README.md and
+# The KPI job (.github/workflows/kpi.yml, after each real merge) reads it and rewrites docs/kpi/README.md and
 # the KPI block in the main README. An unknown name stops the job with a clear message.
 
 # Tables to show, in this order. Any of: daily, weekly, biweekly, monthly.

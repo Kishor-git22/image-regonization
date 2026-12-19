@@ -48,7 +48,7 @@ When `mobile/` changes, and on every full run, the "4 · Mobile app" job runs `n
 
 ## KPI report: `.github/workflows/kpi.yml`
 
-Every day at 06:00 UTC, and after every merge to `main`, rebuilds [docs/kpi/](kpi/README.md) and the KPI block in the main README from GitHub (pull requests, CI runs, issues, milestones, releases) and the repository (tests, endpoints), then commits the result to `main`.
+After every real merge to `main` (not after merging a KPI or release pull request, #397), and when run by hand, rebuilds [docs/kpi/](kpi/README.md) and the KPI block in the main README from GitHub (pull requests, CI runs, issues, milestones, releases) and the repository (tests, endpoints), then commits the result to `main`.
 
 - What it shows: [docs/kpi/settings.toml](kpi/settings.toml). Periods, history, headline figures, sections and targets; an unknown name fails the job.
 - Recognition figures: run `eval --kpi "What changed"` locally and merge the new row in `docs/kpi/recognition.csv`. CI has no image index to measure.
