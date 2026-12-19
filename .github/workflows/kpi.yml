@@ -62,9 +62,10 @@ jobs:
     # Not for a push that merges a bot pull request (#397): the KPI PR itself (a merge from
     # <owner>/kpi/update, or its squashed "chore(kpi): update the KPI report" commit), whose new
     # timestamp would open the next KPI PR; or a release PR (a merge from
-    # <owner>/release-please--branches--...). Matched on the exact bot branch, so a real PR
-    # titled "chore: release ..." or a branch like feat/kpi/update-x still counts as real.
-    if: "${{ !cancelled() && (needs.pick.result == 'success' || vars.CI_RUNNER == 'self-hosted' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !(github.event_name == 'push' && (contains(github.event.head_commit.message, format('{0}/kpi/update', github.repository_owner)) || startsWith(github.event.head_commit.message, 'chore(kpi): update the KPI report') || contains(github.event.head_commit.message, format('{0}/release-please--branches--', github.repository_owner)))) }}"
+    # <owner>/release-please--branches--..., or its squashed "chore: release ..." commit authored
+    # by github-actions[bot]). Matched on the exact bot branch or bot author, so a real PR titled
+    # "chore: release ..." or a branch like feat/kpi/update-x still counts as real.
+    if: "${{ !cancelled() && (needs.pick.result == 'success' || vars.CI_RUNNER == 'self-hosted' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !(github.event_name == 'push' && (contains(github.event.head_commit.message, format('{0}/kpi/update', github.repository_owner)) || startsWith(github.event.head_commit.message, 'chore(kpi): update the KPI report') || contains(github.event.head_commit.message, format('{0}/release-please--branches--', github.repository_owner)) || (startsWith(github.event.head_commit.message, 'chore: release ') && github.event.head_commit.author.username == 'github-actions[bot]'))) }}"
     runs-on: ${{ (vars.CI_RUNNER == 'github' || needs.pick.result == 'success') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     outputs:
       on_github: ${{ runner.environment == 'github-hosted' }}
