@@ -23,6 +23,14 @@ FROM_FILE="$(grep '^EXPO_PUBLIC_API_URL=' "$MOBILE/.env" 2>/dev/null | tail -n 1
 export EXPO_PUBLIC_API_URL="${EXPO_PUBLIC_API_URL:-$FROM_FILE}"
 # The Sentry SDK (#388) must never upload source maps or debug files from a build: no token is used.
 export SENTRY_DISABLE_AUTO_UPLOAD=true SENTRY_DISABLE_NATIVE_DEBUG_UPLOAD=true
+# Error reporting (#388) may not ship until the privacy labels and in-app opt-out (#405) are done:
+# a DSN (environment first, else the last line in .env, as Expo reads it) needs ARTLENS_PRIVACY_READY=1.
+DSN_FROM_FILE="$(grep '^EXPO_PUBLIC_GLITCHTIP_DSN=' "$MOBILE/.env" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d "\"' " || true)"
+if [[ -n "${EXPO_PUBLIC_GLITCHTIP_DSN:-$DSN_FROM_FILE}" && "${ARTLENS_PRIVACY_READY:-}" != 1 ]]; then
+  echo "EXPO_PUBLIC_GLITCHTIP_DSN is set, but error reporting can't ship before #405 (privacy labels, opt-out)." >&2
+  echo "Empty it in mobile/.env, or set ARTLENS_PRIVACY_READY=1 once #405 is done." >&2
+  exit 1
+fi
 if [[ "$EXPO_PUBLIC_API_URL" != https://?* ]]; then
   echo "The app needs EXPO_PUBLIC_API_URL=https://… (the server built into it; set in mobile/.env)." >&2
   exit 1

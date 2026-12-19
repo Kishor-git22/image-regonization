@@ -106,6 +106,18 @@ expect_refused "no key"
 setup; echo 'EXPO_PUBLIC_API_URL=http://192.168.1.20:8000' > "$work/repo/mobile/.env"
 expect_refused "plain http server"
 
+# DSN gate (#405): a DSN in .env or the environment is refused without ARTLENS_PRIVACY_READY=1,
+# allowed with it, and an empty DSN builds as before.
+setup; echo 'EXPO_PUBLIC_GLITCHTIP_DSN=https://abcdef0123456789abcd@app.glitchtip.com/1' >> "$work/repo/mobile/.env"
+expect_refused "DSN in .env"
+grep -qF "before #405" "$work/out" || fail "DSN in .env: wrong reason"
+setup; EXPO_PUBLIC_GLITCHTIP_DSN=https://abcdef0123456789abcd@app.glitchtip.com/1 expect_refused "DSN in the environment"
+grep -qF "before #405" "$work/out" || fail "DSN in the environment: wrong reason"
+setup; echo 'EXPO_PUBLIC_GLITCHTIP_DSN=https://abcdef0123456789abcd@app.glitchtip.com/1' >> "$work/repo/mobile/.env"
+ARTLENS_PRIVACY_READY=1 build || fail "DSN with ARTLENS_PRIVACY_READY=1: refused: $(tail -n 1 "$work/out")"
+setup; echo 'EXPO_PUBLIC_GLITCHTIP_DSN=' >> "$work/repo/mobile/.env"
+build || fail "empty DSN: refused: $(tail -n 1 "$work/out")"
+
 if ((failures)); then
   echo "$failures failure(s)"
   exit 1
