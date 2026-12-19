@@ -15,7 +15,7 @@ import * as Sentry from '@sentry/react-native';
 import * as SecureStore from 'expo-secure-store';
 
 export const DSN = /^https:\/\/[A-Za-z0-9]{16,64}@app\.glitchtip\.com\/[0-9]{1,10}$/;
-export const DAILY_LIMIT = 10;
+export const DAILY_LIMIT = 3;
 export const REPEAT_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STORE_KEY = 'artlens.errorReports';
