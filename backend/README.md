@@ -92,7 +92,7 @@ On a host that sleeps when idle (InstaBox free, #255), a monitor that calls `/st
 
 ## Error tracking (GlitchTip, free)
 
-Unhandled API errors can go to [GlitchTip](https://glitchtip.com) (#386), so a crash is seen without reading the box's logs. It is off until `GLITCHTIP_DSN` is set.
+Unhandled API errors can go to [GlitchTip](https://glitchtip.com) (#386), so a crash is seen without reading the box's logs. It is off until `GLITCHTIP_DSN` is set. All parts (API, website, app) and the one-time check with the real DSN: [docs/error-tracking.md](../docs/error-tracking.md).
 
 1. Create a free GlitchTip account and a Python project. Copy its DSN.
 2. On the box, put it in `.env` yourself as `GLITCHTIP_DSN=…` (never in git or chat), then restart the API. Only `https://` DSNs are accepted; a wrong one stops the API at start-up, and the message never shows the value.

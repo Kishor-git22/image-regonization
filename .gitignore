@@ -10,4 +10,8 @@ data/
 .coverage.*
 htmlcov/
 coverage.xml
+website/coverage/
 .ci-no-data/
+
+# Written by the Vercel build from GLITCHTIP_DSN_WEBSITE (#387); never committed.
+website/glitchtip.json

@@ -4,7 +4,7 @@
   "type": "module",
   "description": "The ArtLens website (#273): a static page deployed on Vercel. Playwright is for tests only.",
   "scripts": {
-    "test": "playwright test",
+    "test": "node --test tests/glitchtip-config.test.mjs tests/coverage.test.mjs && playwright test && node tests/coverage.mjs",
     "vendor": "mkdir -p vendor/swagger-ui && cp node_modules/swagger-ui-dist/swagger-ui-bundle.js node_modules/swagger-ui-dist/swagger-ui.css node_modules/swagger-ui-dist/LICENSE node_modules/swagger-ui-dist/NOTICE vendor/swagger-ui/"
   },
   "devDependencies": {

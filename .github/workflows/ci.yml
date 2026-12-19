@@ -418,6 +418,15 @@ jobs:
       - name: Dependency audit
         if: ${{ !cancelled() }}
         run: npm audit --audit-level=low
+      # errors.js coverage from the Playwright tests (Chromium), for SonarCloud (#387).
+      - name: Upload coverage for SonarCloud
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-website
+          path: website/coverage/lcov.info
+          retention-days: 7
+          if-no-files-found: warn
 
   coverage:
     name: "5 · Coverage (merged)"
@@ -528,7 +537,7 @@ jobs:
           # Full history, so SonarCloud can tell new code from old.
           fetch-depth: 0
           persist-credentials: false
-      # Each report exists only when its job ran (Python when api or ai tests ran, mobile when it changed).
+      # Each report exists only when its job ran (Python when api or ai tests ran, mobile or website when it changed).
       - name: Download Python coverage
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -540,6 +549,12 @@ jobs:
         with:
           name: coverage-mobile
           path: mobile/coverage
+      - name: Download website coverage
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-website
+          path: website/coverage
       - name: SonarCloud login (OIDC)
         uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
         with:
