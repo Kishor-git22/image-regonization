@@ -44,7 +44,7 @@ The website uses a small built-in reporter, `website/errors.js`, not `@sentry/br
 
 ## Phone app (#388)
 
-The app uses `@sentry/react-native` (8.28, the version Expo SDK 58 supports; checked for known vulnerabilities). It runs in **JS-only mode** (`enableNative: false`): the native SDK's crash events would skip the scrubber and the limits below, so **native crashes (in iOS/Android code, such as the camera module) are not reported**; JS errors are. Turning native reporting on needs a native-side filter first. The package still adds a native module, so setting it up needs new Android and iPhone builds.
+The app uses `@sentry/react-native` (8.28, the version Expo SDK 58 supports; checked for known vulnerabilities). It runs in **JS-only mode** (`enableNative: false`): the native SDK's crash events would skip the scrubber and the limits below, so **native crashes (in iOS/Android code, such as the camera module) are not reported**; JS errors are. Turning native reporting on needs a native-side filter first. Tracked in #404. The package still adds a native module, so setting it up needs new Android and iPhone builds.
 
 1. In GlitchTip, create a **React Native** project and copy its DSN.
 2. Put it in `mobile/.env` yourself as `EXPO_PUBLIC_GLITCHTIP_DSN=…` (not a secret, but kept out of git and set per build), then build the apps again: `make android-apk` and `make ios-ipa`. Only `https://<key>@app.glitchtip.com/<project>` is accepted; anything else leaves error tracking off. The build scripts set `SENTRY_DISABLE_AUTO_UPLOAD=true`, so no source maps or debug files are uploaded and no Sentry token is needed.
