@@ -30,21 +30,43 @@
 
   const redact = (text) => String(text ?? '').slice(0, 500).replace(SECRET_TEXT, '[redacted]');
 
-  // "at fn (https://host/app.js?x=1:12:5)" or "fn@https://host/app.js:12:5" → {function, filename, lineno, colno}
+  // One stack line, Chrome ("at fn (https://host/app.js?x=1:12:5)", "at https://host/app.js:3:9") or
+  // Firefox/Safari ("fn@https://host/app.js:12:5") → {function, filename, lineno, colno}, or null.
+  // Plain string handling, no backtracking regular expression.
+  function frame(raw) {
+    let line = raw.trim();
+    if (line.endsWith(')')) line = line.slice(0, -1);
+    const col = line.lastIndexOf(':');
+    const row = line.lastIndexOf(':', col - 1);
+    const lineno = Number(line.slice(row + 1, col));
+    const colno = Number(line.slice(col + 1));
+    if (row < 0 || !Number.isInteger(lineno) || !Number.isInteger(colno) || lineno < 1 || colno < 0) return null;
+    const start = line.lastIndexOf('http', row);
+    if (start < 0) return null;
+    const before = line.slice(0, start);
+    // blob: and other frames carry no useful path
+    if (before.endsWith('blob:')) return null;
+    let url;
+    try {
+      url = new URL(line.slice(start, row));
+    } catch {
+      return null;
+    }
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    const filename = url.pathname;
+    let name = before.replace(/^at /, '');
+    if (name.endsWith('(')) name = name.slice(0, -1);
+    else if (name.endsWith('@')) name = name.slice(0, -1);
+    name = name.trim();
+    return { function: (name ? redact(name) : '?').slice(0, 200), filename, lineno, colno };
+  }
+
   function frames(stack) {
     const out = [];
     for (const line of String(stack || '').slice(0, MAX_STACK).split('\n')) {
       if (line.length > MAX_LINE) continue;
-      const match = /^\s*(?:at\s+)?(?:(.*?)\s*\(|(.*?)@)?((?:https?|blob):\/\/[^\s)]+?):(\d+):(\d+)\)?\s*$/.exec(line);
-      if (!match) continue;
-      if (!/^https?:/.test(match[3])) continue; // blob: and other frames carry no useful path
-      let filename;
-      try {
-        filename = new URL(match[3]).pathname;
-      } catch {
-        continue;
-      }
-      out.push({ function: (match[1] || match[2] ? redact(match[1] || match[2]) : '?').slice(0, 200), filename, lineno: Number(match[4]), colno: Number(match[5]) });
+      const parsed = frame(line);
+      if (parsed) out.push(parsed);
     }
     // Sentry's format lists the outermost call first.
     return out.slice(0, MAX_FRAMES).reverse();
@@ -135,7 +157,7 @@
           const event = eventFor(error, location.pathname);
           if (allow(fingerprint(event), Date.now())) {
             reported += 1;
-            send(config, event);
+            void send(config, event); // send() catches its own failures
           }
         } finally {
           busy = false;
