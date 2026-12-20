@@ -1,6 +1,10 @@
 """The Kaggle notebook script's settings checks (#270). It runs only on Kaggle; its guards run here."""
 
+import ast
 import importlib.util
+import re
+import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -50,3 +54,46 @@ def test_the_token_reaches_only_the_training_steps(notebook):
     source = SCRIPT.read_text()
     assert "os.environ[" not in source  # never put into the notebook's own environment
     assert source.count("env=token_env") == 2
+
+
+# Import name -> the distribution that provides it. `pydantic` comes with pydantic-settings, which requires it.
+DISTRIBUTIONS = {
+    "PIL": "pillow",
+    "cv2": "opencv-python-headless",
+    "httpx": "httpx",
+    "numpy": "numpy",
+    "onnx": "onnx",
+    "onnxruntime": "onnxruntime",
+    "psycopg": "psycopg",
+    "pydantic": "pydantic-settings",
+    "pydantic_settings": "pydantic-settings",
+    "qdrant_client": "qdrant-client",
+    "redis": "redis",
+    "torch": "torch",
+    "transformers": "transformers",
+}
+
+
+def test_every_import_is_a_declared_dependency():
+    """Kaggle installs only artlens-ai's own dependencies (not the workspace's), so an undeclared one
+    (redis, #270) fails the GPU run at import time. Every third-party import must be declared."""
+    root = SCRIPT.parents[1]
+    project = tomllib.loads((root / "pyproject.toml").read_text())["project"]
+    specs = project["dependencies"] + [s for extra in project["optional-dependencies"].values() for s in extra]
+
+    def normal(name):  # PEP 503: Pillow, opencv_python_headless and opencv-python-headless are the same
+        return re.sub(r"[-_.]+", "-", name).lower()
+
+    declared = {normal(re.split(r"[\[<>=!~; ]", spec, maxsplit=1)[0]) for spec in specs}
+    imported = set()
+    for path in (root / "artlens_ai").rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Import):
+                imported |= {alias.name.split(".")[0] for alias in node.names}
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                imported.add(node.module.split(".")[0])
+    third_party = {name for name in imported if name not in sys.stdlib_module_names and name != "artlens_ai"}
+    unknown = sorted(third_party - DISTRIBUTIONS.keys())
+    assert not unknown, f"add these imports to DISTRIBUTIONS and ai/pyproject.toml: {unknown}"
+    missing = sorted({normal(DISTRIBUTIONS[name]) for name in third_party} - declared)
+    assert not missing, f"imported but not declared in ai/pyproject.toml: {missing}"
