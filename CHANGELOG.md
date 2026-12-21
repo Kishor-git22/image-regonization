@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.55.1](https://github.com/Kishor-git22/image-regonization/compare/v1.55.0...v1.55.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **ai:** declare redis so the Kaggle training install works ([7c40fd2](https://github.com/Kishor-git22/image-regonization/commit/7c40fd200ca3eae60d5ff48fd3f44a8f6d5d0d38))
+* **ai:** declare redis so the Kaggle training install works ([#270](https://github.com/Kishor-git22/image-regonization/issues/270)) ([ffa897e](https://github.com/Kishor-git22/image-regonization/commit/ffa897ee2c42ba0cc629802b7aa7f9e9a4a16c7b))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([0c8a8d4](https://github.com/Kishor-git22/image-regonization/commit/0c8a8d4ea554f4a5e30ef21520fddd443cdc373c))
+
 ## [1.55.0](https://github.com/Kishor-git22/image-regonization/compare/v1.54.1...v1.55.0) (2026-12-19)
 
 
