@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.58.0](https://github.com/Kishor-git22/image-regonization/compare/v1.57.0...v1.58.0) (2026-12-22)
+
+
+### Features
+
+* **ai:** add the DINOv3 result to the model comparison ([#439](https://github.com/Kishor-git22/image-regonization/issues/439)) ([1d6cbd7](https://github.com/Kishor-git22/image-regonization/commit/1d6cbd79e6761a55bd262d64ed1e61970eac72b0))
+* **ai:** add the DINOv3 result to the model comparison ([#439](https://github.com/Kishor-git22/image-regonization/issues/439)) ([dc42f1c](https://github.com/Kishor-git22/image-regonization/commit/dc42f1c236c10f5c6f440c8de23f4cc6e36b7f35))
+
+
+### Bug Fixes
+
+* **ai:** make the Kaggle training notebook run on current Kaggle ([#427](https://github.com/Kishor-git22/image-regonization/issues/427)) ([f99e18e](https://github.com/Kishor-git22/image-regonization/commit/f99e18ec20c34e67d92cc2af24eb73b522ce0670))
+* **ci:** expect coverage only when the api or ai tests ran ([#439](https://github.com/Kishor-git22/image-regonization/issues/439)) ([e60c082](https://github.com/Kishor-git22/image-regonization/commit/e60c0820e14cf5e67ce2ffbfc8fdbd6ed8ddd309))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([4236656](https://github.com/Kishor-git22/image-regonization/commit/4236656d8aeda532f690eacc46be7f8d32a6abbf))
+
 ## [1.57.0](https://github.com/Kishor-git22/image-regonization/compare/v1.56.0...v1.57.0) (2026-12-22)
 
 
