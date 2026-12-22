@@ -30,7 +30,7 @@ Updated after each merge to main · last run 22 Dec 2026, 09:26 UTC · [full rep
 | Current model | 93.6% | 187 of 197 | 93.0% | 87.0% | 76.0% | 1 | not measured yet | 88.4 MB | in use |
 | DINOv2 baseline | 93.6% | 187 of 197 | 93.0% | 87.5% | 75.5% | 1 | not measured yet | 88.4 MB | no clear difference (+2 / −2 photos) |
 | DINOv2 strong | 94.0% | 188 of 197 | 94.0% | 87.5% | 77.0% | 1 | not measured yet | 88.4 MB | no clear difference (+5 / −0 photos) |
-| DINOv3 strong | — | — | — | — | — | — | not measured yet | 86.7 MB | being tested |
+| DINOv3 strong | 93.6% | 187 of 197 | 92.5% | 86.5% | 76.5% | 1 | not measured yet | 86.7 MB | no clear difference (+2 / −3 photos) |
 
 ![Photos missed by each model](docs/kpi/models.svg)
 
