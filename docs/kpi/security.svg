@@ -28,14 +28,14 @@
 <circle cx="624.0" cy="220.0" r="3" fill="#15803d"/>
 <rect x="213" y="246" width="10" height="10" fill="#15803d"/>
 <text x="227" y="255" fill="#333">Gitleaks</text>
-<path d="M48.0,64.4 L624.0,50.9" fill="none" stroke="#7c3aed" stroke-width="2"/>
-<circle cx="48.0" cy="64.4" r="3" fill="#7c3aed"/>
+<path d="M48.0,71.2 L624.0,50.9" fill="none" stroke="#7c3aed" stroke-width="2"/>
+<circle cx="48.0" cy="71.2" r="3" fill="#7c3aed"/>
 <circle cx="624.0" cy="50.9" r="3" fill="#7c3aed"/>
 <rect x="299" y="246" width="10" height="10" fill="#7c3aed"/>
 <text x="313" y="255" fill="#333">Semgrep</text>
-<path d="M48.0,213.2 L624.0,206.5" fill="none" stroke="#b45309" stroke-width="2"/>
+<path d="M48.0,213.2 L624.0,213.2" fill="none" stroke="#b45309" stroke-width="2"/>
 <circle cx="48.0" cy="213.2" r="3" fill="#b45309"/>
-<circle cx="624.0" cy="206.5" r="3" fill="#b45309"/>
+<circle cx="624.0" cy="213.2" r="3" fill="#b45309"/>
 <rect x="378" y="246" width="10" height="10" fill="#b45309"/>
 <text x="392" y="255" fill="#333">npm audit</text>
 </svg>
