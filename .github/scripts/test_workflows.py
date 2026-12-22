@@ -6,6 +6,7 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 import yaml
+from detect_changes import ALL_TARGETS
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
@@ -436,3 +437,24 @@ def test_the_coverage_threshold_applies_only_to_full_runs():
     for line in reports:
         assert line.endswith('"${threshold[@]}"'), line
     assert '[ -z "$FAIL_UNDER" ] || threshold=(--fail-under="$FAIL_UNDER")' in step["run"]
+
+
+def test_coverage_is_expected_only_from_the_tests_that_measure_it():
+    # #439: a change to the model data runs the script tests alone. They measure no coverage, and the
+    # upload then failed the run for having no file.
+    jobs = load(CI)["jobs"]
+    steps = {step.get("name"): step for step in jobs["test"]["steps"]}
+    measured = {name.removeprefix("Test ") for name, step in steps.items() if "COVERAGE_FILE" in step.get("env", {})}
+    assert measured == {"api", "ai"}
+
+    def asks_for(expression):
+        return set(re.findall(r"contains\(fromJson\([\w.]+\), '(\w+)'\)", expression))
+
+    upload = steps["Upload coverage"]
+    assert asks_for(upload["if"]) == asks_for(jobs["test"]["outputs"]["has_coverage"]) == measured
+    assert "&&" not in jobs["test"]["outputs"]["has_coverage"]  # either one is enough
+    assert upload["if"].count("&&") == 1  # only after !cancelled()
+    assert upload["with"]["if-no-files-found"] == "error"  # still loud when a file should be there
+    assert "needs.test.outputs.has_coverage == 'true'" in jobs["coverage"]["if"]
+    # A full run always has it, so the threshold can never be skipped that way.
+    assert measured <= set(ALL_TARGETS)

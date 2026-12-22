@@ -8,7 +8,7 @@ name: CI
 #               even if an earlier one failed; the job fails if any did.
 #   4 Mobile:   the phone app (lint, types, tests with coverage, dependency audit), in its own
 #               job because it needs Node, not the data services.
-#   5 Coverage: every run with Python tests. Merges the modules' coverage for SonarCloud; the
+#   5 Coverage: every run with api or ai tests. Merges the modules' coverage for SonarCloud; the
 #               threshold in pyproject.toml is checked on full runs only.
 #   CI status:  the single required check for branch protection.
 #   6 SonarCloud: after CI status passes, static analysis and the coverage reports go to
@@ -202,6 +202,8 @@ jobs:
     outputs:
       on_github: ${{ runner.environment == 'github-hosted' }}
       run_full: ${{ needs.security.outputs.run_full }}
+      # Only the api and ai tests measure coverage: a run of the script tests alone has none to merge.
+      has_coverage: ${{ contains(fromJson(needs.security.outputs.targets), 'api') || contains(fromJson(needs.security.outputs.targets), 'ai') }}
     env:
       DOCKER_CONTEXT: ${{ needs.security.outputs.on_github == 'true' && 'default' || 'colima' }}
       TARGETS: ${{ needs.security.outputs.targets }}
@@ -287,7 +289,7 @@ jobs:
           bash infra/tests/test_ios_ipa.sh
 
       - name: Upload coverage
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && (contains(fromJson(env.TARGETS), 'api') || contains(fromJson(env.TARGETS), 'ai')) }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-parts
@@ -433,7 +435,7 @@ jobs:
     needs: test
     # Partial runs too, so SonarCloud gets coverage for every pull request (#325); the threshold
     # applies only to full runs, because a partial run covers only part of the code.
-    if: ${{ !cancelled() && needs.test.result == 'success' }}
+    if: ${{ !cancelled() && needs.test.result == 'success' && needs.test.outputs.has_coverage == 'true' }}
     runs-on: ${{ (needs.test.outputs.on_github == 'true') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 10
     env:

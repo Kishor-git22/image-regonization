@@ -22,7 +22,7 @@ Runs on every pull request and every push to `main`, as a chain. Each stage star
 | 2 · Lint & format | `uv sync --locked` (a stale lockfile fails), `ruff format --check`, `ruff check` |
 | 3 · Security | `pip-audit` against `.audit-allowlist.json` (fails closed); `bandit`; Gitleaks on the PR's commits; Semgrep with Python, secrets and OWASP Top 10 rules |
 | 4 · Tests | Starts the data services, then "Test api", "Test ai", "Test ci". Every step runs even if one failed |
-| 5 · Coverage | Full runs only: merges per-module coverage and fails below 90% (`fail_under` in `pyproject.toml`) |
+| 5 · Coverage | Merges the api and ai tests' coverage; skipped when neither ran. Full runs fail below 90% (`fail_under` in `pyproject.toml`) |
 | CI status | One summary check for the whole chain |
 
 Actions are pinned to commit SHAs, Gitleaks is checksum-verified, Semgrep is pinned by image digest, the token is read-only, and CI generates its own throwaway secrets. Nothing fails silently.

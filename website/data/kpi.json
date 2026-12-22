@@ -1677,8 +1677,58 @@
      }
     ]
    },
-   "evaluation": null,
-   "against_current": null,
+   "evaluation": {
+    "date": "2026-12-22",
+    "at": "2026-12-22T11:16:35Z",
+    "photos": 1400,
+    "right": 1310,
+    "sure": 1256,
+    "wrong": 1,
+    "unknown_photos": 200,
+    "unknown_wrong": 0,
+    "unseen": {
+     "photos": 197,
+     "right": 187
+    },
+    "views": {
+     "full": {
+      "photos": 200,
+      "right": 200
+     },
+     "angled": {
+      "photos": 200,
+      "right": 199
+     },
+     "screen": {
+      "photos": 200,
+      "right": 200
+     },
+     "cluttered": {
+      "photos": 200,
+      "right": 200
+     },
+     "partial": {
+      "photos": 200,
+      "right": 185
+     },
+     "oldcam": {
+      "photos": 200,
+      "right": 173
+     },
+     "zoomed": {
+      "photos": 200,
+      "right": 153
+     }
+    }
+   },
+   "against_current": {
+    "gained": 2,
+    "lost": 3,
+    "unseen_gained": 0,
+    "unseen_lost": 0,
+    "chance": 1.0,
+    "verdict": "same"
+   },
    "timing": null
   }
  ]
