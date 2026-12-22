@@ -1,7 +1,6 @@
 // ArtLens public dashboard (#300, #429). Reads /data/kpi.json (aggregate KPIs only); charts.js draws.
 'use strict';
 
-const ms = (v) => `${Math.round(v)} ms`;
 const percent = (v) => `${Math.round(v * 100)}%`;
 const count = (v) => Math.round(v).toLocaleString('en');
 const SOURCES = { phone: ['Phone scans', 1], eval: ['Test runs', 2], demo: ['Demo', 3] };
@@ -47,7 +46,7 @@ function draw(data) {
   $('tiles').replaceChildren(
     stat('Recognised (recall)', sure ? percent(sure.recall_overall) : '–', on(sure), { trend: trend(all.recognition, 'recall_overall'), tone: 'good' }),
     stat('Wrong matches, last test', wrong ? count(wrong.false_matches) : '–', on(wrong), { trend: trend(all.recognition, 'false_matches'), tone: wrong?.false_matches ? 'bad' : 'good' }),
-    stat('Scan time on a phone (median)', fast ? ms(fast.all_p50_ms) : '–', on(fast), { trend: trend(phone, 'all_p50_ms') }),
+    stat('Scan time on a phone (median)', fast ? seconds(fast.all_p50_ms) : '–', on(fast), { trend: trend(phone, 'all_p50_ms') }),
     stat('Automated tests', suite ? count(suite.test_functions) : '–', on(suite), { trend: trend(all.tests, 'test_functions') }),
     stat('Latest release', newest ? newest.tag : '–', on(newest)),
   );
@@ -62,8 +61,8 @@ function draw(data) {
     ceiling: 1,
     series: Object.entries(VIEWS).map(([view, name], i) => line(name, i + 1, recognition, `recall_${view}`)),
   });
-  graph('speed-chart', { label: 'Median scan time in milliseconds over time', format: ms, series: bySource(speed, all.speed, 'all_p50_ms', scans) });
-  graph('slow-chart', { label: 'Slowest 5% of scans in milliseconds over time', format: ms, series: bySource(speed, all.speed, 'all_p95_ms', scans) });
+  graph('speed-chart', { label: 'Median scan time in seconds over time', format: seconds, series: bySource(speed, all.speed, 'all_p50_ms', scans) });
+  graph('slow-chart', { label: 'Slowest 5% of scans in seconds over time', format: seconds, series: bySource(speed, all.speed, 'all_p95_ms', scans) });
   graph('wrong-chart', { label: 'Wrong matches over time', format: count, whole: true, series: [line('Wrong matches', 8, recognition, 'false_matches', stage)] });
   graph('tests-chart', { label: 'Automated tests over time', format: count, whole: true, word: 'Day', series: [line('Tests', 6, tests, 'test_functions')] });
 
