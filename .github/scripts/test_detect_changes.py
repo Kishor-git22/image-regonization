@@ -29,6 +29,10 @@ def test_docs_and_tooling_only_run_no_tests(files):
     assert decide(files) == (False, [])
 
 
+def test_a_new_model_result_runs_the_script_tests_that_load_it():
+    assert decide(["docs/kpi/models/dinov3-strong.json", "docs/kpi/README.md"]) == (False, ["ci"])
+
+
 def test_a_backend_change_tests_the_api_only():
     assert decide(["backend/artlens_api/health.py", "backend/tests/test_health.py"]) == (False, ["api"])
 

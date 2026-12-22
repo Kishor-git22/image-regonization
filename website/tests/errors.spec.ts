@@ -20,7 +20,7 @@ test.afterEach(async ({ page, browserName }) => {
 
 const SAMPLE = ['abcdef01', '23456789'].join('').repeat(2); // made up, built at runtime
 const TEAM_KEY = ['team', 'secret', 'value', 'x'.repeat(30)].join('-');
-const PAGES = ['/', '/scan', '/dashboard', '/team', '/team-api'];
+const PAGES = ['/', '/scan', '/dashboard', '/models', '/team', '/team-api'];
 
 async function glitchtip(page: Page, config: object | null) {
   const sent: Request[] = [];
