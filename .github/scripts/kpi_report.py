@@ -16,7 +16,8 @@ Writes:
 Recognition figures come from docs/kpi/recognition.csv, which `artlens_ai.eval --kpi` appends
 to: the evaluation needs the image index, which only exists on a developer machine. Scan speed
 comes from docs/kpi/speed.csv (`artlens_ai.speed` and `eval --kpi`). CI tool and test-suite
-times come from each CI run's jobs and steps.
+times come from each CI run's jobs and steps. The model comparison comes from docs/kpi/models/
+(model_kpi.py).
 """
 
 import argparse
@@ -35,6 +36,8 @@ import urllib.request
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+
+import model_kpi
 
 ROOT = Path(__file__).resolve().parents[2]
 KPI_DIR = ROOT / "docs" / "kpi"
@@ -1034,6 +1037,7 @@ def full_report(
                 + f" | {f'{float(r["p95_ms"]):.0f} ms' if r.get('p95_ms') else '—'} |"
             )
         out.append("")
+        out += model_kpi.section(settings.get("_models", []))
     if sections["speed"]:
         out += speed_section(settings.get("_speed", []), targets, bool(settings.get("_speed_history")))
     if sections["api"]:
@@ -1295,6 +1299,11 @@ def readme_block(settings: dict, values: dict, now: datetime) -> str:
         lines += [*tiles(names, values, settings["targets"]), ""]
     if settings["sections"]["product"]:
         lines += ["![Recognition by view](docs/kpi/recall.svg)", ""]
+        if settings.get("_models"):
+            lines += ["**Models under test** · [compare them](https://image-regonization.vercel.app/models)", ""]
+            lines += [*model_kpi.table(settings["_models"]), ""]
+        if model_kpi.missed_chart(settings.get("_models", [])):
+            lines += ["![Photos missed by each model](docs/kpi/models.svg)", ""]
     if settings["sections"]["speed"] and settings.get("_speed"):
         lines += ["![Scan time](docs/kpi/speed.svg)", ""]
     if settings["sections"]["speed"] and settings.get("_speed_history"):
@@ -1360,20 +1369,30 @@ def _pick(rows: list[dict], numbers: tuple[str, ...], texts: tuple[str, ...] = (
 
 
 def dashboard_json(
-    data: Data, recognition: list[dict], speed: list[dict], tests_rows: list[dict], now: datetime
+    data: Data,
+    recognition: list[dict],
+    speed: list[dict],
+    tests_rows: list[dict],
+    now: datetime,
+    models: list[dict] | None = None,
 ) -> str:
     """website/data/kpi.json for the public dashboard (#300): aggregate KPIs from an allow-list of
     columns. Free-text labels are published only when they are plain text (see _label). Releases
     are in date order; versions break ties within a day."""
     payload = {
         "generated": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "speed": _pick(speed, ("scans", "all_p50_ms", "all_p95_ms"), ("source", "what_changed")),
-        "recognition": _pick(recognition, ("recall_overall", "p50_ms", "p95_ms"), ("stage",)),
+        "speed": _pick(speed, ("scans", "all_p50_ms", "all_p95_ms"), ("at", "source", "what_changed")),
+        "recognition": _pick(
+            recognition,
+            ("queries", "recall_overall", *(f"recall_{v}" for v in VIEWS), "false_matches", "p50_ms", "p95_ms"),
+            ("at", "stage"),
+        ),
         "tests": _pick(tests_rows, ("test_functions",)),
         "releases": sorted(
             ({"tag": r["tag"], "date": r["day"].isoformat()} for r in data.releases if RELEASE_TAG.fullmatch(r["tag"])),
             key=lambda r: (r["date"], tuple(int(part) for part in r["tag"].lstrip("v").split("."))),
         ),
+        "models": models or [],
     }
     return json.dumps(payload, indent=1, ensure_ascii=False, allow_nan=False) + "\n"
 
@@ -1423,7 +1442,12 @@ def build(
     recognition = read_csv(kpi_dir / "recognition.csv")
     speed = read_csv(kpi_dir / "speed.csv")
     values = headline(data, recognition, tests_now, speed)
+    try:
+        models = model_kpi.payload(model_kpi.load(kpi_dir / "models"))
+    except (model_kpi.ModelError, KeyError, ValueError) as error:
+        raise SettingsError(f"docs/kpi/models: {type(error).__name__}: {error}") from error
     settings = settings | {
+        "_models": models,
         "_endpoints": endpoints(root),
         "_api_tests": count_api_tests(root),
         "_network": read_csv(kpi_dir / "network.csv"),
@@ -1437,8 +1461,10 @@ def build(
             data, recognition, tests_rows, settings["targets"], settings["project_start"], since, speed
         ).items()
     }
+    if chart := model_kpi.missed_chart(models):
+        files[kpi_dir / "models.svg"] = chart
     files[kpi_dir / "README.md"] = full_report(settings, data, recognition, tests_rows, values, since, until, now)
-    files[root / "website" / "data" / "kpi.json"] = dashboard_json(data, recognition, speed, tests_rows, now)
+    files[root / "website" / "data" / "kpi.json"] = dashboard_json(data, recognition, speed, tests_rows, now, models)
     files[root / "README.md"] = replace_block((root / "README.md").read_text(), readme_block(settings, values, now))
     return files | {"__tests__": tests_rows, "__milestones__": milestone_rows}  # type: ignore[dict-item]
 
@@ -1460,7 +1486,7 @@ def main(argv: list[str] | None = None) -> int:
             settings, fetch(repo, token), ROOT, datetime.now(UTC), arguments.since, arguments.until, arguments.period
         )
     except SettingsError as error:
-        print(f"docs/kpi/settings.toml: {error}", file=sys.stderr)
+        print(f"KPI settings or data: {error}", file=sys.stderr)
         return 1
     write_csv(KPI_DIR / "tests.csv", outputs.pop("__tests__"), ["date", "test_functions", "source_lines"])
     write_csv(KPI_DIR / "milestones.csv", outputs.pop("__milestones__"), ["date", "milestone", "open", "closed"])

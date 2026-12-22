@@ -23,6 +23,17 @@ Updated after each merge to main · last run 22 Dec 2026, 09:26 UTC · [full rep
 
 ![Recognition by view](docs/kpi/recall.svg)
 
+**Models under test** · [compare them](https://image-regonization.vercel.app/models)
+
+| Model | Recognised | Never trained on | Partial | Old camera | Zoomed | Wrong matches | Scan time, p50 | Size | Against the current model |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|---|
+| Current model | 93.6% | 187 of 197 | 93.0% | 87.0% | 76.0% | 1 | not measured yet | 88.4 MB | in use |
+| DINOv2 baseline | 93.6% | 187 of 197 | 93.0% | 87.5% | 75.5% | 1 | not measured yet | 88.4 MB | no clear difference (+2 / −2 photos) |
+| DINOv2 strong | 94.0% | 188 of 197 | 94.0% | 87.5% | 77.0% | 1 | not measured yet | 88.4 MB | no clear difference (+5 / −0 photos) |
+| DINOv3 strong | — | — | — | — | — | — | not measured yet | 86.7 MB | being tested |
+
+![Photos missed by each model](docs/kpi/models.svg)
+
 ![Scan time](docs/kpi/speed.svg)
 
 ![Scan time since the start](docs/kpi/speed-history.svg)

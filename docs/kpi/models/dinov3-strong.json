@@ -1,0 +1,55 @@
+{
+ "name": "dinov3-strong",
+ "added": "2026-12-22",
+ "label": "DINOv3 strong",
+ "sha256": "aee25f917b49d2895bd1dcf10bac1d0826ecad6541de1451f935647a7707ab2b",
+ "size_bytes": 86741092,
+ "training": {
+  "base": "dinov3-vits16",
+  "options": "--epochs 6 --layers 6 --views 2 --batch 64 --hard-negatives --amp",
+  "rounds": [
+   {
+    "round": 1,
+    "at": "2026-12-22T05:05:47Z",
+    "loss": 0.294,
+    "steps": 306,
+    "seconds": 2547
+   },
+   {
+    "round": 2,
+    "at": "2026-12-22T05:38:46Z",
+    "loss": 0.162,
+    "steps": 306,
+    "seconds": 1979
+   },
+   {
+    "round": 3,
+    "at": "2026-12-22T06:11:17Z",
+    "loss": 0.129,
+    "steps": 306,
+    "seconds": 1950
+   },
+   {
+    "round": 4,
+    "at": "2026-12-22T06:43:58Z",
+    "loss": 0.112,
+    "steps": 306,
+    "seconds": 1961
+   },
+   {
+    "round": 5,
+    "at": "2026-12-22T07:16:34Z",
+    "loss": 0.1,
+    "steps": 306,
+    "seconds": 1956
+   },
+   {
+    "round": 6,
+    "at": "2026-12-22T07:48:48Z",
+    "loss": 0.093,
+    "steps": 306,
+    "seconds": 1933
+   }
+  ]
+ }
+}

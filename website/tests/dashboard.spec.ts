@@ -1,4 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
+import { recordCoverage } from './record-coverage';
+
+recordCoverage('/charts.js', '/dashboard.js');
 
 // The public dashboard (#300). A fixed kpi.json is served so the figures never depend on the real file.
 const KPI = {
@@ -10,8 +13,8 @@ const KPI = {
     { date: '2026-12-08', source: 'eval', scans: 400, all_p50_ms: 560, all_p95_ms: 830, what_changed: 'test run' },
   ],
   recognition: [
-    { date: '2026-11-10', recall_overall: 0.54, p50_ms: 156, p95_ms: null, stage: 'baseline' },
-    { date: '2026-12-09', recall_overall: 0.91, p50_ms: 60, p95_ms: 120, stage: 'ArtLens-1' },
+    { date: '2026-11-10', recall_overall: 0.54, recall_zoomed: 0.03, false_matches: 0, queries: 150, p50_ms: 156, p95_ms: null, stage: 'baseline' },
+    { date: '2026-12-09', recall_overall: 0.91, recall_zoomed: 0.8, false_matches: 1, queries: 1600, p50_ms: 60, p95_ms: 120, stage: 'ArtLens-1' },
   ],
   tests: [
     { date: '2026-11-10', test_functions: 142 },
@@ -44,17 +47,18 @@ test('shows the latest figures, the charts and the releases', async ({ page }) =
   await expect(tiles).toContainText('91%');
   await expect(tiles).toContainText('1,200');
   await expect(tiles).toContainText('v1.43.0');
-  await expect(page.getByRole('img', { name: /^Median scan time in milliseconds over time/ })).toBeVisible();
-  await expect(page.getByRole('img', { name: /^Recall over time/ })).toBeVisible();
-  await expect(page.getByRole('img', { name: /^Automated tests over time/ })).toBeVisible();
+  await expect(page.getByRole('group', { name: /^Median scan time in milliseconds over time/ })).toBeVisible();
+  await expect(page.getByRole('group', { name: /^Recall over time/ })).toBeVisible();
+  await expect(page.getByRole('group', { name: /^Automated tests over time/ })).toBeVisible();
   await expect(page.locator('#releases li').first()).toHaveText('v1.43.0 · 2026-12-10');
   expect(errors).toEqual([]);
 });
 
 test('figures are shown as text, never as HTML', async ({ page }) => {
   await openDashboard(page);
-  await expect(page.locator('#speed-chart b')).toHaveCount(0);
-  await expect(page.locator('#speed-chart circle.s3 title')).toContainText('first <b>demo</b>');
+  await page.locator('#speed-chart svg').focus();
+  for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#speed-chart .tip-note')).toHaveText('60 scans, first <b>demo</b>');
 });
 
 test('release markers sit on the charts', async ({ page }) => {
@@ -69,6 +73,7 @@ test('the time range picker drops older figures', async ({ page }) => {
   await openDashboard(page);
   await page.getByRole('radio', { name: '7 days' }).check();
   await expect(page.locator('#speed-chart circle')).toHaveCount(3); // phone on 7 and 8 Dec, the test run on 8 Dec
+  await expect(page.locator('#recall-chart circle')).toHaveCount(1);
   await expect(page.locator('#releases li')).toHaveCount(1);
   await expect(page.locator('#releases li')).toHaveText('v1.43.0 · 2026-12-10');
   await page.getByRole('radio', { name: 'All' }).check();
@@ -91,7 +96,7 @@ test('missing or broken data shows a message, not a blank page', async ({ page }
 
 test('blank figures show a dash', async ({ page }) => {
   await openDashboard(page, { generated: '2026-12-10T06:00:00Z', speed: [], recognition: [], tests: [], releases: [] });
-  await expect(page.locator('#tiles .tile-value')).toHaveText(['–', '–', '–', '–']);
+  await expect(page.locator('#tiles .tile-value')).toHaveText(['–', '–', '–', '–', '–']);
 });
 
 test('fits a phone screen without sideways scrolling', async ({ page }, info) => {
@@ -110,7 +115,7 @@ test('the home page footer links to the dashboard', async ({ page }) => {
 
 test('the real kpi.json holds only the public fields', async ({ request }) => {
   const data = await (await request.get('/data/kpi.json')).json();
-  expect(Object.keys(data).sort()).toEqual(['generated', 'recognition', 'releases', 'speed', 'tests']);
+  expect(Object.keys(data).sort()).toEqual(['generated', 'models', 'recognition', 'releases', 'speed', 'tests']);
   const text = JSON.stringify(data);
   expect(text).not.toMatch(/\b\d{1,3}(\.\d{1,3}){3}\b/); // no IP addresses
   expect(text).not.toMatch(/install|device|error/i);
@@ -119,13 +124,74 @@ test('the real kpi.json holds only the public fields', async ({ request }) => {
 test('scan time keeps phone scans, test runs and the demo on separate lines', async ({ page }) => {
   await openDashboard(page);
   await expect(page.locator('#speed-chart polyline')).toHaveCount(3);
-  await expect(page.locator('#speed-chart .legend span')).toHaveText(['phone scans', 'test runs', 'demo']);
+  await expect(page.locator('#speed-chart tbody tr')).toHaveText(['Phone scans250 ms250 ms300 ms', 'Test runs560 ms560 ms560 ms', 'Demo950 ms950 ms950 ms']);
   // The tile is the latest phone scan, never a test run.
-  await expect(page.locator('#tiles .tile').first()).toContainText('Scan time on a phone (median)250 ms');
-  await expect(page.locator('#speed-chart circle.s1 title').last()).toContainText('12 scans, p95 480 ms');
+  await expect(page.locator('#tiles .tile').nth(2)).toContainText('Scan time on a phone (median)250 ms');
+  await expect(page.locator('#slow-chart tbody tr').first()).toHaveText('Phone scans480 ms480 ms500 ms');
 });
 
-test('two figures on the same day give one point, the later one', async ({ page }) => {
+test('the readout follows the pointer and lists every line at that moment', async ({ page }) => {
+  await openDashboard(page);
+  const graph = page.locator('#speed-chart svg');
+  const box = (await graph.boundingBox())!;
+  await graph.hover({ position: { x: box.width - 16, y: 100 } });
+  const tip = page.locator('#speed-chart .tip');
+  await expect(tip).toContainText('8 Dec');
+  await expect(tip).toContainText('Phone scans250 ms');
+  await expect(tip).toContainText('Test runs560 ms');
+  await page.locator('h1').hover();
+  await expect(tip).toBeHidden();
+});
+
+test('counts are never drawn in fractions', async ({ page }) => {
+  for (const wrong of [0, 1]) {
+    await page.unrouteAll();
+    await openDashboard(page, { ...KPI, recognition: KPI.recognition.map((row) => ({ ...row, false_matches: wrong })) });
+    await expect(page.locator('#wrong-chart .axis').nth(0)).toHaveText('0');
+    await expect(page.locator('#wrong-chart .axis').nth(1)).toHaveText('1');
+    await expect(page.locator('#wrong-chart .axis').nth(2)).toHaveText(/Nov/);
+  }
+});
+
+test('a tap shows the point under the finger, not the latest one', async ({ page }) => {
+  await openDashboard(page);
+  const graph = page.locator('#recall-chart svg');
+  await graph.dispatchEvent('pointerdown', { clientX: (await graph.boundingBox())!.x + 70 });
+  await graph.focus();
+  await expect(page.locator('#recall-chart .tip')).toContainText('54%');
+});
+
+test('arrow keys read each point out to screen readers', async ({ page }) => {
+  await openDashboard(page);
+  await page.locator('#recall-chart svg').focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#recall-chart [aria-live]')).toHaveText('10 Nov, Recall 54%, baseline, 150 photos');
+});
+
+test('dates without a time never get an invented one', async ({ page }) => {
+  await openDashboard(page, { ...KPI, tests: [{ date: '2026-12-09', test_functions: 5 }, { date: '2026-12-10', test_functions: 6 }] });
+  await expect(page.locator('#tests-chart .axis').last()).toHaveText('10 Dec');
+});
+
+test('graphs switch between date and iteration', async ({ page }) => {
+  await openDashboard(page);
+  await expect(page.locator('#recall-chart .axis').last()).toHaveText(/ (Nov|Dec)$/);
+  await page.getByRole('radio', { name: 'Iteration' }).check();
+  await expect(page.locator('#recall-chart .axis').last()).toHaveText('#2');
+  await expect(page.locator('#recall-chart line.release')).toHaveCount(0);
+  // Iterations keep their number in the full history when the range is shorter.
+  await page.getByRole('radio', { name: '7 days' }).check();
+  await page.locator('#recall-chart svg').focus();
+  await expect(page.locator('#recall-chart .tip')).toHaveText('Iteration 2Recall91%ArtLens-1, 1600 photos');
+});
+
+test('recognition is also shown by photo type, with only the types that were tested', async ({ page }) => {
+  await openDashboard(page);
+  await expect(page.locator('#views-chart tbody tr')).toHaveText(['Zoomed80%3%80%']);
+  await expect(page.locator('#wrong-chart tbody tr')).toHaveText('Wrong matches101');
+});
+
+test('two figures at the same moment give one point, the later one', async ({ page }) => {
   await openDashboard(page, {
     ...KPI,
     speed: [
@@ -134,24 +200,36 @@ test('two figures on the same day give one point, the later one', async ({ page 
     ],
   });
   await expect(page.locator('#speed-chart circle')).toHaveCount(1);
-  await expect(page.locator('#speed-chart circle title')).toHaveText(/250 ms/);
-  await expect(page.locator('#speed-chart circle title')).toHaveText(/\(\+1 more that day\)$/);
+  await expect(page.locator('#speed-chart tbody tr')).toHaveText('Phone scans250 ms250 ms250 ms');
+});
+
+test('two runs on one day with their own times stay two points', async ({ page }) => {
+  await openDashboard(page, {
+    ...KPI,
+    speed: [
+      { date: '2026-12-08', at: '2026-12-08T05:00:00Z', source: 'phone', all_p50_ms: 900 },
+      { date: '2026-12-08', at: '2026-12-08T09:30:00Z', source: 'phone', all_p50_ms: 250 },
+    ],
+  });
+  await expect(page.locator('#speed-chart circle')).toHaveCount(2);
+  await page.locator('#speed-chart svg').focus();
+  await expect(page.locator('#speed-chart .tip-title')).toHaveText('8 Dec, 09:30');
 });
 
 test('the recall axis never goes above 100%', async ({ page }) => {
   await openDashboard(page, { ...KPI, recognition: [{ date: '2026-12-09', recall_overall: 0.95, stage: 'x' }] });
-  await expect(page.locator('#recall-chart text.axis').nth(2)).toHaveText('100%');
+  await expect(page.locator('#recall-chart text.axis', { hasText: '%' }).last()).toHaveText('100%');
 });
 
 test('each chart has a text summary for screen readers', async ({ page }) => {
   await openDashboard(page);
-  await expect(page.getByRole('img', { name: /^Recall over time/ })).toHaveAttribute(
+  await expect(page.getByRole('group', { name: /^Recall over time/ })).toHaveAttribute(
     'aria-label',
-    'Recall over time. recall: 54% on 2026-11-10, 91% on 2026-12-09',
+    'Recall over time. Recall: 54% to 91%. Use the left and right arrow keys to read each point.',
   );
 });
 
 test('a new kind of measurement still gets its own line', async ({ page }) => {
   await openDashboard(page, { ...KPI, speed: [...KPI.speed, { date: '2026-12-09', source: 'tablet', all_p50_ms: 300 }] });
-  await expect(page.locator('#speed-chart .legend span')).toHaveText(['phone scans', 'test runs', 'demo', 'tablet']);
+  await expect(page.locator('#speed-chart .key')).toHaveText(['Phone scans', 'Test runs', 'Demo', 'tablet']);
 });

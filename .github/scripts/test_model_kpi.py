@@ -1,0 +1,274 @@
+import json
+import re
+import xml.etree.ElementTree as ET
+from datetime import UTC, datetime
+from pathlib import Path
+
+import kpi_report as kpi
+import model_kpi as models
+import pytest
+from test_kpi_report import REAL_SETTINGS, _raw, _repo
+
+NOW = datetime(2026, 12, 22, 6, 0, tzinfo=UTC)
+LOG = (
+    '{"data":"2026-12-21 05:18:56,489 epoch 1: InfoNCE 0.244, TCM off, 306 steps, 2771 s\\n"}\n'
+    ',{"data":"2026-12-21 06:06:36,446 epoch 2: InfoNCE 0.156, TCM 0.012, 306 steps, 1981 s\\n"}\n'
+)
+
+
+def _eval(path: Path, outcomes: list[str], unknown: tuple[str, ...] = ("correct_refusal",), **totals) -> Path:
+    """A saved evaluation: one known photo per outcome, zoomed and full in turn, then unknown ones."""
+    queries = [
+        {"expected": f"met:{i}", "view": ("zoomed", "full")[i % 2], "outcome": outcome, "ms": 100.0 + i}
+        for i, outcome in enumerate(outcomes)
+    ] + [
+        {"expected": f"none:new:{i}", "view": "full", "outcome": outcome, "ms": 50.0}
+        for i, outcome in enumerate(unknown)
+    ]
+    right = sum(o in ("hit", "candidate") for o in outcomes)
+    wrong_unknown = sum(o == "false_match" for o in unknown)
+    saved = {
+        "generated_at": "2026-12-22T08:43:50+00:00",
+        "totals": {
+            "recall_1": round(right / len(outcomes), 3),
+            "unknown_queries": len(unknown),
+            "false_matches": sum(o == "false_match" for o in outcomes) + wrong_unknown,
+            "false_matches_unknown": wrong_unknown,
+            "p50_ms": 101.0,
+            "p95_ms": 900.0,
+        }
+        | totals,
+        "stages": {"embed": {"runs": 4, "p50_ms": 31.6, "p95_ms": 47.6}},
+        "queries": queries,
+    }
+    path.write_text(json.dumps(saved))
+    return path
+
+
+HELD = {"met:0", "met:3"}
+
+
+def _run(folder: Path, log: str = LOG) -> Path:
+    (folder / "out").mkdir(parents=True)
+    (folder / "out" / "run.txt").write_text(
+        "commit abc\nbase dinov3-vits16 114c\noptions --epochs 6 --amp\n\nnumpy==1\n"
+    )
+    (folder / "train.log").write_text(log)
+    return folder
+
+
+def _add(tmp_path: Path, name: str, outcomes: list[str] | None = None, *extra: str) -> int:
+    onnx = tmp_path / "m.onnx"
+    onnx.write_bytes(name.encode())
+    args = [name, "--label", name.title(), "--model", str(onnx), *extra]
+    if outcomes is not None:
+        held = tmp_path / "holdout.json"
+        held.write_text(json.dumps({"seed": 41, "held_out": sorted(HELD)}))
+        args += ["--eval", str(_eval(tmp_path / f"{name}.eval", outcomes)), "--holdout", str(held)]
+    return models.main(args, tmp_path / "models")
+
+
+def _rows(tmp_path: Path) -> list[dict]:
+    return models.payload(models.load(tmp_path / "models"))
+
+
+def test_recognised_counts_firm_matches_and_the_right_artwork_offered_as_a_question(tmp_path):
+    result = models.evaluation(_eval(tmp_path / "e", ["hit", "candidate", "missed", "false_match"]), HELD)
+    assert (result["photos"], result["right"], result["sure"], result["wrong"]) == (4, 2, 1, 1)
+    assert result["views"] == {"full": {"photos": 2, "right": 1}, "zoomed": {"photos": 2, "right": 1}}
+    assert (result["hits"], result["unseen"]) == ("1100", "1001")
+
+
+def test_an_evaluation_that_disagrees_with_its_own_recall_is_refused(tmp_path):
+    with pytest.raises(models.ModelError, match="doesn't match its recall"):
+        models.evaluation(_eval(tmp_path / "e", ["hit", "missed"], recall_1=0.9), HELD)
+
+
+def test_failed_photos_and_counts_that_do_not_add_up_are_refused(tmp_path):
+    with pytest.raises(models.ModelError, match="failed with an error"):
+        models.evaluation(_eval(tmp_path / "e", ["hit", "error"]), HELD)
+    with pytest.raises(models.ModelError, match="don't add up"):
+        models.evaluation(_eval(tmp_path / "e", ["hit"], unknown_queries=5), HELD)
+
+
+def test_wrong_answers_on_known_and_unknown_artworks_are_counted_apart(tmp_path):
+    result = models.evaluation(_eval(tmp_path / "e", ["hit", "false_match"], unknown=("false_match",)), HELD)
+    assert (result["photos"], result["wrong"], result["unknown_wrong"]) == (2, 2, 1)
+
+
+def test_training_settings_and_rounds_come_from_the_run(tmp_path):
+    trained = models.training(_run(tmp_path / "run"))
+    assert (trained["base"], trained["options"]) == ("dinov3-vits16", "--epochs 6 --amp")
+    assert trained["rounds"] == [
+        {"round": 1, "at": "2026-12-21T05:18:56Z", "loss": 0.244, "steps": 306, "seconds": 2771},
+        {"round": 2, "at": "2026-12-21T06:06:36Z", "loss": 0.156, "steps": 306, "seconds": 1981},
+    ]
+
+
+def test_a_run_with_no_finished_round_or_no_log_is_refused(tmp_path):
+    with pytest.raises(models.ModelError, match="no finished"):
+        models.training(_run(tmp_path / "a", "nothing yet"))
+    with pytest.raises(models.ModelError, match="exactly one"):
+        models.training(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("gained", "lost", "expected"), [(0, 0, 1.0), (2, 2, 1.0), (5, 0, 0.0625), (10, 4, 0.1796), (6, 0, 0.03125)]
+)
+def test_chance_is_the_exact_two_sided_test(gained, lost, expected):
+    assert models.chance(gained, lost) == pytest.approx(expected, abs=1e-4)
+
+
+def test_a_difference_is_called_only_when_luck_does_not_explain_it(tmp_path):
+    _add(tmp_path, "now", ["missed"] * 6 + ["hit"] * 6, "--in-use")
+    _add(tmp_path, "up", ["hit"] * 12)
+    _add(tmp_path, "level", ["hit"] * 5 + ["missed"] + ["hit"] * 6)
+    _add(tmp_path, "down", ["missed"] * 12)
+    changes = {row["name"]: row["against_current"] for row in _rows(tmp_path)}
+    assert changes["now"] is None
+    assert changes["up"] == {
+        "gained": 6, "lost": 0, "unseen_gained": 2, "unseen_lost": 0, "chance": 0.031, "verdict": "better",
+    }  # fmt: skip
+    assert changes["level"]["verdict"] == "same"
+    assert (changes["down"]["lost"], changes["down"]["verdict"]) == (6, "worse")
+
+
+def test_models_tested_on_other_photos_are_not_compared(tmp_path):
+    _add(tmp_path, "now", ["hit", "hit"], "--in-use")
+    _add(tmp_path, "other", ["hit", "hit", "hit"])
+    assert _rows(tmp_path)[1]["against_current"] is None
+    assert "tested on other photos" in "\n".join(models.table(_rows(tmp_path)))
+
+
+def test_scan_times_show_only_when_every_tested_model_shares_a_session(tmp_path):
+    _add(tmp_path, "a", ["hit"])
+    _add(tmp_path, "b", ["hit"])
+    _add(tmp_path, "training-only")
+    folder, timed = tmp_path / "models", str(_eval(tmp_path / "t", ["hit", "hit"]))
+    assert models.main(["a", "--timing", timed, "--session", "quiet-1"], folder) == 0
+    assert [row["timing"] for row in _rows(tmp_path)] == [None] * 3
+    models.main(["b", "--timing", timed, "--session", "quiet-2"], folder)
+    assert [row["timing"] for row in _rows(tmp_path)] == [None] * 3
+    models.main(["b", "--timing", timed, "--session", "quiet-1"], folder)
+    first, second, third = _rows(tmp_path)
+    assert first["timing"] == second["timing"]
+    assert first["timing"]["p50_ms"] == 101.0
+    assert first["timing"]["steps"] == {"embed": 31.6}
+    assert first["timing"]["views"] == {"full": 75.5, "zoomed": 100.0}
+    assert third["timing"] is None
+
+
+def test_times_from_different_photos_are_never_compared(tmp_path):
+    _add(tmp_path, "a", ["hit"])
+    _add(tmp_path, "b", ["hit"])
+    for name, photos in (("a", 2), ("b", 3)):
+        timed = _eval(tmp_path / f"t{name}", ["hit"] * photos)
+        models.main([name, "--timing", str(timed), "--session", "quiet-1"], tmp_path / "models")
+    assert [row["timing"] for row in _rows(tmp_path)] == [None, None]
+
+
+def test_putting_a_new_model_in_use_retires_the_old_one(tmp_path):
+    _add(tmp_path, "old", ["hit"], "--in-use")
+    _add(tmp_path, "new", ["hit"], "--in-use")
+    assert [(row["name"], row["in_use"]) for row in _rows(tmp_path)] == [("new", True), ("old", False)]
+
+
+def test_a_retrained_model_does_not_keep_the_old_results(tmp_path):
+    _add(tmp_path, "a", ["hit"], "--run", str(_run(tmp_path / "run")))
+    (tmp_path / "m2.onnx").write_bytes(b"retrained")
+    assert models.main(["a", "--model", str(tmp_path / "m2.onnx")], tmp_path / "models") == 0
+    row = _rows(tmp_path)[0]
+    assert (row["evaluation"], row["training"]["rounds"]) == (None, [])
+
+
+def test_an_evaluation_needs_the_held_out_list(tmp_path):
+    with pytest.raises(SystemExit):
+        models.main(["a", "--eval", "x"], tmp_path)
+
+
+def test_timing_needs_a_session(tmp_path):
+    with pytest.raises(SystemExit):
+        models.main(["a", "--timing", "x"], tmp_path)
+
+
+def test_updating_one_part_keeps_the_rest(tmp_path):
+    _add(tmp_path, "a", ["hit"], "--run", str(_run(tmp_path / "run")))
+    assert models.main(["a", "--label", "New name"], tmp_path / "models") == 0
+    row = _rows(tmp_path)[0]
+    assert row["label"] == "New name"
+    assert row["evaluation"]["right"] == 1
+    assert len(row["training"]["rounds"]) == 2
+
+
+@pytest.mark.parametrize(
+    "args", [["../x"], ["new"], ["new", "--label", "<b>x</b>"], ["new", "--label", "ok"], ["new", "--run", "missing"]]
+)
+def test_bad_input_writes_nothing(tmp_path, capsys, args):
+    assert models.main(args, tmp_path / "models") == 1
+    assert args[0] in capsys.readouterr().err
+    assert not (tmp_path / "models").exists()
+
+
+def test_hand_edited_files_are_checked(tmp_path):
+    good = {"name": "a", "label": "A", "size_bytes": 1, "in_use": True}
+    (tmp_path / "a.json").write_text(json.dumps(good | {"label": "a|b"}))
+    with pytest.raises(models.ModelError, match="plain text"):
+        models.load(tmp_path)
+    (tmp_path / "a.json").write_text(json.dumps(good | {"name": "b"}))
+    with pytest.raises(models.ModelError, match="match the file name"):
+        models.load(tmp_path)
+    (tmp_path / "a.json").write_text(json.dumps(good))
+    (tmp_path / "b.json").write_text(json.dumps(good | {"name": "b"}))
+    with pytest.raises(models.ModelError, match="only one"):
+        models.load(tmp_path)
+
+
+def test_the_chart_is_valid_starts_at_zero_and_never_reuses_a_colour(tmp_path):
+    _add(tmp_path, "now", ["hit"] * 4, "--in-use")
+    for i in range(5):
+        _add(tmp_path, f"m{i}", ["missed", "hit"] * 2)
+    chart = models.missed_chart(_rows(tmp_path))
+    ET.fromstring(chart)  # noqa: S314 - our own output
+    assert ">M4<" in chart
+    assert ">M0<" not in chart  # only the current model and the newest three
+    assert all(chart.count(f'rx="2" fill="{color}"') == 1 for color in models.COLORS)
+    assert ">0</text>" in chart
+    assert models.missed_chart([]) is None
+
+
+def test_the_report_the_readme_and_the_website_get_the_comparison(tmp_path):
+    root = _repo(tmp_path / "repo") if (tmp_path / "repo").mkdir() is None else None
+    _add(tmp_path, "now", ["hit", "missed"], "--in-use")
+    _add(tmp_path, "next", None, "--run", str(_run(tmp_path / "run")))
+    (tmp_path / "models").rename(root / "docs" / "kpi" / "models")
+    files = kpi.build(kpi.load_settings(REAL_SETTINGS), _raw(), root, NOW)
+    report, readme = files[root / "docs" / "kpi" / "README.md"], files[root / "README.md"]
+    assert "| Now | 50.0% |" in report
+    assert "0.244 → 0.156" in report
+    assert "being tested" in readme
+    assert "https://image-regonization.vercel.app/models" in readme
+    assert root / "docs" / "kpi" / "models.svg" in files
+    shown = json.loads(files[root / "website" / "data" / "kpi.json"])["models"]
+    assert [m["name"] for m in shown] == ["now", "next"]
+
+
+def test_without_models_the_report_has_no_empty_section(tmp_path):
+    files = kpi.build(kpi.load_settings(REAL_SETTINGS), _raw(), _repo(tmp_path), NOW)
+    assert "Models under test" not in files[tmp_path / "docs" / "kpi" / "README.md"]
+    assert "Models under test" not in files[tmp_path / "README.md"]
+    assert tmp_path / "docs" / "kpi" / "models.svg" not in files
+
+
+def test_a_broken_model_file_stops_the_report_with_a_clear_message(tmp_path):
+    root = _repo(tmp_path)
+    (root / "docs" / "kpi" / "models").mkdir()
+    (root / "docs" / "kpi" / "models" / "x.json").write_text("{broken")
+    with pytest.raises(kpi.SettingsError, match="docs/kpi/models"):
+        kpi.build(kpi.load_settings(REAL_SETTINGS), _raw(), root, NOW)
+
+
+def test_the_real_files_load_and_publish_no_per_photo_results():
+    rows = models.payload(models.load(models.MODELS_DIR))
+    assert [row["in_use"] for row in rows].count(True) == 1
+    text = json.dumps(rows)
+    assert not re.search(r"photo_set|hits|sha256|[01]{50}|met:|aic:|/", text)

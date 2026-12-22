@@ -6,7 +6,8 @@
 Prints `run_full=`, `targets=` (a JSON list) and `has_tests=` (any Python target) lines for $GITHUB_OUTPUT.
 
 Rules, in order, for each changed file:
-  - docs and tooling that no test covers are ignored
+  - the model comparison's data runs the script tests, which load it
+  - other docs and tooling that no test covers are ignored
   - a security-sensitive file forces a full run
   - a shared file (dependencies, services, CI itself) forces a full run
   - backend/ tests the api; ai/ tests ai and the api, because the API imports the AI package
@@ -18,6 +19,8 @@ import json
 import re
 import sys
 
+# The model comparison's data (#429): the script tests load it, so a bad file never reaches main.
+MODEL_DATA = "docs/kpi/models/"
 ALL_TARGETS = ("ai", "api", "ci", "mobile", "website")
 # Targets the Python test job runs; the phone app and the website have their own jobs.
 PYTHON_TARGETS = frozenset({"ai", "api", "ci"})
@@ -49,6 +52,9 @@ def decide(files: list[str], full: bool = False) -> tuple[bool, list[str]]:
         return True, list(ALL_TARGETS)
     targets: set[str] = set()
     for path in (line.strip() for line in files):
+        if path.startswith(MODEL_DATA):
+            targets.add("ci")
+            continue
         if not path or IGNORED.search(path):
             continue
         if SENSITIVE.search(path) or SHARED.search(path):

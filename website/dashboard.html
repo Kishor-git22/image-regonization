@@ -5,62 +5,87 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>ArtLens dashboard: speed, accuracy and releases</title>
     <meta name="description" content="How fast and how accurate ArtLens is, release by release." />
-    <meta name="theme-color" content="#16130f" />
+    <meta name="theme-color" content="#111217" />
     <link rel="stylesheet" href="/style.css" />
     <script src="/errors.js" defer></script>
+    <script src="/charts.js" defer></script>
     <script src="/dashboard.js" defer></script>
   </head>
-  <body>
+  <body class="board">
     <a class="skip" href="#dashboard">Skip to the dashboard</a>
-    <header class="hero">
-      <div class="wrap">
-        <p class="eyebrow"><a href="/">ArtLens</a></p>
-        <h1>Dashboard</h1>
-        <p class="lead">How fast and how accurate ArtLens is, release by release.</p>
-      </div>
+    <header class="board-bar">
+      <p><a href="/">ArtLens</a></p>
+      <h1>Dashboard</h1>
+      <nav aria-label="Dashboards"><a href="/dashboard" aria-current="page">Overview</a> <a href="/models">Models</a> <a href="https://artlens.betteruptime.com/" rel="noopener noreferrer">App status</a></nav>
+      <p id="dash-status" role="status" class="count">Loading…</p>
     </header>
 
-    <main id="dashboard" class="wrap section">
-      <p id="dash-status" role="status" class="count">Loading…</p>
-      <p>
-        <a href="https://artlens.betteruptime.com/" rel="noopener noreferrer">App status</a>: is the ArtLens API up right now, and past outages.
-      </p>
-
-      <fieldset class="range">
-        <legend>Time range</legend>
-        <label><input type="radio" name="range" value="7" /> 7 days</label>
-        <label><input type="radio" name="range" value="30" /> 30 days</label>
-        <label><input type="radio" name="range" value="all" checked /> All</label>
-      </fieldset>
+    <main id="dashboard">
+      <div class="controls">
+        <fieldset class="range">
+          <legend>Time range</legend>
+          <label><input type="radio" name="range" value="7" /> 7 days</label>
+          <label><input type="radio" name="range" value="30" /> 30 days</label>
+          <label><input type="radio" name="range" value="all" checked /> All</label>
+        </fieldset>
+        <fieldset class="range">
+          <legend>Graph by</legend>
+          <label><input type="radio" name="axis" value="date" checked /> Date</label>
+          <label><input type="radio" name="axis" value="iteration" /> Iteration</label>
+        </fieldset>
+      </div>
 
       <div class="tiles" id="tiles"></div>
 
-      <section class="chart-card" aria-labelledby="speed-title">
-        <h2 id="speed-title">Scan time</h2>
-        <p class="hint">Median milliseconds per scan, one line per kind of measurement: real phone scans, test runs on the evaluation set, and the first demo. They are different tests, so compare a line only with itself. Lower is better. Grey dashed lines are releases; each point's tooltip has the slowest 5% (p95) and the number of scans.</p>
-        <div id="speed-chart"></div>
-      </section>
+      <h2 class="row-title">Recognition</h2>
+      <p class="hint">Share of test photos recognised, one point per test run (iteration). The test photos changed over time, so a drop can mean a harder test, not a worse app. Higher is better.</p>
+      <div class="panels">
+        <section class="chart-card" aria-labelledby="recall-title">
+          <h3 id="recall-title">Recognised, all photos</h3>
+          <div id="recall-chart"></div>
+        </section>
+        <section class="chart-card" aria-labelledby="views-title">
+          <h3 id="views-title">Recognised, by photo type</h3>
+          <div id="views-chart"></div>
+        </section>
+      </div>
 
-      <section class="chart-card" aria-labelledby="recall-title">
-        <h2 id="recall-title">Recognition</h2>
-        <p class="hint">Share of test photos recognised (recall), per evaluation. Harder views were added to the test set over time, so a drop can mean a harder test, not a worse app. Higher is better.</p>
-        <div id="recall-chart"></div>
-      </section>
+      <h2 class="row-title">Scan time</h2>
+      <p class="hint">Milliseconds per scan. Phone scans, test runs and the demo are different tests, so compare a line only with itself. Lower is better.</p>
+      <div class="panels">
+        <section class="chart-card" aria-labelledby="speed-title">
+          <h3 id="speed-title">Median scan</h3>
+          <div id="speed-chart"></div>
+        </section>
+        <section class="chart-card" aria-labelledby="slow-title">
+          <h3 id="slow-title">Slowest 5% (p95)</h3>
+          <div id="slow-chart"></div>
+        </section>
+      </div>
 
-      <section class="chart-card" aria-labelledby="tests-title">
-        <h2 id="tests-title">Automated tests</h2>
-        <p class="hint">Number of automated tests in the project.</p>
-        <div id="tests-chart"></div>
-      </section>
+      <h2 class="row-title">Models under test</h2>
+      <p class="hint">The model in use next to the ones we are testing, on the same photos. Not affected by the time range. <a href="/models">Compare them in detail</a>.</p>
+      <section class="chart-card" aria-label="Models under test"><div id="models-table"></div></section>
 
-      <section class="chart-card" aria-labelledby="releases-title">
-        <h2 id="releases-title">Recent releases</h2>
-        <ol id="releases" class="releases"></ol>
-      </section>
+      <h2 class="row-title">Quality and releases</h2>
+      <div class="panels three">
+        <section class="chart-card" aria-labelledby="wrong-title">
+          <h3 id="wrong-title">Wrong matches per test run</h3>
+          <div id="wrong-chart"></div>
+        </section>
+        <section class="chart-card" aria-labelledby="tests-title">
+          <h3 id="tests-title">Automated tests</h3>
+          <div id="tests-chart"></div>
+        </section>
+        <section class="chart-card" aria-labelledby="releases-title">
+          <h3 id="releases-title">Recent releases</h3>
+          <ol id="releases" class="releases"></ol>
+        </section>
+      </div>
     </main>
 
-    <footer class="wrap footer">
-      <p><a href="/">Back to ArtLens</a>. Figures come from the project's KPI report, updated daily.</p>
+    <footer class="footer">
+      <p><a href="/">Back to ArtLens</a>. Dashed vertical lines are releases. Figures come from the KPI report and update after each change is merged, not live.</p>
     </footer>
   </body>
 </html>

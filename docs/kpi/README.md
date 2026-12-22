@@ -65,6 +65,30 @@ the matcher; real phone photos will replace them.
 | 34 | 2026-12-14 | fast path off seed 29 | 10,046 | 95% | 100% | 100% | 100% | 93% | 86% | 100% | 86% | 4% | 0 | — | — | 1330 ms |
 | 35 | 2026-12-14 | fast path on seed 29 | 10,046 | 96% | 100% | 100% | 100% | 97% | 86% | 100% | 86% | 3% | 0 | — | — | 1068 ms |
 
+## Models under test
+
+Every model answers the same generated test photos. Most of the artworks were also in the training set, as
+catalogue images; "Never trained on" counts the ones kept out of it. A gain or loss counts as "no clear
+difference" when luck alone would explain it at least 1 time in 20.
+Scan times are shown only when all models were timed in one session on the same machine.
+
+![Photos missed by each model](models.svg)
+
+| Model | Recognised | Never trained on | Partial | Old camera | Zoomed | Wrong matches | Scan time, p50 | Size | Against the current model |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|---|
+| Current model | 93.6% | 187 of 197 | 93.0% | 87.0% | 76.0% | 1 | not measured yet | 88.4 MB | in use |
+| DINOv2 baseline | 93.6% | 187 of 197 | 93.0% | 87.5% | 75.5% | 1 | not measured yet | 88.4 MB | no clear difference (+2 / −2 photos) |
+| DINOv2 strong | 94.0% | 188 of 197 | 94.0% | 87.5% | 77.0% | 1 | not measured yet | 88.4 MB | no clear difference (+5 / −0 photos) |
+| DINOv3 strong | — | — | — | — | — | — | not measured yet | 86.7 MB | being tested |
+
+**Training rounds** (loss: lower is better; compare it only between models with the same settings)
+
+| Model | Base | Settings | Loss per round | Time |
+|---|---|---|---|--:|
+| DINOv2 baseline | dinov2-small | `--epochs 2` | 0.116 → 0.072 | 0.8 h |
+| DINOv2 strong | dinov2-small | `--epochs 6 --layers 6 --views 2 --batch 64 --hard-negatives --amp` | 0.244 → 0.156 → 0.115 → 0.115 → 0.096 → 0.092 | 3.5 h |
+| DINOv3 strong | dinov3-vits16 | `--epochs 6 --layers 6 --views 2 --batch 64 --hard-negatives --amp` | 0.294 → 0.162 → 0.129 → 0.112 → 0.100 → 0.093 | 3.4 h |
+
 ## Scan speed
 
 Server time per scan, for every test run: live phone sessions (`artlens_ai.speed phone`), demos and evaluations (`eval --kpi`). Recognised and not-recognised scans are kept apart.
