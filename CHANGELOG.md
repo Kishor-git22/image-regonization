@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.56.0](https://github.com/Kishor-git22/image-regonization/compare/v1.55.3...v1.56.0) (2026-12-22)
+
+
+### Features
+
+* **website:** compare the tested models and add monitoring-style dashboards ([#429](https://github.com/Kishor-git22/image-regonization/issues/429)) ([479f1c2](https://github.com/Kishor-git22/image-regonization/commit/479f1c222776b4cfbd7b6678c385dd7cb41cb5d6))
+* **website:** compare the tested models and add monitoring-style dashboards ([#429](https://github.com/Kishor-git22/image-regonization/issues/429)) ([57ba9c2](https://github.com/Kishor-git22/image-regonization/commit/57ba9c27062b57cb63d9f275e77a56c2705d77ad))
+
+
+### Bug Fixes
+
+* **website:** report dashboard coverage and show the model comparison in the README ([#429](https://github.com/Kishor-git22/image-regonization/issues/429)) ([47b7a3b](https://github.com/Kishor-git22/image-regonization/commit/47b7a3b538d75d803e7f7290be11c101ed55344f))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([48947cf](https://github.com/Kishor-git22/image-regonization/commit/48947cf9d730297c8c3ffb130d355c7fd040f4e6))
+
 ## [1.55.3](https://github.com/Kishor-git22/image-regonization/compare/v1.55.2...v1.55.3) (2026-12-22)
 
 
