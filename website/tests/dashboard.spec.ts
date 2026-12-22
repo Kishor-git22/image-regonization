@@ -1,4 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
+import { recordCoverage } from './record-coverage';
+
+recordCoverage('/charts.js', '/dashboard.js');
 
 // The public dashboard (#300). A fixed kpi.json is served so the figures never depend on the real file.
 const KPI = {

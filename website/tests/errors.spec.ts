@@ -1,22 +1,9 @@
 // Error reporting to GlitchTip (#387): off without a DSN; when on, only allowlisted, redacted fields are
 // sent, never the team key, API key, query string, cookies or IP addresses; repeats and a daily cap.
-import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
 import { expect, test, type Page, type Request } from '@playwright/test';
+import { recordCoverage } from './record-coverage';
 
-// Chromium JS coverage of errors.js for SonarCloud; tests/coverage.mjs turns it into coverage/lcov.info.
-test.beforeEach(async ({ page, browserName }) => {
-  if (browserName === 'chromium') await page.coverage.startJSCoverage({ resetOnNavigation: false });
-});
-
-test.afterEach(async ({ page, browserName }) => {
-  if (browserName !== 'chromium') return;
-  const entries = (await page.coverage.stopJSCoverage()).filter((entry) => new URL(entry.url).pathname === '/errors.js');
-  if (!entries.length) return;
-  const dir = new URL('../coverage/raw/', import.meta.url);
-  await mkdir(dir, { recursive: true });
-  await writeFile(new URL(`${randomUUID()}.json`, dir), JSON.stringify(entries));
-});
+recordCoverage('/errors.js');
 
 const SAMPLE = ['abcdef01', '23456789'].join('').repeat(2); // made up, built at runtime
 const TEAM_KEY = ['team', 'secret', 'value', 'x'.repeat(30)].join('-');

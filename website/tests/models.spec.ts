@@ -1,4 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
+import { recordCoverage } from './record-coverage';
+
+recordCoverage('/charts.js', '/models.js');
 
 // The model comparison (#429). Fixed figures, so the tests never depend on the real results.
 const views = (zoomed: number) => ({ full: { photos: 10, right: 10 }, zoomed: { photos: 10, right: zoomed } });

@@ -100,4 +100,4 @@ async function start() {
   status.textContent = updated(data);
 }
 
-start();
+void start();
