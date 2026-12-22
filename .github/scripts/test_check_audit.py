@@ -1,8 +1,9 @@
 import json
 from datetime import date
+from pathlib import Path
 
 import pytest
-from check_audit import main
+from check_audit import MAX_ALLOW_DAYS, main
 
 TODAY = date(2026, 11, 10)
 VULNERABLE = {
@@ -77,3 +78,11 @@ def test_an_invalid_report_fails_closed(files, capsys, report):
 
 def test_a_missing_report_fails_closed(tmp_path):
     assert main([str(tmp_path / "absent.json"), str(tmp_path / "allow.json")], TODAY) == 1
+
+
+def test_the_committed_allowlist_entries_are_dated_bounded_and_explained():
+    allowlist = json.loads((Path(__file__).resolve().parents[2] / ".audit-allowlist.json").read_text())["allowlist"]
+    for advisory, entry in allowlist.items():
+        added, expires = date.fromisoformat(entry["added"]), date.fromisoformat(entry["expires"])
+        assert 0 < (expires - added).days <= MAX_ALLOW_DAYS, advisory
+        assert entry.get("reason", "").strip(), f"{advisory} needs a reason"
