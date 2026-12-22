@@ -48,6 +48,7 @@ for (const path of PAGES) {
       const problems: string[] = [];
       page.on('console', (message) => message.type() === 'error' && /Content Security Policy/i.test(message.text()) && problems.push(message.text()));
       await page.unrouteAll();
+      await page.route('https://images.metmuseum.org/**', (route) => route.fulfill({ status: 204 }));
       await glitchtip(page, config);
       await page.goto(path);
       await expect(page.locator('body')).toBeVisible();
