@@ -79,7 +79,7 @@ test('scan times say not measured yet until there is a fair session', async ({ p
   await page.unrouteAll();
   const timing = { p50_ms: 94.6, p95_ms: 856, views: { full: 43.8, zoomed: 416 }, steps: { embed: 31.6 } };
   await open(page, [{ ...CURRENT, timing }, { ...NEXT, timing: { ...timing, steps: { fast: 4.6 } } }]);
-  await expect(page.locator('#times tbody').first().locator('tr').first()).toHaveText('All (median)95 ms95 ms');
+  await expect(page.locator('#times tbody').first().locator('tr').first()).toHaveText('All (median)0.09 s0.09 s');
   await expect(page.locator('#times tbody').nth(1).locator('tr')).toHaveText(['embed32 ms–', 'fast–5 ms']);
 });
 

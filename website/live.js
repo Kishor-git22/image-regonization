@@ -16,14 +16,13 @@ let liveDown = false;
 function drawLive(data = {}) {
   const least = finite(data.min_scans) && data.scans < data.min_scans ? `Shown from ${data.min_scans} scans` : undefined;
   const figure = (value, format) => (finite(value) ? format(value) : '–');
-  const time = (value) => `${Math.round(value)} ms`;
   const whole = (value) => Math.round(value).toLocaleString('en');
   const model = data.model && typeof data.model.name === 'string' ? data.model : null;
   $('live-tiles').replaceChildren(
     stat('Scans today', figure(data.scans, whole), data.since ? `since ${timeOfDay(data.since)} your time` : undefined),
     stat('Matched', figure(data.match_rate, (v) => `${Math.round(v * 100)}%`), least),
-    stat('Median scan', figure(data.p50_ms, time), least),
-    stat('Slowest 5% (p95)', figure(data.p95_ms, time), least),
+    stat('Median scan', figure(data.p50_ms, seconds), least),
+    stat('Slowest 5% (p95)', figure(data.p95_ms, seconds), least),
     stat('Scans that failed', figure(data.errors, whole), undefined, { tone: data.errors ? 'bad' : '' }),
     stat('Model in use', model ? model.name : '–', model ? `version ${model.version}` : undefined),
   );

@@ -23,7 +23,7 @@ test.use({ timezoneId: 'Asia/Kolkata' });
 
 test("shows today's totals, the model in use and when they were worked out", async ({ page }) => {
   const { errors } = await open(page);
-  await expect(values(page)).toHaveText(['1,234', '83%', '251 ms', '903 ms', '3', 'ArtLens-1']);
+  await expect(values(page)).toHaveText(['1,234', '83%', '0.25 s', '0.90 s', '3', 'ArtLens-1']);
   await expect(page.locator('#live-tiles')).toContainText('since 05:30 your time');
   await expect(page.locator('#live-tiles')).toContainText('version 0155c624dec8');
   await expect(status(page)).toHaveText('Last updated at 15:50:30. Refreshes every 30 seconds.');

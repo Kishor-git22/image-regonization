@@ -45,11 +45,11 @@ test('shows the latest figures, the charts and the releases', async ({ page }) =
   const errors = await openDashboard(page);
   await expect(page.getByRole('status')).toHaveText('Updated 2026-12-10');
   const tiles = page.locator('#tiles');
-  await expect(tiles).toContainText('250 ms');
+  await expect(tiles).toContainText('0.25 s');
   await expect(tiles).toContainText('91%');
   await expect(tiles).toContainText('1,200');
   await expect(tiles).toContainText('v1.43.0');
-  await expect(page.getByRole('group', { name: /^Median scan time in milliseconds over time/ })).toBeVisible();
+  await expect(page.getByRole('group', { name: /^Median scan time in seconds over time/ })).toBeVisible();
   await expect(page.getByRole('group', { name: /^Recall over time/ })).toBeVisible();
   await expect(page.getByRole('group', { name: /^Automated tests over time/ })).toBeVisible();
   await expect(page.locator('#releases li').first()).toHaveText('v1.43.0 · 2026-12-10');
@@ -126,10 +126,10 @@ test('the real kpi.json holds only the public fields', async ({ request }) => {
 test('scan time keeps phone scans, test runs and the demo on separate lines', async ({ page }) => {
   await openDashboard(page);
   await expect(page.locator('#speed-chart polyline')).toHaveCount(3);
-  await expect(page.locator('#speed-chart tbody tr')).toHaveText(['Phone scans250 ms250 ms300 ms', 'Test runs560 ms560 ms560 ms', 'Demo950 ms950 ms950 ms']);
+  await expect(page.locator('#speed-chart tbody tr')).toHaveText(['Phone scans0.25 s0.25 s0.30 s', 'Test runs0.56 s0.56 s0.56 s', 'Demo0.95 s0.95 s0.95 s']);
   // The tile is the latest phone scan, never a test run.
-  await expect(page.locator('#tiles .tile').nth(2)).toContainText('Scan time on a phone (median)250 ms');
-  await expect(page.locator('#slow-chart tbody tr').first()).toHaveText('Phone scans480 ms480 ms500 ms');
+  await expect(page.locator('#tiles .tile').nth(2)).toContainText('Scan time on a phone (median)0.25 s');
+  await expect(page.locator('#slow-chart tbody tr').first()).toHaveText('Phone scans0.48 s0.48 s0.50 s');
 });
 
 test('the readout follows the pointer and lists every line at that moment', async ({ page }) => {
@@ -139,8 +139,8 @@ test('the readout follows the pointer and lists every line at that moment', asyn
   await graph.hover({ position: { x: box.width - 16, y: 100 } });
   const tip = page.locator('#speed-chart .tip');
   await expect(tip).toContainText('8 Dec');
-  await expect(tip).toContainText('Phone scans250 ms');
-  await expect(tip).toContainText('Test runs560 ms');
+  await expect(tip).toContainText('Phone scans0.25 s');
+  await expect(tip).toContainText('Test runs0.56 s');
   await page.locator('h1').hover();
   await expect(tip).toBeHidden();
 });
@@ -202,7 +202,7 @@ test('two figures at the same moment give one point, the later one', async ({ pa
     ],
   });
   await expect(page.locator('#speed-chart circle')).toHaveCount(1);
-  await expect(page.locator('#speed-chart tbody tr')).toHaveText('Phone scans250 ms250 ms250 ms');
+  await expect(page.locator('#speed-chart tbody tr')).toHaveText('Phone scans0.25 s0.25 s0.25 s');
 });
 
 test('two runs on one day with their own times stay two points', async ({ page }) => {

@@ -22,6 +22,8 @@ function html(tag, text, className) {
   return node;
 }
 
+/** A scan time, stored in milliseconds, as shown to people. */
+const seconds = (value) => `${(value / 1000).toFixed(2)} s`;
 const finite = (value) => typeof value === 'number' && Number.isFinite(value);
 const dayStart = (date) => Date.parse(`${date}T00:00:00Z`);
 /** A row's moment: its exact time when it has one, else the start of its day. */

@@ -3,6 +3,8 @@
 
 const COLORS = 4; // a model keeps its colour on every graph
 const percent = (part, whole) => (whole ? `${((part / whole) * 100).toFixed(1)}%` : '–');
+const scanTime = (value) => (finite(value) ? seconds(value) : '–');
+// Steps are often a few milliseconds, which would read as 0.00 s.
 const ms = (value) => (finite(value) ? `${Math.round(value)} ms` : '–');
 const minutes = (seconds) => `${Math.round(seconds / 60)} min`;
 
@@ -140,9 +142,9 @@ function drawTimes(models) {
   const views = Object.keys(VIEWS).filter((v) => timed.some((m) => v in m.timing.views));
   $('times').replaceChildren(
     table('Scan time overall and per photo type', ['Photos', ...names], [
-      ['All (median)', ...timed.map((m) => ms(m.timing.p50_ms))],
-      ['All (slowest 5%)', ...timed.map((m) => ms(m.timing.p95_ms))],
-      ...views.map((v) => [VIEWS[v], ...timed.map((m) => ms(m.timing.views[v]))]),
+      ['All (median)', ...timed.map((m) => scanTime(m.timing.p50_ms))],
+      ['All (slowest 5%)', ...timed.map((m) => scanTime(m.timing.p95_ms))],
+      ...views.map((v) => [VIEWS[v], ...timed.map((m) => scanTime(m.timing.views[v]))]),
     ]),
     html('p', 'Steps below: the median of the scans that ran each one. Some steps contain others, so they do not add up to the total.', 'hint'),
     table('Scan time per step', ['Step', ...names], steps.map((s) => [s, ...timed.map((m) => ms(m.timing.steps[s]))])),
