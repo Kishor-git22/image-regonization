@@ -10,6 +10,7 @@
     <script src="/errors.js" defer></script>
     <script src="/charts.js" defer></script>
     <script src="/dashboard.js" defer></script>
+    <script src="/live.js" defer></script>
   </head>
   <body class="board">
     <a class="skip" href="#dashboard">Skip to the dashboard</a>
@@ -21,6 +22,15 @@
     </header>
 
     <main id="dashboard">
+      <section aria-labelledby="live-title">
+        <h2 class="row-title" id="live-title">Live today</h2>
+        <p class="hint">Real scans on the ArtLens server since midnight there. Matched is the share answered with one artwork; the others offered a few choices or found nothing.</p>
+        <div class="tiles" id="live-tiles"></div>
+        <p class="hint" id="live-status">Loading the live numbers…</p>
+        <p class="visually-hidden" id="live-spoken" aria-live="polite"></p>
+      </section>
+
+      <h2 class="row-title">Test results over time</h2>
       <div class="controls">
         <fieldset class="range">
           <legend>Time range</legend>
@@ -85,7 +95,7 @@
     </main>
 
     <footer class="footer">
-      <p><a href="/">Back to ArtLens</a>. Dashed vertical lines are releases. Figures come from the KPI report and update after each change is merged, not live.</p>
+      <p><a href="/">Back to ArtLens</a>. Dashed vertical lines are releases. Live today comes straight from the server; every other figure comes from the KPI report and updates after a change is merged.</p>
     </footer>
   </body>
 </html>

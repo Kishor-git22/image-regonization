@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { mockLive } from './live';
 import { recordCoverage } from './record-coverage';
 
 recordCoverage('/charts.js', '/dashboard.js');
@@ -32,6 +33,7 @@ async function openDashboard(page: Page, body: unknown = KPI, status = 200) {
   page.on('console', (message) => {
     if (message.type() === 'error' && status === 200) errors.push(message.text());
   });
+  await mockLive(page);
   await page.route('**/data/kpi.json', (route) =>
     route.fulfill({ status, contentType: 'application/json', body: typeof body === 'string' ? body : JSON.stringify(body) }),
   );

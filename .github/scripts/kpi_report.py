@@ -1288,11 +1288,13 @@ def api_section(slo: dict, recognition: list[dict], routes: list[tuple[str, str]
 
 def readme_block(settings: dict, values: dict, now: datetime) -> str:
     names = settings["readme_metrics"]
+    live = "[live numbers](https://image-regonization.vercel.app/dashboard)"
+    report = "[full report](docs/kpi/README.md)"
     lines = [
         START_MARK,
         "## KPIs",
         "",
-        f"Updated after each merge to main · last run {now:%d %b %Y, %H:%M} UTC · [full report](docs/kpi/README.md)",
+        f"Updated after each merge to main · last run {now:%d %b %Y, %H:%M} UTC · {report} · {live}",
         "",
     ]
     if names:

@@ -277,6 +277,7 @@ def test_the_full_report_from_a_small_repository(tmp_path):
 
     report = files[root / "docs" / "kpi" / "README.md"]
     readme = files[root / "README.md"]
+    assert "[live numbers](https://image-regonization.vercel.app/dashboard)" in readme
     for heading in ("## For the CEO", "## For product", "## API", "## For the CTO", "## Delivery", "## Weekly"):
         assert heading in report
     assert "Better \\| words" in report  # the stage name is escaped

@@ -1,4 +1,5 @@
 import { expect, type Page, type Request, test } from '@playwright/test';
+import { mockLive } from './live';
 import { existsSync, readFileSync } from 'node:fs';
 
 // The team dashboard and API docs (#307). The team API is mocked: no real key or server is used.
@@ -92,6 +93,7 @@ async function signIn(page: Page) {
 }
 
 async function storeKey(page: Page, value: string) {
+  await mockLive(page);
   await page.goto('/dashboard'); // any page on the site, to reach its sessionStorage
   await page.evaluate(([name, key]) => sessionStorage.setItem(name, key), [STORE, value]);
 }

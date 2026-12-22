@@ -140,7 +140,7 @@ def scans(
     return rows
 
 
-def _percentile(values: list[int], share: float) -> int | None:
+def percentile(values: list[int], share: float) -> int | None:
     if not values:
         return None
     if len(values) == 1:
@@ -182,8 +182,8 @@ def calls(log: list[dict], window: str, now: datetime) -> list[dict]:
             "calls": data["calls"],
             "errors": sum(data["errors"].values()),
             "errors_by_reason": dict(sorted(data["errors"].items())),
-            "p50_ms": _percentile(data["ms"], 0.5),
-            "p95_ms": _percentile(data["ms"], 0.95),
+            "p50_ms": percentile(data["ms"], 0.5),
+            "p95_ms": percentile(data["ms"], 0.95),
             "routes": dict(sorted(data["routes"].items())),
         }
         for name, data in sorted(kinds.items())
