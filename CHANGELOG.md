@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.57.0](https://github.com/Kishor-git22/image-regonization/compare/v1.56.0...v1.57.0) (2026-12-22)
+
+
+### Features
+
+* **api:** show today's live scan totals on the public dashboard ([#430](https://github.com/Kishor-git22/image-regonization/issues/430)) ([0465c7e](https://github.com/Kishor-git22/image-regonization/commit/0465c7ef8d5418131c2e07bf86da28cb1a13d39e))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([b0d7101](https://github.com/Kishor-git22/image-regonization/commit/b0d71012e7e8dd89425a624777393e6e6fe1a171))
+
 ## [1.56.0](https://github.com/Kishor-git22/image-regonization/compare/v1.55.3...v1.56.0) (2026-12-22)
 
 
