@@ -96,11 +96,12 @@ def record(request: Request, status: int, started: float) -> None:
     else:
         reason = REASONS.get(status, "server error")
         logger.warning(
-            "event=error %s path=%s status=%s ms=%s %s",
+            "event=error %s path=%s status=%s ms=%s key=%s %s",
             _field("reason", reason),
             _event(request),
             status,
             elapsed,
+            "ok" if getattr(request.state, "api_key_id", None) is not None else "none",
             tail,
         )
 

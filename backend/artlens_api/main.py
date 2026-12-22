@@ -35,7 +35,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 from starlette.datastructures import MutableHeaders
 from starlette.middleware.cors import CORSMiddleware
 
-from artlens_api import activity, catalog, errors, galleries, keys, team, thumbnails, uploads
+from artlens_api import activity, catalog, errors, galleries, keys, live, team, thumbnails, uploads
 from artlens_api.config import Settings, get_settings
 from artlens_api.health import CHECK_ERRORS, CHECKS
 from artlens_api.ratelimit import RateLimitUnavailable, allow
@@ -643,6 +643,46 @@ def status(settings: SettingsDep, response: Response) -> dict:
     if not healthy:
         response.status_code = 503
     return {"status": "ok" if healthy else "degraded"}
+
+
+# /live is public too (#430): today's totals for the website's dashboard. Outside /v1, so the
+# dashboards that keep asking neither fill the activity log nor use up the scans' request ceiling.
+# Like /status, it is worked out at most once per LIVE_CACHE_SECONDS, whoever asks.
+LIVE_CACHE_SECONDS = 30
+LIVE_FIRST_WAIT_SECONDS = 2
+_live_lock = threading.Lock()
+_live: dict = {"checked_at": -math.inf, "body": None}
+
+
+def _model_in_use(clients: dict) -> dict | None:
+    """The model that shortlists artworks now, or None when scans run without it."""
+    if not _artlens_status(clients)["in_use"]:
+        return None
+    return {"name": "ArtLens-1", "version": embedding.MODEL_SHA256[:12]}
+
+
+@app.get("/live")
+def live_totals(clients: ClientsDep, response: Response) -> dict:
+    """Today's scans, match rate, scan times and errors, and the model in use. Totals only."""
+    response.headers["Cache-Control"] = "no-store"
+    # One request refreshes; the others get the last answer at once, or wait for the very first one.
+    if _live_lock.acquire(timeout=LIVE_FIRST_WAIT_SECONDS if _live["body"] is None else 0):
+        try:
+            now = _now()
+            if now - _live["checked_at"] >= LIVE_CACHE_SECONDS:
+                _live["checked_at"] = now
+                try:
+                    totals = live.today(clients["ai"].data_dir, datetime.now())
+                    _live["body"] = totals | {"model": _model_in_use(clients)}
+                except Exception as exc:  # noqa: BLE001 - no figures is a 503, retried after the cache expires
+                    _live["body"] = None
+                    logger.error("live totals failed: %s", type(exc).__name__)
+        finally:
+            _live_lock.release()
+    body = _live["body"]
+    if body is None:
+        raise HTTPException(status_code=503, detail="Live numbers are not available. Try again shortly.")
+    return body
 
 
 # ---------- self-registration: a new install gets its own scan key (#272) ----------

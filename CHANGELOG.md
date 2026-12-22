@@ -1,5 +1,48 @@
 # Changelog
 
+## [1.57.0](https://github.com/Kishor-git22/image-regonization/compare/v1.56.0...v1.57.0) (2026-12-22)
+
+
+### Features
+
+* **api:** show today's live scan totals on the public dashboard ([#430](https://github.com/Kishor-git22/image-regonization/issues/430)) ([0465c7e](https://github.com/Kishor-git22/image-regonization/commit/0465c7ef8d5418131c2e07bf86da28cb1a13d39e))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([b0d7101](https://github.com/Kishor-git22/image-regonization/commit/b0d71012e7e8dd89425a624777393e6e6fe1a171))
+
+## [1.56.0](https://github.com/Kishor-git22/image-regonization/compare/v1.55.3...v1.56.0) (2026-12-22)
+
+
+### Features
+
+* **website:** compare the tested models and add monitoring-style dashboards ([#429](https://github.com/Kishor-git22/image-regonization/issues/429)) ([479f1c2](https://github.com/Kishor-git22/image-regonization/commit/479f1c222776b4cfbd7b6678c385dd7cb41cb5d6))
+* **website:** compare the tested models and add monitoring-style dashboards ([#429](https://github.com/Kishor-git22/image-regonization/issues/429)) ([57ba9c2](https://github.com/Kishor-git22/image-regonization/commit/57ba9c27062b57cb63d9f275e77a56c2705d77ad))
+
+
+### Bug Fixes
+
+* **website:** report dashboard coverage and show the model comparison in the README ([#429](https://github.com/Kishor-git22/image-regonization/issues/429)) ([47b7a3b](https://github.com/Kishor-git22/image-regonization/commit/47b7a3b538d75d803e7f7290be11c101ed55344f))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([48947cf](https://github.com/Kishor-git22/image-regonization/commit/48947cf9d730297c8c3ffb130d355c7fd040f4e6))
+
+## [1.55.3](https://github.com/Kishor-git22/image-regonization/compare/v1.55.2...v1.55.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ai:** follow the Met's redirect to its second image host ([7fb3835](https://github.com/Kishor-git22/image-regonization/commit/7fb3835194acfef8d74ae402d77b74785c22d347))
+* **ai:** follow the Met's redirect to its second image host ([#422](https://github.com/Kishor-git22/image-regonization/issues/422)) ([29c6e14](https://github.com/Kishor-git22/image-regonization/commit/29c6e1497e948628838f0688c9cf98af0d0a13be))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([f15e418](https://github.com/Kishor-git22/image-regonization/commit/f15e418853a3c0ab57121699911e1e2db43cedd0))
+
 ## [1.55.2](https://github.com/Kishor-git22/image-regonization/compare/v1.55.1...v1.55.2) (2026-12-22)
 
 

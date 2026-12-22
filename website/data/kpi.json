@@ -1,11 +1,12 @@
 {
- "generated": "2026-12-22T07:50:50Z",
+ "generated": "2026-12-22T11:22:59Z",
  "speed": [
   {
    "date": "2026-12-03",
    "scans": 62.0,
    "all_p50_ms": 970.0,
    "all_p95_ms": 1687.0,
+   "at": "2026-12-03T09:06:00Z",
    "source": "demo",
    "what_changed": "50-artwork phone demo (before #234, #236)"
   },
@@ -14,6 +15,7 @@
    "scans": 12.0,
    "all_p50_ms": 227.0,
    "all_p95_ms": 378.0,
+   "at": "2026-12-07T05:46:59Z",
    "source": "phone",
    "what_changed": "Live phone scans, tapped (after #231, #234, #236)"
   },
@@ -22,6 +24,7 @@
    "scans": 21.0,
    "all_p50_ms": 299.0,
    "all_p95_ms": 1696.0,
+   "at": "2026-12-07T06:00:00Z",
    "source": "phone",
    "what_changed": "Live phone scans, Hands-free slideshow"
   },
@@ -30,6 +33,7 @@
    "scans": 400.0,
    "all_p50_ms": 253.0,
    "all_p95_ms": 512.0,
+   "at": "2026-12-08T00:11:46Z",
    "source": "eval",
    "what_changed": "ArtLens-1 shortlist (seed 41): words top 10 + ArtLens-1 top 10, crop reuse, light gate 150 (#238)"
   },
@@ -38,6 +42,7 @@
    "scans": 400.0,
    "all_p50_ms": 280.0,
    "all_p95_ms": 545.0,
+   "at": "2026-12-08T00:14:15Z",
    "source": "eval",
    "what_changed": "ArtLens-1 shortlist (seed 13): words top 10 + ArtLens-1 top 10, crop reuse, light gate 150 (#238)"
   },
@@ -46,6 +51,7 @@
    "scans": 400.0,
    "all_p50_ms": 529.0,
    "all_p95_ms": 802.0,
+   "at": "2026-12-08T02:42:25Z",
    "source": "eval",
    "what_changed": "ArtLens-1 shortlist after review (seed 41): words top 10 + ArtLens-1 top 10, crops re-fingerprinted, well-lit misses get a words-only top-50 pass (#238): seed…"
   },
@@ -54,6 +60,7 @@
    "scans": 400.0,
    "all_p50_ms": 559.0,
    "all_p95_ms": 827.0,
+   "at": "2026-12-08T02:45:58Z",
    "source": "eval",
    "what_changed": "ArtLens-1 shortlist after review (seed 29): words top 10 + ArtLens-1 top 10, crops re-fingerprinted, well-lit misses get a words-only top-50 pass (#238): seed…"
   },
@@ -62,6 +69,7 @@
    "scans": 1600.0,
    "all_p50_ms": 159.0,
    "all_p95_ms": 698.0,
+   "at": "2026-12-11T17:25:01Z",
    "source": "eval",
    "what_changed": "faint-artworks: Faint catalogue artworks (pencil sketches) stored with light-evened keypoints, #323"
   },
@@ -70,6 +78,7 @@
    "scans": 400.0,
    "all_p50_ms": 525.0,
    "all_p95_ms": 873.0,
+   "at": "2026-12-14T08:03:37Z",
    "source": "eval",
    "what_changed": "multi-crop index seed 41: #268: up to 10 crop-only artworks added to the shortlist"
   },
@@ -78,6 +87,7 @@
    "scans": 400.0,
    "all_p50_ms": 640.0,
    "all_p95_ms": 936.0,
+   "at": "2026-12-14T08:07:38Z",
    "source": "eval",
    "what_changed": "multi-crop index seed 13: #268: up to 10 crop-only artworks added to the shortlist"
   },
@@ -86,6 +96,7 @@
    "scans": 400.0,
    "all_p50_ms": 623.0,
    "all_p95_ms": 940.0,
+   "at": "2026-12-14T08:11:37Z",
    "source": "eval",
    "what_changed": "multi-crop index seed 29: #268: up to 10 crop-only artworks added to the shortlist"
   },
@@ -94,6 +105,7 @@
    "scans": 200.0,
    "all_p50_ms": 325.0,
    "all_p95_ms": 1330.0,
+   "at": "2026-12-14T10:51:39Z",
    "source": "eval",
    "what_changed": "fast path off seed 41: #269 ArtLens-1 answers alone when sure"
   },
@@ -102,6 +114,7 @@
    "scans": 200.0,
    "all_p50_ms": 78.0,
    "all_p95_ms": 849.0,
+   "at": "2026-12-14T10:52:49Z",
    "source": "eval",
    "what_changed": "fast path on seed 41: #269 ArtLens-1 answers alone when sure"
   },
@@ -110,6 +123,7 @@
    "scans": 200.0,
    "all_p50_ms": 650.0,
    "all_p95_ms": 2380.0,
+   "at": "2026-12-14T10:56:13Z",
    "source": "eval",
    "what_changed": "fast path off seed 13: #269 ArtLens-1 answers alone when sure"
   },
@@ -118,6 +132,7 @@
    "scans": 200.0,
    "all_p50_ms": 303.0,
    "all_p95_ms": 2438.0,
+   "at": "2026-12-14T10:58:56Z",
    "source": "eval",
    "what_changed": "fast path on seed 13: #269 ArtLens-1 answers alone when sure"
   },
@@ -126,6 +141,7 @@
    "scans": 200.0,
    "all_p50_ms": 416.0,
    "all_p95_ms": 1330.0,
+   "at": "2026-12-14T11:01:13Z",
    "source": "eval",
    "what_changed": "fast path off seed 29: #269 ArtLens-1 answers alone when sure"
   },
@@ -134,6 +150,7 @@
    "scans": 200.0,
    "all_p50_ms": 136.0,
    "all_p95_ms": 1068.0,
+   "at": "2026-12-14T11:02:42Z",
    "source": "eval",
    "what_changed": "fast path on seed 29: #269 ArtLens-1 answers alone when sure"
   }
@@ -141,247 +158,597 @@
  "recognition": [
   {
    "date": "2026-11-10",
+   "queries": 150.0,
    "recall_overall": 0.54,
+   "recall_full": 1.0,
+   "recall_angled": 0.6,
+   "recall_screen": 0.767,
+   "recall_partial": 0.3,
+   "recall_zoomed": 0.033,
+   "recall_cluttered": null,
+   "recall_oldcam": null,
+   "false_matches": 0.0,
    "p50_ms": null,
    "p95_ms": 156.1,
+   "at": "2026-11-10T07:43:11Z",
    "stage": "Skeleton baseline"
   },
   {
    "date": "2026-11-10",
+   "queries": 200.0,
    "recall_overall": 0.505,
+   "recall_full": 1.0,
+   "recall_angled": 0.725,
+   "recall_screen": 0.65,
+   "recall_partial": 0.15,
+   "recall_zoomed": 0.0,
+   "recall_cluttered": null,
+   "recall_oldcam": null,
+   "false_matches": 3.0,
    "p50_ms": null,
    "p95_ms": 68.3,
+   "at": "2026-11-10T07:52:19Z",
    "stage": "Skeleton baseline, larger index"
   },
   {
    "date": "2026-11-10",
+   "queries": 200.0,
    "recall_overall": 0.505,
+   "recall_full": 1.0,
+   "recall_angled": 0.725,
+   "recall_screen": 0.65,
+   "recall_partial": 0.15,
+   "recall_zoomed": 0.0,
+   "recall_cluttered": null,
+   "recall_oldcam": null,
+   "false_matches": 0.0,
    "p50_ms": null,
    "p95_ms": 68.7,
+   "at": "2026-11-10T07:53:29Z",
    "stage": "Match threshold tuned (30 → 40)"
   },
   {
    "date": "2026-11-10",
+   "queries": 400.0,
    "recall_overall": 0.44,
+   "recall_full": 0.98,
+   "recall_angled": 0.5,
+   "recall_screen": 0.52,
+   "recall_partial": 0.21,
+   "recall_zoomed": 0.01,
+   "recall_cluttered": null,
+   "recall_oldcam": null,
+   "false_matches": 6.0,
    "p50_ms": null,
    "p95_ms": null,
+   "at": "2026-11-10T13:00:00Z",
    "stage": "Skeleton at full catalog"
   },
   {
    "date": "2026-11-10",
+   "queries": 400.0,
    "recall_overall": 0.72,
+   "recall_full": 0.99,
+   "recall_angled": 0.94,
+   "recall_screen": 0.88,
+   "recall_partial": 0.64,
+   "recall_zoomed": 0.16,
+   "recall_cluttered": null,
+   "recall_oldcam": null,
+   "false_matches": 3.0,
    "p50_ms": null,
    "p95_ms": 77.0,
+   "at": "2026-11-10T13:05:00Z",
    "stage": "Visual words shortlist"
   },
   {
    "date": "2026-11-11",
+   "queries": 400.0,
    "recall_overall": 0.723,
+   "recall_full": 0.988,
+   "recall_angled": 0.938,
+   "recall_screen": 0.875,
+   "recall_partial": 0.65,
+   "recall_zoomed": 0.163,
+   "recall_cluttered": null,
+   "recall_oldcam": null,
+   "false_matches": 2.0,
    "p50_ms": null,
    "p95_ms": 100.2,
+   "at": "2026-11-11T11:53:08Z",
    "stage": "Coverage check"
   },
   {
    "date": "2026-11-12",
+   "queries": 400.0,
    "recall_overall": 0.73,
+   "recall_full": 0.988,
+   "recall_angled": 0.95,
+   "recall_screen": 0.875,
+   "recall_partial": 0.675,
+   "recall_zoomed": 0.163,
+   "recall_cluttered": null,
+   "recall_oldcam": null,
+   "false_matches": 0.0,
    "p50_ms": null,
    "p95_ms": 78.2,
+   "at": "2026-11-12T09:19:16Z",
    "stage": "Duplicate records grouped"
   },
   {
    "date": "2026-11-12",
+   "queries": 420.0,
    "recall_overall": 0.681,
+   "recall_full": 0.971,
+   "recall_angled": 0.943,
+   "recall_screen": 0.829,
+   "recall_partial": 0.643,
+   "recall_zoomed": 0.186,
+   "recall_cluttered": null,
+   "recall_oldcam": null,
+   "false_matches": 0.0,
    "p50_ms": 189.3,
    "p95_ms": 579.6,
+   "at": "2026-11-12T20:32:33Z",
    "stage": "Cluttered views added (baseline)"
   },
   {
    "date": "2026-11-12",
+   "queries": 420.0,
    "recall_overall": 0.771,
+   "recall_full": 0.986,
+   "recall_angled": 0.957,
+   "recall_screen": 0.871,
+   "recall_partial": 0.643,
+   "recall_zoomed": 0.229,
+   "recall_cluttered": null,
+   "recall_oldcam": null,
+   "false_matches": 0.0,
    "p50_ms": 290.7,
    "p95_ms": 661.4,
+   "at": "2026-11-12T23:06:54Z",
    "stage": "Centre-crop shortlist"
   },
   {
    "date": "2026-11-13",
+   "queries": 420.0,
    "recall_overall": 0.781,
+   "recall_full": 0.983,
+   "recall_angled": 0.983,
+   "recall_screen": 0.933,
+   "recall_partial": 0.583,
+   "recall_zoomed": 0.2,
+   "recall_cluttered": 0.883,
+   "recall_oldcam": 0.9,
+   "false_matches": 0.0,
    "p50_ms": 91.6,
    "p95_ms": 148.3,
+   "at": "2026-11-13T12:48:58Z",
    "stage": "Old-camera views added (baseline)"
   },
   {
    "date": "2026-11-13",
+   "queries": 420.0,
    "recall_overall": 0.738,
+   "recall_full": 0.983,
+   "recall_angled": 0.983,
+   "recall_screen": 0.933,
+   "recall_partial": 0.583,
+   "recall_zoomed": 0.2,
+   "recall_cluttered": 0.883,
+   "recall_oldcam": 0.6,
+   "false_matches": 0.0,
    "p50_ms": 88.8,
    "p95_ms": 141.9,
+   "at": "2026-11-13T13:24:35Z",
    "stage": "Any-camera views (baseline)"
   },
   {
    "date": "2026-11-13",
+   "queries": 420.0,
    "recall_overall": 0.781,
+   "recall_full": 0.983,
+   "recall_angled": 1.0,
+   "recall_screen": 0.95,
+   "recall_partial": 0.667,
+   "recall_zoomed": 0.233,
+   "recall_cluttered": 0.883,
+   "recall_oldcam": 0.75,
+   "false_matches": 0.0,
    "p50_ms": 114.9,
    "p95_ms": 239.9,
+   "at": "2026-11-13T13:38:07Z",
    "stage": "Even-light retry for poor cameras"
   },
   {
    "date": "2026-11-13",
+   "queries": 420.0,
    "recall_overall": 0.812,
+   "recall_full": 0.983,
+   "recall_angled": 1.0,
+   "recall_screen": 0.95,
+   "recall_partial": 0.783,
+   "recall_zoomed": 0.317,
+   "recall_cluttered": 0.883,
+   "recall_oldcam": 0.767,
+   "false_matches": 0.0,
    "p50_ms": 204.8,
    "p95_ms": 451.8,
+   "at": "2026-11-13T15:02:54Z",
    "stage": "Verify all 50 shortlisted"
   },
   {
    "date": "2026-11-14",
+   "queries": 420.0,
    "recall_overall": 0.824,
+   "recall_full": 0.967,
+   "recall_angled": 1.0,
+   "recall_screen": 0.967,
+   "recall_partial": 0.8,
+   "recall_zoomed": 0.333,
+   "recall_cluttered": 0.95,
+   "recall_oldcam": 0.75,
+   "false_matches": 0.0,
    "p50_ms": 511.4,
    "p95_ms": 1049.6,
+   "at": "2026-11-14T11:29:01Z",
    "stage": "Larger reference images, 1024 px"
   },
   {
    "date": "2026-11-14",
+   "queries": 420.0,
    "recall_overall": 0.869,
+   "recall_full": 1.0,
+   "recall_angled": 1.0,
+   "recall_screen": 0.983,
+   "recall_partial": 0.85,
+   "recall_zoomed": 0.45,
+   "recall_cluttered": 1.0,
+   "recall_oldcam": 0.8,
+   "false_matches": 0.0,
    "p50_ms": 502.6,
    "p95_ms": 1017.0,
+   "at": "2026-11-14T12:32:00Z",
    "stage": "32k visual words"
   },
   {
    "date": "2026-11-14",
+   "queries": 1589.0,
    "recall_overall": 0.861,
+   "recall_full": 1.0,
+   "recall_angled": 1.0,
+   "recall_screen": 0.975,
+   "recall_partial": 0.795,
+   "recall_zoomed": 0.53,
+   "recall_cluttered": 0.975,
+   "recall_oldcam": 0.75,
+   "false_matches": 0.0,
    "p50_ms": 609.5,
    "p95_ms": 1361.3,
+   "at": "2026-11-14T13:14:10Z",
    "stage": "Larger test with unknown artworks"
   },
   {
    "date": "2026-11-15",
+   "queries": 1976.0,
    "recall_overall": 0.862,
+   "recall_full": 0.99,
+   "recall_angled": 0.98,
+   "recall_screen": 0.985,
+   "recall_partial": 0.84,
+   "recall_zoomed": 0.555,
+   "recall_cluttered": 0.96,
+   "recall_oldcam": 0.725,
+   "false_matches": 1.0,
    "p50_ms": 634.3,
    "p95_ms": 1385.3,
+   "at": "2026-11-15T07:14:28Z",
    "stage": "Match threshold 30"
   },
   {
    "date": "2026-11-15",
+   "queries": 1976.0,
    "recall_overall": 0.884,
+   "recall_full": 0.99,
+   "recall_angled": 0.985,
+   "recall_screen": 0.995,
+   "recall_partial": 0.895,
+   "recall_zoomed": 0.645,
+   "recall_cluttered": 0.965,
+   "recall_oldcam": 0.71,
+   "false_matches": 1.0,
    "p50_ms": 932.6,
    "p95_ms": 1654.6,
+   "at": "2026-11-15T14:35:31Z",
    "stage": "200 candidates with a cheap first pass"
   },
   {
    "date": "2026-11-16",
+   "queries": 1976.0,
    "recall_overall": 0.899,
+   "recall_full": 0.99,
+   "recall_angled": 0.985,
+   "recall_screen": 0.995,
+   "recall_partial": 0.895,
+   "recall_zoomed": 0.645,
+   "recall_cluttered": 0.965,
+   "recall_oldcam": 0.82,
+   "false_matches": 1.0,
    "p50_ms": 1416.9,
    "p95_ms": 3496.2,
+   "at": "2026-11-16T05:27:17Z",
    "stage": "Small reference for poor cameras"
   },
   {
    "date": "2026-11-25",
+   "queries": 1976.0,
    "recall_overall": 0.899,
+   "recall_full": 0.99,
+   "recall_angled": 0.985,
+   "recall_screen": 0.995,
+   "recall_partial": 0.895,
+   "recall_zoomed": 0.645,
+   "recall_cluttered": 0.965,
+   "recall_oldcam": 0.82,
+   "false_matches": 1.0,
    "p50_ms": 1188.4,
    "p95_ms": 2865.8,
+   "at": "2026-11-25T04:31:25Z",
    "stage": "Nearest artwork measured"
   },
   {
    "date": "2026-12-03",
+   "queries": 50.0,
    "recall_overall": 0.94,
+   "recall_full": null,
+   "recall_angled": null,
+   "recall_screen": 0.94,
+   "recall_partial": null,
+   "recall_zoomed": null,
+   "recall_cluttered": null,
+   "recall_oldcam": null,
+   "false_matches": 0.0,
    "p50_ms": 974.0,
    "p95_ms": 1687.0,
+   "at": "2026-12-03T09:30:10Z",
    "stage": "Demo: 50 real photos"
   },
   {
    "date": "2026-12-08",
+   "queries": 400.0,
    "recall_overall": 0.925,
+   "recall_full": 1.0,
+   "recall_angled": 1.0,
+   "recall_screen": 1.0,
+   "recall_partial": 0.828,
+   "recall_zoomed": 0.724,
+   "recall_cluttered": 0.964,
+   "recall_oldcam": 0.964,
+   "false_matches": 0.0,
    "p50_ms": 252.8,
    "p95_ms": 511.8,
+   "at": "2026-12-08T00:11:46Z",
    "stage": "ArtLens-1 shortlist (seed 41)"
   },
   {
    "date": "2026-12-08",
+   "queries": 400.0,
    "recall_overall": 0.915,
+   "recall_full": 1.0,
+   "recall_angled": 0.966,
+   "recall_screen": 0.964,
+   "recall_partial": 0.897,
+   "recall_zoomed": 0.69,
+   "recall_cluttered": 1.0,
+   "recall_oldcam": 0.893,
+   "false_matches": 0.0,
    "p50_ms": 280.1,
    "p95_ms": 545.0,
+   "at": "2026-12-08T00:14:15Z",
    "stage": "ArtLens-1 shortlist (seed 13)"
   },
   {
    "date": "2026-12-08",
+   "queries": 400.0,
    "recall_overall": 0.92,
+   "recall_full": 1.0,
+   "recall_angled": 1.0,
+   "recall_screen": 1.0,
+   "recall_partial": 0.828,
+   "recall_zoomed": 0.69,
+   "recall_cluttered": 0.964,
+   "recall_oldcam": 0.964,
+   "false_matches": 0.0,
    "p50_ms": 529.0,
    "p95_ms": 802.0,
+   "at": "2026-12-08T02:42:25Z",
    "stage": "ArtLens-1 shortlist after review (seed 41): words top 10 + ArtLens-1 top 10, crops re-fingerprinted, well-lit misses get a words-only top-50 pass (#238)"
   },
   {
    "date": "2026-12-08",
+   "queries": 400.0,
    "recall_overall": 0.95,
+   "recall_full": 1.0,
+   "recall_angled": 1.0,
+   "recall_screen": 1.0,
+   "recall_partial": 0.931,
+   "recall_zoomed": 0.862,
+   "recall_cluttered": 1.0,
+   "recall_oldcam": 0.857,
+   "false_matches": 0.0,
    "p50_ms": 558.7,
    "p95_ms": 826.6,
+   "at": "2026-12-08T02:45:58Z",
    "stage": "ArtLens-1 shortlist after review (seed 29): words top 10 + ArtLens-1 top 10, crops re-fingerprinted, well-lit misses get a words-only top-50 pass (#238)"
   },
   {
    "date": "2026-12-11",
+   "queries": 1600.0,
    "recall_overall": 0.941,
+   "recall_full": 0.995,
+   "recall_angled": 1.0,
+   "recall_screen": 0.99,
+   "recall_partial": 0.925,
+   "recall_zoomed": 0.81,
+   "recall_cluttered": 0.98,
+   "recall_oldcam": 0.885,
+   "false_matches": 1.0,
    "p50_ms": 159.1,
    "p95_ms": 697.6,
+   "at": "2026-12-11T17:25:01Z",
    "stage": "faint-artworks"
   },
   {
    "date": "2026-12-14",
+   "queries": 400.0,
    "recall_overall": 0.955,
+   "recall_full": 1.0,
+   "recall_angled": 1.0,
+   "recall_screen": 1.0,
+   "recall_partial": 0.828,
+   "recall_zoomed": 0.897,
+   "recall_cluttered": 1.0,
+   "recall_oldcam": 0.964,
+   "false_matches": 0.0,
    "p50_ms": 524.9,
    "p95_ms": 872.7,
+   "at": "2026-12-14T08:03:37Z",
    "stage": "multi-crop index seed 41"
   },
   {
    "date": "2026-12-14",
+   "queries": 400.0,
    "recall_overall": 0.935,
+   "recall_full": 1.0,
+   "recall_angled": 1.0,
+   "recall_screen": 1.0,
+   "recall_partial": 0.862,
+   "recall_zoomed": 0.793,
+   "recall_cluttered": 1.0,
+   "recall_oldcam": 0.893,
+   "false_matches": 0.0,
    "p50_ms": 639.5,
    "p95_ms": 936.4,
+   "at": "2026-12-14T08:07:38Z",
    "stage": "multi-crop index seed 13"
   },
   {
    "date": "2026-12-14",
+   "queries": 400.0,
    "recall_overall": 0.95,
+   "recall_full": 1.0,
+   "recall_angled": 1.0,
+   "recall_screen": 1.0,
+   "recall_partial": 0.931,
+   "recall_zoomed": 0.862,
+   "recall_cluttered": 1.0,
+   "recall_oldcam": 0.857,
+   "false_matches": 0.0,
    "p50_ms": 622.8,
    "p95_ms": 940.0,
+   "at": "2026-12-14T08:11:37Z",
    "stage": "multi-crop index seed 29"
   },
   {
    "date": "2026-12-14",
+   "queries": 200.0,
    "recall_overall": 0.955,
+   "recall_full": 1.0,
+   "recall_angled": 1.0,
+   "recall_screen": 1.0,
+   "recall_partial": 0.828,
+   "recall_zoomed": 0.897,
+   "recall_cluttered": 1.0,
+   "recall_oldcam": 0.964,
+   "false_matches": 0.0,
    "p50_ms": 325.1,
    "p95_ms": 1330.4,
+   "at": "2026-12-14T10:51:39Z",
    "stage": "fast path off seed 41"
   },
   {
    "date": "2026-12-14",
+   "queries": 200.0,
    "recall_overall": 0.96,
+   "recall_full": 1.0,
+   "recall_angled": 1.0,
+   "recall_screen": 1.0,
+   "recall_partial": 0.862,
+   "recall_zoomed": 0.897,
+   "recall_cluttered": 1.0,
+   "recall_oldcam": 0.964,
+   "false_matches": 0.0,
    "p50_ms": 78.3,
    "p95_ms": 849.2,
+   "at": "2026-12-14T10:52:49Z",
    "stage": "fast path on seed 41"
   },
   {
    "date": "2026-12-14",
+   "queries": 200.0,
    "recall_overall": 0.935,
+   "recall_full": 1.0,
+   "recall_angled": 1.0,
+   "recall_screen": 1.0,
+   "recall_partial": 0.862,
+   "recall_zoomed": 0.793,
+   "recall_cluttered": 1.0,
+   "recall_oldcam": 0.893,
+   "false_matches": 0.0,
    "p50_ms": 649.6,
    "p95_ms": 2379.8,
+   "at": "2026-12-14T10:56:13Z",
    "stage": "fast path off seed 13"
   },
   {
    "date": "2026-12-14",
+   "queries": 200.0,
    "recall_overall": 0.94,
+   "recall_full": 1.0,
+   "recall_angled": 1.0,
+   "recall_screen": 1.0,
+   "recall_partial": 0.897,
+   "recall_zoomed": 0.793,
+   "recall_cluttered": 1.0,
+   "recall_oldcam": 0.893,
+   "false_matches": 0.0,
    "p50_ms": 303.4,
    "p95_ms": 2437.5,
+   "at": "2026-12-14T10:58:56Z",
    "stage": "fast path on seed 13"
   },
   {
    "date": "2026-12-14",
+   "queries": 200.0,
    "recall_overall": 0.95,
+   "recall_full": 1.0,
+   "recall_angled": 1.0,
+   "recall_screen": 1.0,
+   "recall_partial": 0.931,
+   "recall_zoomed": 0.862,
+   "recall_cluttered": 1.0,
+   "recall_oldcam": 0.857,
+   "false_matches": 0.0,
    "p50_ms": 416.3,
    "p95_ms": 1329.7,
+   "at": "2026-12-14T11:01:13Z",
    "stage": "fast path off seed 29"
   },
   {
    "date": "2026-12-14",
+   "queries": 200.0,
    "recall_overall": 0.955,
+   "recall_full": 1.0,
+   "recall_angled": 1.0,
+   "recall_screen": 1.0,
+   "recall_partial": 0.966,
+   "recall_zoomed": 0.862,
+   "recall_cluttered": 1.0,
+   "recall_oldcam": 0.857,
+   "false_matches": 0.0,
    "p50_ms": 135.9,
    "p95_ms": 1067.9,
+   "at": "2026-12-14T11:02:42Z",
    "stage": "fast path on seed 29"
   }
  ],
@@ -528,7 +895,7 @@
   },
   {
    "date": "2026-12-22",
-   "test_functions": 1113.0
+   "test_functions": 1157.0
   }
  ],
  "releases": [
@@ -999,6 +1366,320 @@
   {
    "tag": "v1.55.1",
    "date": "2026-12-21"
+  },
+  {
+   "tag": "v1.55.2",
+   "date": "2026-12-22"
+  },
+  {
+   "tag": "v1.55.3",
+   "date": "2026-12-22"
+  },
+  {
+   "tag": "v1.56.0",
+   "date": "2026-12-22"
+  }
+ ],
+ "models": [
+  {
+   "name": "current",
+   "label": "Current model",
+   "in_use": true,
+   "size_bytes": 88429745,
+   "training": {
+    "base": "",
+    "options": "",
+    "rounds": []
+   },
+   "evaluation": {
+    "date": "2026-12-21",
+    "at": "2026-12-21T09:06:18Z",
+    "photos": 1400,
+    "right": 1311,
+    "sure": 1262,
+    "wrong": 1,
+    "unknown_photos": 200,
+    "unknown_wrong": 0,
+    "unseen": {
+     "photos": 197,
+     "right": 187
+    },
+    "views": {
+     "full": {
+      "photos": 200,
+      "right": 200
+     },
+     "angled": {
+      "photos": 200,
+      "right": 199
+     },
+     "screen": {
+      "photos": 200,
+      "right": 200
+     },
+     "cluttered": {
+      "photos": 200,
+      "right": 200
+     },
+     "partial": {
+      "photos": 200,
+      "right": 186
+     },
+     "oldcam": {
+      "photos": 200,
+      "right": 174
+     },
+     "zoomed": {
+      "photos": 200,
+      "right": 152
+     }
+    }
+   },
+   "against_current": null,
+   "timing": null
+  },
+  {
+   "name": "dinov2-baseline",
+   "label": "DINOv2 baseline",
+   "in_use": false,
+   "size_bytes": 88429745,
+   "training": {
+    "base": "dinov2-small",
+    "options": "--epochs 2",
+    "rounds": [
+     {
+      "round": 1,
+      "at": "2026-12-21T05:18:56Z",
+      "loss": 0.116,
+      "steps": 153,
+      "seconds": 1869
+     },
+     {
+      "round": 2,
+      "at": "2026-12-21T05:33:29Z",
+      "loss": 0.072,
+      "steps": 153,
+      "seconds": 873
+     }
+    ]
+   },
+   "evaluation": {
+    "date": "2026-12-21",
+    "at": "2026-12-21T15:59:06Z",
+    "photos": 1400,
+    "right": 1311,
+    "sure": 1262,
+    "wrong": 1,
+    "unknown_photos": 200,
+    "unknown_wrong": 0,
+    "unseen": {
+     "photos": 197,
+     "right": 187
+    },
+    "views": {
+     "full": {
+      "photos": 200,
+      "right": 200
+     },
+     "angled": {
+      "photos": 200,
+      "right": 199
+     },
+     "screen": {
+      "photos": 200,
+      "right": 200
+     },
+     "cluttered": {
+      "photos": 200,
+      "right": 200
+     },
+     "partial": {
+      "photos": 200,
+      "right": 186
+     },
+     "oldcam": {
+      "photos": 200,
+      "right": 175
+     },
+     "zoomed": {
+      "photos": 200,
+      "right": 151
+     }
+    }
+   },
+   "against_current": {
+    "gained": 2,
+    "lost": 2,
+    "unseen_gained": 0,
+    "unseen_lost": 0,
+    "chance": 1.0,
+    "verdict": "same"
+   },
+   "timing": null
+  },
+  {
+   "name": "dinov2-strong",
+   "label": "DINOv2 strong",
+   "in_use": false,
+   "size_bytes": 88429745,
+   "training": {
+    "base": "dinov2-small",
+    "options": "--epochs 6 --layers 6 --views 2 --batch 64 --hard-negatives --amp",
+    "rounds": [
+     {
+      "round": 1,
+      "at": "2026-12-21T05:33:35Z",
+      "loss": 0.244,
+      "steps": 306,
+      "seconds": 2771
+     },
+     {
+      "round": 2,
+      "at": "2026-12-21T06:06:36Z",
+      "loss": 0.156,
+      "steps": 306,
+      "seconds": 1981
+     },
+     {
+      "round": 3,
+      "at": "2026-12-21T06:39:09Z",
+      "loss": 0.115,
+      "steps": 306,
+      "seconds": 1953
+     },
+     {
+      "round": 4,
+      "at": "2026-12-21T07:12:06Z",
+      "loss": 0.115,
+      "steps": 306,
+      "seconds": 1977
+     },
+     {
+      "round": 5,
+      "at": "2026-12-21T07:45:08Z",
+      "loss": 0.096,
+      "steps": 306,
+      "seconds": 1982
+     },
+     {
+      "round": 6,
+      "at": "2026-12-21T08:17:41Z",
+      "loss": 0.092,
+      "steps": 306,
+      "seconds": 1953
+     }
+    ]
+   },
+   "evaluation": {
+    "date": "2026-12-22",
+    "at": "2026-12-22T08:43:50Z",
+    "photos": 1400,
+    "right": 1316,
+    "sure": 1268,
+    "wrong": 1,
+    "unknown_photos": 200,
+    "unknown_wrong": 0,
+    "unseen": {
+     "photos": 197,
+     "right": 188
+    },
+    "views": {
+     "full": {
+      "photos": 200,
+      "right": 200
+     },
+     "angled": {
+      "photos": 200,
+      "right": 199
+     },
+     "screen": {
+      "photos": 200,
+      "right": 200
+     },
+     "cluttered": {
+      "photos": 200,
+      "right": 200
+     },
+     "partial": {
+      "photos": 200,
+      "right": 188
+     },
+     "oldcam": {
+      "photos": 200,
+      "right": 175
+     },
+     "zoomed": {
+      "photos": 200,
+      "right": 154
+     }
+    }
+   },
+   "against_current": {
+    "gained": 5,
+    "lost": 0,
+    "unseen_gained": 1,
+    "unseen_lost": 0,
+    "chance": 0.062,
+    "verdict": "same"
+   },
+   "timing": null
+  },
+  {
+   "name": "dinov3-strong",
+   "label": "DINOv3 strong",
+   "in_use": false,
+   "size_bytes": 86741092,
+   "training": {
+    "base": "dinov3-vits16",
+    "options": "--epochs 6 --layers 6 --views 2 --batch 64 --hard-negatives --amp",
+    "rounds": [
+     {
+      "round": 1,
+      "at": "2026-12-22T05:05:47Z",
+      "loss": 0.294,
+      "steps": 306,
+      "seconds": 2547
+     },
+     {
+      "round": 2,
+      "at": "2026-12-22T05:38:46Z",
+      "loss": 0.162,
+      "steps": 306,
+      "seconds": 1979
+     },
+     {
+      "round": 3,
+      "at": "2026-12-22T06:11:17Z",
+      "loss": 0.129,
+      "steps": 306,
+      "seconds": 1950
+     },
+     {
+      "round": 4,
+      "at": "2026-12-22T06:43:58Z",
+      "loss": 0.112,
+      "steps": 306,
+      "seconds": 1961
+     },
+     {
+      "round": 5,
+      "at": "2026-12-22T07:16:34Z",
+      "loss": 0.1,
+      "steps": 306,
+      "seconds": 1956
+     },
+     {
+      "round": 6,
+      "at": "2026-12-22T07:48:48Z",
+      "loss": 0.093,
+      "steps": 306,
+      "seconds": 1933
+     }
+    ]
+   },
+   "evaluation": null,
+   "against_current": null,
+   "timing": null
   }
  ]
 }

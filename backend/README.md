@@ -14,6 +14,7 @@ Rate limits count each caller by its connection address (an IPv6 caller by its /
 |---|---|---|---|
 | GET | `/health` | this machine only, plus `X-Health-Token` when `HEALTH_TOKEN` is set | Reports whether Postgres, Valkey and Qdrant are reachable, and ArtLens-1's status (`model` loaded or missing, `vectors` of `artworks` indexed, `in_use`). Not cached: each call also checks the model file and runs two exact counts in Qdrant. 200 when all services are up, 503 otherwise. Other callers, and a missing or wrong token, get 404 |
 | GET | `/status` | anyone | For uptime monitors: `{"status": "ok"}` (200) or `{"status": "degraded"}` (503), nothing more. The checks run at most once every 30 s in each API worker, however many requests arrive |
+| GET | `/live` | anyone | Today's totals for the website's dashboard: `scans` answered, `match_rate`, `p50_ms`, `p95_ms`, `errors` and the `model` in use. Nothing about a single scan, phone or address. The rate and times are `null` below `min_scans` (20). `errors` are failed scans from callers with a valid key, plus server errors. If the activity log fills up within a day, the day's oldest scans drop out. Worked out at most once every 30 s, however many requests arrive; 503 when the figures can't be read |
 | POST | `/v1/register` | `X-Install-Id` (a UUID) | Only when `REGISTRATION_ENABLED=true` (404 otherwise). Gives a new app install its own scan key, `{"api_key": "..."}` (201), shown once. One live key per install: 409 if it already has one, 403 if its key was revoked. Per network 20 an hour, per install 3 an hour, everyone 30 a minute (429 past them); 503 when the rate-limit or key store is down |
 | POST | `/v1/scan` | `X-API-Key` | Identify the artwork in a photo |
 | GET | `/v1/artworks/{id}/image` | `X-API-Key` | The stored original image (JPEG). `?w=300`, `600` or `1200` returns a reduced copy, never enlarged; any other width is refused with 422 |
@@ -117,14 +118,14 @@ Every request under `/v1/` writes one line to the console and to `data/logs/api.
 ```
 2026-11-12 16:40:02 device=new install=3f2a9c1e-… model="iPhone 13" app=1.0.0 ip=192.168.68.105
 2026-11-12 16:40:03 event=scan result=match artwork=met:436535 status=200 ms=342 install=3f2a9c1e-… …
-2026-11-12 16:40:09 event=error reason="wrong API key" path=scan status=401 ms=2 install=3f2a9c1e-… …
+2026-11-12 16:40:09 event=error reason="wrong API key" path=scan status=401 ms=2 key=none install=3f2a9c1e-… …
 ```
 
 **Client IP addresses.** Each `device=` line records the caller's IP address (personal data). The log rotates at 5 MB with 3 old files kept, so it holds at most about 20 MB: how long that is depends on traffic, not on a date. To remove the addresses, delete `data/logs/api.log*` while the API is stopped. The same lines also go to the console, so wherever the console output is kept holds them too.
 
 - `device=new` appears the first time a phone is seen since the API started.
 - `event=scan` gives the result (`match`, `candidates` or `no_match`) and the matched artwork.
-- `event=error` gives a plain reason: wrong API key, photo too large, not a JPEG or PNG, photo unreadable, too many scans, artwork not found, or server error.
+- `event=error` gives a plain reason: wrong API key, photo too large, not a JPEG or PNG, photo unreadable, too many scans, artwork not found, or server error. `key=ok` means the caller's API key had been accepted.
 
 The phone sends its model, app version and a random per-install ID (`X-Device-Model`, `X-App-Version`, `X-Install-Id`). These are labels only and grant no access. They are cut to 48 allow-listed characters, so a header can't forge or split a log line. The photo, the API key and the phone's own name are never logged.
 

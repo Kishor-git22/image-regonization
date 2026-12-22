@@ -91,6 +91,7 @@ def test_a_failed_scan_is_logged_with_a_plain_reason(client, lines, headers, ima
     errors = [line for line in lines() if line.startswith("event=error")]
     assert errors == [errors[0]]
     assert f'reason="{reason}"' in errors[0] and f"status={status}" in errors[0] and "path=scan" in errors[0]
+    assert f" key={'none' if status == 401 else 'ok'} " in errors[0]
 
 
 def test_too_many_scans_is_logged(client, auth, lines, no_match, monkeypatch):

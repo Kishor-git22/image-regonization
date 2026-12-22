@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ArtLens models compared: accuracy, speed and training</title>
+    <meta name="description" content="How the ArtLens recognition models we are testing compare with the one in use." />
+    <meta name="theme-color" content="#111217" />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/errors.js" defer></script>
+    <script src="/charts.js" defer></script>
+    <script src="/models.js" defer></script>
+  </head>
+  <body class="board">
+    <a class="skip" href="#models">Skip to the comparison</a>
+    <header class="board-bar">
+      <p><a href="/">ArtLens</a></p>
+      <h1>Models compared</h1>
+      <nav aria-label="Dashboards"><a href="/dashboard">Overview</a> <a href="/models" aria-current="page">Models</a> <a href="https://artlens.betteruptime.com/" rel="noopener noreferrer">App status</a></nav>
+      <p id="models-status" role="status" class="count">Loading…</p>
+    </header>
+
+    <main id="models">
+      <div class="tiles" id="model-tiles"></div>
+
+      <h2 class="row-title">Training</h2>
+      <p class="hint">One point per training round (iteration). Compare the loss only between models with the same settings.</p>
+      <div class="controls">
+        <fieldset class="range">
+          <legend>Graph by</legend>
+          <label><input type="radio" name="axis" value="date" /> Date</label>
+          <label><input type="radio" name="axis" value="iteration" checked /> Iteration</label>
+        </fieldset>
+      </div>
+      <div class="panels">
+        <section class="chart-card" aria-labelledby="loss-title">
+          <h3 id="loss-title">Training error (loss), lower is better</h3>
+          <div id="loss-chart"></div>
+        </section>
+        <section class="chart-card" aria-labelledby="round-title">
+          <h3 id="round-title">Minutes per round</h3>
+          <div id="round-chart"></div>
+        </section>
+      </div>
+      <section class="chart-card" aria-label="Training settings"><div id="training"></div></section>
+
+      <h2 class="row-title">Results</h2>
+      <p class="hint">Every model gets the same generated test photos. Most of the artworks were also in the training set, as catalogue images; "Never trained on" counts the ones kept out of it, but there are too few to show small differences. "Recognised" means the right artwork, as a firm match or offered as "is it this one?". A difference counts as clear only when luck alone would explain it less than 1 time in 20.</p>
+      <section class="chart-card" aria-label="Results per model"><div id="summary"></div></section>
+      <div class="panels">
+        <section class="chart-card" aria-labelledby="missed-title">
+          <h3 id="missed-title">Photos missed, by photo type (lower is better)</h3>
+          <div id="missed-chart"></div>
+        </section>
+        <section class="chart-card" aria-labelledby="views-title">
+          <h3 id="views-title">Recognised, by photo type</h3>
+          <div id="views"></div>
+        </section>
+      </div>
+
+      <h2 class="row-title">Scan time</h2>
+      <p class="hint">Median milliseconds, with every model timed in one session on the same machine.</p>
+      <section class="chart-card" aria-label="Scan time"><div id="times"></div></section>
+    </main>
+
+    <footer class="footer">
+      <p><a href="/dashboard">Back to the dashboard</a>. These figures change when a model is trained or tested again, not live.</p>
+    </footer>
+  </body>
+</html>
