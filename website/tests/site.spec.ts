@@ -24,7 +24,7 @@ test('loads every artwork with no errors, under the strict security headers', as
   const response = await openSite(page, errors);
   const headers = response!.headers();
   expect(headers['content-security-policy']).toContain("script-src 'self'");
-  expect(headers['content-security-policy']).toContain("img-src 'self' blob: https://images.metmuseum.org;");
+  expect(headers['content-security-policy']).toContain("img-src 'self' blob: https://images.metmuseum.org https://images2.metmuseum.org;");
   expect(headers['x-content-type-options']).toBe('nosniff');
   expect(headers['referrer-policy']).toBe('no-referrer');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Point your phone at a painting. Know what it is.');
