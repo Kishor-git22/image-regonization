@@ -6,6 +6,7 @@ import re
 import sys
 import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -48,6 +49,47 @@ def test_the_script_stops_before_doing_anything_with_bad_settings(notebook, monk
     monkeypatch.setattr(notebook, "run", lambda *a, **k: pytest.fail("nothing may run"))
     with pytest.raises(SystemExit, match="COMMIT"):
         notebook.main()
+
+
+@pytest.fixture
+def kaggle(notebook, monkeypatch, tmp_path):
+    """Good settings, with /kaggle inside tmp_path and every command recorded instead of run."""
+    commands = []
+    monkeypatch.setattr(notebook, "COMMIT", GOOD)
+    monkeypatch.setattr(notebook, "DATASET", "/kaggle/input/datasets/me/artlens-train")
+    monkeypatch.setattr(notebook, "Path", lambda path: tmp_path / str(path).lstrip("/"))
+    monkeypatch.setattr(notebook, "run", lambda *command, env=None: commands.append(" ".join(command)))
+    monkeypatch.setattr(notebook.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout="torch==1\n"))
+    pack = tmp_path / "kaggle/input/datasets/me/artlens-train"
+    pack.mkdir(parents=True)
+    (tmp_path / "kaggle/working").mkdir()
+    (pack / "manifest.csv").write_text("id,path,group\n")
+    (pack / "holdout.json").write_text('{"manifest_sha256": "abc", "seed": 41}')
+    return SimpleNamespace(commands=commands, pack=pack, working=tmp_path / "kaggle/working")
+
+
+@pytest.mark.parametrize("name", ["manifest.csv", "holdout.json"])
+def test_a_missing_dataset_stops_the_run_before_anything_is_installed(notebook, kaggle, name):
+    (kaggle.pack / name).unlink()
+    with pytest.raises(SystemExit, match=f"no {name} in /kaggle/input/datasets/me/artlens-train"):
+        notebook.main()
+    assert kaggle.commands == []
+
+
+def test_kaggles_torchvision_is_removed_after_the_install_and_before_training(notebook, kaggle):
+    notebook.main()
+
+    def step(text):
+        return next(i for i, command in enumerate(kaggle.commands) if text in command)
+
+    last_install = max(i for i, command in enumerate(kaggle.commands) if " install " in command)
+    removal = step("uninstall --system torchvision torchaudio")
+    assert last_install < removal < step(notebook.CHECK_MODEL) < step("artlens_ai.train --manifest")
+    assert "pack manifest abc hold-out seed 41" in (kaggle.working / notebook.RUN / "run.txt").read_text()
+
+
+def test_the_default_dataset_path_is_kaggles_current_layout(notebook):
+    assert notebook.DATASET.startswith("/kaggle/input/datasets/")
 
 
 def test_the_token_reaches_only_the_training_steps(notebook):
