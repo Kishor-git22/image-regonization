@@ -11,6 +11,9 @@ from PIL import Image
 from artlens_ai.stamp import has_publication_stamp
 
 IMAGE_HOSTS = frozenset({"images.metmuseum.org", "www.artic.edu"})
+# The one move to another host we follow: since December 2026 the Met answers its image addresses
+# with a 302 to the same path on this host (#422). Not in IMAGE_HOSTS, so no record can name it.
+REDIRECT_HOSTS = {"images.metmuseum.org": "images2.metmuseum.org"}
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
 # The client's timeout is per read, so a server sending a trickle of bytes could hold a download
 # open forever (one held the image upgrade for 50 minutes on 14 Nov 2026). Images only: a museum image of up
@@ -37,10 +40,11 @@ def fetch(
 ) -> bool:
     """Download url to destination. Returns False, without a request, if the file is already there.
 
-    The client must be created with follow_redirects=False, so a museum server cannot
-    bounce the request to a host outside allowed_hosts. One redirect is followed here only
-    when it stays on the same host over HTTPS: the Art Institute answers some 1,686 px
-    requests with a 307 to the 843 px image of the same work. Any other redirect is refused.
+    The client must be created with follow_redirects=False, so every redirect is checked here
+    first. One is followed, over HTTPS only: to the same host (the Art Institute answers some
+    1,686 px requests with a 307 to the 843 px image of the same work), or the Met's move to its
+    second image host (REDIRECT_HOSTS, same path). Any other redirect is refused, so a request
+    never leaves allowed_hosts and that one host.
     """
     if destination.exists():
         return False
@@ -77,25 +81,24 @@ def _check_allowed(url: str, allowed_hosts: frozenset[str]) -> None:
 
 
 def _redirect_allowed(response: httpx.Response, from_url: httpx.URL) -> bool:
-    """A redirect we follow: HTTPS, the same host, the default port, and no user name or password.
+    """A redirect we follow: HTTPS, the default port, no user name or password, and either the
+    same host or the same path on that host's one entry in REDIRECT_HOSTS.
 
     Checked on httpx's own parse of the next request (not a second parser), so the check and
-    the request cannot disagree about where it goes. Same host only: the Art Institute's 307
+    the request cannot disagree about where it goes. No other host: the Art Institute's 307
     stays on its own server, and a record must never end up holding another museum's image.
     """
     target = response.next_request.url if response.next_request is not None else None
-    return (
-        target is not None
-        and target.scheme == "https"
-        and target.host == from_url.host
-        and target.port in (None, 443)
-        and not target.userinfo
-    )
+    if target is None:
+        return False
+    same_host = target.host == from_url.host
+    moved = target.host == REDIRECT_HOSTS.get(from_url.host) and target.raw_path == from_url.raw_path
+    return target.scheme == "https" and (same_host or moved) and target.port in (None, 443) and not target.userinfo
 
 
 @contextmanager
 def _open(client: httpx.Client, url: str, allowed_hosts: frozenset[str]) -> Iterator[httpx.Response]:
-    """Stream url, following at most MAX_REDIRECTS redirects that stay on the same allowed host."""
+    """Stream url, following at most MAX_REDIRECTS redirects that _redirect_allowed accepts."""
     for hop in range(MAX_REDIRECTS + 1):
         try:
             stream = client.stream("GET", url)
@@ -111,9 +114,10 @@ def _open(client: httpx.Client, url: str, allowed_hosts: frozenset[str]) -> Iter
                 yield response
                 return
             next_url = str(response.next_request.url)
+            next_hosts = allowed_hosts | {REDIRECT_HOSTS.get(response.url.host, response.url.host)}
         finally:
             stream.__exit__(None, None, None)
-        _check_allowed(next_url, allowed_hosts)
+        _check_allowed(next_url, next_hosts)
         url = next_url
 
 
