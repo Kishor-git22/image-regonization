@@ -831,6 +831,9 @@ body.board .hint {
 .panels.three {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
 }
+body.board .hint.warn {
+  color: #ffb357;
+}
 body.board .tiles {
   gap: 8px;
   margin-bottom: 8px;

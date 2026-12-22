@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { mockLive } from './live';
 import { recordCoverage } from './record-coverage';
 
 recordCoverage('/charts.js', '/models.js');
@@ -23,6 +24,7 @@ async function open(page: Page, models: unknown = MODELS, path = '/models', stat
     if (message.type() === 'error' && status === 200) errors.push(message.text());
   });
   const body = { generated: '2026-12-22T06:00:00Z', speed: [], recognition: [], tests: [], releases: [], models };
+  await mockLive(page);
   await page.route('**/data/kpi.json', (route) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) }));
   await page.goto(path);
   return errors;

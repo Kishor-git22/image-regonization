@@ -456,12 +456,12 @@ def test_a_team_request_is_logged_as_team(client, member, log, caplog):
 
 
 def test_percentiles_of_no_one_and_many_values():
-    assert team._percentile([], 0.5) is None
-    assert team._percentile([7], 0.5) == 7 and team._percentile([7], 0.95) == 7
+    assert team.percentile([], 0.5) is None
+    assert team.percentile([7], 0.5) == 7 and team.percentile([7], 0.95) == 7
     values = list(range(1, 101))  # 1..100
-    assert team._percentile(values, 0.5) == 50
-    assert team._percentile(values, 0.95) == 95
-    assert team._percentile([10, 20, 30], 0.5) == 20
+    assert team.percentile(values, 0.5) == 50
+    assert team.percentile(values, 0.95) == 95
+    assert team.percentile([10, 20, 30], 0.5) == 20
 
 
 def test_a_request_line_without_ms_counts_as_a_call_but_not_in_the_times():

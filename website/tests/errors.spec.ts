@@ -1,6 +1,7 @@
 // Error reporting to GlitchTip (#387): off without a DSN; when on, only allowlisted, redacted fields are
 // sent, never the team key, API key, query string, cookies or IP addresses; repeats and a daily cap.
 import { expect, test, type Page, type Request } from '@playwright/test';
+import { mockLive } from './live';
 import { recordCoverage } from './record-coverage';
 
 recordCoverage('/errors.js');
@@ -11,6 +12,7 @@ const PAGES = ['/', '/scan', '/dashboard', '/models', '/team', '/team-api'];
 
 async function glitchtip(page: Page, config: object | null) {
   const sent: Request[] = [];
+  await mockLive(page);
   await page.route('**/glitchtip.json', (route) =>
     config ? route.fulfill({ json: config, headers: { 'Cache-Control': 'no-store' } }) : route.fulfill({ status: 404 }),
   );
