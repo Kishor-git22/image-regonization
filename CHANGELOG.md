@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.55.2](https://github.com/Kishor-git22/image-regonization/compare/v1.55.1...v1.55.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* allow the Met's new image host and patch plist (GHSA-rwwr-mcmf-whxp) ([123fe0d](https://github.com/Kishor-git22/image-regonization/commit/123fe0d135ef2192297b623e4c4cbedc9dda2d0c))
+* **ci:** allow-list Pillow GHSA-rr9w-vmjp-9cg9 for 30 days (unreachable, no fix yet) ([56dfec1](https://github.com/Kishor-git22/image-regonization/commit/56dfec1ae98dd7f15117684d5c1ac3e0d570a2a2)), refs [#420](https://github.com/Kishor-git22/image-regonization/issues/420)
+* unblock CI (Pillow advisory, Met image host, plist) ([ce6e9e0](https://github.com/Kishor-git22/image-regonization/commit/ce6e9e0e3ec184d6d1ce2d0bafd34d96ef37b531))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([ec1d16b](https://github.com/Kishor-git22/image-regonization/commit/ec1d16b41a8ddc569f84335ad8b0ef16a74a2ebb))
+* **kpi:** update the KPI report ([3e520f8](https://github.com/Kishor-git22/image-regonization/commit/3e520f8dc63cccc00f87dade57700591325ce3a4))
+* **kpi:** update the KPI report ([ea9f521](https://github.com/Kishor-git22/image-regonization/commit/ea9f52150c7549490944b74f8bb755c0c970725a))
+
 ## [1.55.1](https://github.com/Kishor-git22/image-regonization/compare/v1.55.0...v1.55.1) (2026-12-21)
 
 
