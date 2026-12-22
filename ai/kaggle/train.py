@@ -20,18 +20,20 @@ from pathlib import Path
 
 # SETTINGS -------------------------------------------------------------------------------------
 COMMIT = ""  # the repo commit to train with: a full 40-character SHA from main
-DATASET = "/kaggle/input/artlens-train"  # where Kaggle mounts your dataset
+DATASET = "/kaggle/input/datasets/<your Kaggle name>/artlens-train"  # copy its path from the Input panel
 RUN = "dinov2-baseline"  # a name for this run; its outputs go in /kaggle/working/<RUN>
 BASE = "dinov2-small"  # or "dinov3-vits16" (gated: accept Meta's licence on Hugging Face first)
 BASE_REVISION = ""  # for dinov3-vits16: the exact model commit you accepted
 OPTIONS = ["--epochs", "6", "--layers", "4", "--views", "2", "--batch", "64"]
 # For a stronger try, add for example: "--hard-negatives", "--tcm-weight", "0.1"
-RESUME_FROM = ""  # after the 12 h limit: the earlier run's saved output, e.g. /kaggle/input/<its name>/<RUN>
+RESUME_FROM = ""  # after the 12 h limit: the earlier run's saved output, its path in the Input panel + /<RUN>
 # ----------------------------------------------------------------------------------------------
 
 REPO = "https://github.com/Kishor-git22/image-regonization.git"
 # uv itself, pinned by hash (Kaggle's x86-64 Linux wheel), so every install step is checked.
 UV = "uv==0.13.7 --hash=sha256:2c9bdc4a872b60a93c5f26c0791089ea11585a4f9d3b3c017d78eb8487505e25"
+# Loads both bases' model code, which imports torchvision if it is there.
+CHECK_MODEL = "from transformers import Dinov2Model, DINOv3ViTModel"
 CHECK_GPU = "import torch; assert torch.cuda.is_available(), 'no CUDA GPU'; print(torch.cuda.get_device_name(0), (torch.ones(2, device='cuda') * 2).sum().item())"  # noqa: E501
 
 
@@ -58,6 +60,9 @@ def main() -> None:
     found = problems(COMMIT, BASE, BASE_REVISION, RUN)
     if found:
         sys.exit("; ".join(found))
+    missing = [name for name in ("manifest.csv", "holdout.json") if not (Path(DATASET) / name).is_file()]
+    if missing:
+        sys.exit(f"no {' or '.join(missing)} in {DATASET}: attach the dataset and set DATASET to its path")
     token_env = None
     if BASE == "dinov3-vits16":
         from kaggle_secrets import UserSecretsClient
@@ -81,6 +86,10 @@ def main() -> None:
     )  # fmt: skip
     run(sys.executable, "-m", "uv", "pip", "install", "--system", "--quiet", "-r", str(requirements))
     run(sys.executable, "-m", "uv", "pip", "install", "--system", "--quiet", "--no-deps", str(code / "ai"))
+    # Kaggle's own torchvision and torchaudio are built for the torch we just replaced; transformers
+    # imports them when present and then fails (#427). ArtLens uses neither.
+    run(sys.executable, "-m", "uv", "pip", "uninstall", "--system", "torchvision", "torchaudio")
+    run(sys.executable, "-c", CHECK_MODEL)
     run(sys.executable, "-c", CHECK_GPU)  # stops here if the locked torch can't use this GPU
 
     out = Path("/kaggle/working") / RUN
