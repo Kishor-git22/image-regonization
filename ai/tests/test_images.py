@@ -248,6 +248,55 @@ def test_a_redirect_off_the_allowed_hosts_is_refused_without_following_it(tmp_pa
     assert list(tmp_path.iterdir()) == []
 
 
+MET_MOVED = URL.replace("images.metmuseum.org", "images2.metmuseum.org")
+
+
+def test_the_mets_redirect_to_its_second_image_host_is_followed(tmp_path):
+    client, asked = routed({
+        URL: httpx.Response(302, headers={"Location": MET_MOVED}),
+        MET_MOVED: httpx.Response(200, content=jpeg()),
+    })  # fmt: skip
+    with client:
+        assert download_image(client, URL, tmp_path / "1.jpg") is True
+    assert asked == [URL, MET_MOVED]
+    assert (tmp_path / "1.jpg").read_bytes() == jpeg()
+
+
+@pytest.mark.parametrize(
+    ("start", "location"),
+    [
+        (URL, URL.replace("images.", "images3.")),  # any other Met host
+        (URL, URL.replace("images.", "www.")),
+        (URL, MET_MOVED.replace("https:", "http:")),  # not HTTPS
+        (URL, MET_MOVED.replace(".org/", ".org:8443/")),  # another port
+        (URL, MET_MOVED.replace("https://", "https://u:p@")),
+        (URL, MET_MOVED.replace(".org/", ".org.evil.example/")),  # a look-alike host
+        (URL, MET_MOVED.replace("DP-1.jpg", "DP-2.jpg")),  # another artwork's image
+        (URL, MET_MOVED + "?x=1"),
+        (AIC_LARGE, MET_MOVED),  # another museum
+    ],
+)
+def test_only_the_mets_exact_redirect_may_change_host(tmp_path, start, location):
+    client, asked = routed({start: httpx.Response(302, headers={"Location": location})})
+    with client, pytest.raises(httpx.HTTPStatusError):
+        download_image(client, start, tmp_path / "1.jpg")
+    assert asked == [start]
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_mets_second_host_cannot_redirect_again_or_be_named_by_a_record(tmp_path):
+    client, asked = routed({
+        URL: httpx.Response(302, headers={"Location": MET_MOVED}),
+        MET_MOVED: httpx.Response(302, headers={"Location": URL}),
+    })  # fmt: skip
+    with client, pytest.raises(httpx.HTTPStatusError):
+        download_image(client, URL, tmp_path / "1.jpg")
+    assert asked == [URL, MET_MOVED]
+    with client_returning(httpx.Response(200, content=jpeg())) as client, pytest.raises(DownloadError, match="refused"):
+        download_image(client, MET_MOVED, tmp_path / "1.jpg")
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_a_second_redirect_is_refused(tmp_path):
     third = "https://www.artic.edu/iiif/2/abc/full/400,/0/default.jpg"
     client, asked = routed({
