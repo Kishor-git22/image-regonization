@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.55.3](https://github.com/Kishor-git22/image-regonization/compare/v1.55.2...v1.55.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ai:** follow the Met's redirect to its second image host ([7fb3835](https://github.com/Kishor-git22/image-regonization/commit/7fb3835194acfef8d74ae402d77b74785c22d347))
+* **ai:** follow the Met's redirect to its second image host ([#422](https://github.com/Kishor-git22/image-regonization/issues/422)) ([29c6e14](https://github.com/Kishor-git22/image-regonization/commit/29c6e1497e948628838f0688c9cf98af0d0a13be))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([f15e418](https://github.com/Kishor-git22/image-regonization/commit/f15e418853a3c0ab57121699911e1e2db43cedd0))
+
 ## [1.55.2](https://github.com/Kishor-git22/image-regonization/compare/v1.55.1...v1.55.2) (2026-12-22)
 
 
