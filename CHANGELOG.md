@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.59.0](https://github.com/Kishor-git22/image-regonization/compare/v1.58.0...v1.59.0) (2026-12-22)
+
+
+### Features
+
+* **website:** show scan times in seconds on the public dashboards ([#443](https://github.com/Kishor-git22/image-regonization/issues/443)) ([4de9dec](https://github.com/Kishor-git22/image-regonization/commit/4de9dec720ea1b890c3716ce2f981c331c822940))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([b0fa9db](https://github.com/Kishor-git22/image-regonization/commit/b0fa9dba22200bb3193c40f39384a84d46049ed0))
+
 ## [1.58.0](https://github.com/Kishor-git22/image-regonization/compare/v1.57.0...v1.58.0) (2026-12-22)
 
 
