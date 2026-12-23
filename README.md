@@ -7,10 +7,10 @@
 
 Point a phone at an artwork (full, angled, zoomed, partial or on a screen) and see the original image, the artist and the museum credit.
 
-- **Our own recognition engine.** No third-party AI models or services.
+- **Our own recognition engine.** Our matching code, plus ArtLens-1, a model we fine-tuned from Meta's open DINOv2-small. No paid AI services.
 - **Open-access images only.** CC0 works from The Met and the Art Institute of Chicago.
 - **Honest answers.** Every scan is `match`, `candidates` or `no_match`, never a forced guess.
-- **Free and local.** Runs on your own Mac; GitHub holds the code.
+- **Free and open.** Runs on your own Mac or on a server; GitHub holds the code.
 
 <!-- KPI:START -->
 ## KPIs
@@ -56,6 +56,18 @@ Updated after each merge to main · last run 22 Dec 2026, 15:45 UTC · [full rep
 ![Delivery per week](docs/kpi/delivery.svg)
 
 <!-- KPI:END -->
+
+## How it works
+
+**How a scan is decided.** The points are small details, such as corners and brush marks, that ArtLens finds in both the photo and the artwork.
+
+![Flowchart: ArtLens-1 answers at once when it is very sure. Otherwise ArtLens finds points, makes a short list and counts the points that agree. 30 or more is a match, 12 to 29 is a question, under 12 is no match.](docs/diagrams/scan.svg)
+
+**How the parts fit together.**
+
+![Diagram: the phone app and the website call the API, where recognition runs. The API uses Qdrant, PostgreSQL, Valkey and the data folder, which the ingest and indexing commands fill with museum images.](docs/diagrams/system.svg)
+
+The details are in [ai/README.md](ai/README.md#how-a-scan-is-decided) and [docs/architecture.md](docs/architecture.md).
 
 ## Status
 

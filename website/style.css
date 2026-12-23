@@ -1348,10 +1348,10 @@ body.board .times > :first-child dd {
 }
 @media (max-width: 760px) {
   .board-bar .board-wrap {
-    gap: 14px;
+    gap: 10px;
   }
   .board-bar nav {
-    gap: 10px;
+    gap: 8px;
   }
   .board-bar nav a {
     font-size: 14px;
@@ -1418,15 +1418,19 @@ body.board .times > :first-child dd {
     min-width: 13ch;
   }
 }
-@media (max-width: 350px) {
+@media (max-width: 380px) {
   .board-bar .board-wrap {
-    gap: 8px;
+    gap: 6px;
   }
   .board-bar nav {
-    column-gap: 4px;
+    column-gap: 2px;
+  }
+  /* A thin line, which takes no room, keeps close neighbours apart. */
+  .board-bar nav a:not(:nth-child(3n + 1)) {
+    box-shadow: -1px 0 var(--line);
   }
   .github {
-    width: 26px;
+    width: 24px;
   }
 }
 
@@ -1721,7 +1725,8 @@ main:focus {
     padding: 12px;
   }
   .seen img {
-    max-height: 26vh;
+    --tallest: 36vh;
+    max-height: var(--tallest);
   }
   .seen figcaption {
     margin-top: 8px;
@@ -1759,7 +1764,8 @@ main:focus {
 /* An upright iPad has room for a large painting. */
 @media (min-width: 601px) and (min-height: 1000px) and (max-width: 900px) {
   .seen img {
-    max-height: 38vh;
+    --tallest: 38vh;
+    max-height: var(--tallest);
   }
   .pitch h1 {
     font-size: 60px;
@@ -1783,7 +1789,8 @@ main:focus {
     line-height: 1.4;
   }
   .seen img {
-    max-height: 20vh;
+    --tallest: 32vh;
+    max-height: var(--tallest);
   }
   .home .choices {
     margin-top: 12px;
@@ -1798,7 +1805,8 @@ main:focus {
     margin-top: 4px;
   }
   .seen img {
-    max-height: 18vh;
+    --tallest: 32vh;
+    max-height: var(--tallest);
   }
 }
 
@@ -1814,6 +1822,33 @@ main:focus {
   }
   .pitch h1 {
     font-size: 26px;
+  }
+}
+
+/* The narrowest phones: "Dashboards" stays inside its tile in a wide font. */
+@media (max-width: 340px) {
+  .home .choices b {
+    font-size: 12px;
+  }
+}
+
+/* Upright, the painting takes the room the words leave, so a device with a wider font still fits it all. */
+@media (max-width: 900px) and (min-height: 481px) and (orientation: portrait) {
+  .pitch {
+    grid-template-rows: auto minmax(130px, 1fr);
+  }
+  .seen {
+    place-self: stretch;
+    container-type: size;
+  }
+  .seen img {
+    max-height: min(var(--tallest), 100cqh - 78px); /* the corners and the two lines below it */
+  }
+  /* One line each: a long name must not push the artist under the choices. */
+  .seen figcaption :is(b, span) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 
@@ -2078,6 +2113,20 @@ main:focus {
   }
   #download .button {
     padding: 9px 16px;
+  }
+}
+
+/* Narrow phones, and phones held sideways: closer together, so a wider font fits too. */
+@media (max-width: 400px), (orientation: landscape) and (max-height: 500px) {
+  #download .download {
+    padding-block: 10px;
+  }
+  #download .steps {
+    gap: 3px;
+    font-size: 13px;
+  }
+  #download .button {
+    padding-block: 7px;
   }
 }
 

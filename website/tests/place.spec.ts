@@ -26,9 +26,9 @@ async function scrollTo(page: Page, y: number) {
 
 for (const path of ['/#download', '/dashboard', '/models']) {
   test(`a refresh on ${path} stays where the reader was`, async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 380 });
+    await page.setViewportSize({ width: 320, height: 340 });
     await page.goto(path);
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThanOrEqual(640);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThanOrEqual(600);
     await page.waitForLoadState('networkidle');
     await scrollTo(page, 250);
     await page.reload();

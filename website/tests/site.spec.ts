@@ -704,6 +704,39 @@ for (const [name, width, height] of SCREENS) {
   });
 }
 
+// Android, Linux and Windows use wider fonts than a Mac, and people choose their own.
+test('the start screen, the downloads and the header still fit in a wide font', async ({ page }) => {
+  await openSite(page, '');
+  // A real painting's size, wide and tall by turns: the 1 px stand-in would leave the page room it does not have.
+  let tallOne = false;
+  await page.route('https://images.metmuseum.org/**', (route) => {
+    const size = tallOne ? 'width="900" height="1200"' : 'width="1200" height="900"';
+    return route.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" ${size}/>` });
+  });
+  for (const [width, height] of [[320, 740], [360, 640], [360, 800], [375, 667], [390, 664], [667, 375], [690, 829], [744, 1133]]) {
+    await page.setViewportSize({ width, height });
+    for (const [hash, upright] of [['', false], ['', true], ['#download', false]] as const) {
+      tallOne = upright;
+      await page.goto('about:blank');
+      await page.goto(`/${hash}`);
+      if (!hash) await expect.poll(() => page.locator('.seen img').evaluate((img: HTMLImageElement) => img.naturalHeight)).toBe(upright ? 1200 : 900);
+      const [over, tall] = await page.evaluate(() => {
+        document.documentElement.style.fontFamily = "Verdana, 'DejaVu Sans'";
+        document.querySelector('.seen b')!.textContent = 'Young Woman with a Water Pitcher'; // the longest name
+        return [document.documentElement.scrollWidth - window.innerWidth, document.documentElement.scrollHeight - window.innerHeight];
+      });
+      expect(over, `${width} by ${height} /${hash} sideways`).toBeLessThanOrEqual(0);
+      if (!hash) {
+        const gap = await page.evaluate(() => document.querySelector('.choices')!.getBoundingClientRect().top - document.querySelector('.seen figcaption')!.lastElementChild!.getBoundingClientRect().bottom);
+        expect(gap, `${width} by ${height} caption above the tiles`).toBeGreaterThanOrEqual(0);
+        const spills = await page.locator('.choices a').evaluateAll((tiles) => tiles.filter((tile) => tile.scrollWidth > tile.clientWidth).length);
+        expect(spills, `${width} by ${height} tile names`).toBe(0);
+      }
+      expect(tall, `${width} by ${height} /${hash} down`).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
 for (const width of [320, 360, 390, 430, 641, 760, 1024]) {
   test(`all six header links fit a ${width} wide screen, big enough to read and tap`, async ({ page }) => {
     await page.setViewportSize({ width, height: 740 });
