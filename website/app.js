@@ -2,11 +2,12 @@
 // never as HTML, and links are only followed to the museums' own https sites.
 'use strict';
 
-const PAGE_SIZE = 48;
+/** How many more artworks appear each time the end of the list comes near. */
+const BATCH = 48;
 const PAGE_HOSTS = new Set(['www.metmuseum.org']);
 const IMAGE_HOSTS = new Set(['images.metmuseum.org']);
 
-const state = { all: [], shown: [], page: 0 };
+const state = { all: [], shown: [], kind: '', museums: 0 };
 const $ = (id) => document.getElementById(id);
 
 /** The URL if it is https on one of `hosts`, else null. */
@@ -34,8 +35,20 @@ function normalise(value) {
     .toLowerCase();
 }
 
-function describe(artwork) {
-  return [artwork.artist || 'Unknown artist', artwork.date, artwork.museum].filter(Boolean).join(' · ');
+/** Artist and date; the museum too where there are several, or in the large view. */
+function describe(artwork, museum = state.museums > 1) {
+  return [artwork.artist || 'Unknown artist', artwork.date, museum && artwork.museum].filter(Boolean).join(' · ');
+}
+
+/** The works most people know open the list; the others keep the order of the data. */
+const WELL_KNOWN = [
+  436535, 39799, 435809, 437881, 436528, 436575, 438817, 436524, 435868, 437394, 437869, 436105, 437654, 435621, 436532, 438821,
+  436838, 435844, 437880, 437878, 435702, 436819, 437980, 44918, 438815, 437879, 438822, 435877, 437854, 438100, 436526, 436140,
+].map((id) => `met:${id}`);
+function wellKnownFirst(artworks) {
+  const rank = new Map(WELL_KNOWN.map((id, i) => [id, i]));
+  const of = ({ id }) => rank.get(id) ?? WELL_KNOWN.length;
+  return artworks.sort((a, b) => of(a) - of(b));
 }
 
 function card(artwork) {
@@ -52,37 +65,92 @@ function card(artwork) {
   image.decoding = 'async';
   image.referrerPolicy = 'no-referrer';
   button.append(image, text('span', artwork.title, 'title'), text('span', describe(artwork), 'meta'));
+  if (typeof artwork.kind === 'string' && artwork.kind) button.append(text('span', artwork.kind, 'label'));
   button.addEventListener('click', () => open(artwork));
   item.append(button);
   return item;
 }
 
-function render() {
-  const pages = Math.max(1, Math.ceil(state.shown.length / PAGE_SIZE));
-  state.page = Math.min(state.page, pages - 1);
-  const start = state.page * PAGE_SIZE;
-  $('grid').replaceChildren(...state.shown.slice(start, start + PAGE_SIZE).map(card));
+/** Adds the next artworks to the end of the list. */
+function showMore(many = BATCH) {
+  const from = $('grid').childElementCount;
+  $('grid').append(...state.shown.slice(from, from + many).map(card));
+  place.keep('artworks', $('grid').childElementCount);
+}
+
+/** Endless scrolling: more artworks are added before the end of the list is reached. */
+const nearEnd = new IntersectionObserver(
+  (entries) => {
+    if (!entries.at(-1).isIntersecting || $('grid').childElementCount >= state.shown.length) return;
+    showMore();
+    // Watching again reports the end once more if it is still near, as on a very tall screen.
+    nearEnd.unobserve($('more'));
+    nearEnd.observe($('more'));
+  },
+  { rootMargin: '0px 0px 1200px 0px' },
+);
+
+function render(many) {
+  $('grid').replaceChildren();
+  showMore(many);
   const total = state.shown.length;
   $('count').textContent =
     total === 0 ? 'No artworks match.' : `${total.toLocaleString('en')} artwork${total === 1 ? '' : 's'}`;
-  $('page').textContent = `Page ${state.page + 1} of ${pages}`;
-  $('prev').disabled = state.page === 0;
-  $('next').disabled = state.page >= pages - 1;
+  nearEnd.unobserve($('more'));
+  nearEnd.observe($('more'));
 }
 
-function filter() {
+function filter(many = BATCH) {
   const words = normalise($('search').value).split(/\s+/).filter(Boolean);
   const museum = $('museum').value;
   state.shown = state.all.filter(
-    (artwork) => (!museum || artwork.museum === museum) && words.every((word) => artwork.searchText.includes(word)),
+    (artwork) =>
+      (!museum || artwork.museum === museum) &&
+      (!state.kind || artwork.kind === state.kind) &&
+      words.every((word) => artwork.searchText.includes(word)),
   );
-  state.page = 0;
-  render();
+  render(many);
+}
+
+/** The filters, the length of the list and the artwork that were on screen before a refresh. */
+function returnToArtworks({ kind, artworks, 'field:museum': museum }) {
+  if (state.all.some((artwork) => artwork.kind === kind)) state.kind = kind;
+  if (state.all.some((artwork) => artwork.museum === museum)) $('museum').value = museum;
+  kindButtons();
+  filter(Number.isInteger(artworks) ? Math.max(artworks, BATCH) : BATCH);
+  if (location.hash !== '#catalogue') return;
+  const { open: id } = place.kept();
+  const seen = state.all.find((artwork) => artwork.id === id);
+  if (seen) open(seen);
+}
+
+/** One button per medium in the data, the most common first and "Other" last. */
+function kindButtons() {
+  const counts = new Map();
+  for (const { kind } of state.all) if (typeof kind === 'string' && kind) counts.set(kind, (counts.get(kind) || 0) + 1);
+  const kinds = [...counts].sort(([a, x], [b, y]) => (a === 'Other') - (b === 'Other') || y - x);
+  const buttons = [['', state.all.length], ...kinds].map(([kind, count]) => {
+    const button = text('button', kind || 'All', 'kind');
+    button.type = 'button';
+    button.append(' ', text('span', `(${count.toLocaleString('en')})`));
+    button.setAttribute('aria-pressed', String(kind === state.kind));
+    button.addEventListener('click', () => {
+      state.kind = kind;
+      place.keep('kind', kind);
+      for (const other of buttons) other.setAttribute('aria-pressed', String(other === button));
+      filter();
+      window.scrollTo(0, 0); // the new list starts at its beginning
+    });
+    return button;
+  });
+  $('kinds').replaceChildren(...buttons);
+  $('kinds').hidden = kinds.length < 2;
 }
 
 /** One option per museum in the data; the filter is hidden when there is only one. */
 function museumOptions() {
   const museums = [...new Set(state.all.map((artwork) => artwork.museum).filter((name) => typeof name === 'string'))].sort();
+  state.museums = museums.length;
   const select = $('museum');
   select.replaceChildren(new Option('All museums', ''), ...museums.map((name) => new Option(name, name)));
   document.querySelectorAll('.museum-filter').forEach((element) => {
@@ -90,73 +158,56 @@ function museumOptions() {
   });
 }
 
+let large = null; // the artwork in the large view
+
+/** Shows an artwork large. The arrows step through the list as it is filtered now. */
 function open(artwork) {
   const viewer = $('viewer');
+  large = artwork;
   const source = safeUrl(artwork.image, IMAGE_HOSTS);
   const image = $('viewer-image');
+  image.removeAttribute('src'); // the picture before must not stand above this title while this one loads
   if (source) image.src = source;
-  else image.removeAttribute('src');
   image.hidden = !source;
   $('viewer-image').alt = `${artwork.title}, by ${artwork.artist || 'an unknown artist'}`;
   $('viewer-title').textContent = artwork.title;
-  $('viewer-meta').textContent = describe(artwork);
+  $('viewer-meta').textContent = [describe(artwork, true), artwork.medium].filter(Boolean).join(' · ');
   const page = safeUrl(artwork.page, PAGE_HOSTS);
   const link = $('viewer-page');
   link.hidden = !page;
   if (page) link.href = page;
-  viewer.showModal();
+  const at = state.shown.indexOf(artwork);
+  const [before, after] = [$('viewer-before'), $('viewer-after')];
+  const held = document.activeElement;
+  before.disabled = at < 1;
+  after.disabled = at < 0 || at === state.shown.length - 1;
+  $('viewer-place').textContent = at < 0 ? '' : `${(at + 1).toLocaleString('en')} of ${state.shown.length.toLocaleString('en')}`;
+  if (!viewer.open) viewer.showModal();
+  else {
+    $('viewer-spoken').textContent = `${artwork.title}, ${$('viewer-place').textContent}`; // the focus stays on the arrow
+    if (held.disabled) $('viewer-close').focus(); // the end of the list: the keyboard stays in the view
+  }
+  place.keep('open', artwork.id);
 }
 
-function showReleases(releases) {
-  const list = $('releases');
-  if (!releases.length) {
-    list.replaceChildren(text('li', 'No updates yet.'));
-    return;
-  }
-  list.replaceChildren(
-    ...releases.map((release) => {
-      const item = document.createElement('li');
-      const heading = document.createElement('h3');
-      heading.append(text('span', `Version ${release.version}`), text('time', release.date, 'date'));
-      heading.querySelector('time').dateTime = release.date;
-      const changes = document.createElement('ul');
-      const listed = Array.isArray(release.changes) ? release.changes : [];
-      const shown = listed.length ? listed : [{ kind: 'new', text: 'Small improvements behind the scenes.' }];
-      changes.append(
-        ...shown.map((change) => {
-          const line = document.createElement('li');
-          line.append(text('span', change.kind === 'fix' ? 'Fixed' : 'New', `tag ${change.kind === 'fix' ? 'fix' : 'new'}`), text('span', change.text));
-          return line;
-        }),
-      );
-      item.append(heading, changes);
-      return item;
-    }),
-  );
+function step(by) {
+  const next = state.shown[state.shown.indexOf(large) + by];
+  if (state.shown.includes(large) && next) open(next);
 }
 
 const SHA256 = /^[0-9a-f]{64}$/;
 const VERSION = /^[0-9]+\.[0-9]+\.[0-9]+$/;
 
-/** "Version 1.0.0 · 31 MB · SHA-256 …" from android.json, or nothing if it doesn't look right. */
+/** "Version 1.0.0 · 31 MB · Android 7 or newer" from android.json, or nothing if it doesn't look right. */
 function showAndroid(info) {
   if (!info || !VERSION.test(info.version) || !Number.isInteger(info.size) || !SHA256.test(info.sha256)) return;
   const megabytes = Math.max(1, Math.round(info.size / 1_000_000));
-  $('android-details').textContent = `Version ${info.version} · ${megabytes} MB · SHA-256 ${info.sha256}`;
-}
-
-const MIN_IOS = /^\d{1,2}(\.\d{1,2}){0,2}$/;
-
-/** "Version 1.0.0 · 45 MB · iOS 16.4 or newer · SHA-256 …" from ios.json, or nothing if it doesn't look right. */
-function showIos(info) {
-  if (!info || !VERSION.test(info.version) || !Number.isInteger(info.size) || info.size <= 0 || !SHA256.test(info.sha256)) return;
-  if (typeof info.min_ios !== 'string' || !MIN_IOS.test(info.min_ios)) return;
-  const megabytes = Math.max(1, Math.round(info.size / 1_000_000));
-  $('ios-details').textContent = `Version ${info.version} · ${megabytes} MB · iOS ${info.min_ios} or newer · SHA-256 ${info.sha256}`;
+  $('android-details').textContent = `Version ${info.version} · ${megabytes} MB · Android 7 or newer`;
 }
 
 async function load(path) {
-  const response = await fetch(path, { headers: { Accept: 'application/json' } });
+  // Ask the server whether the copy this browser kept is still current: an old list has no mediums to filter by.
+  const response = await fetch(path, { cache: 'no-cache', headers: { Accept: 'application/json' } });
   if (!response.ok) throw new Error(`${path}: ${response.status}`);
   const body = await response.json();
   if (!Array.isArray(body)) throw new Error(`${path}: not a list`);
@@ -169,49 +220,137 @@ async function loadObject(path) {
   return response.json();
 }
 
+/** The start screen's paintings: famous ones that ArtLens knows. The first is a different one each visit. */
+const MET = 'https://images.metmuseum.org/CRDImages/';
+const FAMOUS = [
+  ['Wheat Field with Cypresses', 'Vincent van Gogh, 1889', 'ep/web-large/DP-42549-001.jpg'],
+  ['Under the Wave off Kanagawa', 'Katsushika Hokusai, ca. 1830–32', 'as/web-large/DP141042.jpg'],
+  ['The Harvesters', 'Pieter Bruegel the Elder, 1565', 'ep/web-large/DP119115.jpg'],
+  ['Young Woman with a Water Pitcher', 'Johannes Vermeer, ca. 1662', 'ep/web-large/DP353257.jpg'],
+  ['Irises', 'Vincent van Gogh, 1890', 'ep/web-large/DP346474.jpg'],
+  ['View of Toledo', 'El Greco, ca. 1599–1600', 'ep/web-large/DP349564.jpg'],
+  ['The Dance Class', 'Edgar Degas, 1874', 'ep/web-large/DP-20101-001.jpg'],
+];
+let painting = FAMOUS[place.kept().painting] ? place.kept().painting : Math.floor(Math.random() * FAMOUS.length);
+let asked = false;
+
+/** Shows a painting once its picture is here; without one, the start screen does without. */
+function showPainting() {
+  asked = true;
+  place.keep('painting', painting);
+  const [title, by, file] = FAMOUS[painting];
+  const picture = new Image();
+  picture.referrerPolicy = 'no-referrer';
+  picture.addEventListener('load', () => {
+    if (title !== FAMOUS[painting][0]) return; // another was asked for meanwhile
+    const seen = document.querySelector('.seen');
+    const image = seen.querySelector('img');
+    image.referrerPolicy = 'no-referrer';
+    image.src = picture.src;
+    seen.querySelector('b').textContent = title;
+    seen.querySelector('span').textContent = by;
+    seen.hidden = false;
+  });
+  picture.src = MET + file;
+}
+
+/** On screens with room to spare, Downloads ends with paintings to scan. A hidden row loads no pictures. */
+function showTry() {
+  if ($('try').childElementCount || navigator.connection?.saveData) return;
+  $('try').append(
+    ...FAMOUS.map(([title, by, file]) => {
+      const item = document.createElement('li');
+      const image = document.createElement('img');
+      image.loading = 'lazy';
+      image.decoding = 'async';
+      image.referrerPolicy = 'no-referrer';
+      image.alt = '';
+      image.src = MET + file;
+      item.append(image, text('b', title), text('span', by));
+      return item;
+    }),
+  );
+}
+
+const VIEWS = new Set(['download', 'catalogue', 'updates']);
+let artworksAsked = false;
+
+/** After the address changes: marks the open tab, names the page, and loads what the view needs. */
+function showView(moved) {
+  const id = VIEWS.has(location.hash.slice(1)) ? location.hash.slice(1) : '';
+  for (const link of document.querySelectorAll('.board-bar nav a')) {
+    if (id && link.getAttribute('href') === `/#${id}`) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  const title = id && $(`${id}-title`).textContent;
+  document.title = id ? `${title} · ArtLens` : 'ArtLens — point your phone at a painting';
+  if (id === 'catalogue' && !artworksAsked) loadArtworks();
+  if (id === 'download') showTry();
+  if (id === 'updates') void openReleases();
+  if (!id && !asked && !navigator.connection?.saveData) showPainting();
+  if (!moved) return;
+  $('viewer').close();
+  if (id === 'catalogue') place.keep('open', null); // closed by leaving: a refresh must not open it again
+  if (id === 'updates') place.keepFields(); // which changes to show
+  // The filters stay as they are when the artworks are opened again: keep them for this address too.
+  if (id === 'catalogue' && state.all.length) {
+    place.keepFields();
+    place.keep('kind', state.kind);
+    place.keep('artworks', $('grid').childElementCount);
+  }
+  place.back();
+  $('main').focus({ preventScroll: true });
+}
+
+/** The list is over a megabyte, so it is fetched only when somebody opens the artworks. */
+function loadArtworks() {
+  artworksAsked = true;
+  const before = place.kept(); // another view, with a place of its own, may be open when the list arrives
+  load('/data/catalogue.json')
+    .then((artworks) => {
+      state.all = wellKnownFirst(
+        artworks
+          .filter((artwork) => artwork && typeof artwork.title === 'string' && typeof artwork.id === 'string')
+          .map((artwork) => ({ ...artwork, searchText: normalise(`${artwork.title} ${artwork.artist || ''}`) })),
+      );
+      museumOptions();
+      returnToArtworks(before);
+    })
+    .catch(() => {
+      artworksAsked = false; // opening the artworks again tries again
+      $('count').textContent = 'The artworks could not be loaded. Please try again later.';
+    });
+}
+
 let typing;
 function start() {
+  showView(false);
+  window.addEventListener('hashchange', () => showView(true));
+  $('another').addEventListener('click', () => {
+    painting = (painting + 1) % FAMOUS.length;
+    showPainting();
+  });
   $('search').addEventListener('input', () => {
     clearTimeout(typing);
-    typing = setTimeout(filter, 150);
+    typing = setTimeout(() => filter(), 150);
   });
-  $('museum').addEventListener('change', filter);
-  $('prev').addEventListener('click', () => {
-    state.page -= 1;
-    render();
-    $('catalogue').scrollIntoView();
-  });
-  $('next').addEventListener('click', () => {
-    state.page += 1;
-    render();
-    $('catalogue').scrollIntoView();
-  });
+  $('museum').addEventListener('change', () => filter());
   document.querySelector('.filters').addEventListener('submit', (event) => event.preventDefault());
   $('viewer-close').addEventListener('click', () => $('viewer').close());
+  $('viewer-before').addEventListener('click', () => step(-1));
+  $('viewer-after').addEventListener('click', () => step(1));
+  $('viewer').addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft') step(-1);
+    if (event.key === 'ArrowRight') step(1);
+  });
+  $('viewer').addEventListener('close', () => place.keep('open', null));
   $('viewer').addEventListener('click', (event) => {
     if (event.target === $('viewer')) $('viewer').close();
   });
 
-  load('/data/catalogue.json')
-    .then((artworks) => {
-      state.all = artworks
-        .filter((artwork) => artwork && typeof artwork.title === 'string' && typeof artwork.id === 'string')
-        .map((artwork) => ({ ...artwork, searchText: normalise(`${artwork.title} ${artwork.artist || ''}`) }));
-      museumOptions();
-      filter();
-    })
-    .catch(() => {
-      $('count').textContent = 'The artworks could not be loaded. Please try again later.';
-    });
   loadObject('/data/android.json')
     .then(showAndroid)
     .catch(() => {});
-  loadObject('/data/ios.json')
-    .then(showIos)
-    .catch(() => {});
-  load('/data/updates.json')
-    .then(showReleases)
-    .catch(() => $('releases').replaceChildren(text('li', 'Updates could not be loaded.')));
 }
 
 document.addEventListener('DOMContentLoaded', start);

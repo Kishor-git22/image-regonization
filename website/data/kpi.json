@@ -1391,9 +1391,10 @@
  "models": [
   {
    "name": "current",
-   "label": "Current model",
+   "label": "ArtLens Logic",
    "in_use": true,
    "size_bytes": 88429745,
+   "no_model": false,
    "training": {
     "base": "",
     "options": "",
@@ -1444,13 +1445,71 @@
     }
    },
    "against_current": null,
-   "timing": null
+   "timing": {
+    "p50_ms": 77.6,
+    "p95_ms": 1034.5,
+    "mean_ms": 308.7,
+    "photos": 399,
+    "unknown": 49,
+    "quick": 222,
+    "views": {
+     "full": 51.0,
+     "angled": 47.6,
+     "screen": 54.8,
+     "cluttered": 226.6,
+     "partial": 68.8,
+     "oldcam": 107.5,
+     "zoomed": 574.2
+    },
+    "steps": {
+     "decode": 8.0,
+     "embed": 35.5,
+     "fast": 5.3,
+     "fingerprint": 93.1,
+     "phash": 7.2,
+     "words": 93.9,
+     "load": 20.2,
+     "prefilter": 23.2,
+     "verify": 6.5,
+     "crops": 244.2,
+     "light": 348.2,
+     "lowres": 98.4
+    },
+    "average": {
+     "right": 188.1,
+     "other": 928.8,
+     "views": {
+      "full": 180.6,
+      "angled": 186.3,
+      "screen": 199.9,
+      "cluttered": 316.0,
+      "partial": 342.9,
+      "oldcam": 307.2,
+      "zoomed": 628.3
+     },
+     "steps": {
+      "decode": 9.0,
+      "embed": 39.8,
+      "fast": 8.0,
+      "fingerprint": 104.1,
+      "phash": 8.1,
+      "words": 107.7,
+      "load": 24.9,
+      "prefilter": 45.0,
+      "verify": 20.1,
+      "crops": 240.0,
+      "light": 339.1,
+      "lowres": 172.1
+     }
+    }
+   }
   },
   {
    "name": "dinov2-baseline",
    "label": "DINOv2 baseline",
    "in_use": false,
    "size_bytes": 88429745,
+   "no_model": false,
    "training": {
     "base": "dinov2-small",
     "options": "--epochs 2",
@@ -1523,13 +1582,71 @@
     "chance": 1.0,
     "verdict": "same"
    },
-   "timing": null
+   "timing": {
+    "p50_ms": 100.5,
+    "p95_ms": 1053.6,
+    "mean_ms": 306.7,
+    "photos": 399,
+    "unknown": 49,
+    "quick": 207,
+    "views": {
+     "full": 51.4,
+     "angled": 46.9,
+     "screen": 66.7,
+     "cluttered": 249.6,
+     "partial": 83.9,
+     "oldcam": 110.4,
+     "zoomed": 484.4
+    },
+    "steps": {
+     "decode": 8.5,
+     "embed": 35.2,
+     "fast": 5.6,
+     "fingerprint": 90.0,
+     "phash": 6.3,
+     "words": 94.6,
+     "load": 16.9,
+     "prefilter": 17.5,
+     "verify": 5.5,
+     "crops": 220.9,
+     "light": 320.2,
+     "lowres": 103.4
+    },
+    "average": {
+     "right": 183.9,
+     "other": 915.2,
+     "views": {
+      "full": 179.1,
+      "angled": 170.1,
+      "screen": 246.1,
+      "cluttered": 312.8,
+      "partial": 359.6,
+      "oldcam": 305.7,
+      "zoomed": 573.7
+     },
+     "steps": {
+      "decode": 9.2,
+      "embed": 40.1,
+      "fast": 8.9,
+      "fingerprint": 100.7,
+      "phash": 8.1,
+      "words": 104.5,
+      "load": 20.4,
+      "prefilter": 43.1,
+      "verify": 19.0,
+      "crops": 228.4,
+      "light": 341.9,
+      "lowres": 126.9
+     }
+    }
+   }
   },
   {
    "name": "dinov2-strong",
    "label": "DINOv2 strong",
    "in_use": false,
    "size_bytes": 88429745,
+   "no_model": false,
    "training": {
     "base": "dinov2-small",
     "options": "--epochs 6 --layers 6 --views 2 --batch 64 --hard-negatives --amp",
@@ -1630,13 +1747,71 @@
     "chance": 0.062,
     "verdict": "same"
    },
-   "timing": null
+   "timing": {
+    "p50_ms": 180.6,
+    "p95_ms": 894.4,
+    "mean_ms": 287.4,
+    "photos": 399,
+    "unknown": 49,
+    "quick": 180,
+    "views": {
+     "full": 50.7,
+     "angled": 53.2,
+     "screen": 240.8,
+     "cluttered": 209.3,
+     "partial": 73.6,
+     "oldcam": 197.0,
+     "zoomed": 405.2
+    },
+    "steps": {
+     "decode": 7.8,
+     "embed": 35.8,
+     "fast": 5.5,
+     "fingerprint": 84.0,
+     "phash": 6.3,
+     "words": 86.6,
+     "load": 5.6,
+     "prefilter": 5.1,
+     "verify": 5.1,
+     "crops": 190.0,
+     "light": 309.4,
+     "lowres": 95.4
+    },
+    "average": {
+     "right": 183.9,
+     "other": 829.0,
+     "views": {
+      "full": 146.3,
+      "angled": 205.1,
+      "screen": 293.0,
+      "cluttered": 276.4,
+      "partial": 265.5,
+      "oldcam": 334.3,
+      "zoomed": 490.9
+     },
+     "steps": {
+      "decode": 9.1,
+      "embed": 40.8,
+      "fast": 9.4,
+      "fingerprint": 97.2,
+      "phash": 7.4,
+      "words": 91.1,
+      "load": 15.9,
+      "prefilter": 33.0,
+      "verify": 14.3,
+      "crops": 191.9,
+      "light": 280.5,
+      "lowres": 96.5
+     }
+    }
+   }
   },
   {
    "name": "dinov3-strong",
    "label": "DINOv3 strong",
    "in_use": false,
    "size_bytes": 86741092,
+   "no_model": false,
    "training": {
     "base": "dinov3-vits16",
     "options": "--epochs 6 --layers 6 --views 2 --batch 64 --hard-negatives --amp",
@@ -1737,7 +1912,64 @@
     "chance": 1.0,
     "verdict": "same"
    },
-   "timing": null
+   "timing": {
+    "p50_ms": 216.0,
+    "p95_ms": 938.0,
+    "mean_ms": 310.2,
+    "photos": 399,
+    "unknown": 49,
+    "quick": 142,
+    "views": {
+     "full": 39.4,
+     "angled": 51.4,
+     "screen": 213.3,
+     "cluttered": 251.6,
+     "partial": 92.7,
+     "oldcam": 256.0,
+     "zoomed": 391.2
+    },
+    "steps": {
+     "decode": 8.1,
+     "embed": 24.1,
+     "fast": 5.2,
+     "fingerprint": 79.0,
+     "phash": 6.0,
+     "words": 78.0,
+     "load": 2.8,
+     "prefilter": 2.5,
+     "verify": 5.3,
+     "crops": 198.5,
+     "light": 319.6,
+     "lowres": 97.8
+    },
+    "average": {
+     "right": 204.3,
+     "other": 844.5,
+     "views": {
+      "full": 153.0,
+      "angled": 224.7,
+      "screen": 296.1,
+      "cluttered": 330.6,
+      "partial": 360.4,
+      "oldcam": 335.3,
+      "zoomed": 471.3
+     },
+     "steps": {
+      "decode": 10.1,
+      "embed": 29.4,
+      "fast": 9.1,
+      "fingerprint": 95.2,
+      "phash": 7.3,
+      "words": 91.1,
+      "load": 15.4,
+      "prefilter": 30.9,
+      "verify": 15.4,
+      "crops": 193.2,
+      "light": 302.6,
+      "lowres": 101.6
+     }
+    }
+   }
   }
  ]
 }

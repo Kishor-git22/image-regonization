@@ -2,48 +2,88 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex, nofollow" />
     <title>ArtLens team dashboard</title>
-    <meta name="theme-color" content="#16130f" />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/icon-small.png" />
     <link rel="stylesheet" href="/style.css" />
     <script src="/errors.js" defer></script>
+    <script src="/place.js" defer></script>
     <script src="/team.js" defer></script>
   </head>
-  <body>
+  <body class="board">
     <a class="skip" href="#team">Skip to the team dashboard</a>
-    <header class="hero">
-      <div class="wrap">
-        <p class="eyebrow"><a href="/">ArtLens</a> · <a href="/dashboard">Public dashboard</a></p>
-        <h1>Team dashboard</h1>
-        <p class="lead">Scan logs, API calls and installs. For team members only.</p>
+    <header class="board-bar">
+      <div class="board-wrap">
+        <a class="brand" href="/"><img src="/icon-small.png" alt="" width="30" height="30" />ArtLens</a>
+        <button class="menu-button" type="button" popovertarget="menu"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>Menu</button>
+        <nav id="menu" popover aria-label="Main">
+          <a href="/#download">Downloads</a>
+          <a href="/#catalogue">Artworks</a>
+          <a href="/dashboard">Dashboards</a>
+          <a href="/models">Models</a>
+          <a href="/#updates">Releases</a>
+          <a href="https://artlens.betteruptime.com/" rel="noopener noreferrer">App status</a>
+        </nav>
+        <a class="github" href="https://github.com/Kishor-git22/image-regonization" target="_blank" rel="noopener noreferrer" aria-label="ArtLens on GitHub (opens in a new tab)" title="ArtLens on GitHub">
+          <svg viewBox="0 0 16 16" width="26" height="26" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8" /></svg>
+        </a>
       </div>
     </header>
 
-    <main id="team" class="wrap section">
+    <main id="team" tabindex="-1" class="board-wrap">
+      <div class="intro">
+        <div>
+          <h1>Team dashboard</h1>
+          <p>Scan logs, API calls and installs. For team members only.</p>
+        </div>
+      </div>
       <p id="team-status" role="status" class="count"></p>
       <p id="team-error" role="alert" class="count"></p>
 
       <form id="sign-in" class="chart-card" autocomplete="off">
-        <h2 id="sign-in-title" tabindex="-1">Sign in</h2>
-        <p class="hint">Paste your team key. It is kept only in this browser tab and is cleared when you sign out or close the tab.</p>
-        <label for="team-key">Team key</label>
-        <input id="team-key" name="team-key" type="password" required maxlength="256" spellcheck="false" />
-        <button type="submit">Sign in</button>
+        <div>
+          <h2 id="sign-in-title" tabindex="-1">Sign in</h2>
+          <p class="hint">Paste your team key. It is kept only in this browser tab and is cleared when you sign out or close the tab.</p>
+          <label for="team-key">Team key</label>
+          <input id="team-key" name="team-key" type="password" required maxlength="256" spellcheck="false" />
+          <button type="submit">Sign in</button>
+        </div>
+        <div class="inside">
+          <h2>What is inside</h2>
+          <ul>
+            <li>
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4" /></svg>
+              <b>API calls</b>
+              <span>How many, how fast, and what failed.</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M8 3h8v18H8zM11 18h2" /></svg>
+              <b>Installs</b>
+              <span>Phones in use today, this week and new this month.</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" /></svg>
+              <b>Scan log</b>
+              <span>Every scan with its result and time, ready to export.</span>
+            </li>
+          </ul>
+        </div>
       </form>
 
       <div id="signed-in" hidden>
         <p class="team-actions">
-          <a class="button secondary" href="/team-api">API docs (Swagger)</a>
-          <button id="sign-out" type="button">Sign out</button>
+          <a class="button quiet" href="/team-api">API docs (Swagger)</a>
+          <button id="sign-out" class="quiet" type="button">Sign out</button>
         </p>
 
         <section class="chart-card" aria-labelledby="calls-title">
           <h2 id="calls-title" tabindex="-1">API calls</h2>
-          <fieldset class="range">
+          <fieldset class="range pick">
             <legend>Window</legend>
-            <label><input type="radio" name="window" value="24h" checked /> 24 hours</label>
-            <label><input type="radio" name="window" value="7d" /> 7 days</label>
+            <label><input type="radio" name="window" data-keep value="24h" checked /> 24 hours</label>
+            <label><input type="radio" name="window" data-keep value="7d" /> 7 days</label>
           </fieldset>
           <div class="table-wrap">
             <table id="calls">
@@ -64,10 +104,10 @@
         <section class="chart-card" aria-labelledby="scans-title">
           <h2 id="scans-title">Scan log</h2>
           <form id="scan-filters" class="filters-row">
-            <label>From <input type="date" name="since" /></label>
-            <label>To <input type="date" name="until" /></label>
+            <label>From <input type="date" data-keep name="since" /></label>
+            <label>To <input type="date" data-keep name="until" /></label>
             <label>Result
-              <select name="result">
+              <select data-keep name="result">
                 <option value="">Any</option>
                 <option value="match">Match</option>
                 <option value="candidates">Candidates</option>
@@ -75,10 +115,10 @@
                 <option value="error">Error</option>
               </select>
             </label>
-            <label>App version <input name="app" maxlength="20" pattern="[0-9A-Za-z.+\-]{1,20}" /></label>
-            <label>Rows <input type="number" name="limit" min="1" max="500" value="100" /></label>
+            <label>App version <input data-keep name="app" maxlength="20" pattern="[0-9A-Za-z.+\-]{1,20}" /></label>
+            <label>Rows <input type="number" data-keep name="limit" min="1" max="500" value="100" /></label>
             <button type="submit">Show</button>
-            <button type="button" id="export" class="secondary">Export CSV</button>
+            <button type="button" id="export" class="quiet">Export CSV</button>
           </form>
           <div class="table-wrap">
             <table id="scans">

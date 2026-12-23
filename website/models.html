@@ -2,54 +2,58 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>ArtLens models compared: accuracy, speed and training</title>
     <meta name="description" content="How the ArtLens recognition models we are testing compare with the one in use." />
-    <meta name="theme-color" content="#111217" />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/icon-small.png" />
     <link rel="stylesheet" href="/style.css" />
     <script src="/errors.js" defer></script>
+    <script src="/place.js" defer></script>
+    <script src="/info.js" defer></script>
     <script src="/charts.js" defer></script>
+    <script src="/averages.js" defer></script>
     <script src="/models.js" defer></script>
   </head>
   <body class="board">
     <a class="skip" href="#models">Skip to the comparison</a>
     <header class="board-bar">
-      <p><a href="/">ArtLens</a></p>
-      <h1>Models compared</h1>
-      <nav aria-label="Dashboards"><a href="/dashboard">Overview</a> <a href="/models" aria-current="page">Models</a> <a href="https://artlens.betteruptime.com/" rel="noopener noreferrer">App status</a></nav>
-      <p id="models-status" role="status" class="count">Loading…</p>
+      <div class="board-wrap">
+        <a class="brand" href="/"><img src="/icon-small.png" alt="" width="30" height="30" />ArtLens</a>
+        <button class="menu-button" type="button" popovertarget="menu"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>Menu</button>
+        <nav id="menu" popover aria-label="Main">
+          <a href="/#download">Downloads</a>
+          <a href="/#catalogue">Artworks</a>
+          <a href="/dashboard">Dashboards</a>
+          <a href="/models" aria-current="page">Models</a>
+          <a href="/#updates">Releases</a>
+          <a href="https://artlens.betteruptime.com/" rel="noopener noreferrer">App status</a>
+        </nav>
+        <a class="github" href="https://github.com/Kishor-git22/image-regonization" target="_blank" rel="noopener noreferrer" aria-label="ArtLens on GitHub (opens in a new tab)" title="ArtLens on GitHub">
+          <svg viewBox="0 0 16 16" width="26" height="26" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8" /></svg>
+        </a>
+      </div>
     </header>
 
-    <main id="models">
-      <div class="tiles" id="model-tiles"></div>
+    <main class="board-wrap" id="models" tabindex="-1">
+      <div class="intro">
+        <div>
+          <h1>Models compared</h1>
+          <p>The model in use next to the ones we are testing: accuracy, speed and training.</p>
+        </div>
+        <p id="models-status" role="status" class="count">Loading…</p>
+      </div>
 
-      <h2 class="row-title">Training</h2>
-      <p class="hint">One point per training round (iteration). Compare the loss only between models with the same settings.</p>
-      <div class="controls">
-        <fieldset class="range">
-          <legend>Graph by</legend>
-          <label><input type="radio" name="axis" value="date" /> Date</label>
-          <label><input type="radio" name="axis" value="iteration" checked /> Iteration</label>
-        </fieldset>
-      </div>
-      <div class="panels">
-        <section class="chart-card" aria-labelledby="loss-title">
-          <h3 id="loss-title">Training error (loss), lower is better</h3>
-          <div id="loss-chart"></div>
-        </section>
-        <section class="chart-card" aria-labelledby="round-title">
-          <h3 id="round-title">Minutes per round</h3>
-          <div id="round-chart"></div>
-        </section>
-      </div>
-      <section class="chart-card" aria-label="Training settings"><div id="training"></div></section>
+      <p id="answer" class="answer" hidden></p>
 
       <h2 class="row-title">Results</h2>
-      <p class="hint">Every model gets the same generated test photos. Most of the artworks were also in the training set, as catalogue images; "Never trained on" counts the ones kept out of it, but there are too few to show small differences. "Recognised" means the right artwork, as a firm match or offered as "is it this one?". A difference counts as clear only when luck alone would explain it less than 1 time in 20.</p>
+      <p class="hint">Every one gets the same generated test photos. "Recognised" means the right artwork, as a firm match or offered as "is it this one?".</p>
+      <div class="tiles four" id="model-tiles"></div>
       <section class="chart-card" aria-label="Results per model"><div id="summary"></div></section>
+      <p class="note">Most of the artworks were also in the training set, as catalogue images. "Never trained on" counts the ones kept out of it, but there are too few to show small differences. A difference counts as clear only when luck alone would explain it less than 1 time in 20.</p>
       <div class="panels">
         <section class="chart-card" aria-labelledby="missed-title">
-          <h3 id="missed-title">Photos missed, by photo type (lower is better)</h3>
+          <h3 id="missed-title">Photos missed, by photo type</h3>
           <div id="missed-chart"></div>
         </section>
         <section class="chart-card" aria-labelledby="views-title">
@@ -58,13 +62,68 @@
         </section>
       </div>
 
-      <h2 class="row-title">Scan time</h2>
-      <p class="hint">Median time per scan in seconds, and per step in milliseconds, with every model timed in one session on the same machine.</p>
-      <section class="chart-card" aria-label="Scan time"><div id="times"></div></section>
-    </main>
+      <h2 class="row-title" id="average">Average recognition time</h2>
+      <p class="hint">How many seconds one scan takes on average with each model, then for each type of photo and each step. Lower is better. The models took turns on one test computer, so compare them only with each other.</p>
+      <p class="hint" id="avg-none" hidden>Not measured yet. The models have to take turns on the same photos and machine to be fair.</p>
+      <div id="avg-panels" hidden>
+        <p class="hint" id="avg-photos"></p>
+        <div class="tiles four" id="avg-tiles"></div>
+        <div class="panels">
+          <section class="chart-card" aria-labelledby="avg-views-title">
+            <h3 id="avg-views-title">Average time, by photo type</h3>
+            <div id="avg-views-chart"></div>
+          </section>
+          <section class="chart-card" aria-labelledby="avg-steps-title">
+            <h3 id="avg-steps-title">Average time of the main steps</h3>
+            <div id="avg-steps-chart"></div>
+          </section>
+        </div>
+        <details class="chart-card more">
+          <summary>All average times, by photo type and step</summary>
+          <div id="avg-table"></div>
+        </details>
+      </div>
 
-    <footer class="footer">
-      <p><a href="/dashboard">Back to the dashboard</a>. These figures change when a model is trained or tested again, not live.</p>
-    </footer>
+      <h2 class="row-title">Median scan time</h2>
+      <p class="hint">Lower is better. The models took turns on the same photos on one computer, so compare them only with each other, not with a phone or the server.</p>
+      <div id="time-panels" hidden>
+        <p class="note">Median: half the scans were faster, half slower. It depends mostly on how many photos the quick check can answer, and that check is tuned for ArtLens Logic, so a new model can show a higher median before the check is tuned for it. Compare the average too.</p>
+        <div class="panels">
+        <section class="chart-card" aria-labelledby="time-views-title">
+          <h3 id="time-views-title">Scan time, by photo type</h3>
+          <div id="time-views-chart"></div>
+        </section>
+        <section class="chart-card" aria-labelledby="time-steps-title">
+          <h3 id="time-steps-title">Time of the main steps</h3>
+          <div id="time-steps-chart"></div>
+        </section>
+        </div>
+      </div>
+      <details class="chart-card more" id="times-more">
+        <summary>All scan times, by photo type and step</summary>
+        <div id="times"></div>
+      </details>
+
+      <h2 class="row-title">Training</h2>
+      <p class="hint">One point per training round (iteration). Compare the loss only between models with the same settings.</p>
+      <div class="controls">
+        <fieldset class="range pick">
+          <legend>Graph by</legend>
+          <label><input type="radio" name="axis" data-keep value="iteration" checked /> Iteration</label>
+          <label><input type="radio" name="axis" data-keep value="date" /> Date</label>
+        </fieldset>
+      </div>
+      <div class="panels">
+        <section class="chart-card" aria-labelledby="loss-title">
+          <h3 id="loss-title">Training error (loss)</h3>
+          <div id="loss-chart"></div>
+        </section>
+        <section class="chart-card" aria-labelledby="round-title">
+          <h3 id="round-title">Minutes per round</h3>
+          <div id="round-chart"></div>
+        </section>
+      </div>
+      <section class="chart-card" aria-label="Training settings"><div id="training"></div></section>
+    </main>
   </body>
 </html>

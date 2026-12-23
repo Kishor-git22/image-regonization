@@ -55,17 +55,28 @@ function onWidth(box, draw) {
   watched.set(box, observer);
 }
 
-function table(caption, head, rows) {
+/** Names both axes, with an arrow the way each one grows. */
+function nameAxes(svg, width, height, up, across) {
+  svg.append(el('text', { x: 4, y: 12, class: 'axis-name' }, `↑ ${up}`));
+  svg.append(el('text', { x: width - 8, y: height - 6, 'text-anchor': 'end', class: 'axis-name' }, `${across} →`));
+}
+
+/** `explained`: columns and rows with a meaning in info.js get their "i". */
+function table(caption, head, rows, { explained = true } = {}) {
   const wrap = html('div', undefined, 'table-wrap');
   // Wide tables scroll sideways on a phone, so the keyboard must be able to reach them.
   wrap.tabIndex = 0;
   wrap.setAttribute('role', 'region');
   wrap.setAttribute('aria-label', caption);
+  // A column of figures lines up on the right, so its digits can be compared.
+  const figures = head.map((_, i) => i > 0 && rows.length > 0 && rows.every((row) => /^[–\d]/.test(row[i])));
   const node = html('table');
   const top = html('tr');
-  for (const text of head) {
-    const cell = html('th', text);
+  for (const [i, text] of head.entries()) {
+    const cell = html('th', text, figures[i] ? 'num' : '');
     cell.scope = 'col';
+    if (explained) explain(cell, text);
+    if (cell.children.length) cell.setAttribute('aria-label', text); // not the whole meaning on every cell
     top.append(cell);
   }
   const thead = html('thead');
@@ -76,11 +87,15 @@ function table(caption, head, rows) {
     const name = html('th');
     name.scope = 'row';
     name.append(first instanceof Node ? first : document.createTextNode(first));
-    row.append(name, ...rest.map((text) => html('td', text)));
+    if (explained) explain(name, name.textContent);
+    if (name.querySelector('.info')) name.setAttribute('aria-label', name.textContent);
+    row.append(name, ...rest.map((text, i) => html('td', text, figures[i + 1] ? 'num' : '')));
     body.append(row);
   }
   node.append(thead, body);
   wrap.append(node);
+  // Says so when there is more to the side; a frame later, because saying it makes the watched box taller.
+  new ResizeObserver(() => requestAnimationFrame(() => wrap.classList.toggle('more-aside', wrap.scrollWidth > wrap.clientWidth + 1))).observe(wrap);
   return wrap;
 }
 
@@ -93,19 +108,25 @@ function valueLegend(label, series, format) {
       const values = s.points.map((p) => p.value);
       return [html('span', s.name, `key c${s.color}`), format(values.at(-1)), format(Math.min(...values)), format(Math.max(...values))];
     }),
+    { explained: false }, // the graph's own "i" says what its lines are
   );
 }
 
 /**
  * A line graph. `series`: [{ name, color: 1-8, points: [{ t, n, value, note }] }], where t is the moment
  * and n the iteration. `axis` is 'date' or 'iteration'. `ceiling` caps the scale (1 for a share);
- * `whole` keeps the scale to whole numbers.
+ * `whole` keeps the scale to whole numbers. `up` names the vertical axis. `about`, for a graph that needs explaining: { what, up, point }, its meaning, its scale and one point.
  */
-function lineGraph(box, { label, series, format, axis = 'date', releases = [], ceiling = Infinity, whole = false, word = 'Iteration' }) {
+const ACROSS_NAMES = { Iteration: 'Iteration (test number)', Day: 'Day number', Round: 'Training round' };
+const ACROSS = { Iteration: 'tests in order. #1 is the first.', Round: 'training rounds in order. #1 is the first.' };
+function lineGraph(box, { label, series, format, axis = 'date', releases = [], ceiling = Infinity, whole = false, word = 'Iteration', up: upName, about }) {
   const lines = series.filter((s) => s.points.length);
   const plot = html('div', undefined, 'plot');
   watched.get(box.firstElementChild)?.disconnect();
   box.replaceChildren(plot);
+  const across = `Across: ${axis === 'date' ? 'the date, with times in UTC.' : ACROSS[word]}`;
+  const up = about && `Up: ${about.up}`;
+  if (about) explainPanel(box, [about.what, up, across, `Each point: ${about.point}.`, ...(axis === 'date' && releases.length ? ['Dashed lines: releases.'] : [])].join('\n'));
   if (!lines.length) {
     plot.append(html('p', 'No figures in this time range.', 'hint'));
     return;
@@ -126,8 +147,8 @@ function lineGraph(box, { label, series, format, axis = 'date', releases = [], c
   spoken.setAttribute('aria-live', 'polite');
 
   onWidth(plot, (width) => {
-    const height = 240;
-    const pad = { left: 62, right: 14, top: 12, bottom: 26 };
+    const height = 272;
+    const pad = { left: 62, right: 14, top: 26, bottom: 44 };
     const x = (spot) => (hi === lo ? (pad.left + width - pad.right) / 2 : pad.left + 6 + ((spot - lo) / (hi - lo)) * (width - pad.left - pad.right - 12));
     const y = (v) => height - pad.bottom - (v / top) * (height - pad.top - pad.bottom);
     const svg = el('svg', { viewBox: `0 0 ${width} ${height}`, width, height, role: 'group', 'aria-roledescription': 'graph', tabindex: 0, 'aria-label': `${label}. ${summary}. Use the left and right arrow keys to read each point.`, class: 'graph' });
@@ -135,6 +156,8 @@ function lineGraph(box, { label, series, format, axis = 'date', releases = [], c
       svg.append(el('line', { x1: pad.left, x2: width - pad.right, y1: y(v), y2: y(v), class: 'grid' }));
       svg.append(el('text', { x: pad.left - 8, y: y(v) + 4, 'text-anchor': 'end', class: 'axis' }, format(v)));
     }
+
+    nameAxes(svg, width, height, upName, axis === 'date' ? 'Date' : ACROSS_NAMES[word]);
 
     const room = Math.max(1, Math.floor((width - pad.left - pad.right) / 80));
     let ticks;
@@ -151,7 +174,7 @@ function lineGraph(box, { label, series, format, axis = 'date', releases = [], c
     }
     for (const [spot, name] of ticks) {
       svg.append(el('line', { x1: x(spot), x2: x(spot), y1: pad.top, y2: height - pad.bottom, class: 'grid' }));
-      svg.append(el('text', { x: x(spot), y: height - 8, 'text-anchor': x(spot) > width - 40 ? 'end' : 'middle', class: 'axis' }, name));
+      svg.append(el('text', { x: x(spot), y: height - pad.bottom + 18, 'text-anchor': x(spot) > width - 40 ? 'end' : 'middle', class: 'axis' }, name));
     }
 
     if (axis === 'date') {
@@ -174,6 +197,11 @@ function lineGraph(box, { label, series, format, axis = 'date', releases = [], c
       }
       svg.append(el('polyline', { points: path.join(' '), class: `line c${s.color}` }));
       for (const p of s.points) svg.append(el('circle', { cx: x(at(p)), cy: y(p.value), r: s.points.length > 60 ? 2 : 3, class: `dot c${s.color}` }));
+    }
+
+    if (about) {
+      svg.append(el('rect', { x: 0, y: 0, width: pad.left - 4, height: height - pad.bottom, class: 'hit', 'data-tell': up }));
+      svg.append(el('rect', { x: pad.left, y: height - pad.bottom + 4, width: width - pad.left, height: pad.bottom - 4, class: 'hit', 'data-tell': across }));
     }
 
     const cross = el('line', { y1: pad.top, y2: height - pad.bottom, class: 'cross', visibility: 'hidden' });
@@ -203,6 +231,7 @@ function lineGraph(box, { label, series, format, axis = 'date', releases = [], c
       cross.setAttribute('visibility', 'hidden');
     };
     const nearest = (event) => {
+      if (event.target.matches('[data-tell]')) return hide(); // on an axis, which has its own explanation
       const px = event.clientX - svg.getBoundingClientRect().left;
       let best = 0;
       spots.forEach((spot, i) => {
@@ -228,10 +257,13 @@ function lineGraph(box, { label, series, format, axis = 'date', releases = [], c
 }
 
 /** A stat panel: a big number, a note, and a small trend line behind it. */
-function stat(label, value, note, { trend = [], tone = '' } = {}) {
+function stat(label, value, note, { trend = [], tone = '', about = MEANS.get(label), color, badge = false } = {}) {
   const box = html('div', undefined, `tile ${tone}`.trim());
-  box.append(html('p', label, 'tile-label'), html('p', value, 'tile-value'));
-  if (note) box.append(html('p', note, 'hint'));
+  const name = html('p', undefined, 'tile-label');
+  name.append(color ? html('span', label, `key c${color}`) : document.createTextNode(label));
+  if (about) explain(name, label, trend.length > 1 ? `${about} The small line shows how it changed over time.` : about);
+  box.append(name, html('p', value, 'tile-value'));
+  if (note) box.append(html('p', note, badge ? 'badge' : 'hint'));
   if (trend.length > 1) {
     const [lo, hi] = [Math.min(...trend), Math.max(...trend)];
     const points = trend.map((v, i) => `${(i / (trend.length - 1)) * 100},${27 - ((v - lo) / (hi - lo || 1)) * 24}`);

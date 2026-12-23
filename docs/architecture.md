@@ -2,14 +2,17 @@
 
 ## System
 
-```
- Phone app (Expo, next) ──HTTPS──► FastAPI :8000 ──► artlens_ai (same process)
-                                        ├─► Qdrant :6333    vectors and visual words
-                                        ├─► PostgreSQL :5433 artworks, artists
-                                        ├─► Valkey :6380    pHash buckets, rate limits
-                                        └─► data/           images, keypoints, vocabulary
- Ingest and indexing are commands, not services.
-```
+![Diagram: the phone app and the website call the API, where recognition runs. The API uses Qdrant, PostgreSQL, Valkey and the data folder, which the ingest and indexing commands fill with museum images.](diagrams/system.svg)
+
+| Part | Port | Holds |
+|---|---|---|
+| FastAPI | 8000 | the API, with `artlens_ai` in the same process |
+| Qdrant | 6333 | vectors and visual words |
+| PostgreSQL | 5433 | artworks, artists |
+| Valkey | 6380 | pHash buckets, rate limits |
+| `data/` | – | images, keypoints, vocabulary, the ArtLens-1 model |
+
+Ingest and indexing are commands, not services. The diagrams are drawn in `docs/diagrams/*.html`; the `.svg` files are exported from them.
 
 One repository and one backend process. `backend/` (the API) imports `ai/` (recognition) directly, as two packages in one uv workspace. Docker runs only the data services; Python runs natively so it can use the Mac's GPU.
 
@@ -25,7 +28,7 @@ Museum data file (Met CSV, AIC bulk file)
 
 ## Scan
 
-See [ai/README.md](../ai/README.md#how-a-scan-is-decided): pHash fast path, visual-words shortlist, SIFT + RANSAC proof, then `match`, `candidates` or `no_match`.
+See [ai/README.md](../ai/README.md#how-a-scan-is-decided): ArtLens-1 and pHash fast paths, a shortlist from visual words and ArtLens-1, SIFT + RANSAC proof, then `match`, `candidates` or `no_match`.
 
 ## Data model
 
@@ -64,12 +67,12 @@ Only works the museum itself marks as public domain are stored; both museums als
 | Layer | Used |
 |---|---|
 | API | Python 3.12, uv, FastAPI, Uvicorn, Pydantic |
-| Recognition | OpenCV (SIFT, RANSAC), NumPy, our own visual-word vocabulary |
+| Recognition | OpenCV (SIFT, RANSAC), NumPy, our own visual-word vocabulary, ArtLens-1 (fine-tuned DINOv2-small, run with ONNX Runtime) |
 | Data | Qdrant 1.20, PostgreSQL 16, Valkey 8 |
-| Runtime | Docker Compose (Colima), on macOS |
+| App and website | Expo with vision-camera; plain HTML, CSS and JavaScript on Vercel |
+| Runtime | Docker Compose; the public API on an InstaBox server, development on macOS (Colima) |
 | Quality | ruff, pytest, pytest-cov, bandit, pip-audit, Semgrep, Gitleaks, pre-commit |
 | CI/CD | GitHub Actions, release-please, Dependabot |
-| Planned | Expo app with vision-camera; ArtLens-1, our own model in PyTorch |
 
 Everything is free and open source. No paid hosting, database, AI API or store account.
 

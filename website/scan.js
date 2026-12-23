@@ -360,8 +360,18 @@ async function showArtwork(artwork, artist, extra, apiKey, { save = true } = {})
   await showPicture(apiKey, artwork);
 }
 
+/** One of the close matches, picked by the reader. Only a match is a recent scan: browsing the choices is not. */
+async function showPicked(candidate, apiKey) {
+  clear();
+  say('Found it.');
+  $('back').hidden = false;
+  place.keep('picked', choices.indexOf(candidate));
+  await showArtwork(candidate, candidate.artist, {}, apiKey, { save: false });
+}
+
 function showChoices(apiKey) {
   clear();
+  place.keep('picked', null);
   say('Is it one of these?');
   $('result-title').textContent = 'Close matches';
   $('result-pick').hidden = false;
@@ -372,13 +382,7 @@ function showChoices(apiKey) {
       button.type = 'button';
       button.className = 'choice';
       button.append(text('b', candidate.title), text('span', ` · ${describe(candidate, candidate.artist)}`));
-      button.addEventListener('click', async () => {
-        clear();
-        say('Found it.');
-        $('back').hidden = false;
-        // Only a match is a recent scan: browsing the choices is not.
-        await showArtwork(candidate, candidate.artist, {}, apiKey, { save: false });
-      });
+      button.addEventListener('click', () => showPicked(candidate, apiKey));
       item.append(button);
       return item;
     }),
@@ -386,19 +390,26 @@ function showChoices(apiKey) {
   $('tips').hidden = false;
 }
 
-async function show(answer, apiKey) {
+let answered = null; // the answer on the result screen
+
+/** Shows an answer on the result screen; `again` when it is one from before a refresh. */
+async function show(answer, apiKey, { again = false } = {}) {
   clear();
-  go('result');
+  go('result', { push: !again });
+  answered = answer;
+  if (!again) place.keep('answer', answer);
   if (answer.status === 'match' && answer.artwork && typeof answer.artwork.title === 'string') {
     say('Found it.');
-    await showArtwork(answer.artwork, answer.artist, answer, apiKey);
+    await showArtwork(answer.artwork, answer.artist, answer, apiKey, { save: !again });
     return;
   }
   choices = Array.isArray(answer.candidates)
     ? answer.candidates.filter((candidate) => candidate && typeof candidate.title === 'string')
     : [];
   if (answer.status === 'candidates' && choices.length) {
-    showChoices(apiKey);
+    const picked = again && choices[place.kept().picked];
+    if (picked) await showPicked(picked, apiKey);
+    else showChoices(apiKey);
     return;
   }
   say('No match.');
@@ -527,6 +538,24 @@ function go(name, { push = true } = {}) {
   }
 }
 
+/** The screen this address was left on, with what was on it: after a refresh, or with Back and Forward. */
+async function reopen() {
+  const { screen } = history.state || {};
+  const { answer, gallery } = place.kept();
+  if (screen === 'result' && isRecord(answer)) {
+    if (answer === answered || JSON.stringify(answer) === JSON.stringify(answered)) go('result', { push: false });
+    else await show(answer, readOptional(KEY), { again: true });
+  } else if (screen === 'galleries') {
+    if ($('gallery-list').childElementCount) go('galleries', { push: false });
+    else await openGalleries({ push: false });
+  } else if (screen === 'gallery' && isRecord(gallery)) {
+    await openGallery(gallery, { push: false });
+  } else {
+    go(screen === 'settings' ? screen : 'camera', { push: false });
+  }
+  place.back();
+}
+
 /** Back to the screen before, or to the camera when this one was opened first. */
 function goBack() {
   if (history.state && history.state.screen && history.state.screen !== 'camera') history.back();
@@ -639,8 +668,8 @@ function drawMap(galleries) {
 
 let galleriesLoading = null;
 
-async function openGalleries() {
-  go('galleries');
+async function openGalleries({ push = true } = {}) {
+  go('galleries', { push });
   if (galleriesLoading) return galleriesLoading;
   $('galleries-state').textContent = 'Loading galleries…';
   galleriesLoading = (async () => {
@@ -702,9 +731,10 @@ function eventStatus(event, today) {
 
 let galleryShown = 0;
 
-async function openGallery(gallery) {
+async function openGallery(gallery, { push = true } = {}) {
   const mine = (galleryShown += 1);
-  go('gallery');
+  go('gallery', { push });
+  if (push) place.keep('gallery', { id: gallery.id, name: gallery.name, city: gallery.city });
   $('gallery-city').textContent = gallery.city;
   $('gallery-name').textContent = gallery.name;
   $('gallery-state').textContent = 'Loading events…';
@@ -745,6 +775,11 @@ async function openGallery(gallery) {
   }
 }
 
+/** Only iPhones and iPads add to the Home Screen from Safari's Share button. An iPad calls itself a Mac, with a touch screen. */
+function onAppleTouch() {
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+}
+
 /** Home Screen apps open full screen; in Safari, suggest adding it once. */
 function standalone() {
   return navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
@@ -768,16 +803,18 @@ async function start() {
     writeOptional(HISTORY, null);
     showHistory();
   });
-  $('open-galleries').addEventListener('click', openGalleries);
+  $('open-galleries').addEventListener('click', () => openGalleries());
   $('open-settings').addEventListener('click', () => go('settings'));
   for (const button of document.querySelectorAll('[data-back]')) button.addEventListener('click', goBack);
-  window.addEventListener('popstate', (event) => go((event.state && event.state.screen) || 'camera', { push: false }));
-  if (!standalone() && readOptional(INSTALL_HINT) !== 'closed') $('install').hidden = false;
+  window.addEventListener('popstate', reopen);
+  if (onAppleTouch() && !standalone() && readOptional(INSTALL_HINT) !== 'closed') $('install').hidden = false;
   $('install-close').addEventListener('click', () => {
     $('install').hidden = true;
     writeOptional(INSTALL_HINT, 'closed');
   });
-  history.replaceState({ screen: 'camera' }, '', '');
+  // After a refresh, the screen that was open; its content follows once this browser has its key.
+  if (!history.state || !SCREENS.includes(history.state.screen)) history.replaceState({ ...history.state, screen: 'camera' }, '', '');
+  go(history.state.screen, { push: false });
   window.addEventListener('resize', placeFrame);
   window.addEventListener('online', onOnline);
   document.addEventListener('visibilitychange', onVisibility);
@@ -793,6 +830,11 @@ async function start() {
   } finally {
     // Usable once sign-up is done; after a failed sign-up a photo tries again.
     setBusy(false);
+  }
+  if (current !== 'camera') {
+    wantCamera = Boolean(navigator.mediaDevices); // it starts when the reader goes back to it, not behind this screen
+    await reopen();
+    return;
   }
   if ((await startCamera()) && ready) say(READY_CAMERA);
 }

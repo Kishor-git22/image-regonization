@@ -1,69 +1,69 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-label="Photos missed by each model. Current model: 89; DINOv2 baseline: 89; DINOv2 strong: 84; DINOv3 strong: 90" font-family="sans-serif" font-size="12">
-<rect width="720" height="300" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 316" role="img" aria-label="Photos missed by each model. ArtLens Logic: 89; DINOv2 baseline: 89; DINOv2 strong: 84; DINOv3 strong: 90" font-family="sans-serif" font-size="12">
+<rect width="720" height="316" fill="#ffffff"/>
 <text x="44" y="20" font-size="14" fill="#111">Photos missed, by photo type (lower is better)</text>
-<line x1="44" x2="708" y1="266.0" y2="266.0" stroke="#e5e5e5"/>
-<text x="38" y="270.0" text-anchor="end" fill="#555">0</text>
-<line x1="44" x2="708" y1="215.0" y2="215.0" stroke="#e5e5e5"/>
-<text x="38" y="219.0" text-anchor="end" fill="#555">15</text>
-<line x1="44" x2="708" y1="164.0" y2="164.0" stroke="#e5e5e5"/>
-<text x="38" y="168.0" text-anchor="end" fill="#555">30</text>
-<line x1="44" x2="708" y1="113.0" y2="113.0" stroke="#e5e5e5"/>
-<text x="38" y="117.0" text-anchor="end" fill="#555">45</text>
-<line x1="44" x2="708" y1="62.0" y2="62.0" stroke="#e5e5e5"/>
-<text x="38" y="66.0" text-anchor="end" fill="#555">60</text>
-<text x="64.4" y="262.0" text-anchor="middle" font-size="10" fill="#333">0</text>
-<text x="82.4" y="262.0" text-anchor="middle" font-size="10" fill="#333">0</text>
-<text x="100.4" y="262.0" text-anchor="middle" font-size="10" fill="#333">0</text>
-<text x="118.4" y="262.0" text-anchor="middle" font-size="10" fill="#333">0</text>
-<text x="91.4" y="284" text-anchor="middle" fill="#555">Full</text>
-<path d="M151.3,266.0V266.0q0,-3.4 3.4,-3.4h9.2q3.4,0 3.4,3.4V266.0z" fill="#8a4b16"/>
-<text x="159.3" y="258.6" text-anchor="middle" font-size="10" fill="#333">1</text>
-<path d="M169.3,266.0V266.0q0,-3.4 3.4,-3.4h9.2q3.4,0 3.4,3.4V266.0z" fill="#2a78d6"/>
-<text x="177.3" y="258.6" text-anchor="middle" font-size="10" fill="#333">1</text>
-<path d="M187.3,266.0V266.0q0,-3.4 3.4,-3.4h9.2q3.4,0 3.4,3.4V266.0z" fill="#0f8f62"/>
-<text x="195.3" y="258.6" text-anchor="middle" font-size="10" fill="#333">1</text>
-<path d="M205.3,266.0V266.0q0,-3.4 3.4,-3.4h9.2q3.4,0 3.4,3.4V266.0z" fill="#7c3aed"/>
-<text x="213.3" y="258.6" text-anchor="middle" font-size="10" fill="#333">1</text>
-<text x="186.3" y="284" text-anchor="middle" fill="#555">Angled</text>
-<text x="254.1" y="262.0" text-anchor="middle" font-size="10" fill="#333">0</text>
-<text x="272.1" y="262.0" text-anchor="middle" font-size="10" fill="#333">0</text>
-<text x="290.1" y="262.0" text-anchor="middle" font-size="10" fill="#333">0</text>
-<text x="308.1" y="262.0" text-anchor="middle" font-size="10" fill="#333">0</text>
-<text x="281.1" y="284" text-anchor="middle" fill="#555">Screen</text>
-<text x="349.0" y="262.0" text-anchor="middle" font-size="10" fill="#333">0</text>
-<text x="367.0" y="262.0" text-anchor="middle" font-size="10" fill="#333">0</text>
-<text x="385.0" y="262.0" text-anchor="middle" font-size="10" fill="#333">0</text>
-<text x="403.0" y="262.0" text-anchor="middle" font-size="10" fill="#333">0</text>
-<text x="376.0" y="284" text-anchor="middle" fill="#555">Cluttered</text>
-<path d="M435.9,266.0V222.4q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V266.0z" fill="#8a4b16"/>
-<text x="443.9" y="214.4" text-anchor="middle" font-size="10" fill="#333">14</text>
-<path d="M453.9,266.0V222.4q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V266.0z" fill="#2a78d6"/>
-<text x="461.9" y="214.4" text-anchor="middle" font-size="10" fill="#333">14</text>
-<path d="M471.9,266.0V229.2q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V266.0z" fill="#0f8f62"/>
-<text x="479.9" y="221.2" text-anchor="middle" font-size="10" fill="#333">12</text>
-<path d="M489.9,266.0V219.0q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V266.0z" fill="#7c3aed"/>
-<text x="497.9" y="211.0" text-anchor="middle" font-size="10" fill="#333">15</text>
-<text x="470.9" y="284" text-anchor="middle" fill="#555">Partial</text>
-<path d="M530.7,266.0V181.6q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V266.0z" fill="#8a4b16"/>
-<text x="538.7" y="173.6" text-anchor="middle" font-size="10" fill="#333">26</text>
-<path d="M548.7,266.0V185.0q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V266.0z" fill="#2a78d6"/>
-<text x="556.7" y="177.0" text-anchor="middle" font-size="10" fill="#333">25</text>
-<path d="M566.7,266.0V185.0q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V266.0z" fill="#0f8f62"/>
-<text x="574.7" y="177.0" text-anchor="middle" font-size="10" fill="#333">25</text>
-<path d="M584.7,266.0V178.2q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V266.0z" fill="#7c3aed"/>
-<text x="592.7" y="170.2" text-anchor="middle" font-size="10" fill="#333">27</text>
-<text x="565.7" y="284" text-anchor="middle" fill="#555">Old camera</text>
-<path d="M625.6,266.0V106.8q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V266.0z" fill="#8a4b16"/>
-<text x="633.6" y="98.8" text-anchor="middle" font-size="10" fill="#333">48</text>
-<path d="M643.6,266.0V103.4q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V266.0z" fill="#2a78d6"/>
-<text x="651.6" y="95.4" text-anchor="middle" font-size="10" fill="#333">49</text>
-<path d="M661.6,266.0V113.6q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V266.0z" fill="#0f8f62"/>
-<text x="669.6" y="105.6" text-anchor="middle" font-size="10" fill="#333">46</text>
-<path d="M679.6,266.0V110.2q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V266.0z" fill="#7c3aed"/>
-<text x="687.6" y="102.2" text-anchor="middle" font-size="10" fill="#333">47</text>
-<text x="660.6" y="284" text-anchor="middle" fill="#555">Zoomed</text>
+<line x1="44" x2="708" y1="282.0" y2="282.0" stroke="#e5e5e5"/>
+<text x="38" y="286.0" text-anchor="end" fill="#555">0</text>
+<line x1="44" x2="708" y1="231.0" y2="231.0" stroke="#e5e5e5"/>
+<text x="38" y="235.0" text-anchor="end" fill="#555">15</text>
+<line x1="44" x2="708" y1="180.0" y2="180.0" stroke="#e5e5e5"/>
+<text x="38" y="184.0" text-anchor="end" fill="#555">30</text>
+<line x1="44" x2="708" y1="129.0" y2="129.0" stroke="#e5e5e5"/>
+<text x="38" y="133.0" text-anchor="end" fill="#555">45</text>
+<line x1="44" x2="708" y1="78.0" y2="78.0" stroke="#e5e5e5"/>
+<text x="38" y="82.0" text-anchor="end" fill="#555">60</text>
+<text x="64.4" y="278.0" text-anchor="middle" font-size="10" fill="#333">0</text>
+<text x="82.4" y="278.0" text-anchor="middle" font-size="10" fill="#333">0</text>
+<text x="100.4" y="278.0" text-anchor="middle" font-size="10" fill="#333">0</text>
+<text x="118.4" y="278.0" text-anchor="middle" font-size="10" fill="#333">0</text>
+<text x="91.4" y="300" text-anchor="middle" fill="#555">Full</text>
+<path d="M151.3,282.0V282.0q0,-3.4 3.4,-3.4h9.2q3.4,0 3.4,3.4V282.0z" fill="#8a4b16"/>
+<text x="159.3" y="274.6" text-anchor="middle" font-size="10" fill="#333">1</text>
+<path d="M169.3,282.0V282.0q0,-3.4 3.4,-3.4h9.2q3.4,0 3.4,3.4V282.0z" fill="#2a78d6"/>
+<text x="177.3" y="274.6" text-anchor="middle" font-size="10" fill="#333">1</text>
+<path d="M187.3,282.0V282.0q0,-3.4 3.4,-3.4h9.2q3.4,0 3.4,3.4V282.0z" fill="#0f8f62"/>
+<text x="195.3" y="274.6" text-anchor="middle" font-size="10" fill="#333">1</text>
+<path d="M205.3,282.0V282.0q0,-3.4 3.4,-3.4h9.2q3.4,0 3.4,3.4V282.0z" fill="#7c3aed"/>
+<text x="213.3" y="274.6" text-anchor="middle" font-size="10" fill="#333">1</text>
+<text x="186.3" y="300" text-anchor="middle" fill="#555">Angled</text>
+<text x="254.1" y="278.0" text-anchor="middle" font-size="10" fill="#333">0</text>
+<text x="272.1" y="278.0" text-anchor="middle" font-size="10" fill="#333">0</text>
+<text x="290.1" y="278.0" text-anchor="middle" font-size="10" fill="#333">0</text>
+<text x="308.1" y="278.0" text-anchor="middle" font-size="10" fill="#333">0</text>
+<text x="281.1" y="300" text-anchor="middle" fill="#555">Screen</text>
+<text x="349.0" y="278.0" text-anchor="middle" font-size="10" fill="#333">0</text>
+<text x="367.0" y="278.0" text-anchor="middle" font-size="10" fill="#333">0</text>
+<text x="385.0" y="278.0" text-anchor="middle" font-size="10" fill="#333">0</text>
+<text x="403.0" y="278.0" text-anchor="middle" font-size="10" fill="#333">0</text>
+<text x="376.0" y="300" text-anchor="middle" fill="#555">Cluttered</text>
+<path d="M435.9,282.0V238.4q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#8a4b16"/>
+<text x="443.9" y="230.4" text-anchor="middle" font-size="10" fill="#333">14</text>
+<path d="M453.9,282.0V238.4q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#2a78d6"/>
+<text x="461.9" y="230.4" text-anchor="middle" font-size="10" fill="#333">14</text>
+<path d="M471.9,282.0V245.2q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#0f8f62"/>
+<text x="479.9" y="237.2" text-anchor="middle" font-size="10" fill="#333">12</text>
+<path d="M489.9,282.0V235.0q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#7c3aed"/>
+<text x="497.9" y="227.0" text-anchor="middle" font-size="10" fill="#333">15</text>
+<text x="470.9" y="300" text-anchor="middle" fill="#555">Partial</text>
+<path d="M530.7,282.0V197.6q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#8a4b16"/>
+<text x="538.7" y="189.6" text-anchor="middle" font-size="10" fill="#333">26</text>
+<path d="M548.7,282.0V201.0q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#2a78d6"/>
+<text x="556.7" y="193.0" text-anchor="middle" font-size="10" fill="#333">25</text>
+<path d="M566.7,282.0V201.0q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#0f8f62"/>
+<text x="574.7" y="193.0" text-anchor="middle" font-size="10" fill="#333">25</text>
+<path d="M584.7,282.0V194.2q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#7c3aed"/>
+<text x="592.7" y="186.2" text-anchor="middle" font-size="10" fill="#333">27</text>
+<text x="565.7" y="300" text-anchor="middle" fill="#555">Old camera</text>
+<path d="M625.6,282.0V122.8q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#8a4b16"/>
+<text x="633.6" y="114.8" text-anchor="middle" font-size="10" fill="#333">48</text>
+<path d="M643.6,282.0V119.4q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#2a78d6"/>
+<text x="651.6" y="111.4" text-anchor="middle" font-size="10" fill="#333">49</text>
+<path d="M661.6,282.0V129.6q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#0f8f62"/>
+<text x="669.6" y="121.6" text-anchor="middle" font-size="10" fill="#333">46</text>
+<path d="M679.6,282.0V126.2q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#7c3aed"/>
+<text x="687.6" y="118.2" text-anchor="middle" font-size="10" fill="#333">47</text>
+<text x="660.6" y="300" text-anchor="middle" fill="#555">Zoomed</text>
 <rect x="44" y="32" width="10" height="10" rx="2" fill="#8a4b16"/>
-<text x="59" y="41" fill="#333">Current model</text>
+<text x="59" y="41" fill="#333">ArtLens Logic</text>
 <rect x="168" y="32" width="10" height="10" rx="2" fill="#2a78d6"/>
 <text x="183" y="41" fill="#333">DINOv2 baseline</text>
 <rect x="306" y="32" width="10" height="10" rx="2" fill="#0f8f62"/>

@@ -19,6 +19,7 @@ def row(**changes):
         "source": "met",
         "title": "Wheat Field with Cypresses",
         "date_display": "1889",
+        "medium": "Oil on canvas",
         "source_url": "https://www.metmuseum.org/art/collection/search/1",
         "image_url": MET_IMAGE,
         "artist": "Vincent van Gogh",
@@ -32,10 +33,48 @@ def test_an_artwork_becomes_exactly_its_public_fields():
         "title": "Wheat Field with Cypresses",
         "artist": "Vincent van Gogh",
         "date": "1889",
+        "medium": "Oil on canvas",
+        "kind": "Oil",
         "museum": "The Met",
         "page": "https://www.metmuseum.org/art/collection/search/1",
         "image": "https://images.metmuseum.org/CRDImages/ep/web-large/DP-1.jpg",
     }
+
+
+@pytest.mark.parametrize(
+    ("medium", "expected"),
+    [
+        ("Oil on canvas", "Oil"),
+        ("Tempera on wood, gold ground", "Tempera"),
+        ("Tempera and oil on wood", "Tempera"),  # the first one named
+        ("Oil and tempera on wood", "Oil"),
+        ("Distemper on cloth", "Distemper"),  # not tempera
+        ("Hanging scroll; ink and color on silk", "Ink"),
+        ("Inks and color on paper", "Ink"),
+        ("Ink and opaque watercolor on paper", "Watercolour"),
+        ("Album leaf; lacquer on paper", "Lacquer"),
+        ("Fresco, transferred to canvas", "Fresco"),
+        ("Pastel on paper", "Pastel"),
+        ("Conté crayon on laid paper.", "Drawings"),
+        ("silverpoint on light buff prepared paper", "Drawings"),
+        ("Salted paper print from paper negative", "Photographs"),
+        ("Woodblock print; ink and color on paper", "Prints"),
+        ("Etching", "Prints"),
+        ("Oil on beech, with letterpress-printed paper labels", "Oil"),
+        ("Tempera on canvas, gold ground; photographic facsimile (Christ’s face on reverse)", "Tempera"),
+        ("Pen and ink, wash, watercolor, lithographic crayon, and gouache on wove paper", "Watercolour"),
+        ("Ink, color, and gold on gilt paper, mounted on a lacquered screen", "Ink"),
+        ("Handscroll; ink and color on silk, lacquer box", "Ink"),
+        ("Folding fan (chūkei); ink, color, and gold leaf on paper; bamboo ribs and lacquer", "Ink"),
+        ("Colored lacquers on paper", "Lacquer"),
+        ("Hanging scroll; color on silk", "Other"),
+        ("Gold foil", "Other"),  # "oil" inside another word
+        ("", "Other"),
+        (None, "Other"),
+    ],
+)
+def test_each_medium_falls_under_one_filter(medium, expected):
+    assert ew.kind(medium) == expected
 
 
 def test_only_museums_whose_server_allows_other_sites_are_exported():
@@ -189,14 +228,14 @@ EDGE_CHANGELOG = """* before any release
 
 
 def test_updates_edge_cases_performance_bold_links_empty_and_pre_release_items():
-    """Performance counts as new; bold and links are removed; empty items, items before any
+    """Performance is an improvement; bold and links are removed; empty items, items before any
     release, and the same text with a different link are each left out."""
     assert ew.updates(EDGE_CHANGELOG) == [
         {
             "version": "2.0.0",
             "date": "2026-12-09",
             "changes": [
-                {"kind": "new", "text": "matcher: faster search"},
+                {"kind": "improvement", "text": "matcher: faster search"},
                 {"kind": "new", "text": "see the docs now"},
                 {"kind": "new", "text": "see the guide now"},
             ],
@@ -311,11 +350,12 @@ def test_the_committed_website_data_is_safe_and_complete():
     assert catalogue
     assert len({entry["id"] for entry in catalogue}) == len(catalogue)
     for entry in catalogue:
-        assert set(entry) == {"id", "title", "artist", "date", "museum", "page", "image"}
+        assert set(entry) == {"id", "title", "artist", "date", "medium", "kind", "museum", "page", "image"}
         assert entry["museum"] in ew.MUSEUMS.values()
         assert ew.thumbnail(entry["image"]) == entry["image"]
         assert entry["page"] is None or ew.museum_page(entry["page"]) == entry["page"]
         assert ew.clean(entry["title"]) == entry["title"]
+        assert ew.kind(entry["medium"]) == entry["kind"]
     releases = json.loads((out / "updates.json").read_text(encoding="utf-8"))
     assert releases
     for release in releases:
@@ -323,7 +363,7 @@ def test_the_committed_website_data_is_safe_and_complete():
         assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", release["version"])
         assert re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", release["date"])
         for change in release["changes"]:
-            assert change["kind"] in {"new", "fix"}
+            assert change["kind"] in {"new", "fix", "improvement"}
             assert change["text"]
             assert "](" not in change["text"]
             assert "**" not in change["text"]
