@@ -1,5 +1,9 @@
 // A tiny static server for the Playwright tests: serves website/ with the same headers Vercel
 // adds from vercel.json, so the tests run under the real Content-Security-Policy.
+// The API lets only the real website read its public /live totals. To see them in a local preview, start with
+//     LIVE=1 PORT=4180 node tests/serve.mjs
+// and this server asks for them itself. Any other value but a local address (for its own test) leaves
+// this off, and the page tests clear LIVE, so they never reach the real API.
 // Test-only; production is Vercel. Paths are resolved inside website/ and never outside it.
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -9,8 +13,21 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const config = JSON.parse(await readFile(join(root, 'vercel.json'), 'utf8'));
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.apk': 'application/octet-stream', '.ipa': 'application/octet-stream', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.apk': 'application/octet-stream', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const port = Number(process.env.PORT || 4173);
+const LIVE_API = /(?<=const LIVE_API = ')https:[^']+(?=';)/;
+const live = process.env.LIVE === '1' ? LIVE_API.exec(await readFile(join(root, 'live.js'), 'utf8'))[0] : /^http:\/\/127\.0\.0\.1:\d+\//.test(process.env.LIVE || '') ? process.env.LIVE : '';
+
+/** Today's public totals, fetched here: nothing from the visitor's request is passed on. */
+async function relayLive(response) {
+  try {
+    const answer = await fetch(live, { signal: AbortSignal.timeout(9000) });
+    const body = await answer.text(); // before the headers: a reply cut short must still give a 502
+    response.writeHead(answer.status, { 'Content-Type': types['.json'], 'Cache-Control': 'no-store' }).end(body);
+  } catch {
+    response.writeHead(502).end();
+  }
+}
 
 function headersFor(path) {
   const headers = {};
@@ -23,6 +40,7 @@ function headersFor(path) {
 
 createServer(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
+  if (live && path === '/live') return relayLive(response);
   // The Vercel build always writes glitchtip.json ({} with no DSN, #387); serve that when it isn't on disk.
   if (path === '/glitchtip.json' && !existsSync(join(root, 'glitchtip.json'))) {
     response.writeHead(200, { 'Content-Type': types['.json'], ...headersFor(path) }).end('{}\n');
@@ -37,7 +55,8 @@ createServer(async (request, response) => {
     return;
   }
   try {
-    const body = await readFile(file);
+    let body = await readFile(file);
+    if (live && path === '/live.js') body = body.toString().replace(LIVE_API, '/live');
     response.writeHead(200, { 'Content-Type': type, ...headersFor(path) }).end(body);
   } catch {
     response.writeHead(404).end();

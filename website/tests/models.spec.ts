@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { mockLive } from './live';
 import { recordCoverage } from './record-coverage';
 
-recordCoverage('/charts.js', '/models.js');
+recordCoverage('/charts.js', '/averages.js', '/models.js');
 
 // The model comparison (#429). Fixed figures, so the tests never depend on the real results.
 const views = (zoomed: number) => ({ full: { photos: 10, right: 10 }, zoomed: { photos: 10, right: zoomed } });
@@ -12,7 +12,7 @@ const rounds = [
   { round: 1, at: '2026-12-21T05:18:56Z', loss: 0.244, steps: 306, seconds: 2771 },
   { round: 2, at: '2026-12-21T06:06:36Z', loss: 0.156, steps: 306, seconds: 1981 },
 ];
-const CURRENT = { name: 'current', label: 'Current model', in_use: true, size_bytes: 88429745, training: none, evaluation: result(6), against_current: null, timing: null };
+const CURRENT = { name: 'current', label: 'ArtLens Logic', in_use: true, size_bytes: 88429745, training: none, evaluation: result(6), against_current: null, timing: null };
 const NEXT = { name: 'next', label: 'Next <b>one</b>', in_use: false, size_bytes: 86741092, training: { base: 'dinov3', options: '--epochs 2', rounds }, evaluation: result(8), against_current: { gained: 2, lost: 0, unseen_gained: 1, unseen_lost: 0, chance: 0.5, verdict: 'same' }, timing: null };
 const WAITING = { ...NEXT, name: 'waiting', label: 'Waiting', evaluation: null, against_current: null };
 const MODELS = [CURRENT, NEXT, WAITING];
@@ -33,14 +33,14 @@ async function open(page: Page, models: unknown = MODELS, path = '/models', stat
 test('compares results, photo types and training rounds', async ({ page }) => {
   const errors = await open(page);
   await expect(page.getByRole('status')).toHaveText('Updated 2026-12-22');
-  await expect(page.locator('#model-tiles .tile')).toHaveText(['Current model80.0%In use', 'Next <b>one</b>90.0%No clear difference', 'Waiting–Being tested']);
+  await expect(page.locator('#model-tiles .tile')).toHaveText(['ArtLens Logic80.0%In use', 'Next <b>one</b>90.0%No clear difference', 'Waiting–Being tested']);
   const row = page.locator('#summary tbody tr').nth(1);
-  await expect(row.locator('td')).toHaveText(['2026-12-22', '90.0% of 20', '3 of 4', '85.0%', '1', '0 of 5', '2 (1 never trained on)', '0 (0 never trained on)', '50% of the time', '86.7 MB']);
-  await expect(page.locator('#views tbody tr').nth(1)).toHaveText('Zoomed60.0% (4 missed)80.0% (2 missed)');
+  await expect(row.locator('td')).toHaveText(['2026-12-22', '90.0% of 20', '3 of 4', '85.0%', '1', '0 of 5', '2 (1 never trained on)', '0 (0 never trained on)', '50%', '86.7 MB']);
+  await expect(page.locator('#views tbody tr').nth(1)).toHaveText('Zoomed60.0%80.0%');
   await expect(page.locator('#training tbody tr').first()).toContainText('79 min');
-  await expect(page.getByRole('img', { name: 'Photos missed. Current model: 4 of 20; Next <b>one</b>: 2 of 20' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Photos missed. ArtLens Logic: 4 of 20; Next <b>one</b>: 2 of 20' })).toBeVisible();
   await expect(page.getByRole('group', { name: /^Training loss after each round/ })).toBeVisible();
-  await expect(page.locator('#missed-chart title').nth(2)).toHaveText('Current model, Zoomed: 4 of 10 missed');
+  await expect(page.locator('#missed-chart title').nth(2)).toHaveText('ArtLens Logic, Zoomed: 4 of 10 missed');
   expect(errors).toEqual([]);
 });
 
@@ -65,7 +65,7 @@ test('training graphs switch between round and date', async ({ page }) => {
 
 test('a tiny chance is never shown as zero', async ({ page }) => {
   await open(page, [CURRENT, { ...NEXT, against_current: { ...NEXT.against_current, chance: 0.002, verdict: 'better' } }]);
-  await expect(page.locator('#summary tbody tr').nth(1)).toContainText('under 1% of the time');
+  await expect(page.locator('#summary tbody tr').nth(1)).toContainText('under 1%');
 });
 
 test('says that most test artworks were in the training set', async ({ page }) => {
@@ -73,24 +73,91 @@ test('says that most test artworks were in the training set', async ({ page }) =
   await expect(page.locator('main')).toContainText('Most of the artworks were also in the training set');
 });
 
+const timing = (p50: number, steps: object = { embed: 31.6 }) => ({ p50_ms: p50, p95_ms: 856, mean_ms: 300, photos: 20, unknown: 5, quick: 11, views: { full: 43.8, zoomed: 416 }, steps, average: { right: 250, other: 812, views: { full: 61, zoomed: 530 }, steps } });
+const TIMED = [{ ...CURRENT, timing: timing(94.6) }, { ...NEXT, timing: timing(120.2, { embed: 40, fast: 4.6, extra: 7 }) }, WAITING];
+
 test('scan times say not measured yet until there is a fair session', async ({ page }) => {
   await open(page);
   await expect(page.locator('#times')).toContainText('Not measured yet');
-  await page.unrouteAll();
-  const timing = { p50_ms: 94.6, p95_ms: 856, views: { full: 43.8, zoomed: 416 }, steps: { embed: 31.6 } };
-  await open(page, [{ ...CURRENT, timing }, { ...NEXT, timing: { ...timing, steps: { fast: 4.6 } } }]);
-  await expect(page.locator('#times tbody').first().locator('tr').first()).toHaveText('All (median)0.09 s0.09 s');
-  await expect(page.locator('#times tbody').nth(1).locator('tr')).toHaveText(['embed32 ms–', 'fast–5 ms']);
+  await expect(page.locator('#time-panels')).toBeHidden();
 });
 
-test('more than four models: every one is in the table, the charts keep four', async ({ page }) => {
-  await open(page, [CURRENT, ...[1, 2, 3, 4].map((i) => ({ ...NEXT, name: `n${i}`, label: `N${i}` }))]);
-  await expect(page.locator('#summary tbody tr')).toHaveCount(5);
-  await expect(page.locator('#missed-chart .key')).toHaveText(['Current model', 'N2', 'N3', 'N4']);
+test("every model's median scan time is shown in seconds, in graphs and tables", async ({ page }) => {
+  const errors = await open(page, TIMED);
+  await expect(page.locator('#times tbody').first().locator('tr')).toHaveText(['All (median)0.09 s0.12 s', 'All (slowest 5%)0.86 s0.86 s', 'Full0.04 s0.04 s', 'Zoomed0.42 s0.42 s', 'Answered by the quick check11 of 2011 of 20']);
+  await expect(page.locator('#times tbody').nth(1).locator('tr')).toHaveText(['AI model0.032 s0.040 s', 'Quick check–0.005 s', 'extra–0.007 s']);
+  await expect(page.getByRole('img', { name: 'Median scan time by photo type. ArtLens Logic: 0.09 s per scan; Next <b>one</b>: 0.12 s per scan' })).toBeVisible();
+  await expect(page.locator('#time-views-chart title')).toHaveText(['ArtLens Logic, Full: 0.04 s', 'Next <b>one</b>, Full: 0.04 s', 'ArtLens Logic, Zoomed: 0.42 s', 'Next <b>one</b>, Zoomed: 0.42 s']);
+  await expect(page.locator('#time-views-chart .axis').nth(1)).toHaveText(/^0\.\d+ s$/);
+  // Each model keeps its colour from the other graphs.
+  await expect(page.locator('#time-steps-chart .key.c2')).toHaveText('Next <b>one</b>');
+  await expect(page.locator('#time-steps-chart title')).toHaveText(['ArtLens Logic, AI model: 0.032 s', 'Next <b>one</b>, AI model: 0.040 s']);
+  expect(errors).toEqual([]);
+});
+
+for (const path of ['/models', '/dashboard'])
+  test(`${path} shows the average time of every model, by photo type and by step`, async ({ page }) => {
+    const errors = await open(page, TIMED, path);
+    await expect(page.locator('#avg-tiles .tile')).toHaveText(['ArtLens LogicAverage0.30 sMedian0.09 sSlowest 5%0.86 s', 'Next <b>one</b>Average0.30 sMedian0.12 sSlowest 5%0.86 s']);
+    await expect(page.locator('#avg-views-chart title')).toHaveText(['ArtLens Logic, Full: 0.06 s', 'Next <b>one</b>, Full: 0.06 s', 'ArtLens Logic, Zoomed: 0.53 s', 'Next <b>one</b>, Zoomed: 0.53 s']);
+    await expect(page.locator('#avg-steps-chart title')).toHaveText(['ArtLens Logic, AI model: 0.032 s', 'Next <b>one</b>, AI model: 0.040 s']);
+    await expect(page.locator('#avg-table tbody').first().locator('tr')).toHaveText(['All photos0.30 s0.30 s', 'Recognised photos0.25 s0.25 s', 'Not recognised0.81 s0.81 s', 'Full0.06 s0.06 s', 'Zoomed0.53 s0.53 s']);
+    await expect(page.locator('#avg-table tbody').nth(1).locator('tr')).toHaveText(['AI model0.032 s0.040 s', 'Quick check–0.005 s', 'extra–0.007 s']);
+    await expect(page.locator('#avg-none')).toBeHidden();
+    await expect(page.locator('#avg-photos')).toHaveText('Measured in a separate run of 20 photos. 5 of them show artworks that are not in ArtLens, so they count as not recognised.');
+    expect(errors).toEqual([]);
+    await page.unrouteAll();
+    await open(page, MODELS, path);
+    await expect(page.locator('#avg-none')).toContainText('Not measured yet');
+    await expect(page.locator('#avg-panels')).toBeHidden();
+  });
+
+test('on a phone the step graph uses short names that fit', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 800 });
+  const steps = { embed: 32, fingerprint: 90, words: 94, verify: 6, crops: 244 };
+  await open(page, [{ ...CURRENT, timing: timing(94.6, steps) }]);
+  await expect(page.locator('#time-steps-chart .axis[text-anchor=middle]').filter({ hasText: /^[A-Z]/ })).toHaveText(['AI', 'Details', 'Shortlist', 'Shapes', 'Zoom']);
+});
+
+test('the long scan time tables open on request, and at once when nothing is timed', async ({ page }) => {
+  await open(page, TIMED);
+  const step = page.locator('#times').getByRole('rowheader', { name: 'AI model', exact: true });
+  await expect(step).toBeHidden();
+  await page.getByText('All scan times, by photo type and step').click();
+  await expect(step).toBeVisible();
+  await page.unrouteAll();
+  await open(page);
+  await expect(page.locator('#times')).toBeVisible();
+  await expect(page.locator('#times')).toContainText('Not measured yet.');
+});
+
+test('more than five models: every one is in the table, the charts keep five', async ({ page }) => {
+  await open(page, [CURRENT, ...[1, 2, 3, 4, 5].map((i) => ({ ...NEXT, name: `n${i}`, label: `N${i}` }))]);
+  await expect(page.locator('#summary tbody tr')).toHaveCount(6);
+  await expect(page.locator('#missed-chart .key')).toHaveText(['ArtLens Logic', 'N2', 'N3', 'N4', 'N5']);
   // A newer model that isn't tested yet never pushes a tested one off the results graph.
   await page.unrouteAll();
-  await open(page, [CURRENT, ...[1, 2, 3].map((i) => ({ ...NEXT, name: `n${i}`, label: `N${i}` })), WAITING]);
-  await expect(page.locator('#missed-chart .key')).toHaveText(['Current model', 'N1', 'N2', 'N3']);
+  await open(page, [CURRENT, ...[1, 2, 3, 4].map((i) => ({ ...NEXT, name: `n${i}`, label: `N${i}` })), WAITING]);
+  await expect(page.locator('#missed-chart .key')).toHaveText(['ArtLens Logic', 'N1', 'N2', 'N3', 'N4']);
+});
+
+test('ArtLens without an AI model is one of the entries, with no file size and no AI step', async ({ page }) => {
+  const steps = { fingerprint: 80, words: 60 };
+  const timing = (p50_ms: number, more = {}) => ({ p50_ms, p95_ms: 900, mean_ms: 300, photos: 20, unknown: 5, quick: 0, views: { full: 40 }, steps: { ...steps, ...more }, average: { right: 200, other: null, views: { full: 40 }, steps: { ...steps, ...more } } });
+  const errors = await open(page, [
+    { ...CURRENT, timing: timing(90, { embed: 32 }) },
+    { ...NEXT, name: 'no-ai', label: 'No AI', no_model: true, size_bytes: 0, training: none, timing: timing(400) },
+  ]);
+  const row = page.locator('#summary tbody tr').nth(1);
+  await expect(row.locator('th')).toHaveText('No AI');
+  await expect(row.locator('td').last()).toHaveText('No model');
+  await expect(page.locator('#model-tiles .info').nth(1)).toHaveAttribute('aria-label', /AI model switched off/);
+  await page.getByText('All scan times, by photo type and step').click();
+  await expect(page.locator('#times').getByRole('row', { name: /^AI model/ }).locator('td')).toHaveText(['0.032 s', '–']);
+  await expect(page.locator('#avg-table').getByRole('row', { name: /^AI model/ }).locator('td')).toHaveText(['0.032 s', '–']);
+  await expect(page.locator('#avg-table').getByRole('row', { name: /^Not recognised/ }).locator('td')).toHaveText(['–', '–']);
+  await expect(page.locator('#training tbody tr')).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
 
 test('models with no results, no models and broken data each say so', async ({ page }) => {
@@ -107,8 +174,8 @@ test('models with no results, no models and broken data each say so', async ({ p
 });
 
 test('the dashboard has a short comparison that links here', async ({ page }) => {
-  const errors = await open(page, MODELS, '/dashboard');
-  await expect(page.locator('#models-table tr')).toHaveText([/^Model/, 'Current model80.0%1In use', 'Next <b>one</b>90.0%1No clear difference', 'Waiting––Being tested']);
+  const errors = await open(page, TIMED, '/dashboard');
+  await expect(page.locator('#models-table tr')).toHaveText([/^Model/, 'ArtLens Logic80.0%10.09 sIn use', 'Next <b>one</b>90.0%10.12 sNo clear difference', 'Waiting–––Being tested']);
   await expect(page.getByRole('link', { name: 'Compare them in detail' })).toHaveAttribute('href', '/models');
   expect(errors).toEqual([]);
 });
@@ -122,7 +189,7 @@ test('fits a phone screen without sideways scrolling', async ({ page }, info) =>
   test.skip(info.project.name !== 'mobile', 'phone layout only');
   for (const path of ['/models', '/dashboard']) {
     await page.unrouteAll();
-    await open(page, MODELS, path);
+    await open(page, TIMED, path);
     await expect(page.getByRole('status')).toHaveText('Updated 2026-12-22');
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   }

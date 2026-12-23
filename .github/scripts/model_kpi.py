@@ -7,6 +7,9 @@
         --holdout data/kaggle/artlens-train/holdout.json
 
 Run it on the machine that holds the model and the saved evaluation, then commit the JSON file.
+ArtLens without any model (visual words and SIFT only) is one of the entries: `--no-model` instead of
+`--model`, with an evaluation made while ArtLens-1 was switched off.
+
 kpi_report.py reads those files for the README, docs/kpi/README.md and website/data/kpi.json.
 A later run for the same model updates only the parts it is given.
 
@@ -22,6 +25,7 @@ import math
 import re
 import statistics
 import sys
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
@@ -32,6 +36,14 @@ VIEW_LABELS = {
     "full": "Full", "angled": "Angled", "screen": "Screen", "cluttered": "Cluttered",
     "partial": "Partial", "oldcam": "Old camera", "zoomed": "Zoomed",
 }  # fmt: skip
+# The same names as on the models page (website/averages.js).
+STEP_LABELS = {
+    "decode": "Open photo", "embed": "AI model", "fast": "Quick check", "fingerprint": "Find details",
+    "phash": "Exact copy check", "words": "Shortlist", "artlens_crops": "AI zoom check",
+    "load": "Load candidates", "prefilter": "Narrow down",
+    "verify": "Compare shapes", "crops": "Zoomed search", "wide": "Wider search", "light": "Retry, better light",
+    "lowres": "Retry, low detail",
+}  # fmt: skip
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 TEXT = re.compile(r"[\w .,:()+-]{1,80}")
 EPOCH = re.compile(
@@ -39,9 +51,11 @@ EPOCH = re.compile(
 )
 # Recognised, as in the KPIs: a firm right match, or the right artwork offered as "is it this one?".
 RIGHT = ("hit", "candidate")
+TIMES = ("p50_ms", "p95_ms", "mean_ms", "photos", "unknown", "quick", "views", "steps", "average")
+AI_ROUTE = re.compile("artlens|wide")
 CHANCE = 0.05  # a difference at least this likely by luck alone is not called real
 # Checked for colour-blind readers against white; a model keeps its colour on every chart.
-COLORS = ("#8a4b16", "#2a78d6", "#0f8f62", "#7c3aed")
+COLORS = ("#8a4b16", "#2a78d6", "#0f8f62", "#7c3aed", "#be185d")
 
 
 class ModelError(ValueError):
@@ -99,6 +113,20 @@ def _saved(path: Path) -> tuple[dict, list[dict]]:
     return saved, known
 
 
+def _check_ai(path: Path, no_model: bool) -> None:
+    """Refuses a run made with the AI model on for the entry without one, and the other way round:
+    a scan whose model can't load falls back to the plain search without a word."""
+    saved = json.loads(path.read_text())
+    ran = saved["stages"].get("embed", {}).get("runs", 0)
+    if no_model and (ran or any("artlens" in (q.get("route") or "") for q in saved["queries"])):
+        raise ModelError(f"{path.name}: the AI model was on in this run")
+    # A model that starts and then fails leaves the plain route. "wide" is a second search without it, on purpose.
+    plain = [r for q in saved["queries"] if (r := q.get("route") or "").startswith("words") and not AI_ROUTE.search(r)]
+    if not no_model and (plain or ran < len(saved["queries"])):
+        used = min(ran, len(saved["queries"]) - len(plain))
+        raise ModelError(f"{path.name}: the AI model answered on {used} of {len(saved['queries'])} photos only")
+
+
 def evaluation(path: Path, held_out: set[str]) -> dict:
     """Counts per photo type, and which photos were right, from a saved `artlens_ai.eval` run.
 
@@ -138,13 +166,33 @@ def timing(path: Path, session: str) -> dict:
         for view in VIEWS
         if (times := [q["ms"] for q in saved["queries"] if q["view"] == view and "ms" in q])
     }
+    timed = [q for q in saved["queries"] if "ms" in q]
+
+    def mean(photos: list[dict]) -> float | None:
+        return round(statistics.mean(q["ms"] for q in photos), 1) if photos else None
+
+    def recognised(q: dict) -> bool:
+        return _is_known(q) and q["outcome"] in RIGHT
+
     return {
         "session": session,
         "photo_set": _photo_set(known),
         "p50_ms": saved["totals"]["p50_ms"],
         "p95_ms": saved["totals"]["p95_ms"],
+        "mean_ms": round(statistics.mean(q["ms"] for q in timed), 1),
+        "photos": len(timed),
+        "unknown": sum(not _is_known(q) for q in timed),
+        # Answered by the quick check alone (search.py's fast path), which skips every slower step.
+        "quick": sum(q.get("route") == "artlens_fast" for q in timed),
         "views": views,
         "steps": {name: stage["p50_ms"] for name, stage in saved["stages"].items()},
+        "average": {
+            "right": mean([q for q in timed if recognised(q)]),
+            # No answer, a wrong one, or an artwork that isn't in the catalogue.
+            "other": mean([q for q in timed if not recognised(q)]),
+            "views": {v: mean([q for q in timed if q["view"] == v]) for v in views},
+            "steps": {name: stage["mean_ms"] for name, stage in saved["stages"].items()},
+        },
     }
 
 
@@ -202,17 +250,23 @@ def payload(models: list[dict]) -> list[dict]:
     """What the website may show: named fields only, never the per-photo results."""
     base = next((m for m in models if m.get("in_use")), None)
     tested = [m for m in models if m.get("evaluation")]
-    sessions = {(t["session"], t["photo_set"]) if (t := m.get("timing")) else None for m in tested}
-    timed = len(tested) > 1 and len(sessions) == 1 and None not in sessions
+    # A timing without every figure comes from an older version of this script: not timed.
+    usable = {m["name"]: t for m in tested if (t := m.get("timing")) and all(key in t for key in TIMES)}
+    fair = (
+        len(tested) > 1
+        and len(usable) == len(tested)
+        and len({(t["session"], t["photo_set"]) for t in usable.values()}) == 1
+    )
     out = []
     for model in models:
-        result, trained, times = model.get("evaluation"), model.get("training") or {}, model.get("timing")
+        result, trained, times = model.get("evaluation"), model.get("training") or {}, usable.get(model["name"])
         out.append(
             {
                 "name": model["name"],
                 "label": model["label"],
                 "in_use": bool(model.get("in_use")),
                 "size_bytes": model["size_bytes"],
+                "no_model": bool(model.get("no_model")),
                 "training": {
                     "base": trained.get("base", ""),
                     "options": trained.get("options", ""),
@@ -230,7 +284,7 @@ def payload(models: list[dict]) -> list[dict]:
                 if result
                 else None,
                 "against_current": against(model, base),
-                "timing": {k: times[k] for k in ("p50_ms", "p95_ms", "views", "steps")} if timed and times else None,
+                "timing": {k: times[k] for k in TIMES} if fair and times else None,
             }
         )
     return out
@@ -257,7 +311,7 @@ def table(rows: list[dict]) -> list[str]:
     out = [
         (
             "| Model | Recognised | Never trained on | Partial | Old camera | Zoomed | Wrong matches "
-            "| Scan time, p50 | Size | Against the current model |"
+            "| Scan time, p50 | Size | Against ArtLens Logic |"
         ),
         "|---|--:|--:|--:|--:|--:|--:|--:|--:|---|",
     ]
@@ -277,52 +331,40 @@ def table(rows: list[dict]) -> list[str]:
         time = f"{row['timing']['p50_ms']:,.0f} ms" if row["timing"] else "not measured yet"
         out.append(
             f"| {row['label']} | {' | '.join(shares)} | {result['wrong'] if result else '—'} | {time} "
-            f"| {row['size_bytes'] / 1e6:.1f} MB | {_verdict(row)} |"
+            f"| {'no model' if row['no_model'] else f'{row["size_bytes"] / 1e6:.1f} MB'} | {_verdict(row)} |"
         )
     return out
 
 
-def missed_chart(rows: list[dict]) -> str | None:
-    """Photos each model missed, per photo type: columns from zero, so small gaps stay honest."""
-    # One colour each, never reused: past four models the chart keeps the current and the newest.
-    tested = [(row, i) for i, row in enumerate(rows) if row["evaluation"]]
-    tested = tested if len(tested) <= len(COLORS) else [tested[0], *tested[1 - len(COLORS) :]]
-    if not tested:
-        return None
-    width, height, left, right, top, bottom = 720, 300, 44, 12, 62, 34
-    views = [v for v in VIEWS if any(v in row["evaluation"]["views"] for row, _ in tested)]
-    missed = {
-        (row["name"], v): cell["photos"] - cell["right"]
-        for row, _ in tested
-        for v in views
-        if (cell := row["evaluation"]["views"].get(v))
-    }
-    step = max(1, math.ceil(max(missed.values()) / 4 / 5) * 5)
+def _columns(rows: list[dict], title: str, summary: str, cells: dict, text: Callable[[float], str], step: float) -> str:
+    """Columns from zero, one per model, for each photo type: small gaps stay honest.
+
+    `cells` maps (model name, photo type) to a value, `text` writes it and `step` is the grid's."""
+    width, height, left, right, top, bottom = 720, 316, 44, 12, 78, 34
+    views = [v for v in VIEWS if any((row["name"], v) in cells for row, _ in rows)]
     y_max = step * 4
     slot, bar, gap = (width - left - right) / len(views), 16, 2
 
     def y(value: float) -> float:
         return top + (height - top - bottom) * (1 - value / y_max)
 
-    summary = "; ".join(f"{row['label']}: {sum(missed.get((row['name'], v), 0) for v in views)}" for row, _ in tested)
     out = [
         (
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img" '
-            f'aria-label="{html.escape(f"Photos missed by each model. {summary}")}" '
-            'font-family="sans-serif" font-size="12">'
+            f'aria-label="{html.escape(summary)}" font-family="sans-serif" font-size="12">'
         ),
         f'<rect width="{width}" height="{height}" fill="#ffffff"/>',
-        f'<text x="{left}" y="20" font-size="14" fill="#111">Photos missed, by photo type (lower is better)</text>',
+        f'<text x="{left}" y="20" font-size="14" fill="#111">{title}</text>',
     ]
     for i in range(5):
         value = step * i
         out.append(f'<line x1="{left}" x2="{width - right}" y1="{y(value):.1f}" y2="{y(value):.1f}" stroke="#e5e5e5"/>')
-        out.append(f'<text x="{left - 6}" y="{y(value) + 4:.1f}" text-anchor="end" fill="#555">{value}</text>')
-    group = len(tested) * bar + (len(tested) - 1) * gap
+        out.append(f'<text x="{left - 6}" y="{y(value) + 4:.1f}" text-anchor="end" fill="#555">{text(value)}</text>')
+    group = len(rows) * bar + (len(rows) - 1) * gap
     for column, view in enumerate(views):
         start = left + slot * column + (slot - group) / 2
-        for position, (row, _) in enumerate(tested):
-            value = missed.get((row["name"], view))
+        for position, (row, _) in enumerate(rows):
+            value = cells.get((row["name"], view))
             if value is None:
                 continue
             x, tip = start + position * (bar + gap), y(value)
@@ -332,21 +374,125 @@ def missed_chart(rows: list[dict]) -> str | None:
                     f'<path d="M{x:.1f},{y(0):.1f}V{tip + r:.1f}q0,{-r:.1f} {r:.1f},{-r:.1f}h{bar - 2 * r:.1f}'
                     f'q{r:.1f},0 {r:.1f},{r:.1f}V{y(0):.1f}z" fill="{COLORS[position]}"/>'
                 )
+            label = text(value)
             out.append(
-                f'<text x="{x + bar / 2:.1f}" y="{tip - 4:.1f}" text-anchor="middle" font-size="10" '
-                f'fill="#333">{value}</text>'
+                f'<text x="{x + bar / 2:.1f}" y="{tip - 4:.1f}" text-anchor="middle" '
+                f'font-size="{10 if len(label) < 4 else 8}" fill="#333">{label}</text>'
             )
         out.append(
             f'<text x="{left + slot * (column + 0.5):.1f}" y="{height - bottom + 18}" text-anchor="middle" '
             f'fill="#555">{VIEW_LABELS[view]}</text>'
         )
-    x = left
-    for position, (row, _) in enumerate(tested):
-        out.append(f'<rect x="{x}" y="32" width="10" height="10" rx="2" fill="{COLORS[position]}"/>')
-        out.append(f'<text x="{x + 15}" y="41" fill="#333">{html.escape(row["label"])}</text>')
-        x += 15 + 7 * len(row["label"]) + 18
+    x, line = left, 32
+    for position, (row, _) in enumerate(rows):
+        wide = 15 + 7 * len(row["label"])
+        if x > left and x + wide > width - right:  # the names go on below
+            x, line = left, line + 17
+        out.append(f'<rect x="{x}" y="{line}" width="10" height="10" rx="2" fill="{COLORS[position]}"/>')
+        out.append(f'<text x="{x + 15}" y="{line + 9}" fill="#333">{html.escape(row["label"])}</text>')
+        x += wide + 18
     out.append("</svg>")
     return "\n".join(out) + "\n"
+
+
+def _charted(rows: list[dict], part: str) -> list[tuple[dict, int]]:
+    """The models with this part. One colour each, never reused: past five the current and the newest stay."""
+    have = [(row, i) for i, row in enumerate(rows) if row[part]]
+    return have if len(have) <= len(COLORS) else [have[0], *have[1 - len(COLORS) :]]
+
+
+def missed_chart(rows: list[dict]) -> str | None:
+    """Photos each model missed, per photo type."""
+    tested = _charted(rows, "evaluation")
+    if not tested:
+        return None
+    missed = {
+        (row["name"], v): cell["photos"] - cell["right"]
+        for row, _ in tested
+        for v, cell in row["evaluation"]["views"].items()
+    }
+    summary = "; ".join(f"{row['label']}: {sum(missed.get((row['name'], v), 0) for v in VIEWS)}" for row, _ in tested)
+    step = max(1, math.ceil(max(missed.values()) / 4 / 5) * 5)
+    title = "Photos missed, by photo type (lower is better)"
+    return _columns(tested, title, f"Photos missed by each model. {summary}", missed, str, step)
+
+
+def _seconds(value: float | None, digits: int = 2) -> str:
+    return "—" if value is None else f"{value / 1000:.{digits}f} s"
+
+
+def average_chart(rows: list[dict]) -> str | None:
+    """Average seconds per scan of each model, per photo type."""
+    timed = _charted(rows, "timing")
+    if not timed:
+        return None
+    cells = {(row["name"], v): ms / 1000 for row, _ in timed for v, ms in row["timing"]["average"]["views"].items()}
+    summary = "; ".join(f"{row['label']}: {_seconds(row['timing']['mean_ms'])}" for row, _ in timed)
+    step = max(1, math.ceil(max(cells.values()) / 4 / 0.05)) * 0.05
+    title = "Average seconds per scan, by photo type (lower is better)"
+    return _columns(timed, title, f"Average scan time of each model. {summary}", cells, "{:.2f}".format, step)
+
+
+def average_table(rows: list[dict]) -> list[str]:
+    """Average seconds per scan: one line per timed model, then per photo type."""
+    timed = [row for row in rows if row["timing"]]
+    if not timed:
+        return []
+    views = [v for v in VIEWS if any(v in row["timing"]["average"]["views"] for row in timed)]
+    out = [
+        "| Average time per scan | All photos | Recognised | Not recognised | "
+        + " | ".join(VIEW_LABELS[v] for v in views)
+        + " |",
+        "|---|" + "--:|" * (3 + len(views)),
+    ]
+    for row in timed:
+        average = row["timing"]["average"]
+        times = [row["timing"]["mean_ms"], average["right"], average["other"]]
+        times += [average["views"].get(v) for v in views]
+        out.append(f"| {row['label']} | {' | '.join(map(_seconds, times))} |")
+    return out
+
+
+def step_table(rows: list[dict]) -> list[str]:
+    """Average seconds of each step of a scan, over the scans that ran it."""
+    timed = [row for row in rows if row["timing"]]
+    steps = list(dict.fromkeys(step for row in timed for step in row["timing"]["average"]["steps"]))
+    if not steps:
+        return []
+    out = [f"| Average time per step | {' | '.join(row['label'] for row in timed)} |", "|---|" + "--:|" * len(timed)]
+    for step in steps:
+        times = [_seconds(row["timing"]["average"]["steps"].get(step), 3) for row in timed]
+        out.append(f"| {STEP_LABELS.get(step, step)} | {' | '.join(times)} |")
+    return out
+
+
+STEPS_NOTE = (
+    "Each step is the average of the scans that ran it. Harder photos run more steps, and which photos those are\n"
+    "differs per model, so compare the whole scans, not one step. Some steps contain others and don't add up."
+)
+
+
+def _timed_photos(rows: list[dict]) -> str:
+    times = next(row["timing"] for row in rows if row["timing"])
+    return (
+        f"seconds per scan, in a separate run of {times['photos']} photos, {times['unknown']} of them of artworks that "
+        'are not in ArtLens and count as "not recognised"; the models took turns on one computer'
+    )
+
+
+def averages(rows: list[dict], picture: str, steps: bool = False) -> list[str]:
+    """The average times as their own part of a page: heading, picture and tables. Nothing when not timed."""
+    if not (table := average_table(rows)):
+        return []
+    return [
+        f"**Average recognition time** ({_timed_photos(rows)})",
+        "",
+        f"![Average scan time of each model]({picture})",
+        "",
+        *table,
+        "",
+        *([STEPS_NOTE, "", *step_table(rows), ""] if steps else []),
+    ]
 
 
 def section(rows: list[dict]) -> list[str]:
@@ -360,10 +506,13 @@ def section(rows: list[dict]) -> list[str]:
         'catalogue images; "Never trained on" counts the ones kept out of it. A gain or loss counts as "no clear',
         'difference" when luck alone would explain it at least 1 time in 20.',
         "Scan times are shown only when all models were timed in one session on the same machine.",
+        "Compare them only with each other. The p50 depends mostly on how many photos the quick check answers, and",
+        "that check is tuned for the model in use, so look at the average times below as well.",
         "",
         *(["![Photos missed by each model](models.svg)", ""] if missed_chart(rows) else []),
         *table(rows),
         "",
+        *averages(rows, "model-times.svg", steps=True),
     ]
     trained = [row for row in rows if row["training"]["rounds"]]
     if trained:
@@ -392,6 +541,7 @@ def main(argv: list[str] | None = None, folder: Path = MODELS_DIR) -> int:
     parser.add_argument("name", help="short name, like dinov3-strong")
     parser.add_argument("--label", help="name shown to people")
     parser.add_argument("--model", type=Path, help="the ONNX file")
+    parser.add_argument("--no-model", action="store_true", help="ArtLens tested with no AI model at all")
     parser.add_argument("--run", type=Path, help="the Kaggle run folder: */run.txt and *.log")
     parser.add_argument("--eval", type=Path, help="a saved artlens_ai.eval run")
     parser.add_argument("--holdout", type=Path, help="the pack's holdout.json (needed with --eval)")
@@ -403,6 +553,8 @@ def main(argv: list[str] | None = None, folder: Path = MODELS_DIR) -> int:
         parser.error("--timing and --session go together")
     if args.eval and not args.holdout:
         parser.error("--eval needs --holdout")
+    if args.no_model and (args.model or args.run or args.in_use):
+        parser.error("--no-model has no file or training, and is never the model in use")
     path = folder / f"{args.name}.json"
     try:
         if not NAME.fullmatch(args.name):
@@ -421,15 +573,23 @@ def main(argv: list[str] | None = None, folder: Path = MODELS_DIR) -> int:
                 # A different model: the old one's results must never be shown as this one's.
                 model = {k: v for k, v in model.items() if k not in ("training", "evaluation", "timing")}
             model |= {"sha256": digest, "size_bytes": len(data)}
+        if args.no_model:
+            if "sha256" in model:
+                raise ModelError("this name already belongs to a model")
+            model |= {"no_model": True, "size_bytes": 0}
+        elif args.model and model.pop("no_model", False):
+            raise ModelError("this name already belongs to the entry without a model")
         if args.run:
             model["training"] = training(args.run)
+        for run in filter(None, (args.eval, args.timing)):
+            _check_ai(run, bool(model.get("no_model")))
         if args.eval:
             held_out = set(json.loads(args.holdout.read_text())["held_out"])
             model["evaluation"] = evaluation(args.eval, held_out)
         if args.timing:
             model["timing"] = timing(args.timing, args.session)
         if not TEXT.fullmatch(model.get("label", "")) or "size_bytes" not in model:
-            raise ModelError("a new model needs --label (plain text) and --model")
+            raise ModelError("a new model needs --label (plain text) and --model or --no-model")
     except (ModelError, OSError, KeyError, json.JSONDecodeError) as error:
         print(f"{args.name}: {type(error).__name__}: {error}", file=sys.stderr)
         return 1

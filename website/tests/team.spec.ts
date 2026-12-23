@@ -565,3 +565,20 @@ test('the vendor script copies exactly those four files, without shell brace exp
   expect(script).toContain('mkdir -p vendor/swagger-ui');
   for (const file of VENDORED) expect(script).toContain(`node_modules/swagger-ui-dist/${file}`);
 });
+
+test('a refresh keeps the chosen window and the scan filters, and never puts the key in the history', async ({ page }) => {
+  const seen = await mockApi(page);
+  await signIn(page);
+  await page.getByLabel('7 days').check();
+  await page.getByLabel('Rows').fill('25');
+  await page.getByLabel('App version').fill('1.2.3');
+  await page.locator('#scan-filters').getByRole('button').first().click();
+  await expect.poll(() => seen.at(-1)!.url).toContain('limit=25');
+  seen.length = 0;
+  await page.reload();
+  await expect(page.getByRole('status')).toHaveText(/^Updated /);
+  await expect(page.getByLabel('7 days')).toBeChecked();
+  await expect(page.getByLabel('Rows')).toHaveValue('25');
+  expect(seen.some((r) => r.url.includes('limit=25') && r.url.includes('app=1.2.3'))).toBe(true);
+  expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(KEY);
+});

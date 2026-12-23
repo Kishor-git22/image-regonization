@@ -1306,6 +1306,7 @@ def readme_block(settings: dict, values: dict, now: datetime) -> str:
             lines += [*model_kpi.table(settings["_models"]), ""]
         if model_kpi.missed_chart(settings.get("_models", [])):
             lines += ["![Photos missed by each model](docs/kpi/models.svg)", ""]
+        lines += model_kpi.averages(settings.get("_models", []), "docs/kpi/model-times.svg")
     if settings["sections"]["speed"] and settings.get("_speed"):
         lines += ["![Scan time](docs/kpi/speed.svg)", ""]
     if settings["sections"]["speed"] and settings.get("_speed_history"):
@@ -1465,6 +1466,8 @@ def build(
     }
     if chart := model_kpi.missed_chart(models):
         files[kpi_dir / "models.svg"] = chart
+    if chart := model_kpi.average_chart(models):
+        files[kpi_dir / "model-times.svg"] = chart
     files[kpi_dir / "README.md"] = full_report(settings, data, recognition, tests_rows, values, since, until, now)
     files[root / "website" / "data" / "kpi.json"] = dashboard_json(data, recognition, speed, tests_rows, now, models)
     files[root / "README.md"] = replace_block((root / "README.md").read_text(), readme_block(settings, values, now))

@@ -154,6 +154,8 @@ test('close matches are listed, with the tips', async ({ page }) => {
   await takePhoto(page);
   await expect(page.getByRole('status')).toHaveText('Is it one of these?');
   await expect(page.locator('#result-list li')).toHaveText(['Irises · Vincent van Gogh · 1890 · The Met']);
+  await expect(page.locator('#result-list li')).toHaveText(['Irises · Vincent van Gogh · 1890 · The Met'], { useInnerText: true }); // seen, not only in the page
+  await expect(page.locator('#result-list')).not.toHaveCSS('display', 'grid');
   await expect(page.locator('#tips')).toBeVisible();
 });
 
@@ -228,7 +230,7 @@ test('the scanner page has the strict headers, allows only the ArtLens server, a
   await mockApi(page);
   const { response } = await openScanner(page);
   const csp = response!.headers()['content-security-policy'];
-  expect(csp).toContain(`connect-src 'self' ${API} https://app.glitchtip.com;`);
+  expect(csp).toContain(`connect-src 'self' ${API} https://app.glitchtip.com https://api.github.com/repos/Kishor-git22/image-regonization/releases;`);
   expect(csp).toContain("img-src 'self' blob: https://images.metmuseum.org https://images2.metmuseum.org;");
   expect(csp).toContain("script-src 'self';");
   expect(response!.headers()['permissions-policy']).toContain('camera=(self)');
@@ -409,6 +411,7 @@ test('the landscape frame sends a wide crop, 2× zoom halves it, and the shape i
   const [zoomedWide] = await sentSize(page, api.scans[1]);
   expect(Math.abs(zoomedWide - wide / 2)).toBeLessThanOrEqual(2);
 
+  await page.locator('.screen:visible').getByRole('button', { name: 'Back', exact: true }).click();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Landscape' })).toHaveAttribute('aria-pressed', 'true');
 });
@@ -585,6 +588,7 @@ test('recent scans keep the last 20 titles, never the photos, survive a reload, 
   await expect(page.locator('#recent img')).toHaveCount(0);
   await takePhoto(page);
   await expect(page.getByRole('status')).toHaveText('Found it.');
+  await page.locator('.screen:visible').getByRole('button', { name: 'Back', exact: true }).click();
   await page.reload();
   await expect(page.locator('#history li').first()).toHaveText('Wheat Field with Cypresses · Vincent van Gogh · The Met');
   await expect(page.locator('#history li')).toHaveCount(20);
@@ -959,4 +963,62 @@ test("the galleries map is the app's own India outline", () => {
     const value = app.match(new RegExp(`const ${name} = ([0-9.]+);`))![1];
     expect(web, name).toContain(`${key}: ${value},`);
   }
+});
+
+// ---------- a refresh keeps the reader's place ----------
+
+test('a refresh on a result shows it again without a new scan, and Back still returns to the camera', async ({ page }) => {
+  const api = await mockApi(page);
+  await fakeCamera(page);
+  await openScanner(page);
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  await expect(page.locator('#result-title')).toHaveText(MATCH.artwork.title);
+  await page.reload();
+  await expect(page.locator('#result-title')).toHaveText(MATCH.artwork.title);
+  await expect(page.locator('#result-image')).toBeVisible();
+  await expect(page.locator('#screen-camera')).toBeHidden();
+  expect(await page.evaluate(() => (document.getElementById('camera') as HTMLVideoElement).srcObject)).toBeNull(); // never on behind a result
+  expect(api.scans).toHaveLength(1);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.locator('#shoot')).toBeEnabled();
+  await page.goForward();
+  await expect(page.locator('#result-title')).toHaveText(MATCH.artwork.title);
+});
+
+test('a refresh keeps the close match that was picked, and the list behind it', async ({ page }) => {
+  const candidates = [{ id: 'met:1', title: 'Irises' }, { id: 'met:2', title: 'Sunflowers' }];
+  const api = await mockApi(page, { scanReplies: [{ status: 'candidates', confidence: 0.5, candidates }] });
+  await openScanner(page);
+  await takePhoto(page);
+  await page.getByRole('button', { name: /Sunflowers/ }).click();
+  await expect(page.locator('#result-title')).toHaveText('Sunflowers');
+  await page.reload();
+  await expect(page.locator('#result-title')).toHaveText('Sunflowers');
+  await page.getByRole('button', { name: 'Back to the choices' }).click();
+  await expect(page.locator('#result-list li')).toHaveCount(2);
+  await page.reload();
+  await expect(page.locator('#result-list li')).toHaveCount(2);
+  expect(api.scans).toHaveLength(1);
+});
+
+test('a refresh keeps Settings, the galleries and one gallery open', async ({ page }) => {
+  await mockApi(page);
+  await mockGalleries(page);
+  await openScanner(page);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.reload();
+  await expect(page.locator('#screen-settings')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('#screen-camera')).toBeVisible();
+  await page.getByRole('button', { name: 'Galleries' }).click();
+  await expect(page.locator('#gallery-list button').first()).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#screen-galleries')).toBeVisible();
+  await page.getByRole('button', { name: /Kiran Nadar Museum/ }).click();
+  await expect(page.locator('#events h3').first()).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#gallery-name')).toHaveText('Kiran Nadar Museum');
+  await expect(page.locator('#events h3').first()).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('#gallery-list button').first()).toBeVisible();
 });

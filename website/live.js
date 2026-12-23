@@ -18,6 +18,9 @@ function drawLive(data = {}) {
   const figure = (value, format) => (finite(value) ? format(value) : '–');
   const whole = (value) => Math.round(value).toLocaleString('en');
   const model = data.model && typeof data.model.name === 'string' ? data.model : null;
+  // A refresh must not take the keyboard away from the "i" it is on.
+  const held = [...$('live-tiles').querySelectorAll('.info')].indexOf(document.activeElement);
+  const open = told !== null;
   $('live-tiles').replaceChildren(
     stat('Scans today', figure(data.scans, whole), data.since ? `since ${timeOfDay(data.since)} your time` : undefined),
     stat('Matched', figure(data.match_rate, (v) => `${Math.round(v * 100)}%`), least),
@@ -26,6 +29,10 @@ function drawLive(data = {}) {
     stat('Scans that failed', figure(data.errors, whole), undefined, { tone: data.errors ? 'bad' : '' }),
     stat('Model in use', model ? model.name : '–', model ? `version ${model.version}` : undefined),
   );
+  if (held >= 0) {
+    $('live-tiles').querySelectorAll('.info')[held].focus({ preventScroll: true });
+    if (!open) hush(); // closed with Escape
+  }
 }
 
 /** Tells screen readers only when the numbers stop or come back, not every 30 seconds. */
@@ -48,6 +55,7 @@ async function refreshLive() {
     liveSeen = new Date(data.updated_at).toLocaleTimeString('en-GB');
     status.textContent = `Last updated at ${liveSeen}. Refreshes every 30 seconds.`;
     status.classList.remove('warn');
+    $('live-title').classList.add('on');
     liveEnds = Date.parse(data.since) + DAY || Infinity;
     sayLive(false);
   } catch {
@@ -57,6 +65,7 @@ async function refreshLive() {
     }
     status.textContent = `The live numbers can't be reached right now. ${liveSeen ? `These are from ${liveSeen}. ` : ''}Trying again every 30 seconds.`;
     status.classList.add('warn');
+    $('live-title').classList.remove('on');
     sayLive(true);
   } finally {
     liveAsking = false;
