@@ -49,7 +49,7 @@ function columnChart(box, { label, models, groups, value, note, short = {}, form
       svg.append(el('text', { x: pad.left - 8, y: y(v) + 4, 'text-anchor': 'end', class: 'axis' }, format(v)));
     }
     const slot = (width - pad.left - pad.right) / groups.length;
-    const narrow = slot < 6.3 * Math.max(...groups.map(([, name]) => name.length));
+    const narrow = slot < 6.8 * Math.max(...groups.map(([, name]) => name.length));
     const bar = Math.min(20, (slot - 8) / models.length - 2);
     const group = models.length * (bar + 2) - 2;
     groups.forEach(([key, name], column) => {
@@ -64,7 +64,7 @@ function columnChart(box, { label, models, groups, value, note, short = {}, form
         if (v) mark.append(el('path', { d: `M${x},${y(0)}V${y(v) + r}q0,${-r} ${r},${-r}h${bar - 2 * r}q${r},0 ${r},${r}V${y(0)}z`, class: `bar c${model.color}` }));
         // Columns too narrow for their number drop it; the table has them too.
         const text = format(Math.round(v));
-        if (bar >= Math.max(13, text.length * 6.3)) mark.append(el('text', { x: x + bar / 2, y: y(v) - 4, 'text-anchor': 'middle', class: 'axis' }, text));
+        if (bar >= Math.max(13, text.length * 6.8)) mark.append(el('text', { x: x + bar / 2, y: y(v) - 4, 'text-anchor': 'middle', class: 'axis' }, text));
         svg.append(mark);
       });
       svg.append(el('text', { x: pad.left + slot * (column + 0.5), y: height - pad.bottom + 18, 'text-anchor': 'middle', class: 'axis' }, (narrow && short[key]) || name));

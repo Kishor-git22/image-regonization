@@ -40,12 +40,12 @@ const AVERAGES = [
 ];
 const EXPLAINED: Record<string, string[]> = {
   '/dashboard': [
-    'Matched',
-    'Median scan',
-    'Slowest 5% (p95)',
     'Recognised (recall)',
     'Wrong matches, last test',
     'Scan time on a phone (median)',
+    'Matched',
+    'Median scan',
+    'Slowest 5% (p95)',
     'Recognised, all photos',
     'Wrong matches per test run',
     'Recognised, by photo type',

@@ -5,7 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>ArtLens — point your phone at a painting</title>
     <meta name="description" content="ArtLens recognises paintings from a photo. Browse the artworks it knows, see what's new, and get the app." />
-    <meta name="theme-color" content="#0e1116" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta property="og:title" content="ArtLens: point your phone at a painting" />
+    <meta property="og:description" content="ArtLens recognises artworks from a photo and tells you the title, the artist and the story behind it." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://image-regonization.vercel.app/" />
+    <meta property="og:image" content="https://image-regonization.vercel.app/icon.png" />
+    <link rel="icon" href="/icon-small.png" />
     <link rel="stylesheet" href="/style.css" />
     <script src="/errors.js" defer></script>
     <script src="/place.js" defer></script>
@@ -19,7 +25,8 @@
     <header class="board-bar">
       <div class="board-wrap">
         <a class="brand" href="/"><img src="/icon-small.png" alt="" width="30" height="30" />ArtLens</a>
-        <nav aria-label="Main">
+        <button class="menu-button" type="button" popovertarget="menu"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>Menu</button>
+        <nav id="menu" popover aria-label="Main">
           <a href="/#download">Downloads</a>
           <a href="/#catalogue">Artworks</a>
           <a href="/dashboard">Dashboards</a>
@@ -35,7 +42,6 @@
 
     <main id="main" tabindex="-1">
       <div class="start">
-        <img class="glow" alt="" hidden />
         <div class="board-wrap pitch">
           <div>
             <h1>Point your phone at a painting. Know what it is.</h1>
@@ -68,7 +74,7 @@
             <span>The AI models compared</span>
           </a>
           <a href="#updates">
-            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="m12 3 1.9 5.6L19.5 10.500l-5.600 1.900L12 18l-1.900-5.600L4.500 10.500l5.600-1.900zM19 16v5m-2.500-2.500h5" /></svg>
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8z" /><circle cx="7.500" cy="8.500" r="1.200" /></svg>
             <b>Releases</b>
             <span>What changed, by version</span>
           </a>
@@ -100,7 +106,8 @@
           <div class="download">
             <h2>iPhone <span class="aside">(not recommended)</span></h2>
             <p>Use ArtLens in Safari, nothing to install. Add it to your Home Screen to keep it.</p>
-            <a id="iphone-open" class="button" href="/scan">Open on iPhone</a>
+            <a id="iphone-open" class="button quiet" href="/scan" aria-describedby="iphone-why">Open on iPhone</a>
+            <p id="iphone-why" class="soon">Not recommended: the web version has no Auto mode and no torch.</p>
             <ol class="steps">
               <li><span>Open this page on your iPhone, in <b>Safari</b>.</span></li>
               <li><span>Tap <b>Open on iPhone</b>.</span></li>
@@ -108,6 +115,11 @@
               <li><span>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</span></li>
               <li><span>Open <b>ArtLens</b> from your Home Screen and scan a painting.</span></li>
             </ol>
+          </div>
+          <div class="to-phone">
+            <img src="/qr-download.svg" alt="QR code that opens this page on your phone" width="160" height="160" />
+            <p><b>On a computer?</b> Point your phone’s camera at this code to open this page there.</p>
+            <p class="numbers"><b>Two version numbers?</b> The app has its own version number. The <a href="#updates">releases</a> count every change to ArtLens, this website included.</p>
           </div>
         </div>
         <div class="tips">
@@ -135,39 +147,61 @@
             </li>
           </ul>
         </div>
+        <div class="try">
+          <div class="row-head">
+            <h2>Try a scan now: point the app at one of these</h2>
+            <a href="#catalogue">All artworks</a>
+          </div>
+          <ul id="try"></ul>
+        </div>
       </section>
 
       <section id="catalogue" class="view board-wrap" aria-labelledby="catalogue-title">
-        <h1 id="catalogue-title">Artworks</h1>
+        <div class="page-head">
+          <h1 id="catalogue-title">Artworks</h1>
+          <form class="filters" role="search" aria-label="Find artworks">
+            <label class="visually-hidden" for="search">Search title or artist</label>
+            <input id="search" data-keep type="search" autocomplete="off" maxlength="100" placeholder="Search title or artist" />
+            <label class="museum-filter" for="museum" hidden>Museum</label>
+            <select class="museum-filter" id="museum" data-keep hidden>
+              <option value="">All museums</option>
+            </select>
+          </form>
+        </div>
         <p class="lead one-line">Tap an artwork to see it large, then point the app at your screen to try a scan. Pictures: The Metropolitan Museum of Art, open access (CC0).</p>
         <div id="kinds" class="kinds" role="group" aria-label="Filter by medium" hidden></div>
-        <form class="filters" role="search" aria-label="Find artworks">
-          <label for="search">Search title or artist</label>
-          <input id="search" data-keep type="search" autocomplete="off" maxlength="100" placeholder="Monet, water lilies…" />
-          <label class="museum-filter" for="museum" hidden>Museum</label>
-          <select class="museum-filter" id="museum" data-keep hidden>
-            <option value="">All museums</option>
-          </select>
-        </form>
         <p id="count" class="count" role="status" aria-live="polite">Loading the artworks…</p>
         <ul id="grid" class="grid"></ul>
         <div id="more" aria-hidden="true"></div>
       </section>
 
       <section id="updates" class="view board-wrap" aria-labelledby="updates-title">
-        <h1 id="updates-title">Releases</h1>
+        <div class="page-head">
+          <h1 id="updates-title">Releases</h1>
+          <fieldset class="range pick">
+            <legend class="visually-hidden">Which changes to show</legend>
+            <label><input type="radio" name="changes" data-keep value="all" checked /> All changes</label>
+            <label><input type="radio" name="changes" data-keep value="app" /> App changes only</label>
+          </fieldset>
+        </div>
         <ol id="releases" class="releases"></ol>
         <p class="all-releases"><a href="https://github.com/Kishor-git22/image-regonization/releases" target="_blank" rel="noopener noreferrer" aria-label="All releases on GitHub (opens in a new tab)">All releases on GitHub ↗</a></p>
       </section>
     </main>
 
     <dialog id="viewer" aria-labelledby="viewer-title">
+      <div class="viewer-bar">
+        <button id="viewer-before" type="button" aria-label="Previous artwork"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg></button>
+        <button id="viewer-after" type="button" aria-label="Next artwork"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></button>
+        <p id="viewer-place"></p>
+        <span id="viewer-spoken" class="visually-hidden" aria-live="polite"></span>
+        <button id="viewer-close" type="button">Close</button>
+      </div>
       <img id="viewer-image" alt="" />
       <div class="viewer-text">
         <h2 id="viewer-title"></h2>
         <p id="viewer-meta"></p>
         <p><a id="viewer-page" target="_blank" rel="noopener noreferrer">See it on the museum's website</a></p>
-        <button id="viewer-close" type="button">Close</button>
       </div>
     </dialog>
   </body>

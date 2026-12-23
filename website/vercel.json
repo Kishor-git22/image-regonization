@@ -10,7 +10,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: https://images.metmuseum.org https://images2.metmuseum.org; connect-src 'self' https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech https://app.glitchtip.com https://api.github.com/repos/Kishor-git22/image-regonization/releases; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests"
+          "value": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: https://images.metmuseum.org https://images2.metmuseum.org; connect-src 'self' https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech https://app.glitchtip.com https://api.github.com/repos/Kishor-git22/image-regonization/releases; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests"
         },
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "Referrer-Policy", "value": "no-referrer" },
@@ -43,9 +43,13 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech https://app.glitchtip.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests"
+          "value": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech https://app.glitchtip.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests"
         }
       ]
+    },
+    {
+      "source": "/fonts/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     },
     {
       "source": "/manifest.webmanifest",

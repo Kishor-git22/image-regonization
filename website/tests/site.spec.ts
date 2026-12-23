@@ -1,13 +1,17 @@
 import { mockLive } from './live';
+import { openMenu } from './menu';
 import { expect, type Page, test } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 // The museums' servers are never called in tests: every picture gets this 1x1 PNG.
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
-const CATALOGUE: { id: string; title: string; artist: string | null; museum: string; image: string; medium: string | null; kind: string }[] = JSON.parse(
-  readFileSync(new URL('../data/catalogue.json', import.meta.url), 'utf8'),
-);
+type Artwork = { id: string; title: string; artist: string | null; museum: string; image: string; medium: string | null; kind: string };
+const DATA: Artwork[] = JSON.parse(readFileSync(new URL('../data/catalogue.json', import.meta.url), 'utf8'));
+/** The famous works of app.js that open the list. */
+const WELL_KNOWN = /WELL_KNOWN = \[([^\]]+)\]/.exec(readFileSync(new URL('../app.js', import.meta.url), 'utf8'))![1].match(/\d+/g)!.map((id) => `met:${id}`);
+const ordered = (artworks: Artwork[]) => [...WELL_KNOWN.map((id) => artworks.find((a) => a.id === id)).filter((a) => a !== undefined), ...artworks.filter((a) => !WELL_KNOWN.includes(a.id))];
+const CATALOGUE = ordered(DATA);
 
 // Fixed dashboard figures: the KPI report rewrites the real ones, and a new model must not fail a layout test.
 const KPI = readFileSync(new URL('./kpi-fixture.json', import.meta.url), 'utf8');
@@ -92,7 +96,7 @@ test('with several museums, the filter offers each and shows one museum only', a
 
 test('scrolling keeps adding artworks, in order and without repeats, until the last one', async ({ page }) => {
   await page.route('**/data/catalogue.json', (route) =>
-    route.fulfill({ contentType: 'application/json', body: JSON.stringify(CATALOGUE.slice(0, 200)) }),
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(DATA.slice(0, 200)) }),
   );
   await openSite(page);
   const cards = page.locator('#grid > li');
@@ -102,7 +106,7 @@ test('scrolling keeps adding artworks, in order and without repeats, until the l
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await expect(cards).toHaveCount(200, { timeout: 200 });
   }).toPass();
-  await expect(page.locator('#grid .title')).toHaveText(CATALOGUE.slice(0, 200).map((artwork) => artwork.title.trim()));
+  await expect(page.locator('#grid .title')).toHaveText(ordered(DATA.slice(0, 200)).map((artwork) => artwork.title.trim()));
   await expect(page.getByRole('status')).toHaveText('200 artworks');
 });
 
@@ -117,8 +121,8 @@ test('the medium filters show every kind with its count, and only that kind when
     const count = CATALOGUE.filter((artwork) => artwork.kind === kind).length.toLocaleString('en');
     await expect(filters.getByRole('button', { name: `${kind} (${count})`, exact: true })).toBeVisible();
   }
-  // Above the search.
-  const [above, below] = [await filters.boundingBox(), await page.locator('#search').boundingBox()];
+  // Below the search, which stands with the title.
+  const [above, below] = [await page.locator('#search').boundingBox(), await filters.boundingBox()];
   expect(above!.y + above!.height).toBeLessThanOrEqual(below!.y);
   await expect(filters.getByRole('button', { pressed: true })).toHaveText(/^All /);
   const oils = CATALOGUE.filter((artwork) => artwork.kind === 'Oil');
@@ -143,11 +147,21 @@ test('an artwork opened large also shows its medium', async ({ page }) => {
   await expect(page.locator('#viewer-meta')).toContainText(CATALOGUE[0].medium!);
 });
 
+test('a card shows its picture, title, artist and medium, in that order', async ({ page }) => {
+  await openSite(page);
+  const card = page.locator('#grid .card').first();
+  const { title, kind } = CATALOGUE.find((artwork) => artwork.title === 'Wheat Field with Cypresses')!;
+  await expect(card.locator('.title')).toHaveText(title);
+  await expect(card.locator('.label')).toHaveText(kind);
+  expect(await card.locator('> *').evaluateAll((parts) => parts.map((part) => part.className || part.tagName))).toEqual(['IMG', 'title', 'meta', 'label']);
+});
+
 test('without mediums in the data, there are no medium filters', async ({ page }) => {
   const sample = [{ id: 'met:1', title: 'A', artist: 'X', date: null, museum: 'The Met', page: null, image: 'https://images.metmuseum.org/a.jpg' }];
   await page.route('**/data/catalogue.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(sample) }));
   await openSite(page);
   await expect(page.locator('#kinds')).toBeHidden();
+  await expect(page.locator('#grid .card .label')).toHaveCount(0);
 });
 
 test('the line about the artworks is a single line on a computer', async ({ page }) => {
@@ -233,7 +247,9 @@ test('says so when the artworks cannot be loaded, and opening them again tries a
   await page.unroute('**/data/catalogue.json');
   await page.route('https://images.metmuseum.org/**', (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }));
   await mockGitHub(page);
+  await openMenu(page);
   await page.getByRole('banner').getByRole('link', { name: 'Releases' }).click();
+  await openMenu(page);
   await page.getByRole('banner').getByRole('link', { name: 'Artworks' }).click();
   await expect(page.getByRole('status')).toHaveText(/ artworks$/);
 });
@@ -326,6 +342,7 @@ test('GitHub is asked only when the releases are opened', async ({ page }) => {
   await mockGitHub(page);
   await openSite(page, '#catalogue');
   expect(asked).toEqual([]);
+  await openMenu(page);
   await page.getByRole('banner').getByRole('link', { name: 'Releases' }).click();
   await expect.poll(() => asked.length).toBe(1);
 });
@@ -446,11 +463,12 @@ test('fits a phone screen without sideways scrolling', async ({ page }, info) =>
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   const columns = await page.locator('#grid').evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length);
-  expect(columns).toBe(2);
+  expect(columns).toBe(1); // one large picture card after the other
 });
 
 test('the header links to the public status page, opened safely', async ({ page }) => {
   await openSite(page);
+  await openMenu(page);
   const status = page.getByRole('banner').getByRole('link', { name: 'App status' });
   await expect(status).toHaveAttribute('href', 'https://artlens.betteruptime.com/');
   await expect(status).toHaveAttribute('rel', 'noopener noreferrer');
@@ -555,7 +573,6 @@ test('without the painting, the start screen still works', async ({ page }) => {
   await page.goto('/');
   await failed;
   await expect(page.locator('.seen')).toBeHidden();
-  await expect(page.locator('.glow')).toBeHidden();
   await expect(page.getByRole('navigation', { name: 'Explore ArtLens' }).getByRole('link')).toHaveCount(6);
 });
 
@@ -617,10 +634,124 @@ for (const [width, height] of [
   });
 }
 
-test('the team page keeps its dark header, with light text on it', async ({ page }) => {
+test('the team page looks like the other pages, and its card stays clear of the edges', async ({ page }) => {
+  await page.goto('/dashboard');
+  const wall = await page.locator('html').evaluate((html) => getComputedStyle(html).backgroundColor);
   await page.goto('/team');
-  await expect(page.locator('.hero')).toHaveCSS('background-color', 'rgb(22, 19, 15)');
-  await expect(page.locator('.hero .lead')).toHaveCSS('color', 'rgb(233, 225, 213)');
+  await expect(page.locator('html')).toHaveCSS('background-color', wall);
+  expect((await page.locator('#sign-in').boundingBox())!.x).toBeGreaterThanOrEqual(16);
+});
+
+test('every page is white with black text, and tells the browser so', async ({ page }) => {
+  await page.route('https://images.metmuseum.org/**', (route) => route.abort());
+  await mockGitHub(page);
+  await mockApi(page);
+  for (const path of ['/', '/dashboard', '/models', '/team', '/no-such-page']) {
+    await page.goto(path);
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(page.locator('h1').first()).toHaveCSS('color', 'rgb(17, 17, 17)');
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#ffffff');
+  }
+});
+
+for (const [width, height] of [[390, 844], [690, 829], [768, 1024], [901, 1100], [950, 1300], [1024, 1366], [1280, 720], [1920, 1080], [2560, 1440]]) {
+  test(`every page fills a ${width} by ${height} screen`, async ({ page }) => {
+    await page.route('https://images.metmuseum.org/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="700"/>' }));
+    await mockApi(page);
+    await page.setViewportSize({ width, height });
+    // What reaches the lowest on each page ends in the lowest eighth of the screen, or below it.
+    for (const [path, lowest] of [['/', '.choices a:last-child'], ['/#download', '#download .download, .try li'], ['/#catalogue', '#grid'], ['/team', '#sign-in']]) {
+      await page.goto('about:blank');
+      await page.goto(path);
+      await expect(page.locator(lowest).first()).toBeVisible();
+      const bottom = () => page.locator(lowest).evaluateAll((all) => Math.max(...all.map((one) => one.getBoundingClientRect().bottom)));
+      await expect.poll(bottom, path).toBeGreaterThan(height * 0.875);
+      if (path !== '/#catalogue') expect(await page.evaluate(() => document.documentElement.scrollHeight), `${path} down`).toBeLessThanOrEqual(height);
+    }
+  });
+}
+
+test('the artwork cards fill the width in as many columns as fit', async ({ page }) => {
+  await openSite(page);
+  for (const [width, columns] of [[390, 1], [768, 2], [1024, 3], [1440, 4], [2560, 6]]) {
+    await page.setViewportSize({ width, height: 900 });
+    const grid = page.locator('#grid');
+    expect(await grid.evaluate((list) => getComputedStyle(list).gridTemplateColumns.split(' ').length), `${width}`).toBe(columns);
+    const [list, last] = [await grid.boundingBox(), await grid.locator('> li').nth(columns - 1).boundingBox()];
+    expect(Math.abs(list!.x + list!.width - last!.x - last!.width), `${width}`).toBeLessThan(1);
+  }
+});
+
+test('the search stands beside the title, and goes full width below it on a phone', async ({ page }) => {
+  await openSite(page);
+  const boxes = async () => [(await page.locator('#catalogue-title').boundingBox())!, (await page.getByLabel('Search title or artist').boundingBox())!];
+  await page.setViewportSize({ width: 1280, height: 800 });
+  let [title, search] = await boxes();
+  expect(search.y).toBeLessThan(title.y + title.height);
+  expect(search.x).toBeGreaterThan(title.x + title.width);
+  await page.setViewportSize({ width: 390, height: 844 });
+  [title, search] = await boxes();
+  expect(search.y).toBeGreaterThanOrEqual(title.y + title.height);
+  expect([search.x, search.width]).toEqual([16, 390 - 32]);
+});
+
+test('Downloads offers paintings to scan where there is room, and loads none where there is not', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (request) => request.url().startsWith('https://images.metmuseum.org/') && asked.push(request.url()));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openSite(page, '#download');
+  await expect(page.locator('#try')).toBeHidden();
+  expect(asked).toEqual([]);
+  // Whole, and large enough for the app to recognise from the screen.
+  for (const [width, height, many] of [[1920, 1080, 5], [1440, 1080, 5], [1200, 1130, 5], [768, 1024, 3], [1100, 1000, 3], [1024, 1366, 6], [2560, 1440, 5], [3840, 2160, 7]]) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator('#try > li').filter({ visible: true })).toHaveCount(many);
+    const picture = page.locator('#try img').first();
+    await expect(picture).toHaveCSS('object-fit', 'contain');
+    expect((await picture.boundingBox())!.height, `${width}×${height}`).toBeGreaterThanOrEqual(130);
+  }
+  await expect.poll(() => asked.length).toBeGreaterThanOrEqual(5);
+});
+
+test('the dashboard tiles leave no gap at the end of a row on a tablet', async ({ page }) => {
+  await page.route('**/data/kpi.json', (route) => route.fulfill({ contentType: 'application/json', body: KPI }));
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto('/dashboard');
+  const [row, last] = [page.locator('#tiles'), page.locator('#tiles > *').last()];
+  await expect(last).toBeVisible();
+  const right = async (part: typeof row) => { const box = (await part.boundingBox())!; return box.x + box.width; };
+  expect(Math.abs((await right(row)) - (await right(last)))).toBeLessThan(1);
+});
+
+for (const [width, height] of [[1024, 600], [1440, 900], [844, 390], [667, 375]]) {
+  test(`the start painting has no blank strip beside it at ${width}×${height}`, async ({ page }) => {
+    const tall = '<svg xmlns="http://www.w3.org/2000/svg" width="534" height="600"><rect width="534" height="600"/></svg>';
+    await page.route('https://images.metmuseum.org/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: tall }));
+    await page.setViewportSize({ width, height });
+    await page.goto('/'); // not openSite: it answers with a picture of one pixel
+    await expect(page.locator('.seen')).toBeVisible();
+    await page.locator('.seen b').evaluate((title) => (title.textContent = 'Young Woman with a Water Pitcher'));
+    const { card, picture, left, bare } = await page.locator('.seen').evaluate((seen) => {
+      const [a, b] = [seen, seen.querySelector('img')!].map((part) => part.getBoundingClientRect());
+      return { card: a.width, picture: b.width, left: b.left - a.left, bare: getComputedStyle(seen).boxShadow === 'none' };
+    });
+    // Either the picture fills the card, or there is no card and the picture stands in the middle.
+    if (bare) expect(Math.abs(left - (card - picture) / 2)).toBeLessThan(1.5);
+    else expect(card - picture).toBeLessThan(1);
+    expect(bare).toBe(height <= 700);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(height);
+  });
+}
+
+test('in high-contrast mode the chosen filter and the open page still stand out', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ forcedColors: 'active' });
+  await openSite(page);
+  const look = (selector: string, property: string) =>
+    page.locator(selector).first().evaluate((part, name) => getComputedStyle(part).getPropertyValue(name), property);
+  expect(await look('.kind[aria-pressed="true"]', 'background-color')).not.toBe(await look('.kind[aria-pressed="false"]', 'background-color'));
+  expect(await look('#updates .pick label:has(:checked)', 'background-color')).not.toBe(await look('#updates .pick label:not(:has(:checked))', 'background-color'));
+  expect(await look('nav a[aria-current]', 'border-bottom-color')).not.toBe(await look('nav a:not([aria-current])', 'border-bottom-color'));
 });
 
 test('every page has the very same header', async ({ page }) => {
@@ -629,9 +760,10 @@ test('every page has the very same header', async ({ page }) => {
   await mockGitHub(page);
   await mockApi(page);
   const seen: object[] = [];
-  for (const path of ['/', '/#download', '/#catalogue', '/#updates', '/dashboard', '/models', '/team', '/team-api']) {
+  for (const path of ['/', '/#download', '/#catalogue', '/#updates', '/dashboard', '/models', '/team', '/team-api', '/no-such-page']) {
     await page.goto('about:blank');
     await page.goto(path);
+    await openMenu(page);
     const links = page.getByRole('banner').getByRole('link');
     await expect(links, path).toHaveText(['ArtLens', 'Downloads', 'Artworks', 'Dashboards', 'Models', 'Releases', 'App status', '']);
     for (const link of await links.all()) await expect(link, path).toBeInViewport({ ratio: 1 });
@@ -741,6 +873,7 @@ for (const width of [320, 360, 390, 430, 641, 760, 1024]) {
   test(`all six header links fit a ${width} wide screen, big enough to read and tap`, async ({ page }) => {
     await page.setViewportSize({ width, height: 740 });
     await openSite(page, '#download');
+    await openMenu(page);
     const links = page.getByRole('banner').getByRole('navigation').getByRole('link');
     await expect(links).toHaveCount(6);
     for (const link of await links.all()) {
@@ -763,4 +896,144 @@ test('an old artwork list kept by the browser is replaced by the current one, so
   await openSite(page);
   expect(await page.evaluate(() => (window as unknown as { modes: Record<string, unknown> }).modes['/data/catalogue.json'])).toBe('no-cache');
   await expect(page.locator('#kinds')).toBeVisible();
+});
+
+test('the famous works open the list, and cards name the museum only where there are several', async ({ page }) => {
+  expect(WELL_KNOWN.filter((id) => !DATA.some((a) => a.id === id))).toEqual([]);
+  await openSite(page);
+  await expect(page.locator('#grid .title').first()).toHaveText('Wheat Field with Cypresses');
+  await expect(page.locator('#grid .meta').first()).toHaveText('Vincent van Gogh · 1889');
+  await page.locator('#grid .card').first().click();
+  await expect(page.locator('#viewer-meta')).toContainText('The Met');
+});
+
+test('the search box reaches the right edge of the pictures', async ({ page }) => {
+  await openSite(page);
+  const right = (selector: string) => page.locator(selector).first().evaluate((node) => node.getBoundingClientRect().right);
+  expect(Math.abs((await right('#search')) - (await right('#catalogue .page-head')))).toBeLessThanOrEqual(1);
+});
+
+test('the large view steps through the list as filtered, with buttons or arrow keys, and stops at both ends', async ({ page }) => {
+  const sample = ['A', 'B', 'C'].map((title, i) => ({ id: `x:${i}`, title, artist: i < 2 ? 'Both' : 'Other', date: null, museum: 'The Met', page: null, image: `https://images.metmuseum.org/${i}.jpg` }));
+  await page.route('**/data/catalogue.json', (route) => route.fulfill({ json: sample }));
+  await openSite(page);
+  await page.getByLabel('Search title or artist').fill('both');
+  await expect(page.getByRole('status')).toHaveText('2 artworks');
+  await page.locator('#grid .card').first().click();
+  const [title, before, after] = [page.locator('#viewer-title'), page.getByRole('button', { name: 'Previous artwork' }), page.getByRole('button', { name: 'Next artwork' })];
+  await expect(page.locator('#viewer-place')).toHaveText('1 of 2');
+  await expect(before).toBeDisabled();
+  await after.click();
+  await expect(title).toHaveText('B');
+  await expect(page.locator('#viewer-image')).toHaveAttribute('src', /1\.jpg$/);
+  await expect(page.locator('#viewer-spoken')).toHaveText('B, 2 of 2'); // said aloud: the focus did not move
+  await expect(after).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
+  await page.keyboard.press('ArrowRight'); // already the last
+  await expect(title).toHaveText('B');
+  await page.keyboard.press('ArrowLeft');
+  await expect(title).toHaveText('A');
+  // Close is at the top, so a long picture never hides it.
+  const [close, picture] = [await page.getByRole('button', { name: 'Close' }).boundingBox(), await page.locator('#viewer-image').boundingBox()];
+  expect(close!.y).toBeLessThan(picture!.y);
+});
+
+test('releases can show only what changed in the app, and a refresh keeps the choice', async ({ page }) => {
+  await mockGitHub(page, [note('3.0.0', '2026-12-24', '### Features\n\n* **website:** a new look'), note('2.9.0', '2026-12-23', '### Bug Fixes\n\n* **api:** answer\n* **app:** follow the frame\n* **api:** follow the frame')]);
+  await page.goto('/#updates');
+  await expect(page.locator('.release h3')).toHaveText(['Release 3.0.0', 'Release 2.9.0']);
+  await page.getByLabel('App changes only').check();
+  await expect(page.locator('.release h3')).toHaveText(['Release 2.9.0']);
+  await expect(page.locator('.release ul li')).toHaveText(['Bug fix – Follow the frame']);
+  await page.reload();
+  await expect(page.locator('.release h3')).toHaveText(['Release 2.9.0']);
+  // Still chosen after a look at another part and a refresh.
+  await page.evaluate(() => (location.hash = '#download'));
+  await expect(page).toHaveTitle('Downloads · ArtLens');
+  await page.evaluate(() => (location.hash = '#updates'));
+  await expect(page).toHaveTitle('Releases · ArtLens');
+  await page.reload();
+  await expect(page.getByLabel('App changes only')).toBeChecked();
+  await page.getByLabel('All changes').check();
+  await expect(page.locator('.release h3')).toHaveCount(2);
+});
+
+test('it says so when no recent release changed the app', async ({ page }) => {
+  await page.route('**/data/updates.json', (route) => route.fulfill({ json: [{ version: '1.2.3', date: '2026-12-22', changes: [{ kind: 'fix', text: 'ai: follow it' }] }] }));
+  await openSite(page, '#updates');
+  await page.getByLabel('App changes only').check();
+  await expect(page.locator('#releases')).toHaveText('The newest releases changed nothing in the app.');
+});
+
+test('a computer gets a code for the phone, and the version numbers are explained', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSite(page, '#download');
+  const code = page.getByAltText('QR code that opens this page on your phone');
+  const mouse = await page.evaluate(() => matchMedia('(hover: hover)').matches);
+  await expect(code).toBeVisible({ visible: mouse });
+  if (mouse) expect(await code.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.locator('.numbers')).toBeVisible({ visible: mouse });
+  await expect(page.locator('.numbers')).toContainText('The app has its own version number.');
+  await expect(page.locator('#iphone-why')).toHaveText(/no Auto mode and no torch/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(code).toBeHidden();
+});
+
+test('an address that does not exist gets our own page, with the way back', async ({ page }) => {
+  const response = await page.goto('/no-such-page');
+  expect(response!.status()).toBe(404);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('This wall is empty');
+  await expect(page.locator('main').getByRole('link', { name: 'Go to the start' })).toHaveAttribute('href', '/');
+  await expect(page.locator('main').getByRole('link', { name: 'Browse the artworks' })).toHaveAttribute('href', '/#catalogue');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test('the phone menu opens, goes to another part of the page and closes; Escape closes it too', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openSite(page, '#download');
+  const menu = page.locator('#menu');
+  await expect(menu).toBeHidden();
+  await openMenu(page);
+  await expect(menu.getByRole('link')).toHaveText(CHOICES);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await openMenu(page);
+  await menu.getByRole('link', { name: 'Releases' }).click();
+  await expect(page.locator('#updates')).toBeVisible();
+  await expect(menu).toBeHidden();
+  await openMenu(page);
+  await menu.getByRole('link', { name: 'Releases' }).click(); // where the reader already is
+  await expect(menu).toBeHidden();
+});
+
+for (const path of ['/', '/dashboard', '/scan', '/team']) {
+  test(`${path} uses the site's own letters, allowed by the security rules`, async ({ page }) => {
+    await page.route('https://images.metmuseum.org/**', (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }));
+    await mockGitHub(page);
+    await mockApi(page);
+    await page.goto(path);
+    await expect.poll(() => page.evaluate(() => [...document.fonts].some((font) => font.family.includes('Figtree') && font.status === 'loaded'))).toBe(true);
+  });
+}
+
+test('a click anywhere in the large view keeps it open; one beside it closes it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSite(page);
+  await page.locator('#grid .card').first().click();
+  const viewer = page.getByRole('dialog');
+  const box = (await viewer.boundingBox())!;
+  await page.mouse.click(box.x + box.width - 100, box.y + 200); // above the label
+  await expect(viewer).toBeVisible();
+  await page.mouse.click(box.x / 2, 450);
+  await expect(viewer).toBeHidden();
+});
+
+test('the phone menu closes when the phone is turned sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openSite(page, '#download');
+  await openMenu(page);
+  await expect(page.locator('#menu:popover-open')).toHaveCount(1);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(page.locator('#menu:popover-open')).toHaveCount(0);
+  await expect(page.locator('#menu').getByRole('link').first()).toBeInViewport();
 });

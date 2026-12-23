@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex, nofollow" />
     <title>ArtLens API docs (team)</title>
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/icon-small.png" />
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/vendor/swagger-ui/swagger-ui.css" />
     <script src="/errors.js" defer></script>
@@ -12,12 +14,13 @@
     <script src="/vendor/swagger-ui/swagger-ui-bundle.js" defer></script>
     <script src="/team-api.js" defer></script>
   </head>
-  <body>
+  <body class="board">
     <a class="skip" href="#swagger">Skip to the API docs</a>
     <header class="board-bar">
       <div class="board-wrap">
         <a class="brand" href="/"><img src="/icon-small.png" alt="" width="30" height="30" />ArtLens</a>
-        <nav aria-label="Main">
+        <button class="menu-button" type="button" popovertarget="menu"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>Menu</button>
+        <nav id="menu" popover aria-label="Main">
           <a href="/#download">Downloads</a>
           <a href="/#catalogue">Artworks</a>
           <a href="/dashboard">Dashboards</a>
@@ -30,12 +33,12 @@
         </a>
       </div>
     </header>
-    <div class="wrap section team-api-head">
-      <p class="eyebrow"><a href="/team">Back to the team dashboard</a></p>
+    <div class="board-wrap team-api-head">
+      <p><a href="/team">Back to the team dashboard</a></p>
       <h1>ArtLens API</h1>
       <p id="api-status" role="status" class="count">Loading…</p>
       <p id="api-error" role="alert" class="count"></p>
     </div>
-    <main id="swagger" tabindex="-1" class="wrap"></main>
+    <main id="swagger" tabindex="-1" class="board-wrap"></main>
   </body>
 </html>

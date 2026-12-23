@@ -3,11 +3,16 @@
 // stays if GitHub cannot be reached. Everything is inserted as text, and links are built here, never taken over.
 'use strict';
 
-const RELEASES_API = 'https://api.github.com/repos/Kishor-git22/image-regonization/releases?per_page=10';
+const RELEASES_API = 'https://api.github.com/repos/Kishor-git22/image-regonization/releases?per_page=30';
 const RELEASES_PAGE = 'https://github.com/Kishor-git22/image-regonization/releases';
-const MOST_RELEASES = 10;
+const MOST_RELEASES = 30; // a very tall screen has room for this many
 const KINDS = { new: 'Feature', fix: 'Bug fix', improvement: 'Improvement', docs: 'Documentation' };
 const SECTIONS = { Features: 'new', 'Bug Fixes': 'fix', Performance: 'improvement', 'Performance Improvements': 'improvement', Documentation: 'docs' };
+
+/** The parts of ArtLens (as our release notes name them) that are in the phone app. */
+const APP_PARTS = new Set(['app', 'mobile', 'android', 'ios']);
+/** "ai" from "* **ai:** add it" or "ai: add it"; undefined without one. */
+const partOf = (line) => /^(?:\*\*)?([a-z0-9_-]+):/.exec(line)?.[1];
 
 /** "* **ai:** add it ([#4](…)) ([1d6cbd7](…))" as "Add it": no scope, issue numbers, commits or links. */
 function inShort(line) {
@@ -30,9 +35,11 @@ function changesIn(notes) {
     const section = /^###\s+(.+?)\s*$/.exec(line);
     if (section) kind = Object.hasOwn(SECTIONS, section[1]) ? SECTIONS[section[1]] : undefined;
     const words = kind && /^\*\s+(.+)$/.exec(line);
-    if (words && inShort(words[1])) changes.set(inShort(words[1]), kind);
+    if (!words || !inShort(words[1])) continue;
+    const [short, part] = [inShort(words[1]), partOf(words[1])];
+    if (!APP_PARTS.has(changes.get(short)?.part)) changes.set(short, { kind, part }); // the same words for the app and another part: the app's count
   }
-  return [...changes].map(([words, of]) => ({ kind: of, text: words }));
+  return [...changes].map(([words, about]) => ({ ...about, text: words }));
 }
 
 /** GitHub's answer in the shape of updates.json; anything unexpected is left out. */
@@ -110,14 +117,24 @@ function fitReleases() {
   }
 }
 
+/** Only what changed in the phone app, and only the releases that changed it. */
+function appOnly(releases) {
+  return releases
+    .map((release) => ({ ...release, changes: (Array.isArray(release.changes) ? release.changes : []).filter(({ part, text: words }) => APP_PARTS.has(part ?? partOf(String(words)))) }))
+    .filter((release) => release.changes.length);
+}
+
+let releasesNow; // everything there is to show, whichever changes are chosen
 let releasesShown = '';
 
 function showReleases(releases) {
-  const newest = releases.slice(0, MOST_RELEASES);
-  const same = JSON.stringify(newest);
+  releasesNow = releases;
+  const app = document.querySelector('input[name="changes"]:checked').value === 'app';
+  const newest = (app ? appOnly(releases) : releases).slice(0, MOST_RELEASES);
+  const same = JSON.stringify([app, newest]);
   if (same === releasesShown) return;
   releasesShown = same;
-  $('releases').replaceChildren(...(newest.length ? releaseDays(newest) : [text('li', 'No releases yet.')]));
+  $('releases').replaceChildren(...(newest.length ? releaseDays(newest) : [text('li', app ? 'The newest releases changed nothing in the app.' : 'No releases yet.')]));
   fitReleases();
 }
 
@@ -144,3 +161,4 @@ async function openReleases() {
 }
 
 window.addEventListener('resize', fitReleases);
+for (const input of document.querySelectorAll('input[name="changes"]')) input.addEventListener('change', () => releasesNow && showReleases(releasesNow));

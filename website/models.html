@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>ArtLens models compared: accuracy, speed and training</title>
     <meta name="description" content="How the ArtLens recognition models we are testing compare with the one in use." />
-    <meta name="theme-color" content="#0e1116" />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/icon-small.png" />
     <link rel="stylesheet" href="/style.css" />
     <script src="/errors.js" defer></script>
     <script src="/place.js" defer></script>
@@ -19,7 +20,8 @@
     <header class="board-bar">
       <div class="board-wrap">
         <a class="brand" href="/"><img src="/icon-small.png" alt="" width="30" height="30" />ArtLens</a>
-        <nav aria-label="Main">
+        <button class="menu-button" type="button" popovertarget="menu"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>Menu</button>
+        <nav id="menu" popover aria-label="Main">
           <a href="/#download">Downloads</a>
           <a href="/#catalogue">Artworks</a>
           <a href="/dashboard">Dashboards</a>
@@ -41,6 +43,8 @@
         </div>
         <p id="models-status" role="status" class="count">Loading…</p>
       </div>
+
+      <p id="answer" class="answer" hidden></p>
 
       <h2 class="row-title">Results</h2>
       <p class="hint">Every one gets the same generated test photos. "Recognised" means the right artwork, as a firm match or offered as "is it this one?".</p>
@@ -74,7 +78,10 @@
             <div id="avg-steps-chart"></div>
           </section>
         </div>
-        <section class="chart-card more" aria-label="All average times"><div id="avg-table"></div></section>
+        <details class="chart-card more">
+          <summary>All average times, by photo type and step</summary>
+          <div id="avg-table"></div>
+        </details>
       </div>
 
       <h2 class="row-title">Median scan time</h2>

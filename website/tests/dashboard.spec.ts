@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { mockLive } from './live';
+import { openMenu } from './menu';
 import { recordCoverage } from './record-coverage';
 
 recordCoverage('/charts.js', '/averages.js', '/dashboard.js');
@@ -169,6 +170,7 @@ test('fits a phone screen without sideways scrolling', async ({ page }, info) =>
 
 test('the home page links to the dashboard from the header of its views', async ({ page }) => {
   await page.goto('/#download');
+  await openMenu(page);
   await expect(page.getByRole('banner').getByRole('link', { name: 'Dashboards' })).toHaveAttribute('href', '/dashboard');
 });
 
@@ -298,4 +300,51 @@ test('each chart has a text summary for screen readers', async ({ page }) => {
 test('a new kind of measurement still gets its own line', async ({ page }) => {
   await openDashboard(page, { ...KPI, speed: [...KPI.speed, { date: '2026-12-09', source: 'tablet', all_p50_ms: 300 }] });
   await expect(page.locator('#speed-chart .key')).toHaveText(['Phone scans', 'Test runs', 'Demo', 'tablet']);
+});
+
+const github = (tag: string, date: string, more = {}) => ({ tag_name: tag, published_at: `${date}T09:00:00Z`, draft: false, prerelease: false, ...more });
+
+test('a release made after the figures were saved shows too; drafts and older ones do not', async ({ page }) => {
+  await page.route('https://api.github.com/**', (route) =>
+    route.fulfill({
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      json: [github('v9.1.0', '2026-12-12', { draft: true }), github('v9.0.0', '2026-12-12'), github('v1.43.0', '2026-12-10'), github('v0.0.1', '2026-01-01'), null, { tag_name: 7 }],
+    }),
+  );
+  await page.route('**/live', (route) => route.abort());
+  await page.route('**/data/kpi.json', (route) => route.fulfill({ json: { generated: '2026-12-10T06:00:00Z', speed: [], recognition: [], tests: [], models: [], releases: [{ tag: 'v1.43.0', date: '2026-12-10' }] } }));
+  await page.goto('/dashboard');
+  await expect(page.locator('#tiles .tile').last()).toHaveText('Latest releasev9.0.0on 2026-12-12');
+  await expect(page.locator('#releases li')).toHaveText(['v9.0.0 · 2026-12-12', 'v1.43.0 · 2026-12-10']);
+  await expect(page.getByLabel('To', { exact: true })).toHaveValue('2026-12-12');
+  // A date on one of the new days is still there after a refresh.
+  await page.getByLabel('From', { exact: true }).fill('2026-12-11');
+  await expect(page.locator('#releases li')).toHaveText(['v9.0.0 · 2026-12-12']);
+  await page.reload();
+  await expect(page.locator('#releases li')).toHaveText(['v9.0.0 · 2026-12-12']);
+  await expect(page.getByLabel('From', { exact: true })).toHaveValue('2026-12-11');
+});
+
+for (const [name, body, status] of [['refuses', '{"message":"rate limit"}', 403], ['answers something else', '{"a":1}', 200]] as const) {
+  test(`the saved latest release stays when GitHub ${name}`, async ({ page }) => {
+    await page.route('**/live', (route) => route.abort());
+    await page.route('https://api.github.com/**', (route) => route.fulfill({ status, headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'application/json', body }));
+    await page.route('**/data/kpi.json', (route) => route.fulfill({ json: { generated: '2026-12-10T06:00:00Z', speed: [], recognition: [], tests: [], models: [], releases: [{ tag: 'v1.43.0', date: '2026-12-10' }] } }));
+    await page.goto('/dashboard');
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('#tiles .tile').last()).toHaveText('Latest releasev1.43.0on 2026-12-10');
+  });
+}
+
+test('results come first, and each jump link leads to its part, clear of the header', async ({ page }) => {
+  await openDashboard(page);
+  await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText('Latest results');
+  const jumps = page.getByRole('navigation', { name: 'On this page' }).getByRole('link');
+  await expect(jumps).toHaveText(['Results', 'Live', 'Accuracy', 'Speed', 'Models', 'Average times']);
+  for (const link of await jumps.all()) {
+    const target = page.locator((await link.getAttribute('href'))!);
+    await expect(target).toHaveCount(1);
+    await link.evaluate((a: HTMLElement) => a.click());
+    await expect(target).toBeInViewport();
+  }
 });

@@ -113,6 +113,18 @@ function drawTimes(models) {
   );
 }
 
+/** The answer first: which model is in use, and why. */
+function drawAnswer(models) {
+  const current = models.find((m) => m.in_use);
+  const against = models.filter((m) => !m.in_use && m.evaluation && m.against_current);
+  if (!current || !against.length) return;
+  const better = against.filter((m) => m.against_current.verdict === 'better').map((m) => m.label);
+  $('answer').textContent = better.length
+    ? `Clearly better in our tests: ${better.join(', ')}. ${current.label} is still the one in use.`
+    : `No tested model is clearly better, so we kept ours: ${current.label}.`;
+  $('answer').hidden = false;
+}
+
 async function start() {
   const status = $('models-status');
   const data = await loadKpi(status, 'The model figures could not be loaded. Please try again later.');
@@ -124,6 +136,7 @@ async function start() {
   }
   onPick(['axis'], () => drawTraining(models));
   drawTraining(models);
+  drawAnswer(models);
   drawResults(models);
   drawAverages(models);
   drawTimes(models);

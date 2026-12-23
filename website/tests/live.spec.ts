@@ -23,9 +23,9 @@ test.use({ timezoneId: 'Asia/Kolkata' });
 
 test("shows today's totals, the model in use and when they were worked out", async ({ page }) => {
   const { errors } = await open(page);
-  await expect(values(page)).toHaveText(['1,234', '83%', '0.25 s', '0.90 s', '3', 'ArtLens-1']);
+  await expect(values(page)).toHaveText(['1,234', '83%', '0.25 s', '0.90 s', '3', 'ArtLens Logic']);
   await expect(page.locator('#live-tiles')).toContainText('since 05:30 your time');
-  await expect(page.locator('#live-tiles')).toContainText('version 0155c624dec8');
+  await expect(page.locator('#live-tiles')).toContainText('ArtLens-1, version 0155c624dec8');
   await expect(status(page)).toHaveText('Last updated at 15:50:30. Refreshes every 30 seconds.');
   expect(errors).toEqual([]);
 });
@@ -59,7 +59,7 @@ test('stops asking while the page is hidden and asks at once when it is back', a
 
 test('too few scans leaves the rate and the times out and says why', async ({ page }) => {
   await open(page, () => ({ body: { ...LIVE, scans: 4, errors: 0, match_rate: null, p50_ms: null, p95_ms: null } }));
-  await expect(values(page)).toHaveText(['4', '–', '–', '–', '0', 'ArtLens-1']);
+  await expect(values(page)).toHaveText(['4', '–', '–', '–', '0', 'ArtLens Logic']);
   await expect(page.locator('#live-tiles').getByText('Shown from 20 scans')).toHaveCount(3);
 });
 
@@ -118,6 +118,17 @@ test("yesterday's numbers are never left under Live today", async ({ page }) => 
 
 test('text from the API is never read as HTML', async ({ page }) => {
   await open(page, () => ({ body: { ...LIVE, model: { name: '<b>x</b>', version: '<i>y</i>' } } }));
-  await expect(values(page).last()).toHaveText('<b>x</b>');
+  await expect(page.locator('#live-tiles')).toContainText('<b>x</b>, version <i>y</i>');
   await expect(page.locator('#live-tiles b, #live-tiles i')).toHaveCount(0);
+});
+
+test('before the first scan of the day it says so, and stops once there is one', async ({ page }) => {
+  let scans = 0;
+  await open(page, () => ({ body: { ...LIVE, scans, errors: 0, match_rate: null, p50_ms: null, p95_ms: null } }));
+  const empty = page.getByText('No scans yet today.');
+  await expect(empty).toBeVisible();
+  scans = 1;
+  await page.clock.runFor(31000);
+  await expect(values(page).first()).toHaveText('1');
+  await expect(empty).toBeHidden();
 });

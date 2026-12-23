@@ -460,6 +460,10 @@ test('the API docs load the spec with the team key under the real CSP', async ({
   await page.getByRole('link', { name: 'API docs (Swagger)' }).click();
   await expect(page.getByText('Team calls')).toBeVisible();
   expect(seen.find((r) => r.url === `${API}/v1/team/openapi.json`)?.key).toBe(KEY);
+  // The docs' own title is not squeezed into one of our "i" circles, and the page is white like the others.
+  expect((await page.locator('.swagger-ui .info').boundingBox())!.width).toBeGreaterThan(200);
+  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(page.locator('html')).not.toHaveClass(/dark-mode/); // the docs' own switch to light text
   expect(violations).toEqual([]);
   expect(errors.filter((e) => !/Content Security Policy/i.test(e))).toEqual([]);
 });

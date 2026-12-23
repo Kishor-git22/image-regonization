@@ -152,6 +152,7 @@ test('ArtLens without an AI model is one of the entries, with no file size and n
   await expect(row.locator('th')).toHaveText('No AI');
   await expect(row.locator('td').last()).toHaveText('No model');
   await expect(page.locator('#model-tiles .info').nth(1)).toHaveAttribute('aria-label', /AI model switched off/);
+  await page.getByText('All average times, by photo type and step').click();
   await page.getByText('All scan times, by photo type and step').click();
   await expect(page.locator('#times').getByRole('row', { name: /^AI model/ }).locator('td')).toHaveText(['0.032 s', '–']);
   await expect(page.locator('#avg-table').getByRole('row', { name: /^AI model/ }).locator('td')).toHaveText(['0.032 s', '–']);
@@ -201,4 +202,33 @@ test('the real figures draw without errors', async ({ page }) => {
   await page.goto('/models');
   await expect(page.locator('#model-tiles .tile').first()).toContainText('In use');
   expect(errors).toEqual([]);
+});
+
+test('it starts with the answer: which model is in use, and why', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('#answer')).toHaveText('No tested model is clearly better, so we kept ours: ArtLens Logic.');
+  await open(page, [CURRENT, { ...NEXT, against_current: { ...NEXT.against_current, verdict: 'better' } }]);
+  await expect(page.locator('#answer')).toHaveText('Clearly better in our tests: Next <b>one</b>. ArtLens Logic is still the one in use.');
+  await open(page, [CURRENT, WAITING]); // nothing to say before a result
+  await expect(page.locator('#models-status')).toHaveText(/^Updated/);
+  await expect(page.locator('#answer')).toBeHidden();
+});
+
+test('a table wider than the screen says there is more to the side, and keeps the names in view', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // errors.js would report these: a table must not grow while its own size is being watched.
+  await page.addInitScript(() => {
+    (window as unknown as { faults: string[] }).faults = [];
+    window.addEventListener('error', (event) => (window as unknown as { faults: string[] }).faults.push(event.message));
+  });
+  await open(page);
+  const table = page.locator('#summary .table-wrap');
+  await expect(table).toHaveClass(/more-aside/);
+  expect(await table.evaluate((wrap) => getComputedStyle(wrap, '::before').content)).toContain('sideways for more');
+  await table.evaluate((wrap) => (wrap.scrollLeft = 300));
+  const [name, box] = [await table.locator('tbody th').first().boundingBox(), await table.boundingBox()];
+  expect(Math.abs(name!.x - box!.x)).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await expect(table).not.toHaveClass(/more-aside/);
+  expect(await page.evaluate(() => (window as unknown as { faults: string[] }).faults)).toEqual([]);
 });

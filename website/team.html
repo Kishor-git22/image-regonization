@@ -5,18 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex, nofollow" />
     <title>ArtLens team dashboard</title>
-    <meta name="theme-color" content="#16130f" />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/icon-small.png" />
     <link rel="stylesheet" href="/style.css" />
     <script src="/errors.js" defer></script>
     <script src="/place.js" defer></script>
     <script src="/team.js" defer></script>
   </head>
-  <body>
+  <body class="board">
     <a class="skip" href="#team">Skip to the team dashboard</a>
     <header class="board-bar">
       <div class="board-wrap">
         <a class="brand" href="/"><img src="/icon-small.png" alt="" width="30" height="30" />ArtLens</a>
-        <nav aria-label="Main">
+        <button class="menu-button" type="button" popovertarget="menu"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>Menu</button>
+        <nav id="menu" popover aria-label="Main">
           <a href="/#download">Downloads</a>
           <a href="/#catalogue">Artworks</a>
           <a href="/dashboard">Dashboards</a>
@@ -29,34 +31,56 @@
         </a>
       </div>
     </header>
-    <div class="hero">
-      <div class="wrap">
-        <h1>Team dashboard</h1>
-        <p class="lead">Scan logs, API calls and installs. For team members only.</p>
-      </div>
-    </div>
 
-    <main id="team" tabindex="-1" class="wrap section">
+    <main id="team" tabindex="-1" class="board-wrap">
+      <div class="intro">
+        <div>
+          <h1>Team dashboard</h1>
+          <p>Scan logs, API calls and installs. For team members only.</p>
+        </div>
+      </div>
       <p id="team-status" role="status" class="count"></p>
       <p id="team-error" role="alert" class="count"></p>
 
       <form id="sign-in" class="chart-card" autocomplete="off">
-        <h2 id="sign-in-title" tabindex="-1">Sign in</h2>
-        <p class="hint">Paste your team key. It is kept only in this browser tab and is cleared when you sign out or close the tab.</p>
-        <label for="team-key">Team key</label>
-        <input id="team-key" name="team-key" type="password" required maxlength="256" spellcheck="false" />
-        <button type="submit">Sign in</button>
+        <div>
+          <h2 id="sign-in-title" tabindex="-1">Sign in</h2>
+          <p class="hint">Paste your team key. It is kept only in this browser tab and is cleared when you sign out or close the tab.</p>
+          <label for="team-key">Team key</label>
+          <input id="team-key" name="team-key" type="password" required maxlength="256" spellcheck="false" />
+          <button type="submit">Sign in</button>
+        </div>
+        <div class="inside">
+          <h2>What is inside</h2>
+          <ul>
+            <li>
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4" /></svg>
+              <b>API calls</b>
+              <span>How many, how fast, and what failed.</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M8 3h8v18H8zM11 18h2" /></svg>
+              <b>Installs</b>
+              <span>Phones in use today, this week and new this month.</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" /></svg>
+              <b>Scan log</b>
+              <span>Every scan with its result and time, ready to export.</span>
+            </li>
+          </ul>
+        </div>
       </form>
 
       <div id="signed-in" hidden>
         <p class="team-actions">
-          <a class="button secondary" href="/team-api">API docs (Swagger)</a>
-          <button id="sign-out" type="button">Sign out</button>
+          <a class="button quiet" href="/team-api">API docs (Swagger)</a>
+          <button id="sign-out" class="quiet" type="button">Sign out</button>
         </p>
 
         <section class="chart-card" aria-labelledby="calls-title">
           <h2 id="calls-title" tabindex="-1">API calls</h2>
-          <fieldset class="range">
+          <fieldset class="range pick">
             <legend>Window</legend>
             <label><input type="radio" name="window" data-keep value="24h" checked /> 24 hours</label>
             <label><input type="radio" name="window" data-keep value="7d" /> 7 days</label>
@@ -94,7 +118,7 @@
             <label>App version <input data-keep name="app" maxlength="20" pattern="[0-9A-Za-z.+\-]{1,20}" /></label>
             <label>Rows <input type="number" data-keep name="limit" min="1" max="500" value="100" /></label>
             <button type="submit">Show</button>
-            <button type="button" id="export" class="secondary">Export CSV</button>
+            <button type="button" id="export" class="quiet">Export CSV</button>
           </form>
           <div class="table-wrap">
             <table id="scans">

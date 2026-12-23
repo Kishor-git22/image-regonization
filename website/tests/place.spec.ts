@@ -2,6 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { mockLive } from './live';
+import { openMenu } from './menu';
 import { recordCoverage } from './record-coverage';
 
 recordCoverage('/place.js', '/app.js');
@@ -81,8 +82,10 @@ test('the filters are still there after looking at another view and refreshing',
   const header = page.getByRole('banner');
   await page.goto('/#catalogue');
   await page.getByRole('button', { name: /^Fresco / }).click();
+  await openMenu(page);
   await header.getByRole('link', { name: 'Releases' }).click();
   await expect(page).toHaveTitle('Releases · ArtLens');
+  await openMenu(page);
   await header.getByRole('link', { name: 'Artworks' }).click();
   await expect(page).toHaveTitle('Artworks · ArtLens');
   await page.reload();
@@ -104,6 +107,7 @@ test('Back returns to the same place in the artworks, and a new visit starts at 
   await page.goBack(); // from another page
   await expect.poll(() => scrollY(page)).toBe(900);
   await page.goto('/dashboard');
+  await openMenu(page);
   await header.getByRole('link', { name: 'Artworks' }).click();
   await expect(page.locator('#grid .card').first()).toBeVisible();
   expect(await scrollY(page)).toBe(0);
@@ -185,6 +189,7 @@ test('after a refresh, moving on without wheel, touch or keys (a scrollbar, a sc
 
 test('an artwork closed by going Back does not open again after Forward and a refresh', async ({ page }) => {
   await page.goto('/#updates');
+  await openMenu(page);
   await page.getByRole('banner').getByRole('link', { name: 'Artworks' }).click();
   await page.locator('#grid .card').first().click();
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -208,6 +213,7 @@ test('leaving the artworks before the list has arrived does not lose the filter'
   });
   await page.reload({ waitUntil: 'commit' });
   await expect(page).toHaveTitle('Artworks · ArtLens');
+  await openMenu(page);
   await page.getByRole('banner').getByRole('link', { name: 'Releases' }).click();
   await expect(page).toHaveTitle('Releases · ArtLens');
   release();

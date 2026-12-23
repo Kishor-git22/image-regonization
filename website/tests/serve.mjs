@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const config = JSON.parse(await readFile(join(root, 'vercel.json'), 'utf8'));
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.apk': 'application/octet-stream', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.apk': 'application/octet-stream', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
 const port = Number(process.env.PORT || 4173);
 const LIVE_API = /(?<=const LIVE_API = ')https:[^']+(?=';)/;
 const live = process.env.LIVE === '1' ? LIVE_API.exec(await readFile(join(root, 'live.js'), 'utf8'))[0] : /^http:\/\/127\.0\.0\.1:\d+\//.test(process.env.LIVE || '') ? process.env.LIVE : '';
@@ -38,6 +38,11 @@ function headersFor(path) {
   return headers;
 }
 
+/** Like Vercel: an address that does not exist gets 404.html. */
+async function notFound(response, path) {
+  response.writeHead(404, { 'Content-Type': types['.html'], ...headersFor(path) }).end(await readFile(join(root, '404.html')));
+}
+
 createServer(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
   if (live && path === '/live') return relayLive(response);
@@ -50,15 +55,12 @@ createServer(async (request, response) => {
   const clean = path === '/' ? 'index.html' : extname(path) ? path : `${path}.html`;
   const file = normalize(join(root, clean));
   const type = types[extname(file)];
-  if (!file.startsWith(root) || file.includes('node_modules') || file.includes('tests') || !type) {
-    response.writeHead(404).end();
-    return;
-  }
+  if (!file.startsWith(root) || file.includes('node_modules') || file.includes('tests') || !type) return notFound(response, path);
   try {
     let body = await readFile(file);
     if (live && path === '/live.js') body = body.toString().replace(LIVE_API, '/live');
     response.writeHead(200, { 'Content-Type': type, ...headersFor(path) }).end(body);
   } catch {
-    response.writeHead(404).end();
+    await notFound(response, path);
   }
 }).listen(port, '127.0.0.1');
