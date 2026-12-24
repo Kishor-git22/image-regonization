@@ -52,6 +52,7 @@
   },
   "private": true,
   "overrides": {
+    "css-select": "^7.0.0",
     "plist": "^5.0.1"
   },
   "engines": {
