@@ -306,10 +306,57 @@ for (const [name, answer, status] of [
     await page.goto('/#updates');
     await asked;
     await expect(page.locator('#releases h3').first()).toHaveText(`Release ${releases[0].version}`);
+    await expect(page.getByRole('status').filter({ hasText: 'this list may be missing the newest releases' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
     await page.waitForLoadState('networkidle');
     await expect(page.locator('#releases h3').first()).toHaveText(`Release ${releases[0].version}`);
   });
 }
+
+test('the note about an old list goes away once GitHub answers', async ({ page }) => {
+  await mockGitHub(page, { message: 'API rate limit exceeded' }, 403);
+  await page.goto('/#updates');
+  await expect(page.locator('#releases-old')).toContainText('newest releases');
+  await page.unroute(GITHUB);
+  await mockGitHub(page, [note('9.0.0', '2026-12-24', '### Features\n\n* new')]);
+  await page.evaluate(() => (location.hash = '#catalogue'));
+  await page.evaluate(() => (location.hash = '#updates'));
+  await expect(page.locator('#releases h3')).toHaveText(['Release 9.0.0']);
+  await expect(page.locator('#releases-old')).toHaveText('');
+});
+
+test('a slow earlier visit does not mark a newer list as old', async ({ page }) => {
+  let refuse = () => {};
+  const held = new Promise<void>((resolve) => (refuse = resolve));
+  let asked = 0;
+  await page.route(GITHUB, async (route) => {
+    if (++asked === 1) {
+      await held;
+      return route.fulfill({ status: 403, headers: { 'Access-Control-Allow-Origin': '*' }, json: {} });
+    }
+    return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: [note('9.0.0', '2026-12-24', '### Features\n\n* new')] });
+  });
+  await page.goto('/#updates');
+  await expect.poll(() => asked).toBe(1);
+  await page.evaluate(() => (location.hash = '#catalogue'));
+  await expect(page.locator('#releases')).toBeHidden();
+  await page.evaluate(() => (location.hash = '#updates'));
+  await expect(page.locator('#releases h3')).toHaveText(['Release 9.0.0']);
+  const refused = page.waitForResponse((response) => response.status() === 403);
+  refuse();
+  await (await refused).finished();
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
+  await expect(page.locator('#releases-old')).toHaveText('');
+});
+
+test('with no list at all, only the error shows', async ({ page }) => {
+  await mockGitHub(page);
+  await page.route('**/data/updates.json', (route) => route.abort());
+  await page.goto('/#updates');
+  await expect(page.locator('#releases')).toContainText('could not be loaded');
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('#releases-old')).toHaveText('');
+});
 
 test('the saved releases show no issue numbers, and the same change once', async ({ page }) => {
   const change = (words: string) => ({ kind: 'fix', text: words });

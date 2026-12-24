@@ -80,6 +80,11 @@ function timedSteps(timed) {
   const measured = new Set(timed.flatMap((m) => Object.keys(m.timing.steps)));
   return [...Object.keys(STEPS).filter((step) => measured.has(step)), ...[...measured].filter((step) => !(step in STEPS))];
 }
+/** Steps no model has a time for yet are named below the table, so nobody takes the list as complete. */
+function untimedSteps(steps) {
+  const missing = Object.keys(STEPS).filter((step) => !steps.includes(step));
+  return missing.length ? [html('p', `Not measured yet: ${missing.map((step) => STEPS[step]).join(', ')}.`, 'hint untimed')] : [];
+}
 const timedViews = (timed) => Object.keys(VIEWS).filter((v) => timed.some((m) => v in m.timing.views));
 
 /** One model's times, each with its name: average, median and slowest. */
@@ -141,5 +146,6 @@ function drawAverages(models) {
     ]),
     html('p', 'Steps below: the average of the scans that ran each one. Harder photos run more steps, and which photos those are differs per model, so compare the whole scans above, not one step. Some steps contain others, so they do not add up.', 'hint'),
     table('Average time per step', ['Step', ...timed.map((m) => m.label)], steps.map((step) => row(STEPS[step] || step, (m) => stepTime(average(m).steps[step])))),
+    ...untimedSteps(steps),
   );
 }

@@ -110,6 +110,7 @@ function drawTimes(models) {
     ]),
     html('p', 'Steps below: the median of the scans that ran each one. Which photos run a step differs per model, so do not compare models by one step. Some steps contain others, so they do not add up.', 'hint'),
     table('Scan time per step', ['Step', ...names], steps.map((step) => [STEPS[step] || step, ...timed.map((m) => stepTime(m.timing.steps[step]))])),
+    ...untimedSteps(steps),
   );
 }
 

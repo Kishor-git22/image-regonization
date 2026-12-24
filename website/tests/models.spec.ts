@@ -112,6 +112,19 @@ for (const path of ['/models', '/dashboard'])
     await expect(page.locator('#avg-panels')).toBeHidden();
   });
 
+for (const path of ['/models', '/dashboard'])
+  test(`${path} names the steps without a time yet`, async ({ page }) => {
+    const steps = Object.fromEntries(['decode', 'embed', 'fast', 'fingerprint', 'phash', 'words', 'load', 'prefilter', 'verify', 'crops', 'light', 'lowres'].map((step) => [step, 5]));
+    await open(page, [{ ...CURRENT, timing: timing(94.6, steps) }], path);
+    await expect(page.locator('#avg-table .untimed')).toHaveText('Not measured yet: AI zoom check, Wider search.');
+    await expect(page.locator('#avg-table .untimed')).toBeVisible();
+    if (path === '/models') await expect(page.locator('#times .untimed')).toHaveText('Not measured yet: AI zoom check, Wider search.');
+    await page.unrouteAll();
+    await open(page, [{ ...CURRENT, timing: timing(94.6, { ...steps, artlens_crops: 5, wide: 5 }) }], path);
+    await expect(page.locator('#avg-table tbody').nth(1)).toContainText('Wider search');
+    await expect(page.locator('.untimed')).toHaveCount(0);
+  });
+
 test('on a phone the step graph uses short names that fit', async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 800 });
   const steps = { embed: 32, fingerprint: 90, words: 94, verify: 6, crops: 244 };

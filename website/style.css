@@ -1670,6 +1670,12 @@ main:focus {
 .home .releases .kind-fix {
   color: #ffc27a;
 }
+#releases-old {
+  margin: 8px 0 0;
+}
+#releases-old:empty {
+  margin: 0;
+}
 .all-releases {
   margin: 16px 0 0;
 }

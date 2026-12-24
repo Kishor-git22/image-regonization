@@ -112,6 +112,8 @@ differs per model, so compare the whole scans, not one step. Some steps contain 
 | Retry, better light | 0.339 s | 0.342 s | 0.281 s | 0.303 s |
 | Retry, low detail | 0.172 s | 0.127 s | 0.097 s | 0.102 s |
 
+Not measured yet: AI zoom check, Wider search.
+
 **Training rounds** (loss: lower is better; compare it only between models with the same settings)
 
 | Model | Base | Settings | Loss per round | Time |

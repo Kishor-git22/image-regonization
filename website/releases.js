@@ -1,6 +1,7 @@
 // The Releases view: the newest releases that fit on one screen. They come straight from this project's public
 // release list on GitHub, so a new release shows as soon as it is made; /data/updates.json is shown first, and
-// stays if GitHub cannot be reached. Everything is inserted as text, and links are built here, never taken over.
+// stays, with a note above it, if GitHub cannot be reached. The KPI workflow rebuilds that file from CHANGELOG.md
+// with every report. Everything is inserted as text, and links are built here, never taken over.
 'use strict';
 
 const RELEASES_API = 'https://api.github.com/repos/Kishor-git22/image-regonization/releases?per_page=10';
@@ -121,14 +122,24 @@ function showReleases(releases) {
   fitReleases();
 }
 
+/** Says when GitHub gave no answer, so nobody takes the list below for the newest one. */
+function mayBeOld(old) {
+  $('releases-old').textContent = old && releasesShown ? "GitHub isn't answering right now, so this list may be missing the newest releases." : '';
+  fitReleases();
+}
+
+let opened = 0;
+
 /** Each time the view opens: what this site has saved, then what GitHub has now. */
 async function openReleases() {
+  const mine = ++opened;
   fitReleases();
   if (!releasesShown) {
     await load('/data/updates.json')
       .then(showReleases)
       .catch(() => $('releases').replaceChildren(text('li', 'The releases could not be loaded. See them on GitHub.')));
   }
+  let releases = [];
   try {
     const response = await fetch(RELEASES_API, {
       headers: { Accept: 'application/vnd.github+json' },
@@ -136,11 +147,14 @@ async function openReleases() {
       referrerPolicy: 'no-referrer',
       signal: AbortSignal.timeout(8000),
     });
-    const releases = response.ok ? fromGitHub(await response.json()) : [];
-    if (releases.length) showReleases(releases);
+    if (response.ok) releases = fromGitHub(await response.json());
   } catch {
     // Offline, or too many visits from this network in an hour: the saved list stays.
   }
+  if (releases.length) {
+    showReleases(releases);
+    mayBeOld(false);
+  } else if (mine === opened) mayBeOld(true); // a slow earlier visit never marks a newer answer as old
 }
 
 window.addEventListener('resize', fitReleases);
