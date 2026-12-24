@@ -13,6 +13,7 @@ const PAGES = ['/', '/scan', '/dashboard', '/models', '/team', '/team-api'];
 async function glitchtip(page: Page, config: object | null) {
   const sent: Request[] = [];
   await mockLive(page);
+  await page.route('https://images.metmuseum.org/**', (route) => route.fulfill({ status: 204 }));
   await page.route('**/glitchtip.json', (route) =>
     config ? route.fulfill({ json: config, headers: { 'Cache-Control': 'no-store' } }) : route.fulfill({ status: 404 }),
   );

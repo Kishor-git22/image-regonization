@@ -4,8 +4,14 @@ Everything that turns a photo into an answer, plus the commands that fill the ca
 
 ## How a scan is decided
 
+![Flowchart: ArtLens-1 answers at once when it is very sure. Otherwise ArtLens finds points, makes a short list and counts the points that agree. 30 or more is a match, 12 to 29 is a question, under 12 is no match.](../docs/diagrams/scan.svg)
+
+In detail:
+
 ```
-photo ─► fingerprint (resize to 1 024 px; pHash; SIFT keypoints)
+photo ─► ArtLens-1 vector ── top artwork ≥ 0.80 and ≥ 0.15 ahead of the next? ──► match (no SIFT)
+   ▼ not that sure, or no model
+ fingerprint (resize to 1 024 px; pHash; SIFT keypoints)
    ├─► pHash lookup in Valkey ── near-identical copy? ──► verify ──► match
    ▼
  SIFT keypoints ─► visual words ─► sparse search in Qdrant ─► top 200 (50 on the even-light retry)
@@ -26,7 +32,7 @@ photo ─► fingerprint (resize to 1 024 px; pHash; SIFT keypoints)
 - **pHash** catches screenshots and re-saved copies in milliseconds.
 - **Visual words** build the shortlist. Each SIFT keypoint is mapped to its nearest "word" in a 32 768-word vocabulary learned from our own artworks, and every artwork becomes a sparse tf-idf vector. A zoomed or cropped photo still shares many words with the full work.
 - **Centre crops** keep a busy background (a wall, a keyboard, a frame) from drowning the artwork: people aim at what they photograph. On the first real iPhone scan the artwork wasn't in the whole photo's top 50, but ranked 9th in the 50% crop.
-- **SIFT + RANSAC** is the proof: a homography with many consistent keypoints only exists between two views of the same flat surface. Vectors shortlist; geometry decides.
+- **SIFT + RANSAC** is the proof: a homography with many consistent keypoints only exists between two views of the same flat surface. Vectors shortlist; geometry decides, except when ArtLens-1 is sure enough to answer alone (`FAST_PATH` in [Tuned values](#tuned-values)).
 - **ArtLens-1** shortlists by what the whole picture looks like, so ~20 candidates are checked instead of 200 and a miss is about 1.6× faster (p50 1071 → 660 ms on held-out seed 41). With it, the even-light retry runs only on photos whose light spans less than 150 of 255; brighter misses get the retry's wider words-only shortlist instead. Without the model or its stored vectors, everything works as before.
 - **Artwork crops** (#268) let ArtLens-1 find a close-up: every artwork is also stored as 14 crops (four quarters and the centre at half size, a 3×3 grid at a third), and up to 10 artworks that only a crop found are added after the whole-image top 10, which stays whole. Used only once 99% of the artworks with an ArtLens-1 vector have their crops (artworks under 96 px on a side get none, so more than 1% of those keeps crops off; the build's `crops_too_small` says how many); `CROP_EMBEDDINGS=false` turns it off.
 - Until a vocabulary has been built, the shortlist falls back to the older skeleton (edge) vector.
@@ -110,7 +116,7 @@ All under the git-ignored `data/` folder: `sources/` (museum data files), `image
 
 ## ArtLens-1
 
-DINOv2-small with its last four layers fine-tuned so that a phone-style view of an artwork lands next to its catalogue image. Trained on our catalogue images only, with the seed-41 eval artworks held out; it shortlists, and SIFT + RANSAC still decide every match. Memory: about 300 MB per API process. Embedding a photo takes about 43 ms on an Apple M4 CPU.
+DINOv2-small with its last four layers fine-tuned so that a phone-style view of an artwork lands next to its catalogue image. Trained on our catalogue images only, with the seed-41 eval artworks held out; it answers alone when it is very sure (`FAST_PATH`); otherwise it shortlists, and SIFT + RANSAC decide. Memory: about 300 MB per API process. Embedding a photo takes about 43 ms on an Apple M4 CPU.
 
 Licence: ArtLens-1 is a modified version of DINOv2 by Meta Platforms, Inc., licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The released file keeps that notice.
 

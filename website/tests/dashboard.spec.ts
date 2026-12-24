@@ -2,13 +2,13 @@ import { expect, type Page, test } from '@playwright/test';
 import { mockLive } from './live';
 import { recordCoverage } from './record-coverage';
 
-recordCoverage('/charts.js', '/dashboard.js');
+recordCoverage('/charts.js', '/averages.js', '/dashboard.js');
 
 // The public dashboard (#300). A fixed kpi.json is served so the figures never depend on the real file.
 const KPI = {
   generated: '2026-12-10T06:00:00Z',
   speed: [
-    { date: '2026-11-01', source: 'demo', scans: 60, all_p50_ms: 950, all_p95_ms: 1700, what_changed: 'first <b>demo</b>' },
+    { date: '2026-11-10', source: 'demo', scans: 60, all_p50_ms: 950, all_p95_ms: 1700, what_changed: 'first <b>demo</b>' },
     { date: '2026-12-07', source: 'phone', scans: 12, all_p50_ms: 300, all_p95_ms: 500, what_changed: 'phone, first' },
     { date: '2026-12-08', source: 'phone', scans: 12, all_p50_ms: 250, all_p95_ms: 480, what_changed: 'phone, faster' },
     { date: '2026-12-08', source: 'eval', scans: 400, all_p50_ms: 560, all_p95_ms: 830, what_changed: 'test run' },
@@ -22,7 +22,7 @@ const KPI = {
     { date: '2026-12-10', test_functions: 1200 },
   ],
   releases: [
-    { tag: 'v1.0.0', date: '2026-11-05' },
+    { tag: 'v1.0.0', date: '2026-11-12' },
     { tag: 'v1.43.0', date: '2026-12-10' },
   ],
 };
@@ -65,26 +65,84 @@ test('figures are shown as text, never as HTML', async ({ page }) => {
 
 test('release markers sit on the charts', async ({ page }) => {
   await openDashboard(page);
-  // A release is drawn only inside the chart's own dates: speed runs 1 Nov–8 Dec (v1.0.0 only),
-  // tests 10 Nov–10 Dec (v1.43.0 only).
-  await expect(page.locator('#speed-chart line.release title')).toHaveText(['v1.0.0 (2026-11-05)']);
-  await expect(page.locator('#tests-chart line.release title')).toHaveText(['v1.43.0 (2026-12-10)']);
+  await page.getByRole('radio', { name: 'Date' }).check();
+  // A release is drawn only inside the chart's own dates: speed runs 10 Nov–8 Dec (v1.0.0 only),
+  // tests 10 Nov–10 Dec (both).
+  await expect(page.locator('#speed-chart line.release title')).toHaveText(['v1.0.0 (2026-11-12)']);
+  await expect(page.locator('#tests-chart line.release title')).toHaveText(['v1.0.0 (2026-11-12)', 'v1.43.0 (2026-12-10)']);
 });
 
-test('the time range picker drops older figures', async ({ page }) => {
+test('a later From date drops older figures', async ({ page }) => {
   await openDashboard(page);
-  await page.getByRole('radio', { name: '7 days' }).check();
+  await page.getByLabel('From', { exact: true }).fill('2026-12-04');
   await expect(page.locator('#speed-chart circle')).toHaveCount(3); // phone on 7 and 8 Dec, the test run on 8 Dec
   await expect(page.locator('#recall-chart circle')).toHaveCount(1);
   await expect(page.locator('#releases li')).toHaveCount(1);
   await expect(page.locator('#releases li')).toHaveText('v1.43.0 · 2026-12-10');
-  await page.getByRole('radio', { name: 'All' }).check();
+  await page.getByLabel('From', { exact: true }).fill('2026-11-10');
   await expect(page.locator('#speed-chart circle')).toHaveCount(4);
 });
 
+test('the dates start at the first commit and end at the newest figures', async ({ page }) => {
+  await openDashboard(page);
+  await expect(page.getByLabel('From', { exact: true })).toHaveValue('2026-11-10');
+  await expect(page.getByLabel('To', { exact: true })).toHaveValue('2026-12-10');
+  await expect(page.locator('#speed-chart circle')).toHaveCount(4);
+  await expect(page.getByRole('radio')).toHaveCount(2); // only Graph by
+});
+
+test('From and To choose the figures, both days included', async ({ page }) => {
+  const errors = await openDashboard(page, { ...KPI, speed: [...KPI.speed, { date: '2026-12-08', at: '2026-12-08T23:30:00Z', source: 'phone', all_p50_ms: 240 }] });
+  await page.getByLabel('To', { exact: true }).fill('2026-12-08');
+  await page.getByLabel('From', { exact: true }).fill('2026-12-08');
+  await expect(page.locator('#speed-chart circle')).toHaveCount(3); // midnight phone and test run, and the 23:30 scan
+  await expect(page.locator('#releases')).toHaveText('No releases in this time range.');
+  await page.getByLabel('From', { exact: true }).fill('2026-11-10');
+  await page.getByLabel('To', { exact: true }).fill('2026-12-10');
+  await expect(page.locator('#speed-chart circle')).toHaveCount(5);
+  expect(errors).toEqual([]);
+});
+
+test('dates that cannot work say why and keep the last graphs', async ({ page }) => {
+  await openDashboard(page);
+  const [from, to, alert] = [page.getByLabel('From', { exact: true }), page.getByLabel('To', { exact: true }), page.locator('#dates-error')];
+  await to.fill('2026-12-01');
+  await expect(page.locator('#speed-chart circle')).toHaveCount(1);
+  await from.fill('2026-12-05');
+  await expect(alert).toHaveText('The From date must not be after the To date.');
+  await expect(page.locator('#speed-chart circle')).toHaveCount(1);
+  for (const wrong of ['2026-11-09', '2026-12-11', '']) {
+    await from.fill(wrong);
+    await expect(alert).toHaveText('Choose dates from 2026-11-10 to 2026-12-10.');
+    await expect(from).toHaveAttribute('aria-invalid', 'true');
+    await expect(to).toHaveAttribute('aria-invalid', 'false');
+    await expect(page.locator('#speed-chart circle')).toHaveCount(1);
+    await from.fill('2026-11-10');
+    await expect(alert).toHaveText('');
+    await expect(from).toHaveAttribute('aria-invalid', 'false');
+  }
+});
+
+test('Graph by still works while a date is wrong', async ({ page }) => {
+  await openDashboard(page);
+  await page.getByLabel('From', { exact: true }).fill('2026-11-09');
+  await page.getByRole('radio', { name: 'Date' }).check();
+  await expect(page.locator('#recall-chart .axis').last()).toHaveText(/ (Nov|Dec)$/);
+  await expect(page.locator('#dates-error')).not.toBeEmpty();
+});
+
+test('a half-typed year is not called wrong', async ({ page }) => {
+  await openDashboard(page);
+  const from = page.getByLabel('From', { exact: true });
+  await from.fill('0202-12-08');
+  await expect(page.locator('#dates-error')).toHaveText('');
+  await from.fill('2026-12-08');
+  await expect(page.locator('#speed-chart circle')).toHaveCount(2);
+});
+
 test('an empty time range says so instead of drawing nothing', async ({ page }) => {
-  await openDashboard(page, { ...KPI, speed: [{ date: '2026-01-01', source: 'phone', all_p50_ms: 900, all_p95_ms: 1000 }] });
-  await page.getByRole('radio', { name: '30 days' }).check();
+  await openDashboard(page, { ...KPI, speed: [{ date: '2026-11-10', source: 'phone', all_p50_ms: 900, all_p95_ms: 1000 }] });
+  await page.getByLabel('From', { exact: true }).fill('2026-11-11');
   await expect(page.locator('#speed-chart')).toHaveText('No figures in this time range.');
 });
 
@@ -109,10 +167,9 @@ test('fits a phone screen without sideways scrolling', async ({ page }, info) =>
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test('the home page footer links to the dashboard', async ({ page }) => {
-  await page.route('https://images.metmuseum.org/**', (route) => route.fulfill({ status: 204 }));
-  await page.goto('/');
-  await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard');
+test('the home page links to the dashboard from the header of its views', async ({ page }) => {
+  await page.goto('/#download');
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Dashboards' })).toHaveAttribute('href', '/dashboard');
 });
 
 test('the real kpi.json holds only the public fields', async ({ request }) => {
@@ -134,6 +191,7 @@ test('scan time keeps phone scans, test runs and the demo on separate lines', as
 
 test('the readout follows the pointer and lists every line at that moment', async ({ page }) => {
   await openDashboard(page);
+  await page.getByRole('radio', { name: 'Date' }).check();
   const graph = page.locator('#speed-chart svg');
   const box = (await graph.boundingBox())!;
   await graph.hover({ position: { x: box.width - 16, y: 100 } });
@@ -151,7 +209,7 @@ test('counts are never drawn in fractions', async ({ page }) => {
     await openDashboard(page, { ...KPI, recognition: KPI.recognition.map((row) => ({ ...row, false_matches: wrong })) });
     await expect(page.locator('#wrong-chart .axis').nth(0)).toHaveText('0');
     await expect(page.locator('#wrong-chart .axis').nth(1)).toHaveText('1');
-    await expect(page.locator('#wrong-chart .axis').nth(2)).toHaveText(/Nov/);
+    await expect(page.locator('#wrong-chart .axis').nth(2)).toHaveText('#1');
   }
 });
 
@@ -165,6 +223,7 @@ test('a tap shows the point under the finger, not the latest one', async ({ page
 
 test('arrow keys read each point out to screen readers', async ({ page }) => {
   await openDashboard(page);
+  await page.getByRole('radio', { name: 'Date' }).check();
   await page.locator('#recall-chart svg').focus();
   await page.keyboard.press('ArrowLeft');
   await expect(page.locator('#recall-chart [aria-live]')).toHaveText('10 Nov, Recall 54%, baseline, 150 photos');
@@ -172,17 +231,21 @@ test('arrow keys read each point out to screen readers', async ({ page }) => {
 
 test('dates without a time never get an invented one', async ({ page }) => {
   await openDashboard(page, { ...KPI, tests: [{ date: '2026-12-09', test_functions: 5 }, { date: '2026-12-10', test_functions: 6 }] });
+  await page.getByRole('radio', { name: 'Date' }).check();
   await expect(page.locator('#tests-chart .axis').last()).toHaveText('10 Dec');
 });
 
 test('graphs switch between date and iteration', async ({ page }) => {
   await openDashboard(page);
+  await expect(page.getByRole('radio', { name: 'Iteration' })).toBeChecked();
+  await expect(page.locator('#recall-chart .axis').last()).toHaveText('#2');
+  await page.getByRole('radio', { name: 'Date' }).check();
   await expect(page.locator('#recall-chart .axis').last()).toHaveText(/ (Nov|Dec)$/);
   await page.getByRole('radio', { name: 'Iteration' }).check();
   await expect(page.locator('#recall-chart .axis').last()).toHaveText('#2');
   await expect(page.locator('#recall-chart line.release')).toHaveCount(0);
   // Iterations keep their number in the full history when the range is shorter.
-  await page.getByRole('radio', { name: '7 days' }).check();
+  await page.getByLabel('From', { exact: true }).fill('2026-12-04');
   await page.locator('#recall-chart svg').focus();
   await expect(page.locator('#recall-chart .tip')).toHaveText('Iteration 2Recall91%ArtLens-1, 1600 photos');
 });
@@ -213,6 +276,7 @@ test('two runs on one day with their own times stay two points', async ({ page }
       { date: '2026-12-08', at: '2026-12-08T09:30:00Z', source: 'phone', all_p50_ms: 250 },
     ],
   });
+  await page.getByRole('radio', { name: 'Date' }).check();
   await expect(page.locator('#speed-chart circle')).toHaveCount(2);
   await page.locator('#speed-chart svg').focus();
   await expect(page.locator('#speed-chart .tip-title')).toHaveText('8 Dec, 09:30');

@@ -156,6 +156,18 @@ def test_the_kpi_report_goes_to_a_pull_request_never_to_main():
     assert run.index("git diff --cached --quiet") < run.index("git commit")  # no change, no PR
 
 
+def test_every_file_the_kpi_report_writes_reaches_the_pull_request():
+    keep = next(
+        s for s in load(KPI)["jobs"]["report"]["steps"] if s.get("name") == "Keep the report for the commit job"
+    )
+    run = next(s for s in kpi_commit_steps() if s.get("name") == "Propose the report if anything changed")["run"]
+    added = re.search(r"^git add (.+)$", run, re.M)[1].split()
+    assert added == [path.rstrip("/") for path in keep["with"]["path"].split()]
+    assert {"website/data/kpi.json", "website/data/updates.json"} <= set(added)
+    for path in added:
+        assert f'"$REPORT/{path}' in run
+
+
 def test_merging_the_kpi_pull_request_does_not_start_the_next_one():
     report_if = load(KPI)["jobs"]["report"]["if"]
     guard = (

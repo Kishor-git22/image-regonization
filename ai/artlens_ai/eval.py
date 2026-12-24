@@ -70,7 +70,7 @@ def _percentile(values: list[float], fraction: float) -> float:
 
 # The stages search() times (see artlens_ai.timing), in the order a scan runs them. "crops" runs
 # only when the whole photo has no sure match (fewer runs than in reports before Dec 2026), and
-# its candidates are then loaded and verified too. "light" and "lowres" contain the others when
+# its candidates are then loaded and verified too. "wide", "light" and "lowres" contain the others when
 # they run, so the rows do not add up to the total. "fast" is ArtLens-1's sure-answer check (#269):
 # a scan it answers runs none of the stages after it.
 STAGES = (
@@ -80,10 +80,12 @@ STAGES = (
     "fingerprint",
     "phash",
     "words",
+    "artlens_crops",
     "load",
     "prefilter",
     "verify",
     "crops",
+    "wide",
     "light",
     "lowres",
 )

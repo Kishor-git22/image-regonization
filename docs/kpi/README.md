@@ -71,15 +71,48 @@ Every model answers the same generated test photos. Most of the artworks were al
 catalogue images; "Never trained on" counts the ones kept out of it. A gain or loss counts as "no clear
 difference" when luck alone would explain it at least 1 time in 20.
 Scan times are shown only when all models were timed in one session on the same machine.
+Compare them only with each other. The p50 depends mostly on how many photos the quick check answers, and
+that check is tuned for the model in use, so look at the average times below as well.
 
 ![Photos missed by each model](models.svg)
 
-| Model | Recognised | Never trained on | Partial | Old camera | Zoomed | Wrong matches | Scan time, p50 | Size | Against the current model |
+| Model | Recognised | Never trained on | Partial | Old camera | Zoomed | Wrong matches | Scan time, p50 | Size | Against ArtLens Logic |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|---|
-| Current model | 93.6% | 187 of 197 | 93.0% | 87.0% | 76.0% | 1 | not measured yet | 88.4 MB | in use |
-| DINOv2 baseline | 93.6% | 187 of 197 | 93.0% | 87.5% | 75.5% | 1 | not measured yet | 88.4 MB | no clear difference (+2 / −2 photos) |
-| DINOv2 strong | 94.0% | 188 of 197 | 94.0% | 87.5% | 77.0% | 1 | not measured yet | 88.4 MB | no clear difference (+5 / −0 photos) |
-| DINOv3 strong | 93.6% | 187 of 197 | 92.5% | 86.5% | 76.5% | 1 | not measured yet | 86.7 MB | no clear difference (+2 / −3 photos) |
+| ArtLens Logic | 93.6% | 187 of 197 | 93.0% | 87.0% | 76.0% | 1 | 78 ms | 88.4 MB | in use |
+| DINOv2 baseline | 93.6% | 187 of 197 | 93.0% | 87.5% | 75.5% | 1 | 100 ms | 88.4 MB | no clear difference (+2 / −2 photos) |
+| DINOv2 strong | 94.0% | 188 of 197 | 94.0% | 87.5% | 77.0% | 1 | 181 ms | 88.4 MB | no clear difference (+5 / −0 photos) |
+| DINOv3 strong | 93.6% | 187 of 197 | 92.5% | 86.5% | 76.5% | 1 | 216 ms | 86.7 MB | no clear difference (+2 / −3 photos) |
+
+**Average recognition time** (seconds per scan, in a separate run of 399 photos, 49 of them of artworks that are not in ArtLens and count as "not recognised"; the models took turns on one computer)
+
+![Average scan time of each model](model-times.svg)
+
+| Average time per scan | All photos | Recognised | Not recognised | Full | Angled | Screen | Cluttered | Partial | Old camera | Zoomed |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| ArtLens Logic | 0.31 s | 0.19 s | 0.93 s | 0.18 s | 0.19 s | 0.20 s | 0.32 s | 0.34 s | 0.31 s | 0.63 s |
+| DINOv2 baseline | 0.31 s | 0.18 s | 0.92 s | 0.18 s | 0.17 s | 0.25 s | 0.31 s | 0.36 s | 0.31 s | 0.57 s |
+| DINOv2 strong | 0.29 s | 0.18 s | 0.83 s | 0.15 s | 0.21 s | 0.29 s | 0.28 s | 0.27 s | 0.33 s | 0.49 s |
+| DINOv3 strong | 0.31 s | 0.20 s | 0.84 s | 0.15 s | 0.22 s | 0.30 s | 0.33 s | 0.36 s | 0.34 s | 0.47 s |
+
+Each step is the average of the scans that ran it. Harder photos run more steps, and which photos those are
+differs per model, so compare the whole scans, not one step. Some steps contain others and don't add up.
+
+| Average time per step | ArtLens Logic | DINOv2 baseline | DINOv2 strong | DINOv3 strong |
+|---|--:|--:|--:|--:|
+| Open photo | 0.009 s | 0.009 s | 0.009 s | 0.010 s |
+| AI model | 0.040 s | 0.040 s | 0.041 s | 0.029 s |
+| Quick check | 0.008 s | 0.009 s | 0.009 s | 0.009 s |
+| Find details | 0.104 s | 0.101 s | 0.097 s | 0.095 s |
+| Exact copy check | 0.008 s | 0.008 s | 0.007 s | 0.007 s |
+| Shortlist | 0.108 s | 0.104 s | 0.091 s | 0.091 s |
+| Load candidates | 0.025 s | 0.020 s | 0.016 s | 0.015 s |
+| Narrow down | 0.045 s | 0.043 s | 0.033 s | 0.031 s |
+| Compare shapes | 0.020 s | 0.019 s | 0.014 s | 0.015 s |
+| Zoomed search | 0.240 s | 0.228 s | 0.192 s | 0.193 s |
+| Retry, better light | 0.339 s | 0.342 s | 0.281 s | 0.303 s |
+| Retry, low detail | 0.172 s | 0.127 s | 0.097 s | 0.102 s |
+
+Not measured yet: AI zoom check, Wider search.
 
 **Training rounds** (loss: lower is better; compare it only between models with the same settings)
 

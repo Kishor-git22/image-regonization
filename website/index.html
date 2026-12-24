@@ -2,122 +2,174 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>ArtLens — point your phone at a painting</title>
     <meta name="description" content="ArtLens recognises paintings from a photo. Browse the artworks it knows, see what's new, and get the app." />
-    <meta name="theme-color" content="#16130f" />
+    <meta name="theme-color" content="#0e1116" />
     <link rel="stylesheet" href="/style.css" />
     <script src="/errors.js" defer></script>
+    <script src="/place.js" defer></script>
     <script src="/app.js" defer></script>
+    <script src="/releases.js" defer></script>
   </head>
-  <body>
-    <a class="skip" href="#catalogue">Skip to the catalogue</a>
-    <header class="hero">
-      <div class="wrap">
-        <p class="eyebrow">ArtLens</p>
-        <h1>Point your phone at a painting. Know what it is.</h1>
-        <p class="lead">ArtLens recognises artworks from a photo and tells you the title, the artist and the story behind it.</p>
-        <nav aria-label="On this page">
-          <a href="#download">Get the app</a>
-          <a href="#catalogue">Browse the artworks</a>
-          <a href="#updates">What's new</a>
+  <!-- One screen at a time: the address (#download, #catalogue, #updates) picks a view, and the styles
+       show it (:target). With no such address, the start screen shows. -->
+  <body class="home">
+    <a class="skip" href="#main">Skip to the content</a>
+    <header class="board-bar">
+      <div class="board-wrap">
+        <a class="brand" href="/"><img src="/icon-small.png" alt="" width="30" height="30" />ArtLens</a>
+        <nav aria-label="Main">
+          <a href="/#download">Downloads</a>
+          <a href="/#catalogue">Artworks</a>
+          <a href="/dashboard">Dashboards</a>
+          <a href="/models">Models</a>
+          <a href="/#updates">Releases</a>
+          <a href="https://artlens.betteruptime.com/" rel="noopener noreferrer">App status</a>
         </nav>
+        <a class="github" href="https://github.com/Kishor-git22/image-regonization" target="_blank" rel="noopener noreferrer" aria-label="ArtLens on GitHub (opens in a new tab)" title="ArtLens on GitHub">
+          <svg viewBox="0 0 16 16" width="26" height="26" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8" /></svg>
+        </a>
       </div>
     </header>
 
-    <main>
-      <section id="download" class="wrap section" aria-labelledby="download-title">
-        <h2 id="download-title">Get the app</h2>
+    <main id="main" tabindex="-1">
+      <div class="start">
+        <img class="glow" alt="" hidden />
+        <div class="board-wrap pitch">
+          <div>
+            <h1>Point your phone at a painting. Know what it is.</h1>
+            <p class="lead">ArtLens recognises artworks from a photo and tells you the title, the artist and the story behind it.</p>
+          </div>
+          <figure class="seen" hidden>
+            <button id="another" type="button" aria-label="Show another artwork"><img alt="" /></button>
+            <figcaption aria-live="polite"><b></b> <span></span></figcaption>
+          </figure>
+        </div>
+        <nav class="board-wrap choices" aria-label="Explore ArtLens">
+          <a href="#download">
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16" /></svg>
+            <b>Downloads</b>
+            <span>Android and iPhone</span>
+          </a>
+          <a href="#catalogue">
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 4h18v16H3zM3 16l5-5 4 4 3-3 6 5" /><circle cx="15.5" cy="8.5" r="1.5" /></svg>
+            <b>Artworks</b>
+            <span>What ArtLens knows</span>
+          </a>
+          <a href="/dashboard">
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 20V10m5.5 10V4M15 20v-7m5 7V8" /></svg>
+            <b>Dashboards</b>
+            <span>Accuracy and speed</span>
+          </a>
+          <a href="/models">
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5" /></svg>
+            <b>Models</b>
+            <span>The AI models compared</span>
+          </a>
+          <a href="#updates">
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="m12 3 1.9 5.6L19.5 10.500l-5.600 1.900L12 18l-1.900-5.600L4.500 10.500l5.600-1.900zM19 16v5m-2.500-2.500h5" /></svg>
+            <b>Releases</b>
+            <span>What changed, by version</span>
+          </a>
+          <a href="https://artlens.betteruptime.com/" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4" /></svg>
+            <b>App status</b>
+            <span>Is ArtLens up right now?</span>
+          </a>
+        </nav>
+      </div>
+
+      <section id="download" class="view board-wrap" aria-labelledby="download-title">
+        <h1 id="download-title">Downloads</h1>
+        <p class="lead">Get ArtLens on your phone, or scan in the browser.</p>
         <div class="downloads">
           <div class="download">
-            <h3>Android</h3>
-            <p>Download and install ArtLens on your Android phone (Android 7 or newer, 64-bit).</p>
+            <h2>Android</h2>
+            <p>Download and install ArtLens on your 64-bit Android phone.</p>
             <a id="android-download" class="button" href="/downloads/ArtLens.apk" download="ArtLens.apk" aria-describedby="android-details">Download for Android</a>
             <p id="android-details" class="soon"></p>
             <ol class="steps">
-              <li>Open the downloaded <b>ArtLens.apk</b>.</li>
-              <li>If asked, allow your browser to install apps.</li>
-              <li>Tap Install, then open ArtLens and point it at a painting.</li>
+              <li><span>Tap <b>Download for Android</b>.</span></li>
+              <li><span>Open the downloaded file, <b>ArtLens.apk</b>.</span></li>
+              <li><span>If your phone asks, allow your browser to install apps.</span></li>
+              <li><span>Tap <b>Install</b>.</span></li>
+              <li><span>Open <b>ArtLens</b> and point it at a painting.</span></li>
             </ol>
           </div>
           <div class="download">
-            <h3>iPhone</h3>
+            <h2>iPhone <span class="aside">(not recommended)</span></h2>
             <p>Use ArtLens in Safari, nothing to install. Add it to your Home Screen to keep it.</p>
             <a id="iphone-open" class="button" href="/scan">Open on iPhone</a>
             <ol class="steps">
-              <li>Open this page on your iPhone in Safari and tap <b>Open on iPhone</b>.</li>
-              <li>Tap Share, then <b>Add to Home Screen</b>.</li>
-            </ol>
-          </div>
-          <div class="download">
-            <h3>iPhone app (advanced)</h3>
-            <p>
-              The full app, installed with <b>AltStore</b> or <b>SideStore</b> using your own free Apple ID. It must be refreshed
-              every 7 days, a free Apple ID allows 3 sideloaded apps including AltStore or SideStore itself, and setup takes
-              about 15 minutes. If you just want to scan,
-              <a href="/scan">the web scanner</a> is easier.
-            </p>
-            <a id="ios-download" class="button secondary" href="/downloads/ArtLens.ipa" download="ArtLens.ipa" aria-describedby="ios-details">Download for iPhone (advanced)</a>
-            <p id="ios-details" class="soon"></p>
-            <ol class="steps">
-              <li>
-                On a Mac or PC, install AltStore from <a href="https://altstore.io" rel="noopener noreferrer">altstore.io</a> (or SideStore from
-                <a href="https://sidestore.io" rel="noopener noreferrer">sidestore.io</a>) and follow its steps to put it on your iPhone.
-              </li>
-              <li>In <b>Settings › General › VPN &amp; Device Management</b>, trust your Apple ID.</li>
-              <li>On the iPhone, turn on <b>Settings › Privacy &amp; Security › Developer Mode</b> and restart.</li>
-              <li>Download <b>ArtLens.ipa</b> on the iPhone, then share it to AltStore (or open it in SideStore) to install.</li>
-              <li>
-                Refresh ArtLens in AltStore or SideStore at least every 7 days, or it stops opening. AltStore needs AltServer running on
-                your computer on the same Wi-Fi to refresh; SideStore does not.
-              </li>
+              <li><span>Open this page on your iPhone, in <b>Safari</b>.</span></li>
+              <li><span>Tap <b>Open on iPhone</b>.</span></li>
+              <li><span>Tap the <b>Share</b> button in Safari.</span></li>
+              <li><span>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</span></li>
+              <li><span>Open <b>ArtLens</b> from your Home Screen and scan a painting.</span></li>
             </ol>
           </div>
         </div>
-      </section>
-
-      <section id="catalogue" class="section" aria-labelledby="catalogue-title">
-        <div class="wrap">
-          <h2 id="catalogue-title">The artworks ArtLens knows</h2>
-          <p class="hint">Tap an artwork to see it large, then point the app at your screen to try a scan.</p>
-          <form class="filters" role="search" aria-label="Find artworks">
-            <label for="search">Search title or artist</label>
-            <input id="search" type="search" autocomplete="off" maxlength="100" placeholder="Monet, water lilies…" />
-            <label class="museum-filter" for="museum" hidden>Museum</label>
-            <select class="museum-filter" id="museum" hidden>
-              <option value="">All museums</option>
-            </select>
-          </form>
-          <p id="count" class="count" role="status" aria-live="polite">Loading the artworks…</p>
-          <ul id="grid" class="grid"></ul>
-          <nav class="pager" aria-label="Pages">
-            <button id="prev" type="button">Previous</button>
-            <span id="page"></span>
-            <button id="next" type="button">Next</button>
-          </nav>
+        <div class="tips">
+          <h2>Tips for a good scan</h2>
+          <ul>
+            <li>
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>
+              <b>Fill the frame</b>
+              <span>Get the whole painting in view, straight on.</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7.500" /></svg>
+              <b>Wait for green</b>
+              <span>In the app’s Auto mode, the frame turns green when it is ready.</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900V15h7v-1.100A6 6 0 0 0 12 3z" /></svg>
+              <b>Dark room?</b>
+              <span>Tap Light in the app to switch on the torch.</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 12a10 10 0 0 1 14 0M8.500 15.500a5 5 0 0 1 7 0M12 19h.010" /></svg>
+              <b>No signal?</b>
+              <span>The app keeps your photo and sends it when you are back online.</span>
+            </li>
+          </ul>
         </div>
       </section>
 
-      <section id="updates" class="wrap section" aria-labelledby="updates-title">
-        <h2 id="updates-title">What's new</h2>
+      <section id="catalogue" class="view board-wrap" aria-labelledby="catalogue-title">
+        <h1 id="catalogue-title">Artworks</h1>
+        <p class="lead one-line">Tap an artwork to see it large, then point the app at your screen to try a scan. Pictures: The Metropolitan Museum of Art, open access (CC0).</p>
+        <div id="kinds" class="kinds" role="group" aria-label="Filter by medium" hidden></div>
+        <form class="filters" role="search" aria-label="Find artworks">
+          <label for="search">Search title or artist</label>
+          <input id="search" data-keep type="search" autocomplete="off" maxlength="100" placeholder="Monet, water lilies…" />
+          <label class="museum-filter" for="museum" hidden>Museum</label>
+          <select class="museum-filter" id="museum" data-keep hidden>
+            <option value="">All museums</option>
+          </select>
+        </form>
+        <p id="count" class="count" role="status" aria-live="polite">Loading the artworks…</p>
+        <ul id="grid" class="grid"></ul>
+        <div id="more" aria-hidden="true"></div>
+      </section>
+
+      <section id="updates" class="view board-wrap" aria-labelledby="updates-title">
+        <h1 id="updates-title">Releases</h1>
+        <p id="releases-old" class="hint" role="status"></p>
         <ol id="releases" class="releases"></ol>
+        <p class="all-releases"><a href="https://github.com/Kishor-git22/image-regonization/releases" target="_blank" rel="noopener noreferrer" aria-label="All releases on GitHub (opens in a new tab)">All releases on GitHub ↗</a></p>
       </section>
     </main>
 
     <dialog id="viewer" aria-labelledby="viewer-title">
       <img id="viewer-image" alt="" />
       <div class="viewer-text">
-        <h3 id="viewer-title"></h3>
+        <h2 id="viewer-title"></h2>
         <p id="viewer-meta"></p>
         <p><a id="viewer-page" target="_blank" rel="noopener noreferrer">See it on the museum's website</a></p>
         <button id="viewer-close" type="button">Close</button>
       </div>
     </dialog>
-
-    <footer class="wrap footer">
-      <p>Images: The Metropolitan Museum of Art, open access (CC0), shown from the museum's own website.</p>
-      <p><a href="https://artlens.betteruptime.com/" rel="noopener noreferrer">App status</a>: is ArtLens up right now, and past outages.</p>
-      <p><a href="/dashboard">Dashboard</a>: scan speed, accuracy and releases over time.</p>
-    </footer>
   </body>
 </html>

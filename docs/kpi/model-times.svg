@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 316" role="img" aria-label="Average scan time of each model. ArtLens Logic: 0.31 s; DINOv2 baseline: 0.31 s; DINOv2 strong: 0.29 s; DINOv3 strong: 0.31 s" font-family="sans-serif" font-size="12">
+<rect width="720" height="316" fill="#ffffff"/>
+<text x="44" y="20" font-size="14" fill="#111">Average seconds per scan, by photo type (lower is better)</text>
+<line x1="44" x2="708" y1="282.0" y2="282.0" stroke="#e5e5e5"/>
+<text x="38" y="286.0" text-anchor="end" fill="#555">0.00</text>
+<line x1="44" x2="708" y1="231.0" y2="231.0" stroke="#e5e5e5"/>
+<text x="38" y="235.0" text-anchor="end" fill="#555">0.20</text>
+<line x1="44" x2="708" y1="180.0" y2="180.0" stroke="#e5e5e5"/>
+<text x="38" y="184.0" text-anchor="end" fill="#555">0.40</text>
+<line x1="44" x2="708" y1="129.0" y2="129.0" stroke="#e5e5e5"/>
+<text x="38" y="133.0" text-anchor="end" fill="#555">0.60</text>
+<line x1="44" x2="708" y1="78.0" y2="78.0" stroke="#e5e5e5"/>
+<text x="38" y="82.0" text-anchor="end" fill="#555">0.80</text>
+<path d="M56.4,282.0V239.9q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#8a4b16"/>
+<text x="64.4" y="231.9" text-anchor="middle" font-size="8" fill="#333">0.18</text>
+<path d="M74.4,282.0V240.3q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#2a78d6"/>
+<text x="82.4" y="232.3" text-anchor="middle" font-size="8" fill="#333">0.18</text>
+<path d="M92.4,282.0V248.7q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#0f8f62"/>
+<text x="100.4" y="240.7" text-anchor="middle" font-size="8" fill="#333">0.15</text>
+<path d="M110.4,282.0V247.0q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#7c3aed"/>
+<text x="118.4" y="239.0" text-anchor="middle" font-size="8" fill="#333">0.15</text>
+<text x="91.4" y="300" text-anchor="middle" fill="#555">Full</text>
+<path d="M151.3,282.0V238.5q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#8a4b16"/>
+<text x="159.3" y="230.5" text-anchor="middle" font-size="8" fill="#333">0.19</text>
+<path d="M169.3,282.0V242.6q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#2a78d6"/>
+<text x="177.3" y="234.6" text-anchor="middle" font-size="8" fill="#333">0.17</text>
+<path d="M187.3,282.0V233.7q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#0f8f62"/>
+<text x="195.3" y="225.7" text-anchor="middle" font-size="8" fill="#333">0.21</text>
+<path d="M205.3,282.0V228.7q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#7c3aed"/>
+<text x="213.3" y="220.7" text-anchor="middle" font-size="8" fill="#333">0.22</text>
+<text x="186.3" y="300" text-anchor="middle" fill="#555">Angled</text>
+<path d="M246.1,282.0V235.0q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#8a4b16"/>
+<text x="254.1" y="227.0" text-anchor="middle" font-size="8" fill="#333">0.20</text>
+<path d="M264.1,282.0V223.2q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#2a78d6"/>
+<text x="272.1" y="215.2" text-anchor="middle" font-size="8" fill="#333">0.25</text>
+<path d="M282.1,282.0V211.3q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#0f8f62"/>
+<text x="290.1" y="203.3" text-anchor="middle" font-size="8" fill="#333">0.29</text>
+<path d="M300.1,282.0V210.5q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#7c3aed"/>
+<text x="308.1" y="202.5" text-anchor="middle" font-size="8" fill="#333">0.30</text>
+<text x="281.1" y="300" text-anchor="middle" fill="#555">Screen</text>
+<path d="M341.0,282.0V205.4q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#8a4b16"/>
+<text x="349.0" y="197.4" text-anchor="middle" font-size="8" fill="#333">0.32</text>
+<path d="M359.0,282.0V206.2q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#2a78d6"/>
+<text x="367.0" y="198.2" text-anchor="middle" font-size="8" fill="#333">0.31</text>
+<path d="M377.0,282.0V215.5q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#0f8f62"/>
+<text x="385.0" y="207.5" text-anchor="middle" font-size="8" fill="#333">0.28</text>
+<path d="M395.0,282.0V201.7q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#7c3aed"/>
+<text x="403.0" y="193.7" text-anchor="middle" font-size="8" fill="#333">0.33</text>
+<text x="376.0" y="300" text-anchor="middle" fill="#555">Cluttered</text>
+<path d="M435.9,282.0V198.6q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#8a4b16"/>
+<text x="443.9" y="190.6" text-anchor="middle" font-size="8" fill="#333">0.34</text>
+<path d="M453.9,282.0V194.3q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#2a78d6"/>
+<text x="461.9" y="186.3" text-anchor="middle" font-size="8" fill="#333">0.36</text>
+<path d="M471.9,282.0V218.3q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#0f8f62"/>
+<text x="479.9" y="210.3" text-anchor="middle" font-size="8" fill="#333">0.27</text>
+<path d="M489.9,282.0V194.1q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#7c3aed"/>
+<text x="497.9" y="186.1" text-anchor="middle" font-size="8" fill="#333">0.36</text>
+<text x="470.9" y="300" text-anchor="middle" fill="#555">Partial</text>
+<path d="M530.7,282.0V207.7q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#8a4b16"/>
+<text x="538.7" y="199.7" text-anchor="middle" font-size="8" fill="#333">0.31</text>
+<path d="M548.7,282.0V208.0q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#2a78d6"/>
+<text x="556.7" y="200.0" text-anchor="middle" font-size="8" fill="#333">0.31</text>
+<path d="M566.7,282.0V200.8q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#0f8f62"/>
+<text x="574.7" y="192.8" text-anchor="middle" font-size="8" fill="#333">0.33</text>
+<path d="M584.7,282.0V200.5q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#7c3aed"/>
+<text x="592.7" y="192.5" text-anchor="middle" font-size="8" fill="#333">0.34</text>
+<text x="565.7" y="300" text-anchor="middle" fill="#555">Old camera</text>
+<path d="M625.6,282.0V125.8q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#8a4b16"/>
+<text x="633.6" y="117.8" text-anchor="middle" font-size="8" fill="#333">0.63</text>
+<path d="M643.6,282.0V139.7q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#2a78d6"/>
+<text x="651.6" y="131.7" text-anchor="middle" font-size="8" fill="#333">0.57</text>
+<path d="M661.6,282.0V160.8q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#0f8f62"/>
+<text x="669.6" y="152.8" text-anchor="middle" font-size="8" fill="#333">0.49</text>
+<path d="M679.6,282.0V165.8q0,-4.0 4.0,-4.0h8.0q4.0,0 4.0,4.0V282.0z" fill="#7c3aed"/>
+<text x="687.6" y="157.8" text-anchor="middle" font-size="8" fill="#333">0.47</text>
+<text x="660.6" y="300" text-anchor="middle" fill="#555">Zoomed</text>
+<rect x="44" y="32" width="10" height="10" rx="2" fill="#8a4b16"/>
+<text x="59" y="41" fill="#333">ArtLens Logic</text>
+<rect x="168" y="32" width="10" height="10" rx="2" fill="#2a78d6"/>
+<text x="183" y="41" fill="#333">DINOv2 baseline</text>
+<rect x="306" y="32" width="10" height="10" rx="2" fill="#0f8f62"/>
+<text x="321" y="41" fill="#333">DINOv2 strong</text>
+<rect x="430" y="32" width="10" height="10" rx="2" fill="#7c3aed"/>
+<text x="445" y="41" fill="#333">DINOv3 strong</text>
+</svg>

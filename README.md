@@ -7,10 +7,10 @@
 
 Point a phone at an artwork (full, angled, zoomed, partial or on a screen) and see the original image, the artist and the museum credit.
 
-- **Our own recognition engine.** No third-party AI models or services.
+- **Our own recognition engine.** Our matching code, plus ArtLens-1, a model we fine-tuned from Meta's open DINOv2-small. No paid AI services.
 - **Open-access images only.** CC0 works from The Met and the Art Institute of Chicago.
 - **Honest answers.** Every scan is `match`, `candidates` or `no_match`, never a forced guess.
-- **Free and local.** Runs on your own Mac; GitHub holds the code.
+- **Free and open.** Runs on your own Mac or on a server; GitHub holds the code.
 
 <!-- KPI:START -->
 ## KPIs
@@ -25,14 +25,25 @@ Updated after each merge to main · last run 22 Dec 2026, 16:10 UTC · [full rep
 
 **Models under test** · [compare them](https://image-regonization.vercel.app/models)
 
-| Model | Recognised | Never trained on | Partial | Old camera | Zoomed | Wrong matches | Scan time, p50 | Size | Against the current model |
+| Model | Recognised | Never trained on | Partial | Old camera | Zoomed | Wrong matches | Scan time, p50 | Size | Against ArtLens Logic |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|---|
-| Current model | 93.6% | 187 of 197 | 93.0% | 87.0% | 76.0% | 1 | not measured yet | 88.4 MB | in use |
-| DINOv2 baseline | 93.6% | 187 of 197 | 93.0% | 87.5% | 75.5% | 1 | not measured yet | 88.4 MB | no clear difference (+2 / −2 photos) |
-| DINOv2 strong | 94.0% | 188 of 197 | 94.0% | 87.5% | 77.0% | 1 | not measured yet | 88.4 MB | no clear difference (+5 / −0 photos) |
-| DINOv3 strong | 93.6% | 187 of 197 | 92.5% | 86.5% | 76.5% | 1 | not measured yet | 86.7 MB | no clear difference (+2 / −3 photos) |
+| ArtLens Logic | 93.6% | 187 of 197 | 93.0% | 87.0% | 76.0% | 1 | 78 ms | 88.4 MB | in use |
+| DINOv2 baseline | 93.6% | 187 of 197 | 93.0% | 87.5% | 75.5% | 1 | 100 ms | 88.4 MB | no clear difference (+2 / −2 photos) |
+| DINOv2 strong | 94.0% | 188 of 197 | 94.0% | 87.5% | 77.0% | 1 | 181 ms | 88.4 MB | no clear difference (+5 / −0 photos) |
+| DINOv3 strong | 93.6% | 187 of 197 | 92.5% | 86.5% | 76.5% | 1 | 216 ms | 86.7 MB | no clear difference (+2 / −3 photos) |
 
 ![Photos missed by each model](docs/kpi/models.svg)
+
+**Average recognition time** (seconds per scan, in a separate run of 399 photos, 49 of them of artworks that are not in ArtLens and count as "not recognised"; the models took turns on one computer)
+
+![Average scan time of each model](docs/kpi/model-times.svg)
+
+| Average time per scan | All photos | Recognised | Not recognised | Full | Angled | Screen | Cluttered | Partial | Old camera | Zoomed |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| ArtLens Logic | 0.31 s | 0.19 s | 0.93 s | 0.18 s | 0.19 s | 0.20 s | 0.32 s | 0.34 s | 0.31 s | 0.63 s |
+| DINOv2 baseline | 0.31 s | 0.18 s | 0.92 s | 0.18 s | 0.17 s | 0.25 s | 0.31 s | 0.36 s | 0.31 s | 0.57 s |
+| DINOv2 strong | 0.29 s | 0.18 s | 0.83 s | 0.15 s | 0.21 s | 0.29 s | 0.28 s | 0.27 s | 0.33 s | 0.49 s |
+| DINOv3 strong | 0.31 s | 0.20 s | 0.84 s | 0.15 s | 0.22 s | 0.30 s | 0.33 s | 0.36 s | 0.34 s | 0.47 s |
 
 ![Scan time](docs/kpi/speed.svg)
 
@@ -45,6 +56,18 @@ Updated after each merge to main · last run 22 Dec 2026, 16:10 UTC · [full rep
 ![Delivery per week](docs/kpi/delivery.svg)
 
 <!-- KPI:END -->
+
+## How it works
+
+**How a scan is decided.** The points are small details, such as corners and brush marks, that ArtLens finds in both the photo and the artwork.
+
+![Flowchart: ArtLens-1 answers at once when it is very sure. Otherwise ArtLens finds points, makes a short list and counts the points that agree. 30 or more is a match, 12 to 29 is a question, under 12 is no match.](docs/diagrams/scan.svg)
+
+**How the parts fit together.**
+
+![Diagram: the phone app and the website call the API, where recognition runs. The API uses Qdrant, PostgreSQL, Valkey and the data folder, which the ingest and indexing commands fill with museum images.](docs/diagrams/system.svg)
+
+The details are in [ai/README.md](ai/README.md#how-a-scan-is-decided) and [docs/architecture.md](docs/architecture.md).
 
 ## Status
 
