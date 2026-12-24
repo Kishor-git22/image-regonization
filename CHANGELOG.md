@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.60.0](https://github.com/Kishor-git22/image-regonization/compare/v1.59.0...v1.60.0) (2026-12-24)
+
+
+### Features
+
+* **website:** new start screen, shared header, filters, automatic releases and average scan times ([#448](https://github.com/Kishor-git22/image-regonization/issues/448)) ([17f8674](https://github.com/Kishor-git22/image-regonization/commit/17f8674b8f82f404863a84f9713e60e592d982d5))
+* **website:** new start screen, shared header, filters, automatic releases and average scan times ([#448](https://github.com/Kishor-git22/image-regonization/issues/448)) ([e33d64a](https://github.com/Kishor-git22/image-regonization/commit/e33d64ae50181421495d8ffbcab26cdc7f1307e8))
+
+
+### Bug Fixes
+
+* **app:** move css-select and domutils to patched versions (GHSA-42h4-gpjh-8xhf) ([#450](https://github.com/Kishor-git22/image-regonization/issues/450)) ([4289eda](https://github.com/Kishor-git22/image-regonization/commit/4289eda9f316604cf227883a0ace7dabe036769d))
+* **app:** move css-select and domutils to patched versions (GHSA-42h4-gpjh-8xhf) ([#450](https://github.com/Kishor-git22/image-regonization/issues/450)) ([01a274f](https://github.com/Kishor-git22/image-regonization/commit/01a274fd288f886a9dfac8c0e3bb28aa70af4269))
+* **website:** fit every screen in wide fonts, and add diagrams to the docs ([#448](https://github.com/Kishor-git22/image-regonization/issues/448)) ([1314c33](https://github.com/Kishor-git22/image-regonization/commit/1314c334efd747cac4eeb351f21acd237cb78cd4))
+* **website:** keep the saved releases fresh and name the steps not measured yet ([#448](https://github.com/Kishor-git22/image-regonization/issues/448)) ([067c024](https://github.com/Kishor-git22/image-regonization/commit/067c024f46b07192a9e00df4a4cb487414a699fd))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([8fbb4d9](https://github.com/Kishor-git22/image-regonization/commit/8fbb4d955bd3efb9c624fd14341b7c4d7a91fa69))
+
 ## [1.59.0](https://github.com/Kishor-git22/image-regonization/compare/v1.58.0...v1.59.0) (2026-12-22)
 
 
