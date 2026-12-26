@@ -30,6 +30,7 @@ from fastapi import (
 )
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.security import APIKeyHeader
 from PIL import Image
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from starlette.datastructures import MutableHeaders
@@ -124,8 +125,20 @@ KEY_REFUSALS = {
     429: "Too many requests. Wait a minute and try again.",
     503: BUSY,
 }
-ScanKeyHeader = Header(description="Your scan key or gallery upload key. Required.")
-TeamKeyHeader = Header(description="Your team key. Required. Scan and upload keys are refused.")
+# These only read the header (auto_error=False): require_api_key and require_team_key do the checking.
+# Declared as security schemes, so every sample request in the docs carries its key header.
+ScanKeyHeader = APIKeyHeader(
+    name="X-API-Key",
+    scheme_name="ScanKey",
+    description="Your scan key or gallery upload key.",
+    auto_error=False,
+)
+TeamKeyHeader = APIKeyHeader(
+    name="X-Team-Key",
+    scheme_name="TeamKey",
+    description="Your team key. Scan and upload keys are refused.",
+    auto_error=False,
+)
 
 ARTIST_EXAMPLE = {"name": "Vincent van Gogh", "life": "1853–1890", "nationality": "Dutch", "bio": None}
 ARTWORK_EXAMPLE = {
@@ -386,7 +399,7 @@ def lookup_bucket(request: Request) -> str:
 
 
 def require_api_key(
-    request: Request, clients: ClientsDep, x_api_key: Annotated[str | None, ScanKeyHeader] = None
+    request: Request, clients: ClientsDep, x_api_key: Annotated[str | None, Depends(ScanKeyHeader)] = None
 ) -> str:
     """The request's key must be an active per-install key (stored hashed, revocable)."""
     caller = lookup_bucket(request)
@@ -433,7 +446,7 @@ def find_team_key(ai_settings: AiSettings, digest: str) -> int | None:
 
 
 def require_team_key(
-    request: Request, clients: ClientsDep, x_team_key: Annotated[str | None, TeamKeyHeader] = None
+    request: Request, clients: ClientsDep, x_team_key: Annotated[str | None, Depends(TeamKeyHeader)] = None
 ) -> int:
     """The request's X-Team-Key must be an active team key (#304). Deny by default: install and
     gallery keys live in another table and never pass. Only the header is read, never the URL."""
@@ -815,6 +828,16 @@ REGISTRATIONS_PER_MINUTE = 30
         {"api_key": "your-new-scan-key"},
         status=201,
     ),
+    # The header is optional to the framework (a missing one gets our own 422), so a built sample omits it.
+    openapi_extra={
+        "x-codeSamples": [
+            {
+                "lang": "bash",
+                "label": "cURL",
+                "source": 'curl -X POST "$ARTLENS_API/v1/register" \\\n  -H "X-Install-Id: $(uuidgen)"',
+            }
+        ]
+    },
 )
 def register(
     request: Request,

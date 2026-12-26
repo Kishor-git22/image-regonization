@@ -64,6 +64,20 @@ def test_every_endpoint_that_needs_a_key_says_how_it_is_refused():
             assert {"401", "429", "503"} <= set(operation["responses"]), path
 
 
+def test_every_sample_request_carries_its_key_header():
+    # Mintlify builds the sample from the security scheme: without one, a copied sample answers 401.
+    schemes = load("openapi.json")["components"]["securitySchemes"]
+    assert {name: (s["type"], s["in"], s["name"]) for name, s in schemes.items()} == {
+        "ScanKey": ("apiKey", "header", "X-API-Key"),
+        "TeamKey": ("apiKey", "header", "X-Team-Key"),
+    }
+    for path, operation in operations():
+        needed = [] if path in NO_KEY else [{"TeamKey": []}] if path.startswith("/v1/team/") else [{"ScanKey": []}]
+        assert operation.get("security", []) == needed, path
+    [sample] = load("openapi.json")["paths"]["/v1/register"]["post"]["x-codeSamples"]
+    assert "X-Install-Id: " in sample["source"]
+
+
 def test_the_menu_lists_every_page():
     groups = load("docs.json")["navigation"]["groups"]
     listed = [page for group in groups for page in group.get("pages", [])]

@@ -309,7 +309,14 @@
               }
             }
           }
-        }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "bash",
+            "label": "cURL",
+            "source": "curl -X POST \"$ARTLENS_API/v1/register\" \\\n  -H \"X-Install-Id: $(uuidgen)\""
+          }
+        ]
       }
     },
     "/v1/scan": {
@@ -320,35 +327,15 @@
         "summary": "Recognise an artwork",
         "description": "Send one photo and get back the artwork it shows.\n\nThe `status` is `match`, `candidates` or `no_match`. All three answer 200: \"not found\" is a normal\nanswer, not an error. The photo is not stored.",
         "operationId": "scan_v1_scan_post",
-        "parameters": [
-          {
-            "name": "x-api-key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Your scan key or gallery upload key. Required.",
-              "title": "X-Api-Key"
-            },
-            "description": "Your scan key or gallery upload key. Required."
-          }
-        ],
         "requestBody": {
-          "required": true,
           "content": {
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/Body_scan_v1_scan_post"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -425,12 +412,12 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
                   "properties": {
                     "detail": {
                       "type": "string"
                     }
-                  }
+                  },
+                  "type": "object"
                 }
               }
             }
@@ -440,12 +427,12 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
                   "properties": {
                     "detail": {
                       "type": "string"
                     }
-                  }
+                  },
+                  "type": "object"
                 }
               }
             }
@@ -455,12 +442,12 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
                   "properties": {
                     "detail": {
                       "type": "string"
                     }
-                  }
+                  },
+                  "type": "object"
                 }
               }
             }
@@ -470,12 +457,12 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
                   "properties": {
                     "detail": {
                       "type": "string"
                     }
-                  }
+                  },
+                  "type": "object"
                 }
               }
             }
@@ -485,12 +472,12 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
                   "properties": {
                     "detail": {
                       "type": "string"
                     }
-                  }
+                  },
+                  "type": "object"
                 }
               }
             }
@@ -500,7 +487,6 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
                   "properties": {
                     "detail": {
                       "anyOf": [
@@ -508,19 +494,25 @@
                           "type": "string"
                         },
                         {
-                          "type": "array",
                           "items": {
                             "type": "object"
-                          }
+                          },
+                          "type": "array"
                         }
                       ]
                     }
-                  }
+                  },
+                  "type": "object"
                 }
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "ScanKey": []
+          }
+        ]
       }
     },
     "/v1/artworks/{artwork_id}/skeleton": {
@@ -531,6 +523,11 @@
         "summary": "Get an artwork's line drawing",
         "description": "The line drawing of an artwork that a gallery uploaded, as a PNG. Museum artworks have none.",
         "operationId": "artwork_skeleton_v1_artworks__artwork_id__skeleton_get",
+        "security": [
+          {
+            "ScanKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "artwork_id",
@@ -542,24 +539,6 @@
               "title": "Artwork Id"
             },
             "description": "The artwork's `id` from a scan."
-          },
-          {
-            "name": "x-api-key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Your scan key or gallery upload key. Required.",
-              "title": "X-Api-Key"
-            },
-            "description": "Your scan key or gallery upload key. Required."
           }
         ],
         "responses": {
@@ -655,6 +634,11 @@
         "summary": "Get an artwork's image",
         "description": "The artwork's image as a JPEG, at its stored size or at the width in `w`.",
         "operationId": "artwork_image_v1_artworks__artwork_id__image_get",
+        "security": [
+          {
+            "ScanKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "artwork_id",
@@ -684,24 +668,6 @@
               "title": "W"
             },
             "description": "A smaller width in pixels: 300, 600 or 1200. Never enlarged."
-          },
-          {
-            "name": "x-api-key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Your scan key or gallery upload key. Required.",
-              "title": "X-Api-Key"
-            },
-            "description": "Your scan key or gallery upload key. Required."
           }
         ],
         "responses": {
@@ -812,6 +778,11 @@
         "summary": "List recent scans",
         "description": "Recent scans, newest first. Needs a team key.\n\nIt never shows an IP address or a phone model, and only the first 8 characters of an install id.",
         "operationId": "team_scans_v1_team_scans_get",
+        "security": [
+          {
+            "TeamKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "since",
@@ -907,24 +878,6 @@
               "title": "Limit"
             },
             "description": "How many scans to return."
-          },
-          {
-            "name": "x-team-key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Your team key. Required. Scan and upload keys are refused.",
-              "title": "X-Team-Key"
-            },
-            "description": "Your team key. Required. Scan and upload keys are refused."
           }
         ],
         "responses": {
@@ -1021,6 +974,11 @@
         "summary": "Get call and error counts",
         "description": "Calls, errors by reason, and the middle (p50) and slow (p95) times per kind of request. Needs a team key.",
         "operationId": "team_calls_v1_team_calls_get",
+        "security": [
+          {
+            "TeamKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "window",
@@ -1037,24 +995,6 @@
               "title": "Window"
             },
             "description": "How far back to count."
-          },
-          {
-            "name": "x-team-key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Your team key. Required. Scan and upload keys are refused.",
-              "title": "X-Team-Key"
-            },
-            "description": "Your team key. Required. Scan and upload keys are refused."
           }
         ],
         "responses": {
@@ -1154,34 +1094,14 @@
         "summary": "Get install counts",
         "description": "New installs per day for 30 days, and installs active in the last 24 hours and 7 days. Needs a team key.",
         "operationId": "team_devices_v1_team_devices_get",
-        "parameters": [
-          {
-            "name": "x-team-key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Your team key. Required. Scan and upload keys are refused.",
-              "title": "X-Team-Key"
-            },
-            "description": "Your team key. Required. Scan and upload keys are refused."
-          }
-        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
                   "additionalProperties": true,
+                  "type": "object",
                   "title": "Response Team Devices V1 Team Devices Get"
                 },
                 "example": {
@@ -1202,12 +1122,12 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
                   "properties": {
                     "detail": {
                       "type": "string"
                     }
-                  }
+                  },
+                  "type": "object"
                 }
               }
             }
@@ -1217,12 +1137,12 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
                   "properties": {
                     "detail": {
                       "type": "string"
                     }
-                  }
+                  },
+                  "type": "object"
                 }
               }
             }
@@ -1232,27 +1152,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
                   "properties": {
                     "detail": {
                       "type": "string"
                     }
-                  }
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  },
+                  "type": "object"
                 }
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "TeamKey": []
+          }
+        ]
       }
     },
     "/v1/galleries": {
@@ -1263,34 +1178,14 @@
         "summary": "List galleries",
         "description": "Every gallery with its place on the map. `has_events` is true when an event is on now or coming up.",
         "operationId": "list_galleries_v1_galleries_get",
-        "parameters": [
-          {
-            "name": "x-api-key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Your scan key or gallery upload key. Required.",
-              "title": "X-Api-Key"
-            },
-            "description": "Your scan key or gallery upload key. Required."
-          }
-        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
                   "additionalProperties": true,
+                  "type": "object",
                   "title": "Response List Galleries V1 Galleries Get"
                 },
                 "example": {
@@ -1313,12 +1208,12 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
                   "properties": {
                     "detail": {
                       "type": "string"
                     }
-                  }
+                  },
+                  "type": "object"
                 }
               }
             }
@@ -1328,12 +1223,12 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
                   "properties": {
                     "detail": {
                       "type": "string"
                     }
-                  }
+                  },
+                  "type": "object"
                 }
               }
             }
@@ -1343,27 +1238,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
                   "properties": {
                     "detail": {
                       "type": "string"
                     }
-                  }
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  },
+                  "type": "object"
                 }
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "ScanKey": []
+          }
+        ]
       }
     },
     "/v1/galleries/{gallery_id}/events": {
@@ -1374,6 +1264,11 @@
         "summary": "List a gallery's events",
         "description": "The gallery and all its events, oldest first, past events included.",
         "operationId": "gallery_events_v1_galleries__gallery_id__events_get",
+        "security": [
+          {
+            "ScanKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "gallery_id",
@@ -1387,24 +1282,6 @@
               "title": "Gallery Id"
             },
             "description": "The gallery's `id`."
-          },
-          {
-            "name": "x-api-key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Your scan key or gallery upload key. Required.",
-              "title": "X-Api-Key"
-            },
-            "description": "Your scan key or gallery upload key. Required."
           }
         ],
         "responses": {
@@ -1520,6 +1397,11 @@
         "summary": "Add artworks to an event",
         "description": "Add 1 to 10 artworks to one of your gallery's events. Needs that gallery's upload key.\n\nAll photos are saved, or none. `scannable` is true when an artwork can be scanned straight away; when it is\nfalse, the artwork is saved and becomes scannable later.",
         "operationId": "upload_artworks_v1_events__event_id__artworks_post",
+        "security": [
+          {
+            "ScanKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "event_id",
@@ -1533,24 +1415,6 @@
               "title": "Event Id"
             },
             "description": "The event's `id`."
-          },
-          {
-            "name": "x-api-key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Your scan key or gallery upload key. Required.",
-              "title": "X-Api-Key"
-            },
-            "description": "Your scan key or gallery upload key. Required."
           }
         ],
         "requestBody": {
@@ -1971,6 +1835,20 @@
           "type"
         ],
         "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "ScanKey": {
+        "type": "apiKey",
+        "description": "Your scan key or gallery upload key.",
+        "in": "header",
+        "name": "X-API-Key"
+      },
+      "TeamKey": {
+        "type": "apiKey",
+        "description": "Your team key. Scan and upload keys are refused.",
+        "in": "header",
+        "name": "X-Team-Key"
       }
     }
   },
