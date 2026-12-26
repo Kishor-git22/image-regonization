@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.62.0](https://github.com/Kishor-git22/image-regonization/compare/v1.61.0...v1.62.0) (2026-12-26)
+
+
+### Features
+
+* **website:** replace Swagger with the Mintlify API docs ([#459](https://github.com/Kishor-git22/image-regonization/issues/459)) ([2df6e87](https://github.com/Kishor-git22/image-regonization/commit/2df6e878c04d2697aa405dbb8b8508545c6bc9ff))
+
+
+### Bug Fixes
+
+* **website:** say the API docs need a Mintlify account ([#459](https://github.com/Kishor-git22/image-regonization/issues/459)) ([20ceaa1](https://github.com/Kishor-git22/image-regonization/commit/20ceaa1fe833042d69e3a89e6d268af7a4dc6c77))
+* **website:** the API docs no longer need an account ([#459](https://github.com/Kishor-git22/image-regonization/issues/459)) ([db93a70](https://github.com/Kishor-git22/image-regonization/commit/db93a70ca7d6e4041bf2a41832a0ff72fbbeaaed))
+
 ## [1.61.0](https://github.com/Kishor-git22/image-regonization/compare/v1.60.0...v1.61.0) (2026-12-26)
 
 
