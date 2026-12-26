@@ -1,0 +1,117 @@
+---
+title: "Galleries and uploads"
+description: "List galleries and events, and add artworks to an event."
+---
+
+Any scan key or upload key can read galleries and events. Only a gallery's own [upload key](/authorization#upload-key) can add artworks.
+
+## List galleries
+
+```bash
+curl "$ARTLENS_API/v1/galleries" \
+  -H "X-API-Key: $ARTLENS_KEY"
+```
+
+```json
+{
+  "galleries": [
+    {
+      "id": 1,
+      "name": "Example Gallery",
+      "city": "Chennai",
+      "latitude": 13.0827,
+      "longitude": 80.2707,
+      "has_events": true
+    }
+  ]
+}
+```
+
+`has_events` is `true` when an event is on now or coming up.
+
+## List a gallery's events
+
+```bash
+curl "$ARTLENS_API/v1/galleries/1/events" \
+  -H "X-API-Key: $ARTLENS_KEY"
+```
+
+```json
+{
+  "gallery": {
+    "id": 1,
+    "name": "Example Gallery",
+    "city": "Chennai",
+    "latitude": 13.0827,
+    "longitude": 80.2707
+  },
+  "events": [
+    {
+      "id": 7,
+      "name": "Winter Show",
+      "description": "New work by local artists.",
+      "starts_on": "2026-12-20",
+      "ends_on": "2027-01-15",
+      "artwork_count": 24
+    }
+  ]
+}
+```
+
+The oldest event comes first, and past events are included.
+
+## Add artworks to an event
+
+Send 1 to 10 photos in one request, with one set of details per photo, in the same order:
+
+```bash
+export ARTLENS_UPLOAD_KEY="your-upload-key"
+
+curl -X POST "$ARTLENS_API/v1/events/7/artworks" \
+  -H "X-API-Key: $ARTLENS_UPLOAD_KEY" \
+  -F "images=@harbour.jpg" \
+  -F "images=@garden.jpg" \
+  -F 'details=[
+        {"title": "Harbour at Dawn", "artist": "A. Painter", "medium": "Oil on canvas", "year": "2025"},
+        {"title": "The Garden", "artist": "A. Painter", "medium": "Watercolour"}
+      ]' \
+  -F "rights_confirmed=true"
+```
+
+```json
+{
+  "artworks": [
+    {
+      "id": "gallery:0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+      "title": "Harbour at Dawn",
+      "scannable": true
+    },
+    {
+      "id": "gallery:9f8e7d6c5b4a39281706f5e4d3c2b1a0",
+      "title": "The Garden",
+      "scannable": true
+    }
+  ]
+}
+```
+
+### Details for each photo
+
+| Field | Required | Longest |
+| --- | --- | --- |
+| `title` | Yes | 200 characters |
+| `artist` | Yes | 200 characters |
+| `medium` | Yes | 200 characters |
+| `year` | No | 40 characters |
+| `size` | No | 100 characters |
+| `price` | No | 60 characters |
+| `description` | No | 2,000 characters |
+
+Every value is text. Any other field is refused.
+
+### Good to know
+
+- Send `rights_confirmed=true` only if you own the rights to the images.
+- All the photos are saved, or none. If one is refused, fix it and send them all again.
+- `scannable: false` means that the artwork is saved, but can't be scanned until the server's next index update.
+- The API removes hidden data from the photos, such as where they were taken.

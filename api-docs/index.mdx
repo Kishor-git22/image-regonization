@@ -1,19 +1,52 @@
 ---
 title: "ArtLens API"
-description: "Recognise an artwork from a photo, and read the team's figures."
+description: "Recognise an artwork from a photo."
 ---
 
-Every endpoint is listed under **API reference**.
+Send a photo of an artwork, and the API tells you which one it is, who made it and where it comes from. Anyone can read these docs. To use the API, you need a key for most requests.
 
-## Keys
+## Set the address
 
-| Header | Used for |
-| --- | --- |
-| `X-API-Key` | Scans, artworks and galleries. |
-| `X-Team-Key` | The team endpoints, under `/v1/team`. |
+The examples in these docs use this address:
 
-Each app install gets its own scan key from `POST /v1/register`.
+```bash
+export ARTLENS_API="https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech"
+```
 
-<Warning>
-  Never paste a key into these docs, a ticket or a commit. This site only describes the API: it does not send requests.
-</Warning>
+<Note>
+  This address is temporary. If a request stops working, check here for a new one.
+</Note>
+
+## Check that it works
+
+This needs no key:
+
+```bash
+curl "$ARTLENS_API/status"
+```
+
+```json
+{ "status": "ok" }
+```
+
+## Where to go next
+
+<CardGroup cols={2}>
+  <Card title="Authorization" href="/authorization">
+    The three kinds of key, how to get one and how to send it.
+  </Card>
+  <Card title="Scan an artwork" href="/scanning">
+    Send a photo, read the answer and get the artwork's image.
+  </Card>
+  <Card title="Galleries and uploads" href="/galleries">
+    List galleries and events, and add artworks to an event.
+  </Card>
+  <Card title="Team endpoints" href="/team">
+    Read recent scans, errors and install counts.
+  </Card>
+  <Card title="Errors and limits" href="/errors-and-limits">
+    What each error means, image rules and request limits.
+  </Card>
+</CardGroup>
+
+Every endpoint also has its own page under **API reference**.

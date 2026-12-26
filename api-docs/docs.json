@@ -2,7 +2,7 @@
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
   "name": "ArtLens API",
-  "description": "The ArtLens API, for the team.",
+  "description": "Recognise an artwork from a photo.",
   "colors": {
     "primary": "#8a4b16",
     "light": "#d99a5b",
@@ -12,7 +12,11 @@
     "groups": [
       {
         "group": "Get started",
-        "pages": ["index"]
+        "pages": ["index", "authorization"]
+      },
+      {
+        "group": "Guides",
+        "pages": ["scanning", "galleries", "team", "errors-and-limits"]
       },
       {
         "group": "API reference",

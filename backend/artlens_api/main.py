@@ -31,7 +31,7 @@ from fastapi import (
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from PIL import Image
-from pydantic import BaseModel, TypeAdapter, ValidationError
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from starlette.datastructures import MutableHeaders
 from starlette.middleware.cors import CORSMiddleware
 
@@ -114,6 +114,49 @@ async def lifespan(_: FastAPI):
 # The docs routes are off unless API_DOCS is set (see the routes below), so FastAPI's own are not
 # registered at all.
 app = FastAPI(title="ArtLens API", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+# ---------- what the public API docs say (api-docs/, #462) ----------
+# Text and examples only: nothing in this block changes what the API accepts or answers.
+
+BUSY = "The service is busy or unavailable. Try again shortly."
+KEY_REFUSALS = {
+    401: "The key is missing, wrong or revoked.",
+    429: "Too many requests. Wait a minute and try again.",
+    503: BUSY,
+}
+ScanKeyHeader = Header(description="Your scan key or gallery upload key. Required.")
+TeamKeyHeader = Header(description="Your team key. Required. Scan and upload keys are refused.")
+
+ARTIST_EXAMPLE = {"name": "Vincent van Gogh", "life": "1853–1890", "nationality": "Dutch", "bio": None}
+ARTWORK_EXAMPLE = {
+    "id": "met:436535",
+    "title": "Wheat Field with Cypresses",
+    "date": "1889",
+    "medium": "Oil on canvas",
+    "dimensions": "28 7/8 × 36 3/4 in. (73.2 × 93.4 cm)",
+    "image_url": "/v1/artworks/met:436535/image",
+    "source": "The Metropolitan Museum of Art",
+    "source_url": "https://www.metmuseum.org/art/collection/search/436535",
+    "licence": "CC0",
+    "credit_line": "Purchase, The Annenberg Foundation Gift, 1993",
+}
+GALLERY_EXAMPLE = {"id": 1, "name": "Example Gallery", "city": "Chennai", "latitude": 13.0827, "longitude": 80.2707}
+
+
+def documented(refusals: dict[int, str], example: dict | None = None, status: int = 200, image: str = "") -> dict:
+    """An endpoint's `responses` for the docs: its refusals, and an example or image type for its answer."""
+    text = {"type": "string"}
+    responses: dict = {}
+    for code, description in refusals.items():
+        # A 422 from the framework's own checks lists the wrong fields; every other refusal is one sentence.
+        detail = {"anyOf": [text, {"type": "array", "items": {"type": "object"}}]} if code == 422 else text
+        schema = {"type": "object", "properties": {"detail": detail}}
+        responses[code] = {"description": description, "content": {"application/json": {"schema": schema}}}
+    if example is not None:
+        responses[status] = {"content": {"application/json": {"example": example}}}
+    if image:
+        responses[status] = {"content": {image: {"schema": {"type": "string", "format": "binary"}}}}
+    return responses
 
 
 def require_docs(settings: SettingsDep) -> None:
@@ -342,7 +385,9 @@ def lookup_bucket(request: Request) -> str:
     return str(address)
 
 
-def require_api_key(request: Request, clients: ClientsDep, x_api_key: Annotated[str | None, Header()] = None) -> str:
+def require_api_key(
+    request: Request, clients: ClientsDep, x_api_key: Annotated[str | None, ScanKeyHeader] = None
+) -> str:
     """The request's key must be an active per-install key (stored hashed, revocable)."""
     caller = lookup_bucket(request)
 
@@ -387,7 +432,9 @@ def find_team_key(ai_settings: AiSettings, digest: str) -> int | None:
     return row[0] if row else None
 
 
-def require_team_key(request: Request, clients: ClientsDep, x_team_key: Annotated[str | None, Header()] = None) -> int:
+def require_team_key(
+    request: Request, clients: ClientsDep, x_team_key: Annotated[str | None, TeamKeyHeader] = None
+) -> int:
     """The request's X-Team-Key must be an active team key (#304). Deny by default: install and
     gallery keys live in another table and never pass. Only the header is read, never the URL."""
     caller = lookup_bucket(request)
@@ -470,19 +517,30 @@ def read_image(upload: UploadFile) -> bytes:
 
 
 class ScanResponse(BaseModel):
-    status: Literal["match", "candidates", "no_match"]
-    confidence: float
-    artwork: dict | None = None
-    artist: dict | None = None
-    match_region: list[list[float]] | None = None
-    # The part of the artwork the photo showed: four corners as fractions of the image.
-    match_area: list[list[float]] | None = None
-    candidates: list[dict] = []
-    about: str | None = None
-    # Other catalog records of the same artwork: a duplicate scan, or another museum's impression.
-    duplicates: list[dict] = []
-    # Only with "no_match": the closest artwork found, which may well be a different work.
-    nearest: dict | None = None
+    status: Literal["match", "candidates", "no_match"] = Field(
+        description="match: one sure artwork. candidates: a few likely ones. no_match: nothing sure enough."
+    )
+    confidence: float = Field(description="How sure the answer is, from 0 to 1.")
+    artwork: dict | None = Field(default=None, description="The matched artwork. Only with match.")
+    artist: dict | None = Field(default=None, description="The matched artwork's artist, if known. Only with match.")
+    match_region: list[list[float]] | None = Field(
+        default=None, description="Four corners in the matcher's own pixels. Use match_area to draw on the image."
+    )
+    match_area: list[list[float]] | None = Field(
+        default=None,
+        description="The part of the artwork the photo showed: four corners, as fractions of its width and height.",
+    )
+    candidates: list[dict] = Field(
+        default=[], description="Likely artworks, each with its artist. Only with candidates."
+    )
+    about: str | None = Field(default=None, description="The museum's own text about the artwork, if it has one.")
+    duplicates: list[dict] = Field(
+        default=[],
+        description="Other records of the same artwork: a duplicate scan, or another museum's impression.",
+    )
+    nearest: dict | None = Field(
+        default=None, description="The closest artwork found, which may be a different work. Only with no_match."
+    )
 
 
 def build_response(
@@ -600,8 +658,23 @@ def has_health_token(request: Request, settings: Settings) -> bool:
     return hmac.compare_digest(given.encode(), settings.health_token.get_secret_value().encode())
 
 
-@app.get("/health")
+@app.get(
+    "/health",
+    tags=["Service"],
+    summary="Check each service",
+    responses=documented(
+        {404: "The caller is not the server itself.", 503: "At least one service is down."},
+        {
+            "status": "ok",
+            "services": {"postgres": "up", "qdrant": "up", "valkey": "up"},
+            "artlens": {"model": "loaded", "vectors": 1000, "artworks": 1000, "in_use": True},
+        },
+    ),
+)
 def health(request: Request, settings: SettingsDep, clients: ClientsDep, response: Response) -> dict:
+    """The state of each service behind the API.
+
+    It answers only on the server itself; everyone else gets 404. Use `/status` instead."""
     # Every refusal is the same 404, so a caller can't tell a wrong token from a hidden endpoint.
     if not (is_local(request) and has_health_token(request, settings)):
         raise HTTPException(status_code=404, detail="Not Found")
@@ -621,8 +694,16 @@ _status_lock = threading.Lock()
 _status = {"checked_at": -math.inf, "healthy": False}
 
 
-@app.get("/status")
+@app.get(
+    "/status",
+    tags=["Service"],
+    summary="Check that the API is up",
+    responses=documented({503: 'The API is degraded. The body is `{"status": "degraded"}`.'}, {"status": "ok"}),
+)
 def status(settings: SettingsDep, response: Response) -> dict:
+    """Whether the API works right now. Needs no key.
+
+    Made for uptime monitors. The answer is refreshed at most every 30 seconds."""
     # One request refreshes; any other arriving meanwhile gets the last answer at once instead
     # of holding a worker thread while the checks wait on a hung service (up to ~6 s).
     if _status_lock.acquire(blocking=False):
@@ -661,9 +742,30 @@ def _model_in_use(clients: dict) -> dict | None:
     return {"name": "ArtLens-1", "version": embedding.MODEL_SHA256[:12]}
 
 
-@app.get("/live")
+@app.get(
+    "/live",
+    tags=["Service"],
+    summary="Get today's totals",
+    responses=documented(
+        {503: "The totals are not available. Try again shortly."},
+        {
+            "since": "2026-12-26T00:00:00+00:00",
+            "updated_at": "2026-12-26T18:21:53+00:00",
+            "scans": 48,
+            "errors": 1,
+            "match_rate": 0.917,
+            "p50_ms": 420,
+            "p95_ms": 980,
+            "min_scans": 20,
+            "model": {"name": "ArtLens-1", "version": "0155c624dec8"},
+        },
+    ),
+)
 def live_totals(clients: ClientsDep, response: Response) -> dict:
-    """Today's scans, match rate, scan times and errors, and the model in use. Totals only."""
+    """Today's scans, match rate, scan times and errors, and the model in use. Needs no key.
+
+    Totals only: nothing about a single scan, phone or person. With fewer than `min_scans` scans, the
+    match rate and times are `null`. The answer is refreshed at most every 30 seconds."""
     response.headers["Cache-Control"] = "no-store"
     # One request refreshes; the others get the last answer at once, or wait for the very first one.
     if _live_lock.acquire(timeout=LIVE_FIRST_WAIT_SECONDS if _live["body"] is None else 0):
@@ -696,18 +798,38 @@ REGISTRATIONS_PER_INSTALL_PER_HOUR = 3
 REGISTRATIONS_PER_MINUTE = 30
 
 
-@app.post("/v1/register", status_code=201)
+@app.post(
+    "/v1/register",
+    status_code=201,
+    tags=["Keys"],
+    summary="Get a scan key",
+    responses=documented(
+        {
+            403: "This install's key was revoked, so it can't get a new one.",
+            404: "Sign-up is switched off on the server.",
+            409: "This install already has a key.",
+            422: "`X-Install-Id` is missing or is not a UUID.",
+            429: "Too many sign-ups. Try again later.",
+            503: BUSY,
+        },
+        {"api_key": "your-new-scan-key"},
+        status=201,
+    ),
+)
 def register(
     request: Request,
     settings: SettingsDep,
     clients: ClientsDep,
-    x_install_id: Annotated[str | None, Header(max_length=64)] = None,
+    x_install_id: Annotated[
+        str | None, Header(max_length=64, description="A random UUID, made once per app install. Required.")
+    ] = None,
 ) -> JSONResponse:
-    """Give a new app install its own scan key, so the app needs nothing typed in.
+    """Give a new app install its own scan key. Needs no key.
 
-    Only scan keys: never a gallery upload key. Each can be revoked on its own (api_keys revoke).
-    Fails closed: with the rate-limit store down, no key is made.
-    """
+    The key is shown only in this answer, so store it safely at once. It can scan and read, but never
+    upload artworks. An install can have one key."""
+    # Each key can be revoked on its own (api_keys revoke). Fails closed: with the rate-limit store
+    # down, no key is made.
     if not settings.registration_enabled:
         raise HTTPException(status_code=404, detail="Not Found")
     install = (x_install_id or "").strip().lower()
@@ -748,14 +870,45 @@ def register(
     return JSONResponse({"api_key": key}, status_code=201, headers={"Cache-Control": "no-store"})
 
 
-@app.post("/v1/scan")
+@app.post(
+    "/v1/scan",
+    tags=["Scanning"],
+    summary="Recognise an artwork",
+    responses=documented(
+        KEY_REFUSALS
+        | {
+            413: "The image is larger than 8 MB.",
+            415: "The file is not a JPEG or PNG.",
+            422: "The image is missing, can't be read, or is too small or too large.",
+        },
+        {
+            "status": "match",
+            "confidence": 1.0,
+            "artwork": ARTWORK_EXAMPLE,
+            "artist": ARTIST_EXAMPLE,
+            "match_region": [[12.0, 8.0], [980.0, 10.0], [978.0, 760.0], [14.0, 758.0]],
+            "match_area": [[0.012, 0.01], [0.98, 0.013], [0.978, 0.974], [0.014, 0.972]],
+            "candidates": [],
+            "about": None,
+            "duplicates": [],
+            "nearest": None,
+        },
+    ),
+)
 def scan(
     request: Request,
     api_key: ApiKeyDep,
     clients: ClientsDep,
-    image: Annotated[UploadFile, File()],
-    hint: Annotated[Literal["full", "partial", "signature", "screen"] | None, Form()] = None,
+    image: Annotated[UploadFile, File(description="The photo: a JPEG or PNG of up to 8 MB.")],
+    hint: Annotated[
+        Literal["full", "partial", "signature", "screen"] | None,
+        Form(description="What the photo shows. Optional; it does not change the answer today."),
+    ] = None,
 ) -> ScanResponse:
+    """Send one photo and get back the artwork it shows.
+
+    The `status` is `match`, `candidates` or `no_match`. All three answer 200: "not found" is a normal
+    answer, not an error. The photo is not stored."""
     # Counted before waiting for a slot: a caller can't flood the slots without being throttled.
     # A scan turned away as busy (503) still counts. The app ignores Retry-After and retries on its
     # own backoff (1.5 s, then 3 s), so a busy spell can cost a caller up to 3 counted scans.
@@ -811,25 +964,43 @@ def stored_file(ai_settings: AiSettings, artwork_id: str, column: Literal["image
     return path
 
 
-@app.get("/v1/artworks/{artwork_id}/skeleton")
-def artwork_skeleton(artwork_id: str, api_key: ReadKeyDep, clients: ClientsDep) -> Response:
-    """The line drawing of an uploaded artwork. As with images, the path comes from the database."""
+@app.get(
+    "/v1/artworks/{artwork_id}/skeleton",
+    tags=["Scanning"],
+    summary="Get an artwork's line drawing",
+    response_class=Response,
+    responses=documented(KEY_REFUSALS | {404: "There is no such artwork, or it has no drawing."}, image="image/png"),
+)
+def artwork_skeleton(
+    artwork_id: Annotated[str, Path(description="The artwork's `id` from a scan.")],
+    api_key: ReadKeyDep,
+    clients: ClientsDep,
+) -> Response:
+    """The line drawing of an artwork that a gallery uploaded, as a PNG. Museum artworks have none."""
+    # As with images, the path comes from the database.
     return FileResponse(stored_file(clients["ai"], artwork_id, "skeleton_path"), media_type="image/png")
 
 
-@app.get("/v1/artworks/{artwork_id}/image")
+@app.get(
+    "/v1/artworks/{artwork_id}/image",
+    tags=["Scanning"],
+    summary="Get an artwork's image",
+    response_class=Response,
+    responses=documented(
+        KEY_REFUSALS | {404: "There is no such artwork, or it has no image.", 422: "`w` is not 300, 600 or 1200."},
+        image="image/jpeg",
+    ),
+)
 def artwork_image(
-    artwork_id: str,
+    artwork_id: Annotated[str, Path(description="The artwork's `id` from a scan.")],
     api_key: ReadKeyDep,
     clients: ClientsDep,
     settings: SettingsDep,
-    w: Annotated[int | None, Query()] = None,
+    w: Annotated[int | None, Query(description="A smaller width in pixels: 300, 600 or 1200. Never enlarged.")] = None,
 ) -> Response:
-    """Serve a stored artwork image.
-
-    The path comes from the database, never from the request, so a crafted id
-    cannot reach a file outside the image folder.
-    """
+    """The artwork's image as a JPEG, at its stored size or at the width in `w`."""
+    # The path comes from the database, never from the request, so a crafted id cannot reach a file
+    # outside the image folder.
     path = stored_file(clients["ai"], artwork_id, "image_path")
     if w is not None and settings.small_images_enabled:
         if w not in thumbnails.ALLOWED_WIDTHS:
@@ -841,30 +1012,93 @@ def artwork_image(
 MAX_ID = 2**63 - 1
 
 
-@app.get("/v1/team/scans")
+@app.get(
+    "/v1/team/scans",
+    tags=["Team"],
+    summary="List recent scans",
+    responses=documented(
+        KEY_REFUSALS,
+        {
+            "scans": [
+                {
+                    "at": "2026-12-26T16:40:03",
+                    "result": "match",
+                    "artwork": "met:436535",
+                    "reason": None,
+                    "status": 200,
+                    "ms": 342,
+                    "stages": "decode:9,words:95",
+                    "route": "vector",
+                    "app": "1.61.0",
+                    "install": "3f2a9c1e",
+                }
+            ]
+        },
+    ),
+)
 def team_scans(
     _: TeamKeyDep,
     clients: ClientsDep,
-    since: date | None = None,
-    until: date | None = None,
-    result: Annotated[Literal["match", "candidates", "no_match", "error"] | None, Query()] = None,
-    app_version: Annotated[str | None, Query(alias="app", pattern=r"^[0-9A-Za-z.+-]{1,20}$")] = None,
-    limit: Annotated[int, Query(ge=1, le=team.MAX_ROWS)] = 100,
+    since: Annotated[date | None, Query(description="First day to include, as YYYY-MM-DD.")] = None,
+    until: Annotated[date | None, Query(description="Last day to include, as YYYY-MM-DD.")] = None,
+    result: Annotated[
+        Literal["match", "candidates", "no_match", "error"] | None, Query(description="Only scans with this result.")
+    ] = None,
+    app_version: Annotated[
+        str | None,
+        Query(alias="app", pattern=r"^[0-9A-Za-z.+-]{1,20}$", description="Only scans from this app version."),
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=team.MAX_ROWS, description="How many scans to return.")] = 100,
 ) -> dict:
-    """Recent scans from the activity log, newest first (team only). No IPs or phone models."""
+    """Recent scans, newest first. Needs a team key.
+
+    It never shows an IP address or a phone model, and only the first 8 characters of an install id."""
     log = team.entries(clients["ai"].data_dir)
     return {"scans": team.scans(log, since, until, result, app_version, limit)}
 
 
-@app.get("/v1/team/calls")
-def team_calls(_: TeamKeyDep, clients: ClientsDep, window: Literal["24h", "7d"] = "24h") -> dict:
-    """Calls, errors by reason and p50/p95 time per kind of request (team only)."""
+@app.get(
+    "/v1/team/calls",
+    tags=["Team"],
+    summary="Get call and error counts",
+    responses=documented(
+        KEY_REFUSALS,
+        {
+            "window": "24h",
+            "calls": [
+                {
+                    "endpoint": "scan",
+                    "calls": 48,
+                    "errors": 1,
+                    "errors_by_reason": {"photo unreadable": 1},
+                    "p50_ms": 420,
+                    "p95_ms": 980,
+                    "routes": {"vector": 47},
+                }
+            ],
+        },
+    ),
+)
+def team_calls(
+    _: TeamKeyDep,
+    clients: ClientsDep,
+    window: Annotated[Literal["24h", "7d"], Query(description="How far back to count.")] = "24h",
+) -> dict:
+    """Calls, errors by reason, and the middle (p50) and slow (p95) times per kind of request. Needs a team key."""
     return {"window": window, "calls": team.calls(team.entries(clients["ai"].data_dir), window, datetime.now())}
 
 
-@app.get("/v1/team/devices")
+@app.get(
+    "/v1/team/devices",
+    tags=["Team"],
+    summary="Get install counts",
+    responses=documented(
+        KEY_REFUSALS,
+        {"new_installs": [{"date": "2026-12-26", "count": 3}], "active_24h": 12, "active_7d": 31},
+    ),
+)
 def team_devices(_: TeamKeyDep, clients: ClientsDep) -> dict:
-    """New installs per day for 30 days, and installs active in the last 24 h and 7 d (team only)."""
+    """New installs per day for 30 days, and installs active in the last 24 hours and 7 days. Needs a team key."""
     return team.devices(team.entries(clients["ai"].data_dir), datetime.now())
 
 
@@ -874,18 +1108,45 @@ def team_openapi(_: TeamKeyDep) -> JSONResponse:
     return JSONResponse(app.openapi())
 
 
-@app.get("/v1/galleries")
+@app.get(
+    "/v1/galleries",
+    tags=["Galleries"],
+    summary="List galleries",
+    responses=documented(KEY_REFUSALS, {"galleries": [GALLERY_EXAMPLE | {"has_events": True}]}),
+)
 def list_galleries(api_key: ReadKeyDep, clients: ClientsDep) -> dict:
+    """Every gallery with its place on the map. `has_events` is true when an event is on now or coming up."""
     with catalog_connection(clients["ai"]) as connection:
         return {"galleries": galleries.list_galleries(connection)}
 
 
-@app.get("/v1/galleries/{gallery_id}/events")
+@app.get(
+    "/v1/galleries/{gallery_id}/events",
+    tags=["Galleries"],
+    summary="List a gallery's events",
+    responses=documented(
+        KEY_REFUSALS | {404: "There is no such gallery."},
+        {
+            "gallery": GALLERY_EXAMPLE,
+            "events": [
+                {
+                    "id": 7,
+                    "name": "Winter Show",
+                    "description": "New work by local artists.",
+                    "starts_on": "2026-12-20",
+                    "ends_on": "2027-01-15",
+                    "artwork_count": 24,
+                }
+            ],
+        },
+    ),
+)
 def gallery_events(
-    gallery_id: Annotated[int, Path(ge=1, le=MAX_ID)],
+    gallery_id: Annotated[int, Path(ge=1, le=MAX_ID, description="The gallery's `id`.")],
     api_key: ReadKeyDep,
     clients: ClientsDep,
 ) -> dict:
+    """The gallery and all its events, oldest first, past events included."""
     with catalog_connection(clients["ai"]) as connection:
         found = galleries.gallery_events(connection, gallery_id)
     if found is None:
@@ -912,16 +1173,50 @@ def gallery_connection(ai_settings: AiSettings):
     return connect(ai_settings, user=ai_settings.gallery_postgres_user, password=ai_settings.gallery_postgres_password)
 
 
-@app.post("/v1/events/{event_id}/artworks", status_code=201)
+@app.post(
+    "/v1/events/{event_id}/artworks",
+    status_code=201,
+    tags=["Galleries"],
+    summary="Add artworks to an event",
+    responses=documented(
+        KEY_REFUSALS
+        | {
+            403: "The key is not an upload key, or belongs to another gallery.",
+            404: "There is no such event.",
+            413: "The photos are larger than 80 MB together, or one is larger than 8 MB.",
+            415: "A file is not a JPEG or PNG.",
+            422: "A photo or its details are missing or not valid, or the rights are not confirmed.",
+        },
+        {
+            "artworks": [
+                {"id": "gallery:0a1b2c3d4e5f60718293a4b5c6d7e8f9", "title": "Harbour at Dawn", "scannable": True}
+            ]
+        },
+        status=201,
+    ),
+)
 def upload_artworks(
     request: Request,
-    event_id: Annotated[int, Path(ge=1, le=MAX_ID)],
+    event_id: Annotated[int, Path(ge=1, le=MAX_ID, description="The event's `id`.")],
     api_key: ApiKeyDep,
     clients: ClientsDep,
-    images: Annotated[list[UploadFile], File()],
-    details: Annotated[str, Form(max_length=DETAILS_MAX_CHARS)],
-    rights_confirmed: Annotated[bool, Form()],
+    images: Annotated[list[UploadFile], File(description="1 to 10 photos, each a JPEG or PNG of up to 8 MB.")],
+    details: Annotated[
+        str,
+        Form(
+            max_length=DETAILS_MAX_CHARS,
+            description="A JSON list with one object per photo, in the same order. "
+            "`title`, `artist` and `medium` are required; `year`, `size`, `price` and `description` are optional.",
+        ),
+    ],
+    rights_confirmed: Annotated[
+        bool, Form(description="Must be true: you confirm that you own the rights to these images.")
+    ],
 ) -> dict:
+    """Add 1 to 10 artworks to one of your gallery's events. Needs that gallery's upload key.
+
+    All photos are saved, or none. `scannable` is true when an artwork can be scanned straight away; when it is
+    false, the artwork is saved and becomes scannable later."""
     client = lookup_bucket(request)
     # Uploads fail closed: with the rate limit store down, no upload goes through unlimited.
     try:
