@@ -429,9 +429,10 @@ test('the API docs link goes to the Mintlify site and never carries the team key
   await expect(docs).toBeVisible();
   await expect(docs).toHaveAttribute('href', 'https://bm-6f6fbf1e.mintlify.site/');
   await expect(docs).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(page.getByText('API docs open on Mintlify and need your Mintlify account.')).toBeVisible();
 });
 
-test('the old Swagger page and its files are gone', async ({ request }) => {
+test('the retired API docs page and its files are gone', async ({ request }) => {
   for (const path of ['/team-api', '/team-api.html', '/team-api.js', '/vendor/swagger-ui/swagger-ui-bundle.js']) {
     expect((await request.get(path)).status(), path).toBe(404);
   }
