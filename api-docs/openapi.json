@@ -954,5 +954,10 @@
         "title": "ValidationError"
       }
     }
-  }
+  },
+  "servers": [
+    {
+      "url": "https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech"
+    }
+  ]
 }

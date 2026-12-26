@@ -5,7 +5,8 @@ from pathlib import Path
 
 from artlens_api.main import app
 
-API_DOCS = Path(__file__).resolve().parents[2] / "api-docs"
+ROOT = Path(__file__).resolve().parents[2]
+API_DOCS = ROOT / "api-docs"
 
 
 def load(name: str) -> dict:
@@ -13,7 +14,15 @@ def load(name: str) -> dict:
 
 
 def test_the_committed_spec_matches_the_api():
-    assert load("openapi.json") == app.openapi(), "out of date: run `make api-docs` and commit api-docs/openapi.json"
+    spec = load("openapi.json")
+    servers = spec.pop("servers")
+    assert spec == app.openapi(), "out of date: run `make api-docs` and commit api-docs/openapi.json"
+    # The address the website itself uses, so the sample requests are real.
+    assert [f"const API = '{server['url']}';" for server in servers] == [
+        line
+        for line in (ROOT / "website" / "team.js").read_text(encoding="utf-8").splitlines()
+        if line.startswith("const API =")
+    ]
 
 
 def test_the_docs_never_send_requests():

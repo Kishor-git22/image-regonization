@@ -2227,9 +2227,6 @@ button.secondary {
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
 }
-.team-api-head {
-  padding-bottom: 0;
-}
 
 /* The "i" that explains a figure, and its bubble (info.js) */
 .info {

@@ -513,7 +513,7 @@ test('the header links to the public status page, opened safely', async ({ page 
   for (const link of await page.getByRole('banner').getByRole('link').all()) await expect(link).toBeInViewport({ ratio: 1 });
 });
 
-for (const path of ['/#catalogue', '/dashboard', '/models', '/scan', '/team', '/team-api']) {
+for (const path of ['/#catalogue', '/dashboard', '/models', '/scan', '/team']) {
   test(`${path} has no footer and no scan button in a header`, async ({ page }) => {
     await page.route('https://images.metmuseum.org/**', (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }));
     await mockGitHub(page);
@@ -676,7 +676,7 @@ test('every page has the very same header', async ({ page }) => {
   await mockGitHub(page);
   await mockApi(page);
   const seen: object[] = [];
-  for (const path of ['/', '/#download', '/#catalogue', '/#updates', '/dashboard', '/models', '/team', '/team-api']) {
+  for (const path of ['/', '/#download', '/#catalogue', '/#updates', '/dashboard', '/models', '/team']) {
     await page.goto('about:blank');
     await page.goto(path);
     const links = page.getByRole('banner').getByRole('link');
