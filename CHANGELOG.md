@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.61.0](https://github.com/Kishor-git22/image-regonization/compare/v1.60.0...v1.61.0) (2026-12-26)
+
+
+### Features
+
+* **docs:** add private Mintlify API docs ([9dcfe7c](https://github.com/Kishor-git22/image-regonization/commit/9dcfe7c37eb911f3cefbc8358744fbecd1be53de))
+* **docs:** add private Mintlify API docs ([#458](https://github.com/Kishor-git22/image-regonization/issues/458)) ([074bc4f](https://github.com/Kishor-git22/image-regonization/commit/074bc4f36b4f92fc1497b819b3ee31ebb773bf29))
+
 ## [1.60.0](https://github.com/Kishor-git22/image-regonization/compare/v1.59.0...v1.60.0) (2026-12-24)
 
 
