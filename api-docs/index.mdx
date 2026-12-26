@@ -1,0 +1,19 @@
+---
+title: "ArtLens API"
+description: "Recognise an artwork from a photo, and read the team's figures."
+---
+
+Every endpoint is listed under **API reference**.
+
+## Keys
+
+| Header | Used for |
+| --- | --- |
+| `X-API-Key` | Scans, artworks and galleries. |
+| `X-Team-Key` | The team endpoints, under `/v1/team`. |
+
+Each app install gets its own scan key from `POST /v1/register`.
+
+<Warning>
+  Never paste a key into these docs, a ticket or a commit. This site only describes the API: it does not send requests.
+</Warning>
