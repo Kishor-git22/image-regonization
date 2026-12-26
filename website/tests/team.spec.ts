@@ -429,7 +429,7 @@ test('the API docs link goes to the Mintlify site and never carries the team key
   await expect(docs).toBeVisible();
   await expect(docs).toHaveAttribute('href', 'https://bm-6f6fbf1e.mintlify.site/');
   await expect(docs).toHaveAttribute('rel', 'noopener noreferrer');
-  await expect(page.getByText('API docs open on Mintlify and need your Mintlify account.')).toBeVisible();
+  await expect(page.getByText('Mintlify account')).toHaveCount(0);
 });
 
 test('the retired API docs page and its files are gone', async ({ request }) => {
