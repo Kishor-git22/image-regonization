@@ -1,0 +1,34 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "ArtLens API",
+  "description": "The ArtLens API, for the team.",
+  "colors": {
+    "primary": "#8a4b16",
+    "light": "#d99a5b",
+    "dark": "#8a4b16"
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Get started",
+        "pages": ["index"]
+      },
+      {
+        "group": "API reference",
+        "openapi": "openapi.json"
+      }
+    ]
+  },
+  "api": {
+    "playground": {
+      "display": "simple",
+      "proxy": false
+    }
+  },
+  "seo": {
+    "metatags": {
+      "robots": "noindex, nofollow"
+    }
+  }
+}

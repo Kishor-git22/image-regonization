@@ -1,5 +1,5 @@
 # Everything CI runs, runnable locally. `make ci` is the gate before a commit.
-.PHONY: android-apk android-key help install format lint test test-all coverage security sast secrets check ci mobile website website-data up down index eval model
+.PHONY: android-apk android-key help install format lint test test-all coverage security sast secrets check ci mobile website website-data api-docs up down index eval model
 
 PACKAGES := backend ai .github/scripts
 SEMGREP_IMAGE := semgrep/semgrep:1.185.0@sha256:67518c174185a2043fdbed16c70631b79209499b3671178e7194379b48295a0d
@@ -88,6 +88,9 @@ android-key: ## One-time: create the Android release key (~/.artlens, Keychain, 
 
 website-data: ## Re-export the website's catalogue and release notes (needs the database), then commit website/data
 	uv run python -m artlens_ai.export_website
+
+api-docs: ## Regenerate the API spec the Mintlify docs show, then commit api-docs/openapi.json
+	uv run python -c "import json, pathlib; from artlens_api.main import app; pathlib.Path('api-docs/openapi.json').write_text(json.dumps(app.openapi(), indent=2, ensure_ascii=False) + chr(10), encoding='utf-8', newline=chr(10))"
 
 up: ## Start Qdrant, Postgres and Valkey
 	docker compose --env-file .env -f infra/docker-compose.yml up -d --wait
