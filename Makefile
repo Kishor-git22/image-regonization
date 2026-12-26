@@ -90,7 +90,7 @@ website-data: ## Re-export the website's catalogue and release notes (needs the 
 	uv run python -m artlens_ai.export_website
 
 api-docs: ## Regenerate the API spec the Mintlify docs show, then commit api-docs/openapi.json
-	uv run python -c "import json, pathlib; from artlens_api.main import app; pathlib.Path('api-docs/openapi.json').write_text(json.dumps(app.openapi(), indent=2, ensure_ascii=False) + chr(10), encoding='utf-8', newline=chr(10))"
+	uv run python -c "import json, pathlib; from artlens_api.main import app; pathlib.Path('api-docs/openapi.json').write_text(json.dumps(app.openapi() | {'servers': [{'url': 'https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech'}]}, indent=2, ensure_ascii=False) + chr(10), encoding='utf-8', newline=chr(10))"
 
 up: ## Start Qdrant, Postgres and Valkey
 	docker compose --env-file .env -f infra/docker-compose.yml up -d --wait

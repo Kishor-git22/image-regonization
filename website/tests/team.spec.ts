@@ -1,8 +1,8 @@
 import { expect, type Page, type Request, test } from '@playwright/test';
 import { mockLive } from './live';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 
-// The team dashboard and API docs (#307). The team API is mocked: no real key or server is used.
+// The team dashboard (#307). The team API is mocked: no real key or server is used.
 // Tests that need an answer to arrive late hold it on a gate the test opens itself, never a sleep.
 const API = 'https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech';
 const SITE = 'http://127.0.0.1:4173';
@@ -27,12 +27,7 @@ const SCANS = {
     { at: '2026-12-10T09:00:00', result: 'error', artwork: null, reason: '=HYPERLINK("x")', status: 413, ms: 4, stages: null, app: '<b>1.1</b>', install: null },
   ],
 };
-const SPEC = {
-  openapi: '3.1.0',
-  info: { title: 'ArtLens API', version: '0.1.0' },
-  paths: { '/v1/team/calls': { get: { summary: 'Team calls', responses: { 200: { description: 'OK' } } } } },
-};
-const DEFAULTS: Record<string, unknown> = { calls: CALLS, devices: DEVICES, scans: SCANS, 'openapi.json': SPEC };
+const DEFAULTS: Record<string, unknown> = { calls: CALLS, devices: DEVICES, scans: SCANS };
 
 type Seen = { url: string; key: string | undefined }[];
 /** How the mock answers one path: a status, a body, an abort, or held until `gate` opens. */
@@ -408,18 +403,12 @@ test('CSV export: every scan, quoted, special characters kept, every formula sta
 
 // ---------- headers and layout ----------
 
-test('the team pages are never indexed or cached', async ({ request }) => {
-  for (const path of ['/team', '/team-api']) {
-    const response = await request.get(path);
-    expect(response.headers()['x-robots-tag']).toBe('noindex, nofollow');
-    expect(response.headers()['cache-control']).toBe('no-store');
-    expect(response.headers()['content-security-policy']).toContain("script-src 'self';");
-  }
-  // Swagger's icons are data: SVG images, allowed on the API docs page only; scripts stay 'self'.
-  const docs = (await request.get('/team-api')).headers()['content-security-policy'];
-  expect(docs).toContain("img-src 'self' data:;");
-  expect(docs).not.toContain('unsafe');
-  expect((await request.get('/team')).headers()['content-security-policy']).not.toContain('data:');
+test('the team page is never indexed or cached', async ({ request }) => {
+  const headers = (await request.get('/team')).headers();
+  expect(headers['x-robots-tag']).toBe('noindex, nofollow');
+  expect(headers['cache-control']).toBe('no-store');
+  expect(headers['content-security-policy']).toContain("script-src 'self';");
+  expect(headers['content-security-policy']).not.toMatch(/unsafe|data:/);
   expect((await request.get('/data/kpi.json')).headers()['cache-control']).toBe('public, max-age=300, must-revalidate');
 });
 
@@ -431,139 +420,22 @@ test('the team page fits a phone screen', async ({ page }, info) => {
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-// ---------- Swagger ----------
+// ---------- API docs ----------
 
-test('the API docs need a signed-in team member', async ({ page }) => {
-  const seen = await mockApi(page);
-  await page.goto('/team-api');
-  await expect(page).toHaveURL(/\/team$/);
-  expect(seen).toEqual([]);
-});
-
-test('a malformed key in this tab is cleared before the API docs ask for anything', async ({ page }) => {
-  const seen = await mockApi(page);
-  await storeKey(page, 'bad key with spaces');
-  await page.goto('/team-api');
-  await expect(page).toHaveURL(/\/team$/);
-  expect(await page.evaluate((name) => sessionStorage.getItem(name), STORE)).toBeNull();
-  expect(seen).toEqual([]);
-});
-
-test('the API docs load the spec with the team key under the real CSP', async ({ page }) => {
-  const errors = watchErrors(page);
-  const violations: string[] = [];
-  page.on('console', (message) => {
-    if (/Content Security Policy/i.test(message.text())) violations.push(message.text());
-  });
-  const seen = await mockApi(page);
+test('the API docs link goes to the Mintlify site and never carries the team key', async ({ page }) => {
+  await mockApi(page);
   await signIn(page);
-  await page.getByRole('link', { name: 'API docs (Swagger)' }).click();
-  await expect(page.getByText('Team calls')).toBeVisible();
-  expect(seen.find((r) => r.url === `${API}/v1/team/openapi.json`)?.key).toBe(KEY);
-  expect(violations).toEqual([]);
-  expect(errors.filter((e) => !/Content Security Policy/i.test(e))).toEqual([]);
+  const docs = page.getByRole('link', { name: 'API docs' });
+  await expect(docs).toBeVisible();
+  await expect(docs).toHaveAttribute('href', 'https://bm-6f6fbf1e.mintlify.site/');
+  await expect(docs).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(page.getByText('Mintlify account')).toHaveCount(0);
 });
 
-test('Try it out sends the team key to the ArtLens API, even when the spec names another server', async ({ page }) => {
-  const local: (string | undefined)[] = [];
-  await page.route(`${SITE}/v1/**`, (route) => {
-    local.push(route.request().headers()['x-team-key']);
-    return route.fulfill({ status: 200, json: {} });
-  });
-  const seen = await mockApi(page, (key) => key === KEY, (path) =>
-    path.endsWith('/openapi.json') ? { json: { ...SPEC, servers: [{ url: SITE }] } } : undefined,
-  );
-  await signIn(page);
-  await page.goto('/team-api');
-  await page.getByText('Team calls').click();
-  await page.getByRole('button', { name: 'Try it out' }).click();
-  await page.getByRole('button', { name: 'Execute' }).click();
-  await expect.poll(() => seen.filter((r) => r.url === `${API}/v1/team/calls`).length).toBe(1);
-  expect(seen.find((r) => r.url === `${API}/v1/team/calls`)?.key).toBe(KEY);
-  expect(local).toEqual([]); // the spec's own server was replaced by the API
-});
-
-test('Try it out never adds the key for any other address', async ({ page }) => {
-  // A path whose server is this site: the CSP lets the request through, so only the interceptor's
-  // origin check can keep the key out of it.
-  const elsewhere: (string | undefined)[] = [];
-  await page.route(`${SITE}/elsewhere`, (route) => {
-    elsewhere.push(route.request().headers()['x-team-key']);
-    return route.fulfill({ status: 200, json: { ok: true } });
-  });
-  await mockApi(page, (key) => key === KEY, (path) =>
-    path.endsWith('/openapi.json')
-      ? {
-          json: {
-            ...SPEC,
-            paths: { '/elsewhere': { get: { summary: 'Elsewhere', servers: [{ url: SITE }], responses: { 200: { description: 'OK' } } } } },
-          },
-        }
-      : undefined,
-  );
-  await signIn(page);
-  await page.goto('/team-api');
-  await page.locator('.opblock-summary-description', { hasText: 'Elsewhere' }).click();
-  await page.getByRole('button', { name: 'Try it out' }).click();
-  await page.getByRole('button', { name: 'Execute' }).click();
-  await expect.poll(() => elsewhere.length).toBe(1);
-  expect(elsewhere).toEqual([undefined]);
-});
-
-test('Try it out shows the API refusing a request', async ({ page }) => {
-  await mockApi(page, (key) => key === KEY, (path) =>
-    path.endsWith('/calls') ? { status: 429, json: { detail: 'Too many requests. Try again shortly.' } } : undefined,
-  );
-  await page.goto('/team');
-  await storeKey(page, KEY);
-  await page.goto('/team-api');
-  await page.getByText('Team calls').click();
-  await page.getByRole('button', { name: 'Try it out' }).click();
-  await page.getByRole('button', { name: 'Execute' }).click();
-  await expect(page.locator('.live-responses-table tbody .response-col_status').first()).toHaveText(/^429\b/);
-});
-
-test('a refused key on the API docs page signs the member out', async ({ page }) => {
-  await mockApi(page, () => false);
-  await storeKey(page, KEY);
-  await page.goto('/team-api');
-  await expect(page).toHaveURL(/\/team$/);
-  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
-});
-
-for (const failure of [{ status: 500 }, { abort: true }] as const) {
-  test(`API docs that fail to load (${'status' in failure ? failure.status : 'no connection'}) keep the key and say so`, async ({ page }) => {
-    await mockApi(page, (key) => key === KEY, (path) => (path.endsWith('/openapi.json') ? failure : undefined));
-    await storeKey(page, KEY);
-    await page.goto('/team-api');
-    await expect(page.getByRole('alert')).toHaveText('The API docs could not be loaded. Try again shortly.');
-    await expect(page).toHaveURL(/\/team-api$/);
-    expect(await page.evaluate((name) => sessionStorage.getItem(name), STORE)).toBe(KEY);
-    await expect(page.getByRole('link', { name: 'Skip to the API docs' })).toHaveAttribute('href', '#swagger');
-  });
-}
-
-// ---------- the vendored library ----------
-
-const PACKAGE = new URL('../node_modules/swagger-ui-dist/', import.meta.url);
-const VENDORED = ['swagger-ui-bundle.js', 'swagger-ui.css', 'LICENSE', 'NOTICE'];
-
-test('the vendored Swagger UI is exactly the pinned package, all four files', async () => {
-  test.skip(!existsSync(PACKAGE), 'run `npm ci` in website/ first: this compares vendor/swagger-ui with node_modules');
-  const pinned = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).devDependencies['swagger-ui-dist'];
-  const installed = JSON.parse(readFileSync(new URL('package.json', PACKAGE), 'utf8')).version;
-  expect(installed).toBe(pinned);
-  for (const file of VENDORED) {
-    const vendored = readFileSync(new URL(`../vendor/swagger-ui/${file}`, import.meta.url));
-    expect(vendored.equals(readFileSync(new URL(file, PACKAGE))), file).toBe(true);
+test('the retired API docs page and its files are gone', async ({ request }) => {
+  for (const path of ['/team-api', '/team-api.html', '/team-api.js', '/vendor/swagger-ui/swagger-ui-bundle.js']) {
+    expect((await request.get(path)).status(), path).toBe(404);
   }
-});
-
-test('the vendor script copies exactly those four files, without shell brace expansion', () => {
-  const script: string = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts.vendor;
-  expect(script).not.toMatch(/[{}]/);
-  expect(script).toContain('mkdir -p vendor/swagger-ui');
-  for (const file of VENDORED) expect(script).toContain(`node_modules/swagger-ui-dist/${file}`);
 });
 
 test('a refresh keeps the chosen window and the scan filters, and never puts the key in the history', async ({ page }) => {
