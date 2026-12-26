@@ -1,0 +1,100 @@
+---
+title: "Authorization"
+description: "The three kinds of key, how to get one and how to send it."
+---
+
+The API uses keys, sent in a request header. There is no login, cookie or token to refresh.
+
+## Which key opens what
+
+| To do this | You need |
+| --- | --- |
+| Check the API: `/status`, `/live` | No key |
+| Get a scan key: `/v1/register` | No key |
+| Scan a photo: `/v1/scan` | Scan key or upload key |
+| Get images and drawings: `/v1/artworks` | Scan key or upload key |
+| Read galleries and events: `/v1/galleries` | Scan key or upload key |
+| Add artworks: `/v1/events` | That gallery's upload key |
+| Read the team's figures: `/v1/team` | Team key |
+
+`GET /health` answers only on the server itself. Everyone else gets `404`, with or without a key.
+
+## Scan key
+
+A scan key belongs to one app install. The ArtLens app gets its own the first time it opens.
+
+To get one yourself, send a random UUID that you make once per install:
+
+```bash
+curl -X POST "$ARTLENS_API/v1/register" \
+  -H "X-Install-Id: $(uuidgen)"
+```
+
+```json
+{ "api_key": "your-new-scan-key" }
+```
+
+- The key is shown only once. Store it safely at once.
+- An install can have one key. Asking again with the same UUID answers `409`.
+- If the key was revoked, the same UUID can't get a new one and answers `403`.
+- If sign-up is switched off on the server, the answer is `404`.
+
+## Upload key
+
+An upload key belongs to one gallery. It does everything a scan key does, and it can also add artworks to that gallery's events.
+
+The ArtLens team makes upload keys. You can't get one through the API.
+
+## Team key
+
+A team key belongs to one person on the ArtLens team. It only reads the figures under `/v1/team`. It can't scan or upload.
+
+The ArtLens team makes these keys too.
+
+## Send a key
+
+| Key | Header |
+| --- | --- |
+| Scan key or upload key | `X-API-Key` |
+| Team key | `X-Team-Key` |
+
+```bash
+export ARTLENS_KEY="your-scan-key"
+
+curl "$ARTLENS_API/v1/galleries" \
+  -H "X-API-Key: $ARTLENS_KEY"
+```
+
+A key works only in its header. The API ignores a key in the address.
+
+## When a key is refused
+
+A missing, wrong or revoked key answers `401`:
+
+```json
+{ "detail": "Invalid or missing API key" }
+```
+
+On the team endpoints, the text is `Invalid or missing team key`.
+
+A good key that isn't allowed to do something answers `403`. For example, a scan key can't add artworks:
+
+```json
+{ "detail": "This key can't add artworks. Ask the gallery for an upload key." }
+```
+
+Trying many wrong keys in a short time answers `429`.
+
+## Keep keys safe
+
+<Warning>
+  Never put a key in a commit, a ticket, a chat or a web address. These docs never ask for one and never send requests.
+</Warning>
+
+- Keep keys in your app's secure storage or in an environment variable.
+- If a key leaks, tell the ArtLens team so they can revoke it. A revoked scan or upload key stops working within about a minute, and a team key within about 10 seconds.
+- The server stores only a hash of each key, so nobody can look up a lost one.
+
+## Calls from a web page
+
+Browsers can call the API only from the websites that the ArtLens team has allowed. From any other site, the browser blocks the answer. Apps and servers don't have this limit.

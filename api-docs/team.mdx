@@ -1,0 +1,96 @@
+---
+title: "Team endpoints"
+description: "Read recent scans, errors and install counts."
+---
+
+These endpoints are for the ArtLens team. Anyone can read this page, but the figures need a [team key](/authorization#team-key).
+
+```bash
+export ARTLENS_TEAM_KEY="your-team-key"
+```
+
+They only read. They never show IP addresses, phone models or photos, and they show only the first 8 characters of an install id.
+
+## Recent scans
+
+```bash
+curl "$ARTLENS_API/v1/team/scans?result=error&limit=20" \
+  -H "X-Team-Key: $ARTLENS_TEAM_KEY"
+```
+
+```json
+{
+  "scans": [
+    {
+      "at": "2026-12-26T16:40:09",
+      "result": "error",
+      "artwork": null,
+      "reason": "photo unreadable",
+      "status": 422,
+      "ms": 12,
+      "stages": null,
+      "route": null,
+      "app": "1.61.0",
+      "install": "3f2a9c1e"
+    }
+  ]
+}
+```
+
+The newest scan comes first. All of these filters are optional:
+
+| Filter | Value |
+| --- | --- |
+| `since`, `until` | A day, such as `2026-12-26`. Both days are included. |
+| `result` | `match`, `candidates`, `no_match` or `error` |
+| `app` | An app version, such as `1.61.0` |
+| `limit` | 1 to 500. The default is 100. |
+
+`at` is in the server's time. `ms` is how long the scan took, and `route` is the matching method that answered.
+
+## Calls and errors
+
+```bash
+curl "$ARTLENS_API/v1/team/calls?window=7d" \
+  -H "X-Team-Key: $ARTLENS_TEAM_KEY"
+```
+
+```json
+{
+  "window": "7d",
+  "calls": [
+    {
+      "endpoint": "scan",
+      "calls": 48,
+      "errors": 1,
+      "errors_by_reason": { "photo unreadable": 1 },
+      "p50_ms": 420,
+      "p95_ms": 980,
+      "routes": { "vector": 47 }
+    }
+  ]
+}
+```
+
+- `window` is `24h` (the default) or `7d`.
+- Half of the calls were faster than `p50_ms`, and 95 out of 100 were faster than `p95_ms`.
+- Calls to the team endpoints are not counted.
+
+## Installs
+
+```bash
+curl "$ARTLENS_API/v1/team/devices" \
+  -H "X-Team-Key: $ARTLENS_TEAM_KEY"
+```
+
+```json
+{
+  "new_installs": [{ "date": "2026-12-26", "count": 3 }],
+  "active_24h": 12,
+  "active_7d": 31
+}
+```
+
+`new_installs` has one entry for each of the last 30 days. The example shows one.
+
+All three endpoints read the activity log, which keeps a limited amount of history. Older entries drop out.

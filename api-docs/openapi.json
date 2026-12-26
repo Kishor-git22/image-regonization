@@ -7,7 +7,11 @@
   "paths": {
     "/health": {
       "get": {
-        "summary": "Health",
+        "tags": [
+          "Service"
+        ],
+        "summary": "Check each service",
+        "description": "The state of each service behind the API.\n\nIt answers only on the server itself; everyone else gets 404. Use `/status` instead.",
         "operationId": "health_health_get",
         "responses": {
           "200": {
@@ -18,6 +22,50 @@
                   "additionalProperties": true,
                   "type": "object",
                   "title": "Response Health Health Get"
+                },
+                "example": {
+                  "status": "ok",
+                  "services": {
+                    "postgres": "up",
+                    "qdrant": "up",
+                    "valkey": "up"
+                  },
+                  "artlens": {
+                    "model": "loaded",
+                    "vectors": 1000,
+                    "artworks": 1000,
+                    "in_use": true
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The caller is not the server itself.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "At least one service is down.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             }
@@ -27,7 +75,11 @@
     },
     "/status": {
       "get": {
-        "summary": "Status",
+        "tags": [
+          "Service"
+        ],
+        "summary": "Check that the API is up",
+        "description": "Whether the API works right now. Needs no key.\n\nMade for uptime monitors. The answer is refreshed at most every 30 seconds.",
         "operationId": "status_status_get",
         "responses": {
           "200": {
@@ -38,6 +90,24 @@
                   "additionalProperties": true,
                   "type": "object",
                   "title": "Response Status Status Get"
+                },
+                "example": {
+                  "status": "ok"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API is degraded. The body is `{\"status\": \"degraded\"}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             }
@@ -47,8 +117,11 @@
     },
     "/live": {
       "get": {
-        "summary": "Live Totals",
-        "description": "Today's scans, match rate, scan times and errors, and the model in use. Totals only.",
+        "tags": [
+          "Service"
+        ],
+        "summary": "Get today's totals",
+        "description": "Today's scans, match rate, scan times and errors, and the model in use. Needs no key.\n\nTotals only: nothing about a single scan, phone or person. With fewer than `min_scans` scans, the\nmatch rate and times are `null`. The answer is refreshed at most every 30 seconds.",
         "operationId": "live_totals_live_get",
         "responses": {
           "200": {
@@ -59,6 +132,35 @@
                   "additionalProperties": true,
                   "type": "object",
                   "title": "Response Live Totals Live Get"
+                },
+                "example": {
+                  "since": "2026-12-26T00:00:00+00:00",
+                  "updated_at": "2026-12-26T18:21:53+00:00",
+                  "scans": 48,
+                  "errors": 1,
+                  "match_rate": 0.917,
+                  "p50_ms": 420,
+                  "p95_ms": 980,
+                  "min_scans": 20,
+                  "model": {
+                    "name": "ArtLens-1",
+                    "version": "0155c624dec8"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The totals are not available. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             }
@@ -68,8 +170,11 @@
     },
     "/v1/register": {
       "post": {
-        "summary": "Register",
-        "description": "Give a new app install its own scan key, so the app needs nothing typed in.\n\nOnly scan keys: never a gallery upload key. Each can be revoked on its own (api_keys revoke).\nFails closed: with the rate-limit store down, no key is made.",
+        "tags": [
+          "Keys"
+        ],
+        "summary": "Get a scan key",
+        "description": "Give a new app install its own scan key. Needs no key.\n\nThe key is shown only in this answer, so store it safely at once. It can scan and read, but never\nupload artworks. An install can have one key.",
         "operationId": "register_v1_register_post",
         "parameters": [
           {
@@ -86,8 +191,10 @@
                   "type": "null"
                 }
               ],
+              "description": "A random UUID, made once per app install. Required.",
               "title": "X-Install-Id"
-            }
+            },
+            "description": "A random UUID, made once per app install. Required."
           }
         ],
         "responses": {
@@ -95,54 +202,140 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {},
+                "example": {
+                  "api_key": "your-new-scan-key"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This install's key was revoked, so it can't get a new one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sign-up is switched off on the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This install already has a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "`X-Install-Id` is missing or is not a UUID.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many sign-ups. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is busy or unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             }
           }
-        }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "bash",
+            "label": "cURL",
+            "source": "curl -X POST \"$ARTLENS_API/v1/register\" \\\n  -H \"X-Install-Id: $(uuidgen)\""
+          }
+        ]
       }
     },
     "/v1/scan": {
       "post": {
-        "summary": "Scan",
-        "operationId": "scan_v1_scan_post",
-        "parameters": [
-          {
-            "name": "x-api-key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Api-Key"
-            }
-          }
+        "tags": [
+          "Scanning"
         ],
+        "summary": "Recognise an artwork",
+        "description": "Send one photo and get back the artwork it shows.\n\nThe `status` is `match`, `candidates` or `no_match`. All three answer 200: \"not found\" is a normal\nanswer, not an error. The photo is not stored.",
+        "operationId": "scan_v1_scan_post",
         "requestBody": {
-          "required": true,
           "content": {
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/Body_scan_v1_scan_post"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -151,28 +344,190 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ScanResponse"
+                },
+                "example": {
+                  "status": "match",
+                  "confidence": 1.0,
+                  "artwork": {
+                    "id": "met:436535",
+                    "title": "Wheat Field with Cypresses",
+                    "date": "1889",
+                    "medium": "Oil on canvas",
+                    "dimensions": "28 7/8 × 36 3/4 in. (73.2 × 93.4 cm)",
+                    "image_url": "/v1/artworks/met:436535/image",
+                    "source": "The Metropolitan Museum of Art",
+                    "source_url": "https://www.metmuseum.org/art/collection/search/436535",
+                    "licence": "CC0",
+                    "credit_line": "Purchase, The Annenberg Foundation Gift, 1993"
+                  },
+                  "artist": {
+                    "name": "Vincent van Gogh",
+                    "life": "1853–1890",
+                    "nationality": "Dutch"
+                  },
+                  "match_region": [
+                    [
+                      12.0,
+                      8.0
+                    ],
+                    [
+                      980.0,
+                      10.0
+                    ],
+                    [
+                      978.0,
+                      760.0
+                    ],
+                    [
+                      14.0,
+                      758.0
+                    ]
+                  ],
+                  "match_area": [
+                    [
+                      0.012,
+                      0.01
+                    ],
+                    [
+                      0.98,
+                      0.013
+                    ],
+                    [
+                      0.978,
+                      0.974
+                    ],
+                    [
+                      0.014,
+                      0.972
+                    ]
+                  ],
+                  "candidates": [],
+                  "duplicates": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, wrong or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait a minute and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is busy or unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The image is larger than 8 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The file is not a JPEG or PNG.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "The image is missing, can't be read, or is too small or too large.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
                 }
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "ScanKey": []
+          }
+        ]
       }
     },
     "/v1/artworks/{artwork_id}/skeleton": {
       "get": {
-        "summary": "Artwork Skeleton",
-        "description": "The line drawing of an uploaded artwork. As with images, the path comes from the database.",
+        "tags": [
+          "Scanning"
+        ],
+        "summary": "Get an artwork's line drawing",
+        "description": "The line drawing of an artwork that a gallery uploaded, as a PNG. Museum artworks have none.",
         "operationId": "artwork_skeleton_v1_artworks__artwork_id__skeleton_get",
+        "security": [
+          {
+            "ScanKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "artwork_id",
@@ -180,32 +535,81 @@
             "required": true,
             "schema": {
               "type": "string",
+              "description": "The artwork's `id` from a scan.",
               "title": "Artwork Id"
-            }
-          },
-          {
-            "name": "x-api-key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Api-Key"
-            }
+            },
+            "description": "The artwork's `id` from a scan."
           }
         ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, wrong or revoked.",
+            "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait a minute and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is busy or unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such artwork, or it has no drawing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
             }
           },
@@ -224,9 +628,17 @@
     },
     "/v1/artworks/{artwork_id}/image": {
       "get": {
-        "summary": "Artwork Image",
-        "description": "Serve a stored artwork image.\n\nThe path comes from the database, never from the request, so a crafted id\ncannot reach a file outside the image folder.",
+        "tags": [
+          "Scanning"
+        ],
+        "summary": "Get an artwork's image",
+        "description": "The artwork's image as a JPEG, at its stored size or at the width in `w`.",
         "operationId": "artwork_image_v1_artworks__artwork_id__image_get",
+        "security": [
+          {
+            "ScanKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "artwork_id",
@@ -234,8 +646,10 @@
             "required": true,
             "schema": {
               "type": "string",
+              "description": "The artwork's `id` from a scan.",
               "title": "Artwork Id"
-            }
+            },
+            "description": "The artwork's `id` from a scan."
           },
           {
             "name": "w",
@@ -250,41 +664,105 @@
                   "type": "null"
                 }
               ],
+              "description": "A smaller width in pixels: 300, 600 or 1200. Never enlarged.",
               "title": "W"
-            }
-          },
-          {
-            "name": "x-api-key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Api-Key"
-            }
+            },
+            "description": "A smaller width in pixels: 300, 600 or 1200. Never enlarged."
           }
         ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, wrong or revoked.",
+            "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait a minute and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is busy or unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such artwork, or it has no image.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "`w` is not 300, 600 or 1200.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      ]
+                    }
+                  }
                 }
               }
             }
@@ -294,9 +772,17 @@
     },
     "/v1/team/scans": {
       "get": {
-        "summary": "Team Scans",
-        "description": "Recent scans from the activity log, newest first (team only). No IPs or phone models.",
+        "tags": [
+          "Team"
+        ],
+        "summary": "List recent scans",
+        "description": "Recent scans, newest first. Needs a team key.\n\nIt never shows an IP address or a phone model, and only the first 8 characters of an install id.",
         "operationId": "team_scans_v1_team_scans_get",
+        "security": [
+          {
+            "TeamKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "since",
@@ -312,8 +798,10 @@
                   "type": "null"
                 }
               ],
+              "description": "First day to include, as YYYY-MM-DD.",
               "title": "Since"
-            }
+            },
+            "description": "First day to include, as YYYY-MM-DD."
           },
           {
             "name": "until",
@@ -329,8 +817,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Last day to include, as YYYY-MM-DD.",
               "title": "Until"
-            }
+            },
+            "description": "Last day to include, as YYYY-MM-DD."
           },
           {
             "name": "result",
@@ -351,8 +841,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Only scans with this result.",
               "title": "Result"
-            }
+            },
+            "description": "Only scans with this result."
           },
           {
             "name": "app",
@@ -368,8 +860,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Only scans from this app version.",
               "title": "App"
-            }
+            },
+            "description": "Only scans from this app version."
           },
           {
             "name": "limit",
@@ -379,25 +873,11 @@
               "type": "integer",
               "maximum": 500,
               "minimum": 1,
+              "description": "How many scans to return.",
               "default": 100,
               "title": "Limit"
-            }
-          },
-          {
-            "name": "x-team-key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Team-Key"
-            }
+            },
+            "description": "How many scans to return."
           }
         ],
         "responses": {
@@ -409,6 +889,66 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Team Scans V1 Team Scans Get"
+                },
+                "example": {
+                  "scans": [
+                    {
+                      "at": "2026-12-26T16:40:03",
+                      "result": "match",
+                      "artwork": "met:436535",
+                      "status": 200,
+                      "ms": 342,
+                      "stages": "decode:9,words:95",
+                      "route": "vector",
+                      "app": "1.61.0",
+                      "install": "3f2a9c1e"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, wrong or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait a minute and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is busy or unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             }
@@ -428,9 +968,17 @@
     },
     "/v1/team/calls": {
       "get": {
-        "summary": "Team Calls",
-        "description": "Calls, errors by reason and p50/p95 time per kind of request (team only).",
+        "tags": [
+          "Team"
+        ],
+        "summary": "Get call and error counts",
+        "description": "Calls, errors by reason, and the middle (p50) and slow (p95) times per kind of request. Needs a team key.",
         "operationId": "team_calls_v1_team_calls_get",
+        "security": [
+          {
+            "TeamKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "window",
@@ -442,25 +990,11 @@
                 "7d"
               ],
               "type": "string",
+              "description": "How far back to count.",
               "default": "24h",
               "title": "Window"
-            }
-          },
-          {
-            "name": "x-team-key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Team-Key"
-            }
+            },
+            "description": "How far back to count."
           }
         ],
         "responses": {
@@ -472,6 +1006,69 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Team Calls V1 Team Calls Get"
+                },
+                "example": {
+                  "window": "24h",
+                  "calls": [
+                    {
+                      "endpoint": "scan",
+                      "calls": 48,
+                      "errors": 1,
+                      "errors_by_reason": {
+                        "photo unreadable": 1
+                      },
+                      "p50_ms": 420,
+                      "p95_ms": 980,
+                      "routes": {
+                        "vector": 47
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, wrong or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait a minute and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is busy or unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             }
@@ -491,105 +1088,187 @@
     },
     "/v1/team/devices": {
       "get": {
-        "summary": "Team Devices",
-        "description": "New installs per day for 30 days, and installs active in the last 24 h and 7 d (team only).",
-        "operationId": "team_devices_v1_team_devices_get",
-        "parameters": [
-          {
-            "name": "x-team-key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Team-Key"
-            }
-          }
+        "tags": [
+          "Team"
         ],
+        "summary": "Get install counts",
+        "description": "New installs per day for 30 days, and installs active in the last 24 hours and 7 days. Needs a team key.",
+        "operationId": "team_devices_v1_team_devices_get",
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
                   "additionalProperties": true,
+                  "type": "object",
                   "title": "Response Team Devices V1 Team Devices Get"
+                },
+                "example": {
+                  "new_installs": [
+                    {
+                      "date": "2026-12-26",
+                      "count": 3
+                    }
+                  ],
+                  "active_24h": 12,
+                  "active_7d": 31
                 }
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
+          "401": {
+            "description": "The key is missing, wrong or revoked.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait a minute and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is busy or unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "TeamKey": []
+          }
+        ]
       }
     },
     "/v1/galleries": {
       "get": {
-        "summary": "List Galleries",
-        "operationId": "list_galleries_v1_galleries_get",
-        "parameters": [
-          {
-            "name": "x-api-key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Api-Key"
-            }
-          }
+        "tags": [
+          "Galleries"
         ],
+        "summary": "List galleries",
+        "description": "Every gallery with its place on the map. `has_events` is true when an event is on now or coming up.",
+        "operationId": "list_galleries_v1_galleries_get",
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
                   "additionalProperties": true,
+                  "type": "object",
                   "title": "Response List Galleries V1 Galleries Get"
+                },
+                "example": {
+                  "galleries": [
+                    {
+                      "id": 1,
+                      "name": "Example Gallery",
+                      "city": "Chennai",
+                      "latitude": 13.0827,
+                      "longitude": 80.2707,
+                      "has_events": true
+                    }
+                  ]
                 }
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
+          "401": {
+            "description": "The key is missing, wrong or revoked.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait a minute and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is busy or unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 }
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "ScanKey": []
+          }
+        ]
       }
     },
     "/v1/galleries/{gallery_id}/events": {
       "get": {
-        "summary": "Gallery Events",
+        "tags": [
+          "Galleries"
+        ],
+        "summary": "List a gallery's events",
+        "description": "The gallery and all its events, oldest first, past events included.",
         "operationId": "gallery_events_v1_galleries__gallery_id__events_get",
+        "security": [
+          {
+            "ScanKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "gallery_id",
@@ -599,24 +1278,10 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 1,
+              "description": "The gallery's `id`.",
               "title": "Gallery Id"
-            }
-          },
-          {
-            "name": "x-api-key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Api-Key"
-            }
+            },
+            "description": "The gallery's `id`."
           }
         ],
         "responses": {
@@ -628,6 +1293,85 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Gallery Events V1 Galleries  Gallery Id  Events Get"
+                },
+                "example": {
+                  "gallery": {
+                    "id": 1,
+                    "name": "Example Gallery",
+                    "city": "Chennai",
+                    "latitude": 13.0827,
+                    "longitude": 80.2707
+                  },
+                  "events": [
+                    {
+                      "id": 7,
+                      "name": "Winter Show",
+                      "description": "New work by local artists.",
+                      "starts_on": "2026-12-20",
+                      "ends_on": "2027-01-15",
+                      "artwork_count": 24
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, wrong or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait a minute and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is busy or unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such gallery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             }
@@ -647,8 +1391,17 @@
     },
     "/v1/events/{event_id}/artworks": {
       "post": {
-        "summary": "Upload Artworks",
+        "tags": [
+          "Galleries"
+        ],
+        "summary": "Add artworks to an event",
+        "description": "Add 1 to 10 artworks to one of your gallery's events. Needs that gallery's upload key.\n\nAll photos are saved, or none. `scannable` is true when an artwork can be scanned straight away; when it is\nfalse, the artwork is saved and becomes scannable later.",
         "operationId": "upload_artworks_v1_events__event_id__artworks_post",
+        "security": [
+          {
+            "ScanKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "event_id",
@@ -658,24 +1411,10 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 1,
+              "description": "The event's `id`.",
               "title": "Event Id"
-            }
-          },
-          {
-            "name": "x-api-key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Api-Key"
-            }
+            },
+            "description": "The event's `id`."
           }
         ],
         "requestBody": {
@@ -697,16 +1436,145 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Upload Artworks V1 Events  Event Id  Artworks Post"
+                },
+                "example": {
+                  "artworks": [
+                    {
+                      "id": "gallery:0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+                      "title": "Harbour at Dawn",
+                      "scannable": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, wrong or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait a minute and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is busy or unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key is not an upload key, or belongs to another gallery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such event.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The photos are larger than 80 MB together, or one is larger than 8 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "A file is not a JPEG or PNG.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A photo or its details are missing or not valid, or the rights are not confirmed.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      ]
+                    }
+                  }
                 }
               }
             }
@@ -723,7 +1591,8 @@
             "type": "string",
             "format": "binary",
             "contentMediaType": "application/octet-stream",
-            "title": "Image"
+            "title": "Image",
+            "description": "The photo: a JPEG or PNG of up to 8 MB."
           },
           "hint": {
             "anyOf": [
@@ -740,7 +1609,8 @@
                 "type": "null"
               }
             ],
-            "title": "Hint"
+            "title": "Hint",
+            "description": "What the photo shows. Optional; it does not change the answer today."
           }
         },
         "type": "object",
@@ -758,16 +1628,19 @@
               "contentMediaType": "application/octet-stream"
             },
             "type": "array",
-            "title": "Images"
+            "title": "Images",
+            "description": "1 to 10 photos, each a JPEG or PNG of up to 8 MB."
           },
           "details": {
             "type": "string",
             "maxLength": 40000,
-            "title": "Details"
+            "title": "Details",
+            "description": "A JSON list with one object per photo, in the same order. `title`, `artist` and `medium` are required; `year`, `size`, `price` and `description` are optional."
           },
           "rights_confirmed": {
             "type": "boolean",
-            "title": "Rights Confirmed"
+            "title": "Rights Confirmed",
+            "description": "Must be true: you confirm that you own the rights to these images."
           }
         },
         "type": "object",
@@ -800,11 +1673,13 @@
               "candidates",
               "no_match"
             ],
-            "title": "Status"
+            "title": "Status",
+            "description": "match: one sure artwork. candidates: a few likely ones. no_match: nothing sure enough."
           },
           "confidence": {
             "type": "number",
-            "title": "Confidence"
+            "title": "Confidence",
+            "description": "How sure the answer is, from 0 to 1."
           },
           "artwork": {
             "anyOf": [
@@ -816,7 +1691,8 @@
                 "type": "null"
               }
             ],
-            "title": "Artwork"
+            "title": "Artwork",
+            "description": "The matched artwork. Only with match."
           },
           "artist": {
             "anyOf": [
@@ -828,7 +1704,8 @@
                 "type": "null"
               }
             ],
-            "title": "Artist"
+            "title": "Artist",
+            "description": "The matched artwork's artist, if known. Only with match."
           },
           "match_region": {
             "anyOf": [
@@ -845,7 +1722,8 @@
                 "type": "null"
               }
             ],
-            "title": "Match Region"
+            "title": "Match Region",
+            "description": "Four corners in the matcher's own pixels. Use match_area to draw on the image."
           },
           "match_area": {
             "anyOf": [
@@ -862,7 +1740,8 @@
                 "type": "null"
               }
             ],
-            "title": "Match Area"
+            "title": "Match Area",
+            "description": "The part of the artwork the photo showed: four corners, as fractions of its width and height."
           },
           "candidates": {
             "items": {
@@ -871,6 +1750,7 @@
             },
             "type": "array",
             "title": "Candidates",
+            "description": "Likely artworks, each with its artist. Only with candidates.",
             "default": []
           },
           "about": {
@@ -882,7 +1762,8 @@
                 "type": "null"
               }
             ],
-            "title": "About"
+            "title": "About",
+            "description": "The museum's own text about the artwork, if it has one."
           },
           "duplicates": {
             "items": {
@@ -891,6 +1772,7 @@
             },
             "type": "array",
             "title": "Duplicates",
+            "description": "Other records of the same artwork: a duplicate scan, or another museum's impression.",
             "default": []
           },
           "nearest": {
@@ -903,7 +1785,8 @@
                 "type": "null"
               }
             ],
-            "title": "Nearest"
+            "title": "Nearest",
+            "description": "The closest artwork found, which may be a different work. Only with no_match."
           }
         },
         "type": "object",
@@ -952,6 +1835,20 @@
           "type"
         ],
         "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "ScanKey": {
+        "type": "apiKey",
+        "description": "Your scan key or gallery upload key.",
+        "in": "header",
+        "name": "X-API-Key"
+      },
+      "TeamKey": {
+        "type": "apiKey",
+        "description": "Your team key. Scan and upload keys are refused.",
+        "in": "header",
+        "name": "X-Team-Key"
       }
     }
   },

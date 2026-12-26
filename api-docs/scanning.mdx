@@ -1,0 +1,93 @@
+---
+title: "Scan an artwork"
+description: "Send a photo, read the answer and get the artwork's image."
+---
+
+You need a [scan key](/authorization#scan-key).
+
+## Send a photo
+
+```bash
+curl -X POST "$ARTLENS_API/v1/scan" \
+  -H "X-API-Key: $ARTLENS_KEY" \
+  -F "image=@photo.jpg"
+```
+
+The photo must be a JPEG or PNG of up to 8 MB. See the [image rules](/errors-and-limits#image-rules). The API does not store it.
+
+## Read the answer
+
+Look at `status` first. All three answers use the code `200`.
+
+| `status` | Meaning | What to read |
+| --- | --- | --- |
+| `match` | One sure artwork | `artwork`, `artist`, `about` |
+| `candidates` | A few likely artworks | `candidates` |
+| `no_match` | Nothing sure enough | `nearest`, if there is one |
+
+### A match
+
+```json
+{
+  "status": "match",
+  "confidence": 1.0,
+  "artwork": {
+    "id": "met:436535",
+    "title": "Wheat Field with Cypresses",
+    "date": "1889",
+    "medium": "Oil on canvas",
+    "dimensions": "28 7/8 × 36 3/4 in. (73.2 × 93.4 cm)",
+    "image_url": "/v1/artworks/met:436535/image",
+    "source": "The Metropolitan Museum of Art",
+    "source_url": "https://www.metmuseum.org/art/collection/search/436535",
+    "licence": "CC0",
+    "credit_line": "Purchase, The Annenberg Foundation Gift, 1993"
+  },
+  "artist": {
+    "name": "Vincent van Gogh",
+    "life": "1853–1890",
+    "nationality": "Dutch",
+    "bio": null
+  },
+  "match_region": [[12.0, 8.0], [980.0, 10.0], [978.0, 760.0], [14.0, 758.0]],
+  "match_area": [[0.012, 0.01], [0.98, 0.013], [0.978, 0.974], [0.014, 0.972]],
+  "candidates": [],
+  "about": null,
+  "duplicates": [],
+  "nearest": null
+}
+```
+
+- `confidence` goes from 0 to 1.
+- `match_area` is the part of the artwork your photo showed: four corners, as fractions of the image's width and height. Use it to draw on the image. It can be `null`.
+- `about` is the museum's own text, never generated text. If it ends with a credit line, show that too.
+- `duplicates` lists other records of the same artwork.
+- Any detail that the source doesn't have is `null`.
+
+An artwork that a gallery uploaded has four more fields: `event`, `price`, `palette` and `skeleton_url`.
+
+### Candidates
+
+Each candidate is an artwork with its `artist` inside. Show the list and let the person choose.
+
+### No match
+
+`nearest` is the closest artwork found. It may be a different work, so don't show it as the answer.
+
+## Get the artwork's image
+
+Put the address and `image_url` together, and send your key again:
+
+```bash
+curl "$ARTLENS_API/v1/artworks/met:436535/image?w=600" \
+  -H "X-API-Key: $ARTLENS_KEY" \
+  -o artwork.jpg
+```
+
+`w` is optional and can be `300`, `600` or `1200`. Without it, you get the stored size.
+
+Uploaded artworks also have a line drawing, a PNG, at `skeleton_url`.
+
+## When the server is busy
+
+A `503` means that the server is busy or part of it is down. If the answer has a `Retry-After` header, wait that many seconds. Otherwise, wait a few seconds and try again.
