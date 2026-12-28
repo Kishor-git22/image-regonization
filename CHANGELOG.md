@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.65.0](https://github.com/Kishor-git22/image-regonization/compare/v1.64.0...v1.65.0) (2026-12-28)
+
+
+### Features
+
+* **api:** log where a scan request's time goes ([d6b2a1d](https://github.com/Kishor-git22/image-regonization/commit/d6b2a1dc2cf7080c7fe55d0448ce245e0e1a96e5))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([ced1cd6](https://github.com/Kishor-git22/image-regonization/commit/ced1cd63bc6bd4bb47d8db4d3db44b66ba660223))
+
 ## [1.64.0](https://github.com/Kishor-git22/image-regonization/compare/v1.63.0...v1.64.0) (2026-12-28)
 
 
