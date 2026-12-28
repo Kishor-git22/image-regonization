@@ -242,6 +242,8 @@ class BodyLimitAndHeaders:
                 received += len(message.get("body", b""))
                 if received > limit:
                     raise HTTPException(status_code=413, detail=detail)
+                if not message.get("more_body", False):
+                    activity.mark(Request(scope), "body")
             return message
 
         try:
@@ -262,6 +264,7 @@ async def log_activity(request: Request, call_next):
     if not request.url.path.startswith("/v1/"):
         return await call_next(request)
     started = time.perf_counter()
+    activity.start_clock(request, started)
     try:
         response = await call_next(request)
     except Exception:
@@ -402,6 +405,7 @@ def require_api_key(
     request: Request, clients: ClientsDep, x_api_key: Annotated[str | None, Depends(ScanKeyHeader)] = None
 ) -> str:
     """The request's key must be an active per-install key (stored hashed, revocable)."""
+    activity.mark(request, "unpack")  # FastAPI has parsed the form by the time it checks the key
     caller = lookup_bucket(request)
 
     def before_lookup() -> None:
@@ -419,6 +423,7 @@ def require_api_key(
     if found is None:
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
     request.state.api_key_id = found
+    activity.mark(request, "key")
     return x_api_key
 
 
@@ -941,11 +946,14 @@ def scan(
     ):
         raise HTTPException(status_code=429, detail="Too many scans. Try again shortly.")
     with decode_slot():
+        activity.mark(request, "wait")
         data = read_image(image)
+        activity.mark(request, "read")
         try:
             with timing.collect() as stages:
                 result = search.search(data, clients["ai"], clients["qdrant"], clients["valkey"])
             request.state.stages = stages
+            activity.mark(request, "match")
         except ImageError as exc:
             raise HTTPException(status_code=422, detail="Image could not be processed") from exc
     wanted = [result.artwork_id] if result.artwork_id else [c.artwork_id for c in result.candidates]
@@ -964,6 +972,7 @@ def scan(
         # How often a nearest artwork is shown, and how weak it is; no image or personal data.
         logger.info("no match; nearest shown with %d inliers", result.nearest.inliers)
     request.state.scan = (response.status, response.artwork["id"] if response.artwork else None, result.route)
+    activity.mark(request, "catalog")
     return response
 
 
