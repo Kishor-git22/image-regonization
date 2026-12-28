@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.64.0](https://github.com/Kishor-git22/image-regonization/compare/v1.63.0...v1.64.0) (2026-12-28)
+
+
+### Features
+
+* **website:** give the site a white gallery look that fills every screen ([#452](https://github.com/Kishor-git22/image-regonization/issues/452)) ([dca598d](https://github.com/Kishor-git22/image-regonization/commit/dca598ddc350acce6973b77c4d215057c528179d))
+* **website:** remove the QR code and the version note from Downloads ([#452](https://github.com/Kishor-git22/image-regonization/issues/452)) ([334d261](https://github.com/Kishor-git22/image-regonization/commit/334d26153f31c90968718d0257298e75061fa9e8))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([4306ccb](https://github.com/Kishor-git22/image-regonization/commit/4306ccb78d7e3d8d23994389ffca3153ba7c0744))
+* merge main into the gallery look branch ([#452](https://github.com/Kishor-git22/image-regonization/issues/452)) ([8784ea8](https://github.com/Kishor-git22/image-regonization/commit/8784ea8377a98b11521c2fa37f8dc42e872f361e))
+
 ## [1.63.0](https://github.com/Kishor-git22/image-regonization/compare/v1.62.0...v1.63.0) (2026-12-26)
 
 
