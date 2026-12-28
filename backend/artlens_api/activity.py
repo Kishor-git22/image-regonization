@@ -1,8 +1,20 @@
 """One log line per API request: which phone, what happened, and why it failed.
 
     2026-11-12 16:40:02 device=new install=3f2a9c1e model="iPhone 13" app=1.0.0 ip=192.168.68.105
-    2026-11-12 16:40:03 event=scan result=match artwork=met:436535 status=200 ms=342 stages=decode:9,... install=...
+    2026-11-12 16:40:03 event=scan result=match artwork=met:436535 status=200 ms=342 stages=decode:9,...
+        parts=body:120,unpack:3,key:4,wait:1,read:15,match:190,catalog:8,reply:4 route=... install=...   (one line)
     2026-11-12 16:40:09 event=error reason="wrong API key" status=401 ms=2 install=3f2a9c1e ...
+
+`stages` is where the matching went. `parts` is where the whole request went (#349): each part runs
+from the end of the one before, so together they make up `ms`.
+    body     the photo arriving over the network, to its last byte
+    unpack   unpacking the form it came in, then waiting for a free thread
+    key      the API key check
+    wait     the scan limits, then waiting for a free slot
+    read     reading the photo and proving it is a sane JPEG or PNG
+    match    the matching itself
+    catalog  the artwork's record from the database, and building the answer
+    reply    turning the answer into JSON, up to this line; sending it is not counted
 
 Never logged: the photo, the API key, or the phone's own name (personal data). Values sent by
 the phone are cut to a short allow-listed form, so a header cannot forge or split log lines.
@@ -70,8 +82,26 @@ def _first_time(device: dict[str, str]) -> bool:
     return True
 
 
+def start_clock(request: Request, started: float) -> None:
+    """Start timing the parts of a request, from `started` (a `perf_counter` value)."""
+    request.state.parts = {}
+    request.state.marked = started
+
+
+def mark(request: Request, part: str) -> None:
+    """Give the time since the last mark to `part`. Does nothing if the clock was never started."""
+    last = getattr(request.state, "marked", None)
+    if last is None:
+        return
+    now = time.perf_counter()
+    parts = request.state.parts
+    parts[part] = parts.get(part, 0.0) + (now - last) * 1000
+    request.state.marked = now
+
+
 def record(request: Request, status: int, started: float) -> None:
     """Log one finished request under /v1/."""
+    mark(request, "reply")
     device = _device(request)
     tail = " ".join(_field(k, v) for k, v in device.items())
     if _first_time(device):
@@ -81,13 +111,15 @@ def record(request: Request, status: int, started: float) -> None:
     if status < 400 and scan:
         result, artwork, route = scan
         stages = timing.as_field(getattr(request.state, "stages", {}) or {}) or "-"
+        parts = timing.as_field(getattr(request.state, "parts", {}) or {}) or "-"
         logger.info(
-            "event=scan result=%s artwork=%s status=%s ms=%s stages=%s %s %s",
+            "event=scan result=%s artwork=%s status=%s ms=%s stages=%s parts=%s %s %s",
             result,
             artwork or "-",
             status,
             elapsed,
             stages,
+            parts,
             _field("route", route or "-"),
             tail,
         )
