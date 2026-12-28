@@ -1,11 +1,17 @@
 """The activity log: one line per /v1/ request, naming the phone and what happened."""
 
+import asyncio
 import logging
+import re
+import time
+from types import SimpleNamespace
 
 import pytest
+from artlens_ai import demo, speed
 from artlens_ai.search import Result
-from artlens_api import activity, main
+from artlens_api import activity, live, main, team
 from helpers_api import ARTWORK_ROW, TEST_API_KEY, make_image
+from starlette.formparsers import MultiPartParser
 
 PHONE = {"X-Install-Id": "3f2a9c1e-1111", "X-Device-Model": "iPhone 13", "X-App-Version": "1.0.0"}
 
@@ -70,6 +76,116 @@ def test_a_scan_line_carries_the_stage_times(client, auth, lines, monkeypatch):
     stages = next(part for part in line.split() if part.startswith("stages="))
     assert [field.split(":")[0] for field in stages.removeprefix("stages=").split(",")] == ["decode", "words"]
     assert all(field.split(":")[1].isdigit() for field in stages.removeprefix("stages=").split(","))
+
+
+PARTS = ["body", "unpack", "key", "wait", "read", "match", "catalog", "reply"]
+
+
+def scan_parts(line):
+    field = next(part for part in line.split() if part.startswith("parts="))
+    return {name: int(ms) for name, ms in (part.split(":") for part in field.removeprefix("parts=").split(","))}
+
+
+def test_a_scan_line_says_where_the_whole_request_went(client, auth, lines, no_match):
+    """#349: the time outside matching has names too, in the order it was spent."""
+    scan(client, auth | PHONE)
+    line = next(line for line in lines() if line.startswith("event=scan"))
+    parts = scan_parts(line)
+    assert list(parts) == PARTS
+    total = int(re.search(r" ms=(\d+) ", line)[1])
+    assert abs(sum(parts.values()) - total) <= len(PARTS)  # each part is rounded on its own
+
+
+@pytest.mark.parametrize(
+    ("part", "slow"),
+    [("key", "find_key"), ("read", "read_image"), ("match", "search"), ("catalog", "build_response")],
+)
+def test_a_slow_step_shows_in_its_own_part(client, auth, lines, monkeypatch, no_match, part, slow):
+    owner = main.search if slow == "search" else main
+    real = getattr(owner, slow)
+
+    def slowed(*args, **kwargs):
+        time.sleep(0.15)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(owner, slow, slowed)
+    scan(client, auth | PHONE)
+    parts = scan_parts(next(line for line in lines() if line.startswith("event=scan")))
+    assert parts[part] >= 150
+    assert max(parts, key=parts.get) == part
+
+
+def test_a_slow_upload_shows_in_the_body_part(client, auth, lines, no_match):
+    """The photo arrives in two pieces, the second one late, as it does through a slow network."""
+    sent = client.build_request("POST", "/v1/scan", headers=auth | PHONE, files={"image": ("p.jpg", make_image())})
+    content = sent.read()
+    half = len(content) // 2
+    messages = [
+        {"type": "http.request", "body": content[:half], "more_body": True},
+        {"type": "http.request", "body": content[half:], "more_body": False},
+    ]
+    answers = []
+
+    async def receive():
+        if not messages:
+            await asyncio.sleep(3600)  # still connected, nothing more to send
+        if len(messages) == 1:
+            await asyncio.sleep(0.15)
+        return messages.pop(0)
+
+    async def send(message):
+        answers.append(message)
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/v1/scan",
+        "raw_path": b"/v1/scan",
+        "query_string": b"",
+        "headers": [(name.lower(), value) for name, value in sent.headers.raw],
+        "client": ("10.0.0.9", 1234),
+        "server": ("testserver", 80),
+    }
+    asyncio.run(main.app(scope, receive, send))
+    assert answers[0]["status"] == 200
+    parts = scan_parts(next(line for line in lines() if line.startswith("event=scan")))
+    assert parts["body"] >= 150
+    assert max(parts, key=parts.get) == "body"
+
+
+def test_slow_unpacking_is_not_blamed_on_the_key_check(client, auth, lines, monkeypatch, no_match):
+    real = MultiPartParser.parse
+
+    async def slowed(self):
+        form = await real(self)
+        await asyncio.sleep(0.15)
+        return form
+
+    monkeypatch.setattr(MultiPartParser, "parse", slowed)
+    scan(client, auth | PHONE)
+    parts = scan_parts(next(line for line in lines() if line.startswith("event=scan")))
+    assert parts["unpack"] >= 150
+    assert max(parts, key=parts.get) == "unpack"
+
+
+def test_a_scan_with_the_parts_still_reads_as_a_scan_everywhere(client, auth, lines, no_match):
+    """The speed report, live figures, demo and team page read this line; the new field must break none."""
+    scan(client, auth | PHONE)
+    line = "2026-12-28 10:00:00 " + next(line for line in lines() if line.startswith("event=scan"))
+    assert speed.parse_scan(line)["matched"] is False
+    assert live.SCAN.search(line)[1] == "no_match"
+    assert demo.SCAN_LINE.search(line)
+    entry = team.parse(line)
+    assert entry["result"] == "no_match" and entry["model"] == "iPhone 13" and entry["parts"].startswith("body:")
+
+
+def test_a_mark_without_a_clock_does_nothing():
+    request = SimpleNamespace(state=SimpleNamespace())
+    activity.mark(request, "body")
+    assert vars(request.state) == {}
 
 
 def test_a_scan_with_no_timed_stage_logs_a_dash(client, auth, lines, no_match):
