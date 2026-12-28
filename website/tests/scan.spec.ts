@@ -1,5 +1,8 @@
 import { expect, type Page, type Request, type Route, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { recordCoverage } from './record-coverage';
+
+recordCoverage('/scan.js', '/india-map.js');
 
 // The iPhone web scanner (#273). The ArtLens API is never called: every request to it is answered here.
 const API = 'https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech';

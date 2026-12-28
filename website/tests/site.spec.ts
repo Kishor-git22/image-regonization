@@ -3,6 +3,9 @@ import { openMenu } from './menu';
 import { expect, type Page, test } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { recordCoverage } from './record-coverage';
+
+recordCoverage('/app.js', '/releases.js');
 
 // The museums' servers are never called in tests: every picture gets this 1x1 PNG.
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');

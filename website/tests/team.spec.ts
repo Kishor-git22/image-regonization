@@ -1,6 +1,9 @@
 import { expect, type Page, type Request, test } from '@playwright/test';
 import { mockLive } from './live';
 import { readFileSync } from 'node:fs';
+import { recordCoverage } from './record-coverage';
+
+recordCoverage('/team.js');
 
 // The team dashboard (#307). The team API is mocked: no real key or server is used.
 // Tests that need an answer to arrive late hold it on a gate the test opens itself, never a sleep.
