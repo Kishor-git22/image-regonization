@@ -68,19 +68,32 @@ A pull request can merge into `main` only when all of these hold. A repository r
 - **CI status** passed (`.github/workflows/ci.yml`).
 - **SonarCloud Code Analysis** passed: SonarSource's own check, which fails when the Quality Gate
   fails. The scan runs in CI stage 6.
-- **One approval** on the latest commit. Approvals are dismissed on every push. On the owner's own
-  PRs this is the `claude[bot]` product review (`.github/workflows/claude-product-review.yml`),
-  which checks issue fit, product, flow and business on every push. The owner approves bot PRs
-  (release-please, Dependabot) by hand; Claude skips them.
+- **One approval** on the latest commit. Approvals are dismissed on every push. This is the
+  `claude[bot]` product review (`.github/workflows/claude-product-review.yml`), which runs on every
+  push of every PR, bot PRs too. On people's PRs it checks issue fit, product, flow and business; on
+  bot PRs (Dependabot, the KPI report, release-please) that the change is only what that bot makes.
 - All review conversations resolved; the branch is up to date with `main`.
 - No force-push to `main` and no deleting it.
+
+**Every PR runs by itself.** Nobody has to start or approve a workflow, whoever opened the PR:
+
+- A workflow that opens a PR uses the ArtLens Bot app's token, never the default `github.token`,
+  whose PRs wait for someone to approve their checks. The KPI report and release-please both do.
+- `CLAUDE_CODE_OAUTH_TOKEN` is stored twice, as an Actions secret and as a **Dependabot** secret:
+  GitHub hides Actions secrets from runs Dependabot starts. Set the second one with
+  `gh secret set CLAUDE_CODE_OAUTH_TOKEN --app dependabot` (it asks for the value).
+- PRs a person opens are assigned to them (`.github/workflows/assign-author.yml`).
+- To accept a finding, such as a new major version of a dependency, resolve its conversation: Claude
+  doesn't raise it again.
+- PRs from forks are the exception: outsiders' code waits for approval and never gets a secret.
+- Claude can't review a PR that changes `claude-product-review.yml` itself: its app refuses a
+  workflow that differs from `main`. The admin merges those.
 
 The KPI report (`.github/workflows/kpi.yml`, after each real merge, #397) follows the same rules. Instead of pushing to
 `main`, it force-pushes the latest report to the `kpi/update` branch and opens one pull request
 (or updates the open one). It does this as the repo's **ArtLens Bot** GitHub App, with a one-hour
 token for this repository only (Contents and Pull requests: write), so CI and SonarCloud run on
-the pull request. The app has no bypass. Claude skips the PR because a bot opened it, so the owner
-approves it. The app's ID is the `BOT_APP_ID` variable and its private key the `BOT_APP_KEY`
+the pull request. The app has no bypass. release-please opens its PR with the same app. The app's ID is the `BOT_APP_ID` variable and its private key the `BOT_APP_KEY`
 secret.
 
 The repository admin can bypass the rules in an emergency (Claude or SonarCloud down); GitHub
