@@ -94,6 +94,8 @@ function table(caption, head, rows, { explained = true } = {}) {
   }
   node.append(thead, body);
   wrap.append(node);
+  // Says so when there is more to the side; a frame later, because saying it makes the watched box taller.
+  new ResizeObserver(() => requestAnimationFrame(() => wrap.classList.toggle('more-aside', wrap.scrollWidth > wrap.clientWidth + 1))).observe(wrap);
   return wrap;
 }
 

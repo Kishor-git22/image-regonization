@@ -15,6 +15,8 @@ export const LIVE = {
 /** Answers the dashboard's /live calls, so no test reaches the real API. Returns a counter. */
 export async function mockLive(page: Page, answer: () => { status?: number; body?: unknown } = () => ({})) {
   const calls = { count: 0 };
+  // The dashboard also asks GitHub for releases the saved figures do not have yet: none here.
+  await page.route('https://api.github.com/**', (route) => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: [] }));
   await page.route('**/live', (route) => {
     calls.count += 1;
     const { status = 200, body = LIVE } = answer();

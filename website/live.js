@@ -18,6 +18,7 @@ function drawLive(data = {}) {
   const figure = (value, format) => (finite(value) ? format(value) : '–');
   const whole = (value) => Math.round(value).toLocaleString('en');
   const model = data.model && typeof data.model.name === 'string' ? data.model : null;
+  $('live-empty').hidden = data.scans !== 0;
   // A refresh must not take the keyboard away from the "i" it is on.
   const held = [...$('live-tiles').querySelectorAll('.info')].indexOf(document.activeElement);
   const open = told !== null;
@@ -27,7 +28,7 @@ function drawLive(data = {}) {
     stat('Median scan', figure(data.p50_ms, seconds), least),
     stat('Slowest 5% (p95)', figure(data.p95_ms, seconds), least),
     stat('Scans that failed', figure(data.errors, whole), undefined, { tone: data.errors ? 'bad' : '' }),
-    stat('Model in use', model ? model.name : '–', model ? `version ${model.version}` : undefined),
+    stat('Model in use', model ? 'ArtLens Logic' : '–', model ? `${model.name}, version ${model.version}` : undefined),
   );
   if (held >= 0) {
     $('live-tiles').querySelectorAll('.info')[held].focus({ preventScroll: true });

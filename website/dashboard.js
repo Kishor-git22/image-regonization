@@ -42,6 +42,28 @@ function last(rows, key) {
   return rows.filter((row) => finite(row[key])).at(-1);
 }
 
+/** Releases GitHub already has and the saved figures do not, oldest first; none if it cannot be reached. */
+async function newerReleases(saved) {
+  try {
+    const response = await fetch('https://api.github.com/repos/Kishor-git22/image-regonization/releases?per_page=10', {
+      headers: { Accept: 'application/vnd.github+json' },
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      signal: AbortSignal.timeout(8000),
+    });
+    const answer = response.ok ? await response.json() : [];
+    const known = new Set(saved.map((release) => release.tag));
+    const since = saved.at(-1)?.date || '';
+    return answer
+      .filter((release) => release && !release.draft && !release.prerelease && /^v\d+\.\d+\.\d+$/.test(release.tag_name) && /^\d{4}-\d{2}-\d{2}T/.test(release.published_at))
+      .map((release) => ({ tag: release.tag_name, date: release.published_at.slice(0, 10) }))
+      .filter((release) => !known.has(release.tag) && release.date >= since)
+      .reverse();
+  } catch {
+    return [];
+  }
+}
+
 let shown; // the last dates that worked: the graphs keep them while the boxes hold unusable ones
 
 function draw(data) {
@@ -124,6 +146,20 @@ async function start() {
   drawModels(data.models || []);
   drawAverages(data.models || []);
   status.textContent = updated(data);
+
+  const newer = await newerReleases(data.releases || []);
+  if (!newer.length) return;
+  data.releases = [...(data.releases || []), ...newer];
+  // A release made after the figures were saved: the dates reach it, unless the reader chose an earlier end.
+  const [to, day] = [$('to'), newer.at(-1).date];
+  if (day > to.max) {
+    if (to.value === to.max) to.value = day;
+    $('from').max = to.max = day;
+    // Dates kept from before a refresh can be used now, if they reach into the new days.
+    for (const id of ['from', 'to']) $(id).value = place.kept()[`field:${id}`] || $(id).value;
+    if (!datesFit()) [$('from').value, to.value] = [$('from').min, day];
+  }
+  draw(data);
 }
 
 void start();

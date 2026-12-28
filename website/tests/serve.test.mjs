@@ -56,3 +56,16 @@ for (const [i, LIVE] of [undefined, '0', 'false', 'https://example.com/live'].en
     assert.match(await (await fetch(`${at}/live.js`)).text(), /const LIVE_API = 'https:/);
     assert.equal((await fetch(`${at}/live`)).status, 404);
   });
+
+test('like Vercel, a wrong address gets 404.html with the same security headers', async (t) => {
+  const at = await preview(t, 4197, {});
+  for (const path of ['/no-such-page', '/no-such.png', '/tests/serve.mjs', '/..%2f..%2fREADME.md']) {
+    const answer = await fetch(at + path);
+    assert.equal(answer.status, 404, path);
+    assert.match(await answer.text(), /This wall is empty/);
+    assert.match(answer.headers.get('content-security-policy'), /default-src 'none'/);
+  }
+  const font = await fetch(`${at}/fonts/figtree-latin-v1.woff2`);
+  assert.equal(font.headers.get('content-type'), 'font/woff2');
+  assert.match(font.headers.get('cache-control'), /immutable/);
+});

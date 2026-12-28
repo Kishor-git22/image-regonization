@@ -1,5 +1,8 @@
 import { expect, type Page, type Request, type Route, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { recordCoverage } from './record-coverage';
+
+recordCoverage('/scan.js', '/india-map.js');
 
 // The iPhone web scanner (#273). The ArtLens API is never called: every request to it is answered here.
 const API = 'https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech';
@@ -811,8 +814,45 @@ test('opened from the Home Screen it is a full-screen app: the camera first, no 
   await expect(page.locator('meta[name="apple-mobile-web-app-capable"]')).toHaveAttribute('content', 'yes');
 });
 
+/** What the browser says it runs on. */
+async function onDevice(page: Page, userAgent: string, touches: number) {
+  await page.addInitScript(
+    ([agent, points]) => {
+      Object.defineProperty(navigator, 'userAgent', { get: () => agent });
+      Object.defineProperty(navigator, 'maxTouchPoints', { get: () => points });
+    },
+    [userAgent, touches] as const,
+  );
+}
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 Version/18.5 Mobile/15E148 Safari/604.1';
+const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.5 Safari/605.1.15';
+
+for (const [name, agent, touches, shown] of [
+  ['an iPhone', IPHONE, 5, true],
+  ['an iPad, which calls itself a Mac', MAC, 5, true],
+  ['a Mac', MAC, 0, false],
+  ['an Android phone', 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/143.0 Mobile Safari/537.36', 5, false],
+] as const) {
+  test(`the Safari tip is ${shown ? 'shown' : 'not shown'} on ${name}`, async ({ page }) => {
+    await mockApi(page);
+    await onDevice(page, agent, touches);
+    await openScanner(page);
+    await expect(page.locator('#install')).toBeVisible({ visible: shown });
+  });
+}
+
+test('the status message never covers the Home Screen tip', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page);
+  await onDevice(page, IPHONE, 5);
+  await openScanner(page);
+  const [state, tip] = [(await page.locator('#state').boundingBox())!, (await page.locator('#install').boundingBox())!];
+  expect(state.y + state.height <= tip.y || state.y >= tip.y + tip.height).toBe(true);
+});
+
 test('in Safari it suggests adding it to the Home Screen once, and Not now is remembered', async ({ page }) => {
   await mockApi(page);
+  await onDevice(page, IPHONE, 5);
   await openScanner(page);
   await expect(page.locator('#install')).toContainText('Add to Home Screen');
   await page.getByRole('button', { name: 'Not now' }).click();

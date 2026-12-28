@@ -7,7 +7,7 @@ const BATCH = 48;
 const PAGE_HOSTS = new Set(['www.metmuseum.org']);
 const IMAGE_HOSTS = new Set(['images.metmuseum.org']);
 
-const state = { all: [], shown: [], kind: '' };
+const state = { all: [], shown: [], kind: '', museums: 0 };
 const $ = (id) => document.getElementById(id);
 
 /** The URL if it is https on one of `hosts`, else null. */
@@ -35,8 +35,20 @@ function normalise(value) {
     .toLowerCase();
 }
 
-function describe(artwork) {
-  return [artwork.artist || 'Unknown artist', artwork.date, artwork.museum].filter(Boolean).join(' · ');
+/** Artist and date; the museum too where there are several, or in the large view. */
+function describe(artwork, museum = state.museums > 1) {
+  return [artwork.artist || 'Unknown artist', artwork.date, museum && artwork.museum].filter(Boolean).join(' · ');
+}
+
+/** The works most people know open the list; the others keep the order of the data. */
+const WELL_KNOWN = [
+  436535, 39799, 435809, 437881, 436528, 436575, 438817, 436524, 435868, 437394, 437869, 436105, 437654, 435621, 436532, 438821,
+  436838, 435844, 437880, 437878, 435702, 436819, 437980, 44918, 438815, 437879, 438822, 435877, 437854, 438100, 436526, 436140,
+].map((id) => `met:${id}`);
+function wellKnownFirst(artworks) {
+  const rank = new Map(WELL_KNOWN.map((id, i) => [id, i]));
+  const of = ({ id }) => rank.get(id) ?? WELL_KNOWN.length;
+  return artworks.sort((a, b) => of(a) - of(b));
 }
 
 function card(artwork) {
@@ -53,6 +65,7 @@ function card(artwork) {
   image.decoding = 'async';
   image.referrerPolicy = 'no-referrer';
   button.append(image, text('span', artwork.title, 'title'), text('span', describe(artwork), 'meta'));
+  if (typeof artwork.kind === 'string' && artwork.kind) button.append(text('span', artwork.kind, 'label'));
   button.addEventListener('click', () => open(artwork));
   item.append(button);
   return item;
@@ -137,6 +150,7 @@ function kindButtons() {
 /** One option per museum in the data; the filter is hidden when there is only one. */
 function museumOptions() {
   const museums = [...new Set(state.all.map((artwork) => artwork.museum).filter((name) => typeof name === 'string'))].sort();
+  state.museums = museums.length;
   const select = $('museum');
   select.replaceChildren(new Option('All museums', ''), ...museums.map((name) => new Option(name, name)));
   document.querySelectorAll('.museum-filter').forEach((element) => {
@@ -144,22 +158,41 @@ function museumOptions() {
   });
 }
 
+let large = null; // the artwork in the large view
+
+/** Shows an artwork large. The arrows step through the list as it is filtered now. */
 function open(artwork) {
   const viewer = $('viewer');
+  large = artwork;
   const source = safeUrl(artwork.image, IMAGE_HOSTS);
   const image = $('viewer-image');
+  image.removeAttribute('src'); // the picture before must not stand above this title while this one loads
   if (source) image.src = source;
-  else image.removeAttribute('src');
   image.hidden = !source;
   $('viewer-image').alt = `${artwork.title}, by ${artwork.artist || 'an unknown artist'}`;
   $('viewer-title').textContent = artwork.title;
-  $('viewer-meta').textContent = [describe(artwork), artwork.medium].filter(Boolean).join(' · ');
+  $('viewer-meta').textContent = [describe(artwork, true), artwork.medium].filter(Boolean).join(' · ');
   const page = safeUrl(artwork.page, PAGE_HOSTS);
   const link = $('viewer-page');
   link.hidden = !page;
   if (page) link.href = page;
-  viewer.showModal();
+  const at = state.shown.indexOf(artwork);
+  const [before, after] = [$('viewer-before'), $('viewer-after')];
+  const held = document.activeElement;
+  before.disabled = at < 1;
+  after.disabled = at < 0 || at === state.shown.length - 1;
+  $('viewer-place').textContent = at < 0 ? '' : `${(at + 1).toLocaleString('en')} of ${state.shown.length.toLocaleString('en')}`;
+  if (!viewer.open) viewer.showModal();
+  else {
+    $('viewer-spoken').textContent = `${artwork.title}, ${$('viewer-place').textContent}`; // the focus stays on the arrow
+    if (held.disabled) $('viewer-close').focus(); // the end of the list: the keyboard stays in the view
+  }
   place.keep('open', artwork.id);
+}
+
+function step(by) {
+  const next = state.shown[state.shown.indexOf(large) + by];
+  if (state.shown.includes(large) && next) open(next);
 }
 
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -211,16 +244,32 @@ function showPainting() {
   picture.addEventListener('load', () => {
     if (title !== FAMOUS[painting][0]) return; // another was asked for meanwhile
     const seen = document.querySelector('.seen');
-    for (const image of [seen.querySelector('img'), document.querySelector('.glow')]) {
-      image.referrerPolicy = 'no-referrer';
-      image.src = picture.src;
-      image.hidden = false;
-    }
+    const image = seen.querySelector('img');
+    image.referrerPolicy = 'no-referrer';
+    image.src = picture.src;
     seen.querySelector('b').textContent = title;
     seen.querySelector('span').textContent = by;
     seen.hidden = false;
   });
   picture.src = MET + file;
+}
+
+/** On screens with room to spare, Downloads ends with paintings to scan. A hidden row loads no pictures. */
+function showTry() {
+  if ($('try').childElementCount || navigator.connection?.saveData) return;
+  $('try').append(
+    ...FAMOUS.map(([title, by, file]) => {
+      const item = document.createElement('li');
+      const image = document.createElement('img');
+      image.loading = 'lazy';
+      image.decoding = 'async';
+      image.referrerPolicy = 'no-referrer';
+      image.alt = '';
+      image.src = MET + file;
+      item.append(image, text('b', title), text('span', by));
+      return item;
+    }),
+  );
 }
 
 const VIEWS = new Set(['download', 'catalogue', 'updates']);
@@ -236,11 +285,13 @@ function showView(moved) {
   const title = id && $(`${id}-title`).textContent;
   document.title = id ? `${title} · ArtLens` : 'ArtLens — point your phone at a painting';
   if (id === 'catalogue' && !artworksAsked) loadArtworks();
+  if (id === 'download') showTry();
   if (id === 'updates') void openReleases();
   if (!id && !asked && !navigator.connection?.saveData) showPainting();
   if (!moved) return;
   $('viewer').close();
   if (id === 'catalogue') place.keep('open', null); // closed by leaving: a refresh must not open it again
+  if (id === 'updates') place.keepFields(); // which changes to show
   // The filters stay as they are when the artworks are opened again: keep them for this address too.
   if (id === 'catalogue' && state.all.length) {
     place.keepFields();
@@ -257,9 +308,11 @@ function loadArtworks() {
   const before = place.kept(); // another view, with a place of its own, may be open when the list arrives
   load('/data/catalogue.json')
     .then((artworks) => {
-      state.all = artworks
-        .filter((artwork) => artwork && typeof artwork.title === 'string' && typeof artwork.id === 'string')
-        .map((artwork) => ({ ...artwork, searchText: normalise(`${artwork.title} ${artwork.artist || ''}`) }));
+      state.all = wellKnownFirst(
+        artworks
+          .filter((artwork) => artwork && typeof artwork.title === 'string' && typeof artwork.id === 'string')
+          .map((artwork) => ({ ...artwork, searchText: normalise(`${artwork.title} ${artwork.artist || ''}`) })),
+      );
       museumOptions();
       returnToArtworks(before);
     })
@@ -284,6 +337,12 @@ function start() {
   $('museum').addEventListener('change', () => filter());
   document.querySelector('.filters').addEventListener('submit', (event) => event.preventDefault());
   $('viewer-close').addEventListener('click', () => $('viewer').close());
+  $('viewer-before').addEventListener('click', () => step(-1));
+  $('viewer-after').addEventListener('click', () => step(1));
+  $('viewer').addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft') step(-1);
+    if (event.key === 'ArrowRight') step(1);
+  });
   $('viewer').addEventListener('close', () => place.keep('open', null));
   $('viewer').addEventListener('click', (event) => {
     if (event.target === $('viewer')) $('viewer').close();

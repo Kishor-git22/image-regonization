@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>ArtLens dashboard: speed, accuracy and releases</title>
     <meta name="description" content="How fast and how accurate ArtLens is, release by release." />
-    <meta name="theme-color" content="#0e1116" />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/icon-small.png" />
     <link rel="stylesheet" href="/style.css" />
     <script src="/errors.js" defer></script>
     <script src="/place.js" defer></script>
@@ -20,7 +21,8 @@
     <header class="board-bar">
       <div class="board-wrap">
         <a class="brand" href="/"><img src="/icon-small.png" alt="" width="30" height="30" />ArtLens</a>
-        <nav aria-label="Main">
+        <button class="menu-button" type="button" popovertarget="menu"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>Menu</button>
+        <nav id="menu" popover aria-label="Main">
           <a href="/#download">Downloads</a>
           <a href="/#catalogue">Artworks</a>
           <a href="/dashboard" aria-current="page">Dashboards</a>
@@ -43,20 +45,30 @@
         <p id="dash-status" role="status" class="count">Loading…</p>
       </div>
 
-      <section aria-labelledby="live-title">
+      <nav class="jump" aria-label="On this page">
+        <a href="#latest">Results</a>
+        <a href="#live">Live</a>
+        <a href="#accuracy">Accuracy</a>
+        <a href="#speed">Speed</a>
+        <a href="#compared">Models</a>
+        <a href="#average">Average times</a>
+      </nav>
+
+      <section id="latest" aria-labelledby="latest-title">
+        <h2 class="row-title" id="latest-title">Latest results</h2>
+        <p class="hint">The newest figure of each kind. The small line is its history.</p>
+        <div class="tiles" id="tiles"></div>
+      </section>
+
+      <section id="live" aria-labelledby="live-title">
         <div class="row-head">
           <h2 class="row-title live" id="live-title">Live today</h2>
           <p class="hint" id="live-status">Loading the live numbers…</p>
         </div>
         <p class="hint">Real scans on the ArtLens server since midnight there. Scans that aren't matched offered a few choices or found nothing.</p>
+        <p class="hint" id="live-empty" hidden>No scans yet today. The numbers fill in by themselves after the first one.</p>
         <div class="tiles" id="live-tiles"></div>
         <p class="visually-hidden" id="live-spoken" aria-live="polite"></p>
-      </section>
-
-      <section aria-labelledby="latest-title">
-        <h2 class="row-title" id="latest-title">Latest results</h2>
-        <p class="hint">The newest figure of each kind. The small line is its history.</p>
-        <div class="tiles" id="tiles"></div>
       </section>
 
       <h2 class="row-title">Test results over time</h2>
@@ -76,7 +88,7 @@
         <p class="hint warn" id="dates-error" role="alert"></p>
       </div>
 
-      <h3 class="group">Accuracy</h3>
+      <h3 class="group" id="accuracy">Accuracy</h3>
       <div class="panels">
         <section class="chart-card" aria-labelledby="recall-title">
           <h4 id="recall-title">Recognised, all photos</h4>
@@ -92,7 +104,7 @@
         </section>
       </div>
 
-      <h3 class="group">Scan time</h3>
+      <h3 class="group" id="speed">Scan time</h3>
       <p class="hint">Phone scans, test runs and the demo are different tests, so compare a line only with itself.</p>
       <div class="panels">
         <section class="chart-card" aria-labelledby="speed-title">
@@ -117,7 +129,7 @@
         </section>
       </div>
 
-      <div class="row-head">
+      <div class="row-head" id="compared">
         <h2 class="row-title">Models under test</h2>
         <a href="/models">Compare them in detail</a>
       </div>
@@ -140,7 +152,10 @@
             <div id="avg-steps-chart"></div>
           </section>
         </div>
-        <section class="chart-card more" aria-label="All average times"><div id="avg-table"></div></section>
+        <details class="chart-card more">
+          <summary>All average times, by photo type and step</summary>
+          <div id="avg-table"></div>
+        </details>
       </div>
     </main>
   </body>

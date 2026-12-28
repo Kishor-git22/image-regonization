@@ -91,6 +91,10 @@ const place = (() => {
   for (const event of ['popstate', 'hashchange']) window.addEventListener(event, () => clearTimeout(scrolled));
   // The reader takes over: stop aiming.
   for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) window.addEventListener(event, arrive, { passive: true });
+  // The phone menu: a link to another part of the same page leaves it open, so close it here.
+  const menu = document.getElementById('menu');
+  menu?.addEventListener('click', (event) => event.target.closest('a') && menu.hidePopover?.());
+  matchMedia('(max-width: 640px)').addEventListener('change', () => menu?.hidePopover?.()); // turned sideways: a row again
   // A skip link moves the focus only: as an address of its own it would lose what is kept for this one.
   for (const link of document.querySelectorAll('.skip')) {
     link.addEventListener('click', (event) => {

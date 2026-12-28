@@ -775,6 +775,11 @@ async function openGallery(gallery, { push = true } = {}) {
   }
 }
 
+/** Only iPhones and iPads add to the Home Screen from Safari's Share button. An iPad calls itself a Mac, with a touch screen. */
+function onAppleTouch() {
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+}
+
 /** Home Screen apps open full screen; in Safari, suggest adding it once. */
 function standalone() {
   return navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
@@ -802,7 +807,7 @@ async function start() {
   $('open-settings').addEventListener('click', () => go('settings'));
   for (const button of document.querySelectorAll('[data-back]')) button.addEventListener('click', goBack);
   window.addEventListener('popstate', reopen);
-  if (!standalone() && readOptional(INSTALL_HINT) !== 'closed') $('install').hidden = false;
+  if (onAppleTouch() && !standalone() && readOptional(INSTALL_HINT) !== 'closed') $('install').hidden = false;
   $('install-close').addEventListener('click', () => {
     $('install').hidden = true;
     writeOptional(INSTALL_HINT, 'closed');
