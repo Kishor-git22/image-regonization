@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.63.0](https://github.com/Kishor-git22/image-regonization/compare/v1.62.0...v1.63.0) (2026-12-26)
+
+
+### Features
+
+* **docs:** make the public API docs detailed ([#462](https://github.com/Kishor-git22/image-regonization/issues/462)) ([29c23dd](https://github.com/Kishor-git22/image-regonization/commit/29c23dd811b70309c300ad2d390bfc93e6b6e572))
+
+
+### Bug Fixes
+
+* **docs:** show the key header in every sample request ([#462](https://github.com/Kishor-git22/image-regonization/issues/462)) ([bbc513a](https://github.com/Kishor-git22/image-regonization/commit/bbc513a756f0164d6d5f05549986f9cc59fbbceb))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([f08280c](https://github.com/Kishor-git22/image-regonization/commit/f08280ca7e41874610e1424f5f396c5da81c73e0))
+
 ## [1.62.0](https://github.com/Kishor-git22/image-regonization/compare/v1.61.0...v1.62.0) (2026-12-26)
 
 
