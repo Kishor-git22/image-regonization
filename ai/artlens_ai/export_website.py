@@ -10,19 +10,20 @@
   copies). For each: id, title, artist, year, medium, kind (the filter it belongs to), museum, the
   museum's page and a small picture served by the museum itself. Nothing from gallery uploads,
   no keys, no file paths, no personal data.
-- updates.json: the latest app releases, read from CHANGELOG.md.
+- updates.json: the latest app releases, read from CHANGELOG.md. The KPI workflow rebuilds this one
+  with every report, so it stays fresh without anyone running this.
 
 The site shows these as text only, so nothing here is ever treated as HTML.
 """
 
 import argparse
-import json
 import logging
 import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from artlens_ai.db import connect
+from artlens_ai.release_notes import as_json, clean, updates
 from artlens_ai.settings import Settings
 
 logger = logging.getLogger(__name__)
@@ -34,8 +35,6 @@ MUSEUMS = {"met": "The Met"}
 IMAGE_HOSTS = {"images.metmuseum.org"}
 PAGE_HOSTS = {"www.metmuseum.org"}
 OPEN_LICENCE = "CC0"
-MAX_TEXT = 300
-MAX_UPDATES = 10
 
 QUERY = """
 SELECT a.id, a.source, a.title, a.date_display, a.medium, a.source_url, a.image_url, ar.name AS artist
@@ -99,14 +98,6 @@ def museum_page(url: str | None) -> str | None:
     return url if parts.scheme == "https" and parts.hostname in PAGE_HOSTS else None
 
 
-def clean(text: str | None) -> str | None:
-    """Plain, single-line text, cut to MAX_TEXT characters. Never HTML: the site inserts it as text."""
-    if text is None:
-        return None
-    flat = " ".join("".join(ch if ch.isprintable() else " " for ch in text).split())
-    return flat[:MAX_TEXT] or None
-
-
 def artwork_entry(row: dict) -> dict | None:
     picture = thumbnail(row["image_url"])
     title = clean(row["title"])
@@ -129,42 +120,10 @@ def catalogue(rows: list[dict]) -> list[dict]:
     return [entry for entry in map(artwork_entry, rows) if entry is not None]
 
 
-RELEASE = re.compile(r"^## \[(?P<version>[0-9]+\.[0-9]+\.[0-9]+)\]\([^)]*\) \((?P<date>[0-9]{4}-[0-9]{2}-[0-9]{2})\)$")
-SECTION = re.compile(r"^### (?P<name>.+)$")
-ITEM = re.compile(r"^\* (?P<text>.+)$")
-# Links, commit hashes and issue references are left out: the page shows the change itself.
-LINK = re.compile(r"\s*\(\[[0-9a-f]{7}\]\([^)]*\)\)|,?\s*closes \[#[0-9]+\]\([^)]*\)|\[([^\]]*)\]\([^)]*\)")
-SHOWN_SECTIONS = {
-    "Features": "new",
-    "Bug Fixes": "fix",
-    "Performance": "improvement",
-    "Performance Improvements": "improvement",
-}
-
-
-def updates(changelog: str, limit: int = MAX_UPDATES) -> list[dict]:
-    """The latest releases from a release-please CHANGELOG.md: version, date and what changed."""
-    releases: list[dict] = []
-    section = None
-    for line in changelog.splitlines():
-        if match := RELEASE.match(line):
-            if len(releases) == limit:
-                break
-            releases.append({"version": match["version"], "date": match["date"], "changes": []})
-            section = None
-        elif match := SECTION.match(line):
-            section = match["name"].strip()
-        elif (match := ITEM.match(line)) and releases and section in SHOWN_SECTIONS:
-            text = clean(LINK.sub(lambda m: m.group(1) or "", match["text"]).replace("**", ""))
-            if text and text not in {c["text"] for c in releases[-1]["changes"]}:
-                releases[-1]["changes"].append({"kind": SHOWN_SECTIONS[section], "text": text})
-    return releases
-
-
 def write(out: Path, name: str, data: list[dict]) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     path = out / name
-    path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    path.write_text(as_json(data), encoding="utf-8")
     return path
 
 

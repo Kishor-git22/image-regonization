@@ -1,0 +1,62 @@
+---
+title: "Errors and limits"
+description: "What each error means, image rules and request limits."
+---
+
+## What an error looks like
+
+The code says what kind of problem it is, and `detail` explains it:
+
+```json
+{ "detail": "Image must be a JPEG or PNG" }
+```
+
+When a field is missing or has the wrong form, `422` can carry a list instead:
+
+```json
+{
+  "detail": [
+    { "type": "missing", "loc": ["body", "image"], "msg": "Field required", "input": null }
+  ]
+}
+```
+
+## Error codes
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `401` | The key is missing, wrong or revoked. | Check the header and the key. |
+| `403` | The key is good, but not allowed to do this. | Use the right [kind of key](/authorization). |
+| `404` | There is no such artwork, gallery, event or page. | Check the id. |
+| `409` | This install already has a key. | Use the key it has. |
+| `413` | The image or the batch is too large. | Send a smaller one. |
+| `415` | The file is not a JPEG or PNG. | Convert it. |
+| `422` | A value or an image is not valid. | Read `detail`. |
+| `429` | Too many requests. | Wait, then try again. |
+| `503` | The server is busy or part of it is down. | Wait for `Retry-After` if it is there, or a few seconds. |
+
+"No artwork found" is not an error. A scan answers `200` with `no_match`.
+
+## Image rules
+
+| Rule | Limit |
+| --- | --- |
+| Type | JPEG or PNG |
+| Size of one image | 8 MB |
+| Each side | 64 to 8,000 pixels |
+| All pixels together | 25 million |
+| Photos in one upload | 1 to 10, and 80 MB together |
+
+## Request limits
+
+| What | Limit |
+| --- | --- |
+| Scans | 60 a minute per key, and 300 a minute per network |
+| Images, drawings, galleries and events | 600 a minute per key |
+| Team endpoints | 120 a minute per key |
+| Uploads | 5 a minute per network, and 20 a minute per key |
+| Sign-ups | 3 an hour per install, and 20 an hour per network |
+
+A network is one public address, such as a venue's Wi-Fi. Past a limit, the answer is `429`. A scan refused as busy (`503`) still counts.
+
+The server also has an overall limit, so a very busy moment can answer `429` even when you are within these numbers.

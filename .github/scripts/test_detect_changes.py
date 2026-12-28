@@ -135,6 +135,11 @@ def test_the_website_export_tool_tests_the_ai_package():
     assert decide(["ai/artlens_ai/export_website.py"]) == (False, ["ai", "api"])
 
 
+@pytest.mark.parametrize("path", ["ai/artlens_ai/release_notes.py", "ai/artlens_ai/__init__.py"])
+def test_what_the_kpi_script_imports_also_runs_the_script_tests(path):
+    assert decide([path]) == (False, ["ai", "api", "ci"])
+
+
 def test_a_mobile_change_tests_the_app_only():
     assert decide(["mobile/App.tsx", "mobile/src/api.ts", "mobile/package-lock.json"]) == (False, ["mobile"])
 

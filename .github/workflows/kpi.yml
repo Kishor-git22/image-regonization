@@ -1,6 +1,7 @@
 name: KPI report
 
-# Rebuilds docs/kpi/ and the KPI block in README.md from GitHub and the repository, then
+# Rebuilds docs/kpi/, the KPI block in README.md and the website's data (dashboard figures, and the
+# saved release list from CHANGELOG.md) from GitHub and the repository, then
 # proposes the result as a pull request from the kpi/update branch: main accepts changes only
 # through pull requests (infra/README.md "Merge rules"). What the report shows is set in
 # docs/kpi/settings.toml.
@@ -109,6 +110,7 @@ jobs:
             README.md
             docs/kpi/
             website/data/kpi.json
+            website/data/updates.json
           retention-days: 1
           if-no-files-found: error
 
@@ -156,7 +158,8 @@ jobs:
           cp "$REPORT/README.md" README.md
           cp -R "$REPORT/docs/kpi/." docs/kpi/
           cp "$REPORT/website/data/kpi.json" website/data/kpi.json
-          git add README.md docs/kpi website/data/kpi.json
+          cp "$REPORT/website/data/updates.json" website/data/updates.json
+          git add README.md docs/kpi website/data/kpi.json website/data/updates.json
           if git diff --cached --quiet; then
             echo "No change to the KPI report."
             exit 0
@@ -172,7 +175,7 @@ jobs:
           if [ -z "$(gh pr list --repo "$REPO" --head kpi/update --base main --state open --json number --jq '.[].number')" ]; then
             gh pr create --repo "$REPO" --base main --head kpi/update \
               --title "chore(kpi): update the KPI report" \
-              --body "Daily KPI report from the KPI workflow: README.md, docs/kpi/ and website/data/kpi.json only. Approve once CI and SonarCloud pass."
+              --body "Daily KPI report from the KPI workflow: README.md, docs/kpi/, website/data/kpi.json and website/data/updates.json only. Approve once CI and SonarCloud pass."
           else
             echo "The open KPI pull request now has the latest report."
           fi

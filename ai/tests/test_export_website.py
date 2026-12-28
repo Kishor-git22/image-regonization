@@ -6,6 +6,7 @@ import re
 
 import pytest
 from artlens_ai import export_website as ew
+from artlens_ai.release_notes import MAX_TEXT
 
 integration = pytest.mark.skipif(os.getenv("ARTLENS_INTEGRATION") != "1", reason="needs the docker compose services")
 
@@ -124,7 +125,7 @@ def test_an_artwork_without_a_usable_picture_or_title_or_museum_is_left_out():
 def test_text_is_flattened_to_one_plain_line_and_cut():
     entry = ew.artwork_entry(row(title="A\nB\tC\x00 <b>D</b>", artist="ab" * 200))
     assert entry["title"] == "A B C <b>D</b>"  # kept as text; the page never reads it as HTML
-    assert entry["artist"] == ("ab" * 200)[: ew.MAX_TEXT]
+    assert entry["artist"] == ("ab" * 200)[:MAX_TEXT]
 
 
 @pytest.mark.parametrize(("text", "expected"), [(None, None), ("", None), ("   \n\t", None), (" a  b ", "a b")])

@@ -1799,6 +1799,12 @@ main:focus {
 .home .releases .kind-fix {
   color: var(--muted);
 }
+#releases-old {
+  margin: 8px 0 0;
+}
+#releases-old:empty {
+  margin: 0;
+}
 .all-releases {
   margin: 16px 0 0;
 }
@@ -2462,14 +2468,6 @@ main:focus {
   padding: 6px 8px;
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
-}
-.team-api-head {
-  padding-block: 28px 0;
-}
-.team-api-head h1 {
-  margin: 0;
-  font: 500 36px/1.15 var(--display);
-  letter-spacing: -0.02em;
 }
 
 /* The "i" that explains a figure, and its bubble (info.js) */

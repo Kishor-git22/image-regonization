@@ -1,5 +1,7 @@
 import json
 import re
+import subprocess
+import sys
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -49,6 +51,17 @@ def _raw() -> dict:
     }  # fmt: skip
 
 
+CHANGELOG = """# Changelog
+
+## [1.1.0](https://x.test/compare) (2026-11-12)
+
+
+### Features
+
+* **app:** scan “faster” ([#7](https://x.test/7)) ([abcdef1](https://x.test/c))
+"""
+
+
 def _repo(tmp_path: Path) -> Path:
     """A minimal repository layout the report can read."""
     (tmp_path / "docs" / "kpi").mkdir(parents=True)
@@ -63,6 +76,7 @@ def _repo(tmp_path: Path) -> Path:
     (tmp_path / "backend" / "tests" / "test_api.py").write_text("def test_a():\n    pass\n\ndef helper():\n    pass\n")
     (tmp_path / "ai" / "tests" / "test_ai.py").write_text("def test_b():\n    pass\n\nasync def test_c():\n    pass\n")
     (tmp_path / "README.md").write_text("# Project\n\nIntro.\n\n## Status\n\nText.\n")
+    (tmp_path / "CHANGELOG.md").write_text(CHANGELOG)
     (tmp_path / "docs" / "kpi" / "recognition.csv").write_text(
         "at,date,stage,what_changed,indexed_artworks,queries,match_inliers,recall_overall,recall_full,"
         "recall_angled,recall_screen,recall_partial,recall_zoomed,not_sure_rate,false_matches,p50_ms,p95_ms,evidence\n"
@@ -705,6 +719,25 @@ def test_no_speed_history_without_timings():
 
 
 # ---------- website dashboard data (#300) ----------
+
+
+def test_the_saved_release_list_is_rebuilt_with_every_report(tmp_path):
+    root = _repo(tmp_path)
+    saved = root / "website" / "data" / "updates.json"
+    built = kpi.build(kpi.load_settings(REAL_SETTINGS), _raw(), root, NOW)
+    assert json.loads(built[saved]) == [
+        {"version": "1.1.0", "date": "2026-11-12", "changes": [{"kind": "new", "text": "app: scan “faster” (#7)"}]}
+    ]
+    # A changelog it can't read never replaces the list with an empty one.
+    (root / "CHANGELOG.md").write_text("# Changelog\n")
+    assert saved not in kpi.build(kpi.load_settings(REAL_SETTINGS), _raw(), root, NOW)
+
+
+def test_the_script_needs_no_installed_packages():
+    """The workflow runs it with the runner's own Python."""
+    script = Path(kpi.__file__)
+    result = subprocess.run([sys.executable, "-S", str(script), "--help"], capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr
 
 
 def test_the_dashboard_json_is_written_with_the_report(tmp_path):

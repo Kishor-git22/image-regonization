@@ -11,6 +11,8 @@ Writes:
   docs/kpi/*.svg               charts
   docs/kpi/tests.csv           one row per day: test functions and lines of product code
   docs/kpi/milestones.csv      one row per day and milestone: open and closed issues
+  website/data/kpi.json        the website dashboard's figures
+  website/data/updates.json    the website's saved release list, from CHANGELOG.md
   README.md                    only the part between the KPI markers
 
 Recognition figures come from docs/kpi/recognition.csv, which `artlens_ai.eval --kpi` appends
@@ -40,6 +42,9 @@ from pathlib import Path
 import model_kpi
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "ai"))  # release_notes needs only the standard library
+from artlens_ai import release_notes  # noqa: E402
+
 KPI_DIR = ROOT / "docs" / "kpi"
 START_MARK = "<!-- KPI:START -->"
 END_MARK = "<!-- KPI:END -->"
@@ -1470,6 +1475,9 @@ def build(
         files[kpi_dir / "model-times.svg"] = chart
     files[kpi_dir / "README.md"] = full_report(settings, data, recognition, tests_rows, values, since, until, now)
     files[root / "website" / "data" / "kpi.json"] = dashboard_json(data, recognition, speed, tests_rows, now, models)
+    # Shown on the website when GitHub can't be reached. An unreadable changelog never empties it.
+    if releases := release_notes.updates((root / "CHANGELOG.md").read_text(encoding="utf-8")):
+        files[root / "website" / "data" / "updates.json"] = release_notes.as_json(releases)
     files[root / "README.md"] = replace_block((root / "README.md").read_text(), readme_block(settings, values, now))
     return files | {"__tests__": tests_rows, "__milestones__": milestone_rows}  # type: ignore[dict-item]
 

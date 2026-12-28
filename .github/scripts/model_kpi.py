@@ -463,6 +463,8 @@ def step_table(rows: list[dict]) -> list[str]:
     for step in steps:
         times = [_seconds(row["timing"]["average"]["steps"].get(step), 3) for row in timed]
         out.append(f"| {STEP_LABELS.get(step, step)} | {' | '.join(times)} |")
+    if missing := [label for step, label in STEP_LABELS.items() if step not in steps]:
+        out += ["", f"Not measured yet: {', '.join(missing)}."]
     return out
 
 

@@ -1,5 +1,64 @@
 # Changelog
 
+## [1.63.0](https://github.com/Kishor-git22/image-regonization/compare/v1.62.0...v1.63.0) (2026-12-26)
+
+
+### Features
+
+* **docs:** make the public API docs detailed ([#462](https://github.com/Kishor-git22/image-regonization/issues/462)) ([29c23dd](https://github.com/Kishor-git22/image-regonization/commit/29c23dd811b70309c300ad2d390bfc93e6b6e572))
+
+
+### Bug Fixes
+
+* **docs:** show the key header in every sample request ([#462](https://github.com/Kishor-git22/image-regonization/issues/462)) ([bbc513a](https://github.com/Kishor-git22/image-regonization/commit/bbc513a756f0164d6d5f05549986f9cc59fbbceb))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([f08280c](https://github.com/Kishor-git22/image-regonization/commit/f08280ca7e41874610e1424f5f396c5da81c73e0))
+
+## [1.62.0](https://github.com/Kishor-git22/image-regonization/compare/v1.61.0...v1.62.0) (2026-12-26)
+
+
+### Features
+
+* **website:** replace Swagger with the Mintlify API docs ([#459](https://github.com/Kishor-git22/image-regonization/issues/459)) ([2df6e87](https://github.com/Kishor-git22/image-regonization/commit/2df6e878c04d2697aa405dbb8b8508545c6bc9ff))
+
+
+### Bug Fixes
+
+* **website:** say the API docs need a Mintlify account ([#459](https://github.com/Kishor-git22/image-regonization/issues/459)) ([20ceaa1](https://github.com/Kishor-git22/image-regonization/commit/20ceaa1fe833042d69e3a89e6d268af7a4dc6c77))
+* **website:** the API docs no longer need an account ([#459](https://github.com/Kishor-git22/image-regonization/issues/459)) ([db93a70](https://github.com/Kishor-git22/image-regonization/commit/db93a70ca7d6e4041bf2a41832a0ff72fbbeaaed))
+
+## [1.61.0](https://github.com/Kishor-git22/image-regonization/compare/v1.60.0...v1.61.0) (2026-12-26)
+
+
+### Features
+
+* **docs:** add private Mintlify API docs ([9dcfe7c](https://github.com/Kishor-git22/image-regonization/commit/9dcfe7c37eb911f3cefbc8358744fbecd1be53de))
+* **docs:** add private Mintlify API docs ([#458](https://github.com/Kishor-git22/image-regonization/issues/458)) ([074bc4f](https://github.com/Kishor-git22/image-regonization/commit/074bc4f36b4f92fc1497b819b3ee31ebb773bf29))
+
+## [1.60.0](https://github.com/Kishor-git22/image-regonization/compare/v1.59.0...v1.60.0) (2026-12-24)
+
+
+### Features
+
+* **website:** new start screen, shared header, filters, automatic releases and average scan times ([#448](https://github.com/Kishor-git22/image-regonization/issues/448)) ([17f8674](https://github.com/Kishor-git22/image-regonization/commit/17f8674b8f82f404863a84f9713e60e592d982d5))
+* **website:** new start screen, shared header, filters, automatic releases and average scan times ([#448](https://github.com/Kishor-git22/image-regonization/issues/448)) ([e33d64a](https://github.com/Kishor-git22/image-regonization/commit/e33d64ae50181421495d8ffbcab26cdc7f1307e8))
+
+
+### Bug Fixes
+
+* **app:** move css-select and domutils to patched versions (GHSA-42h4-gpjh-8xhf) ([#450](https://github.com/Kishor-git22/image-regonization/issues/450)) ([4289eda](https://github.com/Kishor-git22/image-regonization/commit/4289eda9f316604cf227883a0ace7dabe036769d))
+* **app:** move css-select and domutils to patched versions (GHSA-42h4-gpjh-8xhf) ([#450](https://github.com/Kishor-git22/image-regonization/issues/450)) ([01a274f](https://github.com/Kishor-git22/image-regonization/commit/01a274fd288f886a9dfac8c0e3bb28aa70af4269))
+* **website:** fit every screen in wide fonts, and add diagrams to the docs ([#448](https://github.com/Kishor-git22/image-regonization/issues/448)) ([1314c33](https://github.com/Kishor-git22/image-regonization/commit/1314c334efd747cac4eeb351f21acd237cb78cd4))
+* **website:** keep the saved releases fresh and name the steps not measured yet ([#448](https://github.com/Kishor-git22/image-regonization/issues/448)) ([067c024](https://github.com/Kishor-git22/image-regonization/commit/067c024f46b07192a9e00df4a4cb487414a699fd))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([8fbb4d9](https://github.com/Kishor-git22/image-regonization/commit/8fbb4d955bd3efb9c624fd14341b7c4d7a91fa69))
+
 ## [1.59.0](https://github.com/Kishor-git22/image-regonization/compare/v1.58.0...v1.59.0) (2026-12-22)
 
 

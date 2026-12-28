@@ -209,10 +209,19 @@ def test_the_average_tables_are_in_seconds(tmp_path):
     assert head == "| Average time per scan | All photos | Recognised | Not recognised | Full | Zoomed |"
     assert first == "| Now | 0.08 s | 0.10 s | 0.08 s | 0.08 s | 0.10 s |"
     assert second.startswith("| Next |")
-    assert models.step_table(rows)[-1] == "| AI model | 0.033 s | 0.033 s |"
+    assert models.step_table(rows)[-3] == "| AI model | 0.033 s | 0.033 s |"
     rows[1]["timing"]["average"] |= {"right": None, "steps": {"new": 5.0}}
     assert "| Next | 0.08 s | — |" in models.average_table(rows)[-1]
-    assert models.step_table(rows)[-2:] == ["| AI model | 0.033 s | — |", "| new | — | 0.005 s |"]
+    assert models.step_table(rows)[-4:-2] == ["| AI model | 0.033 s | — |", "| new | — | 0.005 s |"]
+
+
+def test_steps_without_a_time_are_named_as_not_measured_yet(tmp_path):
+    rows = _timed(tmp_path)
+    known = dict.fromkeys(models.STEP_LABELS, 5.0)
+    rows[0]["timing"]["average"]["steps"] = {k: v for k, v in known.items() if k not in ("artlens_crops", "wide")}
+    assert models.step_table(rows)[-2:] == ["", "Not measured yet: AI zoom check, Wider search."]
+    rows[1]["timing"]["average"]["steps"] = known  # one model is enough
+    assert not any("Not measured yet" in line for line in models.step_table(rows))
 
 
 def test_the_average_chart_is_valid_and_missing_until_there_are_times(tmp_path):

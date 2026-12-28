@@ -74,7 +74,7 @@ Only works the museum itself marks as public domain are stored; both museums als
 | Quality | ruff, pytest, pytest-cov, bandit, pip-audit, Semgrep, Gitleaks, pre-commit |
 | CI/CD | GitHub Actions, release-please, Dependabot |
 
-Everything is free and open source. No paid hosting, database, AI API or store account.
+Everything is free and open source, except Mintlify: it hosts the public API docs on its free plan and is not open source. No paid hosting, database, AI API or store account.
 
 ## Security baseline
 
