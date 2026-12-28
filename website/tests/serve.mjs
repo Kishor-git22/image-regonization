@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const config = JSON.parse(await readFile(join(root, 'vercel.json'), 'utf8'));
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.apk': 'application/octet-stream', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.apk': 'application/octet-stream', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
 const port = Number(process.env.PORT || 4173);
 const LIVE_API = /(?<=const LIVE_API = ')https:[^']+(?=';)/;
 const live = process.env.LIVE === '1' ? LIVE_API.exec(await readFile(join(root, 'live.js'), 'utf8'))[0] : /^http:\/\/127\.0\.0\.1:\d+\//.test(process.env.LIVE || '') ? process.env.LIVE : '';

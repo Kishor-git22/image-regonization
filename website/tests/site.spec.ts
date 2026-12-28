@@ -965,18 +965,15 @@ test('it says so when no recent release changed the app', async ({ page }) => {
   await expect(page.locator('#releases')).toHaveText('The newest releases changed nothing in the app.');
 });
 
-test('a computer gets a code for the phone, and the version numbers are explained', async ({ page }) => {
+test('Downloads shows two cards of the same width that fill the row, and why iPhone is not recommended', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openSite(page, '#download');
-  const code = page.getByAltText('QR code that opens this page on your phone');
-  const mouse = await page.evaluate(() => matchMedia('(hover: hover)').matches);
-  await expect(code).toBeVisible({ visible: mouse });
-  if (mouse) expect(await code.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
-  await expect(page.locator('.numbers')).toBeVisible({ visible: mouse });
-  await expect(page.locator('.numbers')).toContainText('The app has its own version number.');
+  const row = (await page.locator('#download .downloads').boundingBox())!;
+  const [android, iphone] = [(await page.locator('.download').first().boundingBox())!, (await page.locator('.download').last().boundingBox())!];
+  await expect(page.locator('#download .downloads > *')).toHaveCount(2);
+  expect(Math.abs(android.width - iphone.width)).toBeLessThan(1);
+  expect(Math.abs(row.x + row.width - iphone.x - iphone.width)).toBeLessThan(1);
   await expect(page.locator('#iphone-why')).toHaveText(/no Auto mode and no torch/);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(code).toBeHidden();
 });
 
 test('an address that does not exist gets our own page, with the way back', async ({ page }) => {
