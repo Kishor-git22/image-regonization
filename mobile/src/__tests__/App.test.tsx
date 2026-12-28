@@ -717,6 +717,38 @@ describe('renewing a refused key (#272 review)', () => {
 });
 
 
+it('a match opens the detail page straight away by default, and leaves no label when back on the camera', async () => {
+  mockFeatures.stickyLens = jest.requireActual<typeof import('../features')>('../features').features.stickyLens;
+  const sample = DEV_SAMPLES.find((one) => one.name === 'Match')!.result as Extract<ScanResult, { status: 'match' }>;
+  jest.mocked(loadSettings).mockResolvedValue(settings);
+  jest.mocked(scan).mockResolvedValue({ ...sample, artwork: { ...sample.artwork, id: 'aic:1', title: 'The scanned artwork' } });
+  await render(<App />);
+  await fireEvent.press(await screen.findByLabelText('Scan'));
+  expect(await screen.findByText('Recognised')).toBeTruthy();
+  expect(screen.getByRole('header', { name: 'The scanned artwork' })).toBeTruthy();
+  expect(screen.queryByLabelText('Scan')).toBeNull();
+  await fireEvent.press(screen.getByText('Scan another'));
+  expect(await screen.findByLabelText('Scan')).toBeTruthy();
+  expect(screen.queryByTestId('sticky-label')).toBeNull();
+});
+
+it('an answer that arrives while Galleries is open waits there, and opens its page back on the camera', async () => {
+  jest.mocked(loadSettings).mockResolvedValue(settings);
+  let answer: (result: ScanResult) => void = () => undefined;
+  jest.mocked(scan).mockReturnValue(new Promise<ScanResult>((resolve) => (answer = resolve)));
+  await render(<App />);
+  await fireEvent.press(await screen.findByLabelText('Scan'));
+  await waitFor(() => expect(scan).toHaveBeenCalled());
+  await fireEvent.press(screen.getByLabelText('Galleries'));
+  await screen.findByLabelText('Back to the camera');
+  await act(async () => answer({ status: 'no_match' }));
+  expect(screen.queryByText('No match')).toBeNull();
+  await fireEvent.press(screen.getByLabelText('Back to the camera'));
+  expect(await screen.findByText('No match')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Scan another'));
+  expect(await screen.findByLabelText('Scan')).toBeTruthy(); // shown once, not again
+});
+
 describe('Sticky Lens (#376)', () => {
   const sample = DEV_SAMPLES.find((one) => one.name === 'Match')!.result as Extract<ScanResult, { status: 'match' }>;
   const shown: ScanResult = { ...sample, artwork: { ...sample.artwork, id: 'aic:1', title: 'The labelled artwork' } };
