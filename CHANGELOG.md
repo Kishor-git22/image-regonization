@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.72.0](https://github.com/Kishor-git22/image-regonization/compare/v1.71.0...v1.72.0) (2026-12-29)
+
+
+### Features
+
+* **ai:** pack the artworks' vectors into one small file for the phone ([#512](https://github.com/Kishor-git22/image-regonization/issues/512)) ([8d117ae](https://github.com/Kishor-git22/image-regonization/commit/8d117ae43243cb1460bbf94cc8792c5992662326))
+* **ai:** pack the artworks' vectors into one small file for the phone ([#512](https://github.com/Kishor-git22/image-regonization/issues/512)) ([f7f08c3](https://github.com/Kishor-git22/image-regonization/commit/f7f08c3f5878ca5536d44ce27f2697f52172d15e))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([37b4293](https://github.com/Kishor-git22/image-regonization/commit/37b429328c520037bcbd7aba467450a10aa39094))
+
 ## [1.71.0](https://github.com/Kishor-git22/image-regonization/compare/v1.70.0...v1.71.0) (2026-12-29)
 
 
