@@ -19,7 +19,7 @@
 <text x="459.4" y="236" text-anchor="middle" fill="#555">14 Dec</text>
 <text x="541.7" y="236" text-anchor="middle" fill="#555">21 Dec</text>
 <text x="624.0" y="236" text-anchor="end" fill="#555">28 Dec</text>
-<path d="M48.0,147.7 L130.3,192.3 L212.6,179.6 L294.9,187.0 L377.1,157.3 L459.4,154.1 L541.7,178.5 L624.0,195.5" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+<path d="M48.0,147.7 L130.3,192.3 L212.6,179.6 L294.9,187.0 L377.1,157.3 L459.4,154.1 L541.7,178.5 L624.0,192.3" fill="none" stroke="#2f6fdf" stroke-width="2"/>
 <circle cx="48.0" cy="147.7" r="3" fill="#2f6fdf"/>
 <circle cx="130.3" cy="192.3" r="3" fill="#2f6fdf"/>
 <circle cx="212.6" cy="179.6" r="3" fill="#2f6fdf"/>
@@ -27,10 +27,10 @@
 <circle cx="377.1" cy="157.3" r="3" fill="#2f6fdf"/>
 <circle cx="459.4" cy="154.1" r="3" fill="#2f6fdf"/>
 <circle cx="541.7" cy="178.5" r="3" fill="#2f6fdf"/>
-<circle cx="624.0" cy="195.5" r="3" fill="#2f6fdf"/>
+<circle cx="624.0" cy="192.3" r="3" fill="#2f6fdf"/>
 <rect x="48" y="246" width="10" height="10" fill="#2f6fdf"/>
 <text x="62" y="255" fill="#333">PRs merged</text>
-<path d="M48.0,130.7 L130.3,183.8 L212.6,155.1 L294.9,162.6 L377.1,92.4 L459.4,50.9 L541.7,127.5 L624.0,173.2" fill="none" stroke="#c2410c" stroke-width="2"/>
+<path d="M48.0,130.7 L130.3,183.8 L212.6,155.1 L294.9,162.6 L377.1,92.4 L459.4,50.9 L541.7,127.5 L624.0,167.9" fill="none" stroke="#c2410c" stroke-width="2"/>
 <circle cx="48.0" cy="130.7" r="3" fill="#c2410c"/>
 <circle cx="130.3" cy="183.8" r="3" fill="#c2410c"/>
 <circle cx="212.6" cy="155.1" r="3" fill="#c2410c"/>
@@ -38,10 +38,10 @@
 <circle cx="377.1" cy="92.4" r="3" fill="#c2410c"/>
 <circle cx="459.4" cy="50.9" r="3" fill="#c2410c"/>
 <circle cx="541.7" cy="127.5" r="3" fill="#c2410c"/>
-<circle cx="624.0" cy="173.2" r="3" fill="#c2410c"/>
+<circle cx="624.0" cy="167.9" r="3" fill="#c2410c"/>
 <rect x="148" y="246" width="10" height="10" fill="#c2410c"/>
 <text x="162" y="255" fill="#333">CI runs passed</text>
-<path d="M48.0,188.1 L130.3,210.4 L212.6,207.2 L294.9,206.2 L377.1,195.5 L459.4,204.0 L541.7,206.2 L624.0,210.4" fill="none" stroke="#15803d" stroke-width="2"/>
+<path d="M48.0,188.1 L130.3,210.4 L212.6,207.2 L294.9,206.2 L377.1,195.5 L459.4,204.0 L541.7,206.2 L624.0,209.4" fill="none" stroke="#15803d" stroke-width="2"/>
 <circle cx="48.0" cy="188.1" r="3" fill="#15803d"/>
 <circle cx="130.3" cy="210.4" r="3" fill="#15803d"/>
 <circle cx="212.6" cy="207.2" r="3" fill="#15803d"/>
@@ -49,7 +49,7 @@
 <circle cx="377.1" cy="195.5" r="3" fill="#15803d"/>
 <circle cx="459.4" cy="204.0" r="3" fill="#15803d"/>
 <circle cx="541.7" cy="206.2" r="3" fill="#15803d"/>
-<circle cx="624.0" cy="210.4" r="3" fill="#15803d"/>
+<circle cx="624.0" cy="209.4" r="3" fill="#15803d"/>
 <rect x="276" y="246" width="10" height="10" fill="#15803d"/>
 <text x="290" y="255" fill="#333">Issues closed</text>
 </svg>
