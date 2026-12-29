@@ -208,7 +208,7 @@ function showAndroid(info) {
   // Shown only after `make android-scan` saved a clean result: before that there may be no report to open.
   const { scanners, flagged } = info.scan ?? {};
   if (!Number.isInteger(scanners) || scanners < 1 || flagged !== 0) return;
-  $('android-scan').textContent = `Virus scan: ${scanners} of ${scanners} clean`;
+  $('android-scan-text').textContent = `VirusTotal: ${scanners} of ${scanners} clean`;
   $('android-scan').hidden = false;
 }
 

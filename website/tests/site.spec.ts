@@ -440,7 +440,7 @@ test('Android downloads the signed APK from this site, matching the published ch
   );
   const scan = page.locator('#android-scan');
   expect(android.scan, 'scan the APK before publishing it: make android-scan').toMatchObject({ flagged: 0 });
-  await expect(scan).toHaveText(`Virus scan: ${android.scan.scanners} of ${android.scan.scanners} clean`);
+  await expect(scan).toHaveText(`VirusTotal: ${android.scan.scanners} of ${android.scan.scanners} clean`);
   await expect(scan).toHaveAttribute('href', `https://www.virustotal.com/gui/file/${android.sha256}`);
   await expect(scan).toHaveAttribute('rel', 'noopener noreferrer');
   for (const [width, height] of [[360, 640], [390, 844], [1366, 768]]) {
@@ -456,6 +456,39 @@ test('Android downloads the signed APK from this site, matching the published ch
   expect(body.length).toBe(android.size);
   expect(createHash('sha256').update(body).digest('hex')).toBe(android.sha256);
   expect(body.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04])); // a zip, as every APK is
+});
+
+test('the virus scan badge stays clear of the title, the text below it and the card edge, in a wide font too', async ({ page }) => {
+  await openSite(page, '#download');
+  const badge = page.locator('#android-scan');
+  await expect(badge).toBeVisible();
+  for (const font of ['', "Verdana, 'DejaVu Sans'"]) {
+    await page.evaluate((family) => (document.documentElement.style.fontFamily = family), font);
+    for (const [width, height] of [[320, 740], [360, 640], [390, 844], [568, 320], [600, 900], [601, 900], [667, 375], [690, 829], [744, 1133], [1366, 768]]) {
+      await page.setViewportSize({ width, height });
+      const at = `${width} by ${height} ${font || 'own font'}`;
+      const gaps = await badge.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const card = element.closest('.download')!;
+        const title = card.querySelector('h2')!.getBoundingClientRect();
+        const next = [...card.children].slice(1).map((child) => child.getBoundingClientRect()).find((rect) => rect.height > 0)!;
+        return {
+          title: Math.max(box.left - title.right, box.top - title.bottom), // beside it, or below where both don't fit
+          below: next.top - box.bottom,
+          edge: card.getBoundingClientRect().right - box.right,
+          offCentre: box.top >= title.bottom ? 0 : Math.abs((box.top + box.bottom) / 2 - (title.top + title.bottom) / 2),
+          beside: box.top < title.bottom,
+          height: box.height,
+        };
+      });
+      expect(gaps.title, `${at}: beside the title`).toBeGreaterThanOrEqual(7);
+      expect(gaps.below, `${at}: above the next line`).toBeGreaterThanOrEqual(3);
+      expect(gaps.edge, `${at}: inside the card`).toBeGreaterThanOrEqual(8);
+      expect(gaps.offCentre, `${at}: centred on the title`).toBeLessThanOrEqual(1);
+      if (!font && ![600, 601].includes(width)) expect(gaps.beside, `${at}: on the title's line`).toBe(true);
+      expect(gaps.height, `${at}: tall enough to tap`).toBeGreaterThanOrEqual(24);
+    }
+  }
 });
 
 const GOOD_ANDROID = { version: '1.0.0', size: 59_880_280, sha256: 'a'.repeat(64), date: '2026-12-08' };
@@ -488,7 +521,7 @@ test('the Android card links to the virus scan report after a clean scan', async
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...GOOD_ANDROID, scan }) }),
   );
   await openSite(page, '#download');
-  await expect(page.getByRole('link', { name: 'Virus scan: 70 of 70 clean' })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: 'VirusTotal: 70 of 70 clean' })).toHaveAttribute(
     'href',
     `https://www.virustotal.com/gui/file/${GOOD_ANDROID.sha256}`,
   );
