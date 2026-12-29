@@ -770,7 +770,10 @@ test('the dashboard tiles leave no gap at the end of a row on a tablet', async (
   const [row, last] = [page.locator('#tiles'), page.locator('#tiles > *').last()];
   await expect(last).toBeVisible();
   const right = async (part: typeof row) => { const box = (await part.boundingBox())!; return box.x + box.width; };
-  expect(Math.abs((await right(row)) - (await right(last)))).toBeLessThan(1);
+  // The tiles are drawn again as more data arrives, so a tile can be gone for a moment: try again.
+  await expect(async () => {
+    expect(Math.abs((await right(row)) - (await right(last)))).toBeLessThan(1);
+  }).toPass({ timeout: 5_000 });
 });
 
 for (const [width, height] of [[1024, 600], [1440, 900], [844, 390], [667, 375]]) {
