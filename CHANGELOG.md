@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.66.1](https://github.com/Kishor-git22/image-regonization/compare/v1.66.0...v1.66.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **app:** update node-forge to clear the security advisories ([60a1ab1](https://github.com/Kishor-git22/image-regonization/commit/60a1ab195ed46c7e704ad7626bb3ad25e8a4aafa))
+* **app:** update node-forge to clear the security advisories ([#484](https://github.com/Kishor-git22/image-regonization/issues/484)) ([7a4792c](https://github.com/Kishor-git22/image-regonization/commit/7a4792c64b064aa8195cb27764863f2a63c25e8d))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([e3d4605](https://github.com/Kishor-git22/image-regonization/commit/e3d460538a2acf9f801705aa2cd0036cfdd027e2))
+* run checks and Claude's review on every PR ([57b4d4e](https://github.com/Kishor-git22/image-regonization/commit/57b4d4e6dc5d945107996a1d0163fe0e38eac249))
+
 ## [1.66.0](https://github.com/Kishor-git22/image-regonization/compare/v1.65.0...v1.66.0) (2026-12-29)
 
 
