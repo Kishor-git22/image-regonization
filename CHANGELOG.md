@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.69.0](https://github.com/Kishor-git22/image-regonization/compare/v1.68.0...v1.69.0) (2026-12-29)
+
+
+### Features
+
+* **website:** scan the Android APK with VirusTotal and show the result ([#500](https://github.com/Kishor-git22/image-regonization/issues/500)) ([78245b7](https://github.com/Kishor-git22/image-regonization/commit/78245b778d49c13982ea7133ecbb387409ebbfb9))
+
+
+### Performance
+
+* **app:** make the Android download 26 MB and link its virus scan ([#500](https://github.com/Kishor-git22/image-regonization/issues/500)) ([797f144](https://github.com/Kishor-git22/image-regonization/commit/797f144ea9e5aacd2a3646d891c9a60135a62c88))
+* **app:** make the Android download 26 MB and link its virus scan ([#500](https://github.com/Kishor-git22/image-regonization/issues/500)) ([b84e87e](https://github.com/Kishor-git22/image-regonization/commit/b84e87e4f15f96aa6bc8adf75824be1c7907f7cc))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([07629f1](https://github.com/Kishor-git22/image-regonization/commit/07629f13e0ef05fee1f802c67366407a5c2f4ede))
+
 ## [1.68.0](https://github.com/Kishor-git22/image-regonization/compare/v1.67.0...v1.68.0) (2026-12-29)
 
 
