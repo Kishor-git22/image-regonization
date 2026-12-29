@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.71.0](https://github.com/Kishor-git22/image-regonization/compare/v1.70.0...v1.71.0) (2026-12-29)
+
+
+### Features
+
+* **ai:** export ArtLens-1 to Core ML for iPhone, with an accuracy check ([#508](https://github.com/Kishor-git22/image-regonization/issues/508)) ([8d808b0](https://github.com/Kishor-git22/image-regonization/commit/8d808b07d37a6c8a0722094f56ae68ea36c967c2))
+* **ai:** export ArtLens-1 to Core ML for iPhone, with an accuracy check ([#508](https://github.com/Kishor-git22/image-regonization/issues/508)) ([a022039](https://github.com/Kishor-git22/image-regonization/commit/a022039bc469431d52a99be6e951a669ad389283))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([c970852](https://github.com/Kishor-git22/image-regonization/commit/c970852a03e133fb34bd95d4b42eaad9fe750a1e))
+
 ## [1.70.0](https://github.com/Kishor-git22/image-regonization/compare/v1.69.0...v1.70.0) (2026-12-29)
 
 
