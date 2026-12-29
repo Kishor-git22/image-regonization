@@ -50,6 +50,23 @@ def test_only_claudes_threads_are_listed_and_only_open_ones(github, capsys):
     assert listed[0]["finding"] == "🎯 Issue fit: missing X"
 
 
+def test_accepted_lists_only_claudes_findings_that_a_person_closed(github, monkeypatch, capsys):
+    def closed(tid, author, by):
+        return node(tid, author, resolved=True) | {"resolvedBy": by and {"login": by}}
+
+    nodes = [
+        node(MINE_OPEN, "claude"),
+        closed("PRRT_byOwner", "claude", "Kishor-git22"),
+        closed("PRRT_byClaude", "claude", "claude"),
+        closed("PRRT_byUnknown", "claude", None),
+        closed("PRRT_notClaudes", "Kishor-git22", "Kishor-git22"),
+    ]
+    monkeypatch.setattr(ct, "all_threads", lambda *_: nodes)
+    assert ct.main(["accepted"]) == 0
+    assert [t["id"] for t in json.loads(capsys.readouterr().out)] == ["PRRT_byOwner"]
+    assert github == []  # reads only
+
+
 def test_resolve_replies_with_the_commit_then_resolves(github):
     assert ct.main(["resolve", MINE_OPEN]) == 0
     mutations = [(q, v) for q, v in github if "mutation" in q]
@@ -76,7 +93,10 @@ def test_other_peoples_closed_or_foreign_threads_are_refused(github, command, th
     assert not [q for q, _ in github if "mutation" in q]
 
 
-@pytest.mark.parametrize("args", [[], ["list", "extra"], ["resolve"], ["still-open", MINE_OPEN], ["delete", MINE_OPEN]])
+@pytest.mark.parametrize(
+    "args",
+    [[], ["list", "extra"], ["accepted", "extra"], ["resolve"], ["still-open", MINE_OPEN], ["delete", MINE_OPEN]],
+)
 def test_anything_else_is_refused(github, args):
     with pytest.raises(SystemExit, match="usage"):
         ct.main(args)

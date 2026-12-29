@@ -301,7 +301,7 @@ def test_claude_no_longer_reviews_code():
             assert "anthropics/" not in path.read_text(), path.name
 
 
-def test_the_claude_product_review_runs_on_each_push_for_same_repo_human_prs_only():
+def test_the_claude_product_review_runs_on_each_push_of_every_same_repo_pr():
     workflow = load(PRODUCT)
     triggers = workflow[True]  # PyYAML reads the "on" key as True
     assert set(triggers) == {"pull_request"}  # no issue_comment / pull_request_target
@@ -317,11 +317,10 @@ def test_the_claude_product_review_runs_on_each_push_for_same_repo_human_prs_onl
     for guard in (
         "!github.event.pull_request.draft",
         "github.event.pull_request.head.repo.full_name == github.repository",
-        "github.event.pull_request.user.type != 'Bot'",
-        "github.actor != 'dependabot[bot]'",
         "github.event.label.name == 'claude-review'",
     ):
         assert guard in job["if"], guard
+    assert "Bot" not in job["if"] and "actor" not in job["if"]  # bot pull requests are reviewed too
     assert job["permissions"] == {"contents": "read", "pull-requests": "write", "issues": "read", "id-token": "write"}
 
 
@@ -358,6 +357,73 @@ def test_the_claude_product_review_is_pinned_and_limited_to_read_and_review_comm
         "PR": "${{ github.event.pull_request.number }}",
         "SHA": "${{ github.event.pull_request.head.sha }}",
     }  # no token here: gh in the action already posts as claude[bot]
+
+
+def claude_step():
+    steps = load(PRODUCT)["jobs"]["review"]["steps"]
+    return next(step for step in steps if str(step.get("uses", "")).startswith("anthropics/"))
+
+
+def test_only_the_projects_own_bots_can_start_a_claude_review():
+    bots = claude_step()["with"]["allowed_bots"]
+    assert set(bots.split(",")) == {"dependabot", "artlens-bot", "github-actions"}  # never '*' on a public repo
+    assert "allowed_non_write_users" not in claude_step()["with"]
+
+
+def test_claude_knows_a_bot_pr_from_the_event_and_what_each_bot_may_change():
+    prompt = claude_step()["with"]["prompt"]
+    assert "PR AUTHOR: ${{ github.event.pull_request.user.login }}" in prompt
+    for bot in ("dependabot[bot]", "artlens-bot[bot]", "github-actions[bot]"):
+        assert bot in prompt, bot
+    assert "never from the pull request's text" in prompt
+    assert "claude_threads.py accepted` shows findings a person closed" in prompt  # a major version, once accepted
+    assert "If the PR links no issue and is not a bot pull request" in prompt
+    # The files named for the KPI pull request are the ones its workflow really commits.
+    run = next(s for s in kpi_commit_steps() if s.get("name") == "Propose the report if anything changed")["run"]
+    for path in re.search(r"^git add (.+)$", run, re.M)[1].split():
+        assert path in prompt, path
+
+
+OPENS_A_PR = ("gh pr create", "googleapis/release-please-action", "peter-evans/create-pull-request")
+
+
+def test_every_workflow_that_opens_a_pull_request_uses_the_app_token():
+    # A pull request made with the default token leaves its checks waiting for approval.
+    found = set()
+    for path in WORKFLOWS:
+        for name, job in load(path)["jobs"].items():
+            for step in job.get("steps", []):
+                if not any(opener in f"{step.get('uses', '')} {step.get('run', '')}" for opener in OPENS_A_PR):
+                    continue
+                found.add((path.name, name))
+                source = (step.get("env") or {}).get("GH_TOKEN") or (step.get("with") or {}).get("token")
+                assert source == "${{ steps.app.outputs.token }}", f"{path.name}: {name}"
+    assert found == {("kpi.yml", "commit"), ("release.yml", "release-please")}
+
+
+def test_the_release_app_token_is_narrow_and_replaces_the_default_one():
+    job = load(ROOT / ".github" / "workflows" / "release.yml")["jobs"]["release-please"]
+    assert job["permissions"] == {}
+    app = next(step for step in job["steps"] if step.get("id") == "app")
+    assert re.fullmatch(r"actions/create-github-app-token@[0-9a-f]{40}", app["uses"])
+    assert app["with"]["repositories"] == "${{ github.event.repository.name }}"
+    perms = {k: v for k, v in app["with"].items() if k.startswith("permission-")}
+    assert perms == {"permission-contents": "write", "permission-pull-requests": "write"}
+
+
+def test_a_persons_pull_request_is_assigned_to_them_and_a_bots_is_not():
+    workflow = load(ROOT / ".github" / "workflows" / "assign-author.yml")
+    assert set(triggers(workflow)) == {"pull_request"}
+    assert "opened" in triggers(workflow)["pull_request"]["types"]
+    assert workflow["permissions"] == {}
+    job = workflow["jobs"]["assign"]
+    assert "github.event.pull_request.user.type == 'User'" in job["if"]
+    assert "github.event.pull_request.head.repo.full_name == github.repository" in job["if"]
+    assert job["permissions"] == {"pull-requests": "write"}
+    (step,) = job["steps"]  # no checkout: no code from the pull request runs
+    assert step["env"]["AUTHOR"] == "${{ github.event.pull_request.user.login }}"
+    assert "${{" not in step["run"]
+    assert '"repos/$REPO/issues/$PR/assignees" -f "assignees[]=$AUTHOR"' in step["run"]
 
 
 def test_a_skipped_label_run_cannot_cancel_a_claude_review_in_progress():

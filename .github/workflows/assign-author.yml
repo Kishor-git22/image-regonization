@@ -1,0 +1,28 @@
+name: Assign the author
+
+# A pull request a person opens is assigned to them. Bot pull requests (Dependabot, the KPI report,
+# release-please) are left alone. It checks out no code and reads nothing but the author's login.
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  assign:
+    name: Assign the author
+    # Forks are left out: their token is read-only.
+    if: ${{ github.event.pull_request.user.type == 'User' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      pull-requests: write
+    steps:
+      # Values reach the shell as environment variables, never pasted into it.
+      - name: Assign the author
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: gh api --silent -X POST "repos/$REPO/issues/$PR/assignees" -f "assignees[]=$AUTHOR"
