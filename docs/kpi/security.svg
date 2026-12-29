@@ -28,8 +28,8 @@
 <circle cx="624.0" cy="50.9" r="3" fill="#15803d"/>
 <rect x="213" y="246" width="10" height="10" fill="#15803d"/>
 <text x="227" y="255" fill="#333">Semgrep</text>
-<path d="M48.0,216.5 L624.0,220.0" fill="none" stroke="#7c3aed" stroke-width="2"/>
-<circle cx="48.0" cy="216.5" r="3" fill="#7c3aed"/>
+<path d="M48.0,213.0 L624.0,220.0" fill="none" stroke="#7c3aed" stroke-width="2"/>
+<circle cx="48.0" cy="213.0" r="3" fill="#7c3aed"/>
 <circle cx="624.0" cy="220.0" r="3" fill="#7c3aed"/>
 <rect x="292" y="246" width="10" height="10" fill="#7c3aed"/>
 <text x="306" y="255" fill="#333">Gitleaks</text>
