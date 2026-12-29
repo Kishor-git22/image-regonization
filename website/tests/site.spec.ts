@@ -438,7 +438,9 @@ test('Android downloads the signed APK from this site, matching the published ch
   await expect(page.locator('#android-details')).toHaveText(
     `Version ${android.version} · ${Math.max(1, Math.round(android.size / 1_000_000))} MB · Android 7 or newer`,
   );
-  const scan = page.getByRole('link', { name: 'Virus scan report' });
+  const scan = page.locator('#android-scan');
+  expect(android.scan, 'scan the APK before publishing it: make android-scan').toMatchObject({ flagged: 0 });
+  await expect(scan).toHaveText(`Virus scan: ${android.scan.scanners} of ${android.scan.scanners} clean`);
   await expect(scan).toHaveAttribute('href', `https://www.virustotal.com/gui/file/${android.sha256}`);
   await expect(scan).toHaveAttribute('rel', 'noopener noreferrer');
   for (const [width, height] of [[360, 640], [390, 844], [1366, 768]]) {
@@ -476,6 +478,35 @@ for (const [name, reply] of BAD_ANDROID) {
     await openSite(page, '#download');
     await expect(page.getByRole('link', { name: 'Download for Android' })).toBeVisible();
     await expect(page.locator('#android-details')).toHaveText('');
+    await expect(page.locator('#android-scan')).toBeHidden();
+  });
+}
+
+test('the Android card links to the virus scan report after a clean scan', async ({ page }) => {
+  const scan = { scanners: 70, flagged: 0, date: '2026-12-29' };
+  await page.route('**/data/android.json', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...GOOD_ANDROID, scan }) }),
+  );
+  await openSite(page, '#download');
+  await expect(page.getByRole('link', { name: 'Virus scan: 70 of 70 clean' })).toHaveAttribute(
+    'href',
+    `https://www.virustotal.com/gui/file/${GOOD_ANDROID.sha256}`,
+  );
+});
+
+for (const [name, scan] of [
+  ['the file was not scanned', undefined],
+  ['a scanner flagged the file', { scanners: 70, flagged: 1 }],
+  ['no scanner answered', { scanners: 0, flagged: 0 }],
+  ['the count is text', { scanners: '<b>70</b>', flagged: 0 }],
+  ['the scan is null', null],
+] as const) {
+  test(`the virus scan link is left out when ${name}`, async ({ page }) => {
+    await page.route('**/data/android.json', (route) =>
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...GOOD_ANDROID, scan }) }),
+    );
+    await openSite(page, '#download');
+    await expect(page.locator('#android-details')).toContainText('Version 1.0.0');
     await expect(page.locator('#android-scan')).toBeHidden();
   });
 }
