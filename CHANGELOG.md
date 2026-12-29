@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.66.0](https://github.com/Kishor-git22/image-regonization/compare/v1.65.0...v1.66.0) (2026-12-29)
+
+
+### Features
+
+* **app:** open the detail page after a match ([aceaa97](https://github.com/Kishor-git22/image-regonization/commit/aceaa97cbdea13527753a3e4bb0a37b6c94f2c44))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([678f364](https://github.com/Kishor-git22/image-regonization/commit/678f3647cd99d34a295231effd15b4ee08ce7c29))
+
 ## [1.65.0](https://github.com/Kishor-git22/image-regonization/compare/v1.64.0...v1.65.0) (2026-12-28)
 
 
