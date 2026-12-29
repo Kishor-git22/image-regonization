@@ -9,14 +9,23 @@
     "dark": "#8a4b16"
   },
   "navigation": {
-    "groups": [
+    "pages": [
+      "untitled-page",
       {
         "group": "Get started",
-        "pages": ["index", "authorization"]
+        "pages": [
+          "index",
+          "authorization"
+        ]
       },
       {
         "group": "Guides",
-        "pages": ["scanning", "galleries", "team", "errors-and-limits"]
+        "pages": [
+          "scanning",
+          "galleries",
+          "team",
+          "errors-and-limits"
+        ]
       },
       {
         "group": "API reference",
