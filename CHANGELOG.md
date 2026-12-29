@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.70.0](https://github.com/Kishor-git22/image-regonization/compare/v1.69.0...v1.70.0) (2026-12-29)
+
+
+### Features
+
+* **website:** highlight the virus scan result on the Downloads page ([#504](https://github.com/Kishor-git22/image-regonization/issues/504)) ([6632c51](https://github.com/Kishor-git22/image-regonization/commit/6632c51699fcf8a20916f2d2da0fbc43522fb602))
+* **website:** highlight the virus scan result on the Downloads page ([#504](https://github.com/Kishor-git22/image-regonization/issues/504)) ([869f2c2](https://github.com/Kishor-git22/image-regonization/commit/869f2c2e31e2b78dad89566238d64b7d3585846a))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([37dab1d](https://github.com/Kishor-git22/image-regonization/commit/37dab1de7527213ebd646b5898bbe43cc6e1c43f))
+
 ## [1.69.0](https://github.com/Kishor-git22/image-regonization/compare/v1.68.0...v1.69.0) (2026-12-29)
 
 
