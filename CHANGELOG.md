@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.67.0](https://github.com/Kishor-git22/image-regonization/compare/v1.66.1...v1.67.0) (2026-12-29)
+
+
+### Features
+
+* **android:** put app version 1.1.0 on the Downloads page ([d7ed2fa](https://github.com/Kishor-git22/image-regonization/commit/d7ed2faf5295bd9d958962eb11f4267d84070d71))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([dd3fe0d](https://github.com/Kishor-git22/image-regonization/commit/dd3fe0d15199fcc1f8a09a9aaf77c4bd70da7b61))
+
 ## [1.66.1](https://github.com/Kishor-git22/image-regonization/compare/v1.66.0...v1.66.1) (2026-12-29)
 
 
