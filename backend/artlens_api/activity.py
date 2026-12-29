@@ -2,7 +2,8 @@
 
     2026-11-12 16:40:02 device=new install=3f2a9c1e model="iPhone 13" app=1.0.0 ip=192.168.68.105
     2026-11-12 16:40:03 event=scan result=match artwork=met:436535 status=200 ms=342 stages=decode:9,...
-        parts=body:120,unpack:3,key:4,wait:1,read:15,match:190,catalog:8,reply:4 route=... install=...   (one line)
+        parts=body:120,unpack:3,key:4,wait:1,read:15,match:190,catalog:8,reply:4
+        photo=w:1024,h:768,kb:143,sharp:212,light:187,points:812,closest:96 route=... install=...   (one line)
     2026-11-12 16:40:09 event=error reason="wrong API key" status=401 ms=2 install=3f2a9c1e ...
 
 `stages` is where the matching went. `parts` is where the whole request went (#349): each part runs
@@ -16,7 +17,9 @@ from the end of the one before, so together they make up `ms`.
     catalog  the artwork's record from the database, and building the answer
     reply    turning the answer into JSON, up to this line; sending it is not counted
 
-Never logged: the photo, the API key, or the phone's own name (personal data). Values sent by
+`photo` is what the photo was like, in numbers only (#493): see artlens_ai.photo for each one.
+
+Never logged: the photo itself, the API key, or the phone's own name (personal data). Values sent by
 the phone are cut to a short allow-listed form, so a header cannot forge or split log lines.
 """
 
@@ -26,7 +29,7 @@ import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from artlens_ai import timing
+from artlens_ai import photo, timing
 from fastapi import Request
 
 logger = logging.getLogger("artlens.activity")
@@ -112,14 +115,16 @@ def record(request: Request, status: int, started: float) -> None:
         result, artwork, route = scan
         stages = timing.as_field(getattr(request.state, "stages", {}) or {}) or "-"
         parts = timing.as_field(getattr(request.state, "parts", {}) or {}) or "-"
+        facts = photo.as_field(getattr(request.state, "photo", {}) or {}) or "-"
         logger.info(
-            "event=scan result=%s artwork=%s status=%s ms=%s stages=%s parts=%s %s %s",
+            "event=scan result=%s artwork=%s status=%s ms=%s stages=%s parts=%s photo=%s %s %s",
             result,
             artwork or "-",
             status,
             elapsed,
             stages,
             parts,
+            facts,
             _field("route", route or "-"),
             tail,
         )
