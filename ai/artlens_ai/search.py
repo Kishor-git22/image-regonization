@@ -30,7 +30,7 @@ import numpy as np
 import redis
 from qdrant_client import QdrantClient
 
-from artlens_ai import crops, embedding, index, timing, vocabulary
+from artlens_ai import crops, embedding, index, photo, timing, vocabulary
 from artlens_ai.fingerprint import (
     LOWRES_KEYPOINTS,
     LOWRES_SIDE,
@@ -205,6 +205,7 @@ def _verified(
             continue
         with timing.stage("verify"):
             outcome = verify(print_.keypoints, print_.descriptors, stored.points, stored.descriptors, print_.size)
+        photo.note_closest(outcome.inliers)
         checked.append(
             Candidate(
                 artwork_id=artwork_id,
@@ -419,6 +420,7 @@ def search(
     """
     with timing.stage("decode"):
         image = decode(image_bytes)
+    _measure(image_bytes, image)
     # ArtLens-1 first: a sure answer needs no fingerprint, words or SIFT (#269). (Embedding in a
     # thread alongside the fingerprint was slower: the two compete for the same cores, #238.)
     vector = _embedded(image, settings, client)
@@ -429,6 +431,7 @@ def search(
             return fast
     with timing.stage("fingerprint"):
         print_ = fingerprint(image, QUERY_KEYPOINTS)
+    photo.note(points=len(print_.keypoints), closest=0)
     exact = _exact_match(settings, cache, print_, VERIFY_TOP)
     if exact is not None:
         return exact
@@ -457,6 +460,22 @@ def search(
     if first.status == second.status == "no_match" and _stronger(second.nearest, first.nearest):
         return replace(first, nearest=second.nearest, route=f"{first.route}, nearest from {second.route}+{retry}")
     return first
+
+
+def _measure(image_bytes: bytes, image: np.ndarray) -> None:
+    """Note what the photo is like (#493). Costs nothing when nobody is collecting."""
+    if not photo.collecting():
+        return
+    with timing.stage("measure"):
+        height, width = image.shape[:2]
+        work = normalise(image)
+        photo.note(
+            w=width,
+            h=height,
+            kb=len(image_bytes) / 1024,
+            sharp=photo.sharpness(work),
+            light=light_range(work),
+        )
 
 
 def _stronger(candidate: Candidate | None, than: Candidate | None) -> bool:
@@ -489,6 +508,7 @@ def _lowres(image: np.ndarray, settings: Settings, client: QdrantClient) -> Resu
         if stored is None or len(ratio_test_pairs(sample, stored.descriptors)[0]) < PREFILTER_MATCHES:
             continue
         outcome = verify(points, descriptors, stored.points, stored.descriptors, (small.shape[1], small.shape[0]))
+        photo.note_closest(outcome.inliers)
         if outcome.inliers < MATCH_INLIERS or coverage(outcome.region, stored.size) < LOWRES_MIN_COVERAGE:
             continue
         if best is None or outcome.inliers > best.candidates[0].inliers:

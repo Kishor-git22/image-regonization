@@ -703,6 +703,44 @@ def test_every_stage_a_scan_records_is_in_the_eval_table(with_words):
     assert set(stages) <= set(STAGES)
 
 
+def test_a_scan_notes_what_the_photo_was_like_and_finds_the_same(with_words):
+    image = artwork(1, (600, 500))  # height, width
+    register(with_words, "met:1", image)
+    data, hits = jpeg(image), [("met:1", 0.8)]
+    plain = run_search(data, None, FakeQdrant([], word_hits=hits), FakeValkey())
+    with search.photo.collect() as facts:
+        noted = run_search(data, None, FakeQdrant([], word_hits=hits), FakeValkey())
+    assert noted == plain
+    assert list(facts) == ["w", "h", "kb", "sharp", "light", "points", "closest"]
+    assert (facts["w"], facts["h"], facts["kb"]) == (500, 600, round(len(data) / 1024))
+    assert facts["closest"] >= search.MATCH_INLIERS
+    assert facts["points"] >= facts["closest"]
+
+
+def test_a_dim_blurred_photo_is_told_apart_from_a_good_one(with_words, monkeypatch):
+    monkeypatch.setattr(search, "_lowres", lambda image, settings, client: None)
+    seen = []
+    for image in (artwork(1, (600, 500)), dim_and_blurred(artwork(1, (600, 500)))):
+        with search.photo.collect() as facts:
+            run_search(jpeg(image), None, FakeQdrant([]), FakeValkey())
+        seen.append(facts)
+    good, poor = seen
+    assert poor["light"] < good["light"]
+    assert poor["sharp"] < good["sharp"]
+    assert poor["points"] < good["points"]
+
+
+def test_a_photo_no_artwork_comes_near_has_a_closest_of_zero(with_words):
+    with search.photo.collect() as facts:
+        result = run_search(jpeg(artwork(1, (600, 500))), None, FakeQdrant([]), FakeValkey())
+    assert (result.status, facts["closest"]) == ("no_match", 0)
+
+
+def test_the_photo_is_not_measured_when_nobody_collects(with_words, monkeypatch):
+    monkeypatch.setattr(search.photo, "sharpness", lambda image: pytest.fail("measured"))
+    run_search(jpeg(artwork(1, (600, 500))), None, FakeQdrant([]), FakeValkey())
+
+
 # Stopping at a sure match (#219): the rest of the shortlist is not proven wrong one by one.
 
 
