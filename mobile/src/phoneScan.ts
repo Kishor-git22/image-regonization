@@ -18,7 +18,11 @@ import type { Photo } from './photo';
  *                     `artwork`, `artist` and `duplicates` of a /v1/scan match
  */
 
-/** A match is sure only when it is this close and this far ahead: the server's own rule (search.py). */
+/**
+ * A match is sure only when it is this close and this far ahead: the server's own rule (search.py).
+ * The phone knows only the museums' artworks, though, not the galleries' uploads: an upload that looks
+ * like a museum's artwork would be taken for it. Measure that before switching this on for everyone.
+ */
 export const SURE_SIMILARITY = 0.8;
 export const SURE_LEAD = 0.15;
 /**
@@ -73,7 +77,8 @@ async function open(): Promise<void> {
 
 /**
  * Get the phone ready to recognise artworks. Called once the app opens, so a scan never waits for it:
- * until it has finished, scans go to the server. Never fails; a failed try is tried again next time.
+ * until it has finished, scans go to the server. Never fails: after a failure they all go there, and
+ * the next start of the app tries again.
  */
 export function preparePhoneScan(): Promise<void> {
   opening ??= open()

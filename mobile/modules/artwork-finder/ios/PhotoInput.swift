@@ -26,6 +26,9 @@ enum PhotoInput {
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
       let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
     else { throw FinderError.photo("not a readable picture") }
+    // The app's prepared photos are always upright. One stored turned would be read sideways here.
+    let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+    guard (about?[kCGImagePropertyOrientation] as? Int ?? 1) == 1 else { throw FinderError.photo("not upright") }
     let width = image.width, height = image.height
     // The picture's own colours, not converted: the server ignores colour profiles too.
     let own = image.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }

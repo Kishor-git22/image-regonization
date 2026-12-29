@@ -11,26 +11,34 @@ final class Recogniser {
     let file = folder.appendingPathComponent("catalogue.bin")
     guard let data = try? Data(contentsOf: file) else { throw FinderError.catalogue("missing") }
     catalogue = try Catalogue(data)
-    let settings = MLModelConfiguration()
-    // The processor alone was the fastest and quickest to start: 8 ms a photo on an iPhone 14 Pro Max (#271).
-    settings.computeUnits = .cpuOnly
-    model = try MLModel(contentsOf: try await Self.compiled(in: folder), configuration: settings)
-    let about = model.modelDescription.metadata[.creatorDefinedKey] as? [String: String]
-    guard about?["onnx_sha256"] == catalogue.modelSHA256 else {
-      throw FinderError.model("it is not the one the artwork file was made with")
-    }
-  }
-
-  /// iOS runs a compiled copy of the model, made once and kept beside it.
-  private static func compiled(in folder: URL) async throws -> URL {
+    // iOS runs a compiled copy of the model, made once and kept beside it. A copy that no longer loads,
+    // or whose training run is not the artwork file's, is made again. A new export of the same run looks
+    // the same from here, so whoever puts one in the folder also deletes this copy.
     let kept = folder.appendingPathComponent("model.mlmodelc")
+    if let ready = Self.load(kept, madeWith: catalogue.modelSHA256) {
+      model = ready
+      return
+    }
     let files = FileManager.default
-    if files.fileExists(atPath: kept.path) { return kept }
     let package = folder.appendingPathComponent("model.mlpackage")
     guard files.fileExists(atPath: package.path) else { throw FinderError.model("missing") }
     let fresh = try await MLModel.compileModel(at: package)
+    if files.fileExists(atPath: kept.path) { try files.removeItem(at: kept) }
     try files.moveItem(at: fresh, to: kept)
-    return kept
+    guard let ready = Self.load(kept, madeWith: catalogue.modelSHA256) else {
+      throw FinderError.model("it does not load, or is not the one the artwork file was made with")
+    }
+    model = ready
+  }
+
+  /// The compiled model, or nil when it does not load or the artwork file was made with another one.
+  private static func load(_ compiled: URL, madeWith sha256: String) -> MLModel? {
+    let settings = MLModelConfiguration()
+    // The processor alone was the fastest and quickest to start: 8 ms a photo on an iPhone 14 Pro Max (#271).
+    settings.computeUnits = .cpuOnly
+    guard let model = try? MLModel(contentsOf: compiled, configuration: settings) else { return nil }
+    let about = model.modelDescription.metadata[.creatorDefinedKey] as? [String: String]
+    return about?["onnx_sha256"] == sha256 ? model : nil
   }
 
   func vector(_ input: [Float]) throws -> [Float] {

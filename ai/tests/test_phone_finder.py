@@ -73,7 +73,7 @@ def test_a_jpeg_is_prepared_almost_the_same(check, tmp_path):
     photo = tmp_path / "photo.jpg"
     cv2.imwrite(str(photo), picture(1024, 768), [cv2.IMWRITE_JPEG_QUALITY, 60])
     found = np.frombuffer(check("prepare", photo), "<f4").reshape(3, embedding.SIDE, embedding.SIDE)
-    assert np.abs(found - embedding.prepare(cv2.imread(str(photo)))).mean() < 0.018
+    assert np.abs(found - embedding.prepare(cv2.imread(str(photo)))).mean() < 0.005
 
 
 @pytest.mark.parametrize("size", [(200, 900), (100, 100), (1024, 200)])
@@ -81,6 +81,18 @@ def test_a_photo_that_would_need_enlarging_is_left_to_the_server(check, tmp_path
     photo = tmp_path / "photo.png"
     cv2.imwrite(str(photo), picture(*size))
     assert "smaller than 224" in check("prepare", photo, fails=True)
+
+
+def test_a_photo_stored_turned_is_left_to_the_server(check, tmp_path):
+    """OpenCV turns it upright, the phone would not. The app's own photos are always upright."""
+    photo = tmp_path / "photo.jpg"
+    data = cv2.imencode(".jpg", picture(700, 500))[1].tobytes()
+    # The smallest EXIF block: one entry, orientation (0x0112) = 6.
+    tiff = b"MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0"
+    exif = b"Exif\0\0" + tiff
+    photo.write_bytes(data[:2] + b"\xff\xe1" + (len(exif) + 2).to_bytes(2, "big") + exif + data[2:])
+    assert cv2.imread(str(photo)).shape[:2] == (700, 500)
+    assert "not upright" in check("prepare", photo, fails=True)
 
 
 def test_a_file_that_is_no_picture_is_refused(check, tmp_path):
@@ -133,3 +145,79 @@ def test_missing_files_are_named(check, tmp_path):
     assert "artwork file can't be used: missing" in check("find", tmp_path, "photo.jpg", fails=True)
     (tmp_path / "catalogue.bin").write_bytes(phone_catalogue.to_bytes(packed()[0]))
     assert "model can't be used: missing" in check("find", tmp_path, "photo.jpg", fails=True)
+
+
+# A stand-in for the real model, small enough for git: same input and output names and sizes, but its
+# 384 numbers are just the average of each 28 x 14 patch. Made with coremltools 9.0:
+#   x = mb.avg_pool(x=pixel_values, kernel_sizes=[28, 14], strides=[28, 14], pad_type="valid")
+#   mb.reshape(x=x, shape=[1, 384], name="embedding")
+# and user_defined_metadata["onnx_sha256"] = "a" * 64. Zipped, because the package holds an empty folder
+# and one named Data, and git keeps neither here.
+TINY = Path(__file__).parent / "fixtures/tiny-phone.mlpackage.zip"
+
+
+def patches(photo):
+    ready = embedding.prepare(cv2.imread(str(photo)))
+    vector = ready.reshape(3, 8, 28, 16, 14).mean(axis=(2, 4)).ravel()
+    return vector / np.linalg.norm(vector)
+
+
+def put(folder, photos, sha):
+    """The phone's folder with a model and an artwork file, both made with `sha`."""
+    shutil.rmtree(folder / "model.mlpackage", ignore_errors=True)
+    shutil.unpack_archive(TINY, folder / "model.mlpackage")
+    (spec,) = (folder / "model.mlpackage").rglob("*.mlmodel")
+    spec.write_bytes(spec.read_bytes().replace(b"a" * 64, sha.encode()))
+    vectors = np.array([patches(photo) for photo in photos], np.float32)
+    catalogue = phone_catalogue.pack([f"met:{number}" for number in range(len(photos))], vectors, sha)
+    (folder / "catalogue.bin").write_bytes(phone_catalogue.to_bytes(catalogue))
+    return catalogue
+
+
+@pytest.fixture
+def photos(tmp_path):
+    paths = [tmp_path / f"{number}.png" for number in range(4)]
+    for number, path in enumerate(paths):
+        cv2.imwrite(str(path), artwork(number, (500, 700)))
+    return paths
+
+
+def test_photos_are_recognised_with_a_model(check, tmp_path, photos):
+    catalogue = put(tmp_path, photos, "a" * 64)
+    lines = check("find", tmp_path, *photos, "missing.jpg").decode().splitlines()
+    for number, photo in enumerate(photos):
+        artwork_id, similarity, lead = lines[number].split()
+        second, best = np.sort(catalogue.scores(patches(photo)[None])[0])[-2:]
+        assert artwork_id == f"met:{number}"
+        assert float(similarity) == pytest.approx(best, abs=0.001)
+        assert float(lead) == pytest.approx(best - second, abs=0.002)
+    assert "not a readable picture" in lines[4]  # one bad photo does not stop the next scan
+
+
+def test_the_compiled_model_is_kept_and_reused(check, tmp_path, photos):
+    put(tmp_path, photos, "a" * 64)
+    check("find", tmp_path, photos[0])
+    before = (tmp_path / "model.mlmodelc").stat().st_ino
+    shutil.rmtree(tmp_path / "model.mlpackage")  # not needed any more
+    assert check("find", tmp_path, photos[0]).startswith(b"met:0 ")
+    assert (tmp_path / "model.mlmodelc").stat().st_ino == before
+
+
+def test_a_new_model_and_artwork_file_replace_the_old(check, tmp_path, photos):
+    put(tmp_path, photos, "a" * 64)
+    check("find", tmp_path, photos[0])
+    put(tmp_path, photos, "b" * 64)
+    assert check("find", tmp_path, photos[1]).startswith(b"met:1 ")
+
+
+def test_a_broken_compiled_copy_is_made_again(check, tmp_path, photos):
+    put(tmp_path, photos, "a" * 64)
+    (tmp_path / "model.mlmodelc").mkdir()
+    assert check("find", tmp_path, photos[2]).startswith(b"met:2 ")
+
+
+def test_a_model_and_artwork_file_that_do_not_belong_together_are_refused(check, tmp_path, photos):
+    put(tmp_path, photos, "a" * 64)
+    path = tmp_path / "catalogue.bin"
+    path.write_bytes(path.read_bytes().replace(b"a" * 64, b"b" * 64))
+    assert "not the one the artwork file was made with" in check("find", tmp_path, photos[0], fails=True)
