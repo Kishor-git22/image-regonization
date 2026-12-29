@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.68.0](https://github.com/Kishor-git22/image-regonization/compare/v1.67.0...v1.68.0) (2026-12-29)
+
+
+### Features
+
+* **api:** log photo size, sharpness and light for every scan ([#493](https://github.com/Kishor-git22/image-regonization/issues/493)) ([ab66467](https://github.com/Kishor-git22/image-regonization/commit/ab664676e543da75d5cd82c5920e298bdd48b6ca))
+* **api:** log photo size, sharpness and light for every scan ([#493](https://github.com/Kishor-git22/image-regonization/issues/493)) ([bb68dac](https://github.com/Kishor-git22/image-regonization/commit/bb68dac48169a8c081070317a800802492dd47cd))
+
+
+### Bug Fixes
+
+* **app:** make Android's Back button go back a page ([#496](https://github.com/Kishor-git22/image-regonization/issues/496)) ([70787f3](https://github.com/Kishor-git22/image-regonization/commit/70787f3ed2ebdc0f364cc46ad57df303cbf7e08c))
+* **app:** make Android's Back button go back a page ([#496](https://github.com/Kishor-git22/image-regonization/issues/496)) ([2d10578](https://github.com/Kishor-git22/image-regonization/commit/2d10578a781c862b373aba5c39c09d130e14fe45))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([18b193f](https://github.com/Kishor-git22/image-regonization/commit/18b193f9521954e422ada01778311e002573e5e1))
+
 ## [1.67.0](https://github.com/Kishor-git22/image-regonization/compare/v1.66.1...v1.67.0) (2026-12-29)
 
 
