@@ -23,6 +23,7 @@ import { UploadScreen } from './src/screens/UploadScreen';
 import { type Settings, loadSettings, saveSettings } from './src/settings';
 import { styles } from './src/theme';
 import { startScanTimer } from './src/scanTiming';
+import { useAndroidBack } from './src/useAndroidBack';
 import { useScanQueue } from './src/useScanQueue';
 
 // Sample results for the development-only preview; left out of release builds.
@@ -141,6 +142,17 @@ export default function App() {
       setScreen('settings');
     }
   }
+
+  // Android's Back goes where the page's own arrow goes. From the camera, or before the app is set up,
+  // there is no page to go back to, so it leaves the app.
+  useAndroidBack(() => {
+    if (screen === 'result') handleResultDone();
+    else if (screen === 'galleries' || (screen === 'settings' && settings)) setScreen('camera');
+    else if (screen === 'gallery') setScreen('galleries');
+    else if (screen === 'upload') setScreen('gallery');
+    else return false;
+    return true;
+  });
 
   async function handleSave(next: Settings) {
     await saveSettings(next);
@@ -265,7 +277,8 @@ export default function App() {
           settings={settings}
           galleryName={gallery.name}
           event={event}
-          onDone={() => setScreen('gallery')}
+          // Someone who went back while it was saving stays where they are.
+          onDone={() => setScreen((current) => (current === 'upload' ? 'gallery' : current))}
           onBack={() => setScreen('gallery')}
         />
       ) : null}

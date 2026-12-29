@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Image } from 'react-native';
+import { BackHandler, Image } from 'react-native';
 
 import App from '../../App';
 import { HOLD_MS, SAME_ARTWORK_WAIT_MS } from '../autoFrame/useAutoCapture';
@@ -747,6 +747,130 @@ it('an answer that arrives while Galleries is open waits there, and opens its pa
   expect(await screen.findByText('No match')).toBeTruthy();
   await fireEvent.press(screen.getByText('Scan another'));
   expect(await screen.findByLabelText('Scan')).toBeTruthy(); // shown once, not again
+});
+
+describe("Android's Back button", () => {
+  type BackListener = Parameters<typeof BackHandler.addEventListener>[1];
+  let handlers: BackListener[] = [];
+  /** Press Back; true when the app went back a page, false when Android would leave the app. */
+  const pressBack = async () => {
+    let handled = false;
+    await act(async () => {
+      // As Android does: the newest listener first, until one handles it.
+      handled = [...handlers].reverse().some((handler) => handler({} as Parameters<BackListener>[0]));
+    });
+    return handled;
+  };
+
+  beforeEach(() => {
+    handlers = [];
+    jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, handler) => {
+      handlers.push(handler);
+      return {
+        remove: () => {
+          handlers = handlers.filter((other) => other !== handler);
+        },
+      };
+    });
+    jest.mocked(loadSettings).mockResolvedValue(settings);
+  });
+  afterEach(() => jest.mocked(BackHandler.addEventListener).mockRestore());
+
+  it('goes from an upload back through the gallery and the map to the camera, then leaves the app', async () => {
+    const abc = { id: 1, name: 'Gallery ABC', city: 'Chennai', latitude: 13.08, longitude: 80.27, has_events: true };
+    const show = { id: 7, name: 'Kolam and Form', description: null, starts_on: '2099-11-20', ends_on: '2099-11-22', artwork_count: 0 };
+    const reply = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+    globalThis.fetch = jest.fn(async (url: string) => reply(url.endsWith('/events') ? { gallery: abc, events: [show] } : { galleries: [abc] })) as unknown as typeof fetch;
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Galleries'));
+    await fireEvent.press(await screen.findByLabelText('Gallery ABC, Chennai, has events'));
+    await fireEvent.press(await screen.findByText('Add artworks'));
+    expect(await screen.findByLabelText('Back to the gallery')).toBeTruthy();
+    expect(await pressBack()).toBe(true);
+    expect(await screen.findByLabelText('Back to the map')).toBeTruthy();
+    expect(await pressBack()).toBe(true);
+    expect(await screen.findByLabelText('Back to the camera')).toBeTruthy();
+    expect(await pressBack()).toBe(true);
+    expect(await screen.findByLabelText('Scan')).toBeTruthy();
+    expect(await pressBack()).toBe(false);
+  });
+
+  it('goes from a result back to the camera', async () => {
+    jest.mocked(scan).mockResolvedValue({ status: 'no_match' });
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    await waitFor(() => expect(screen.queryByLabelText('Scan')).toBeNull());
+    expect(await pressBack()).toBe(true);
+    expect(await screen.findByLabelText('Scan')).toBeTruthy();
+  });
+
+  it('goes from a picked artwork back to the choices, then to the camera', async () => {
+    const sample = DEV_SAMPLES.map((one) => one.result).find((one) => one.status === 'candidates');
+    if (sample?.status !== 'candidates') throw new Error('no sample with choices');
+    jest.mocked(scan).mockResolvedValue(sample);
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    await fireEvent.press((await screen.findAllByText(sample.candidates[0].artwork.title))[0]);
+    expect(await screen.findByText('Back to the choices')).toBeTruthy();
+    expect(await pressBack()).toBe(true);
+    expect(screen.queryByText('Back to the choices')).toBeNull();
+    expect(screen.getByText(sample.candidates[1].artwork.title)).toBeTruthy();
+    expect(await pressBack()).toBe(true);
+    expect(await screen.findByLabelText('Scan')).toBeTruthy();
+  });
+
+  it('an upload that finishes after going back does not change the page', async () => {
+    const abc = { id: 1, name: 'Gallery ABC', city: 'Chennai', latitude: 13.08, longitude: 80.27, has_events: true };
+    const show = { id: 7, name: 'Kolam and Form', description: null, starts_on: '2099-11-20', ends_on: '2099-11-22', artwork_count: 0 };
+    const reply = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+    globalThis.fetch = jest.fn(async (url: string) => reply(url.endsWith('/events') ? { gallery: abc, events: [show] } : { galleries: [abc] })) as unknown as typeof fetch;
+    let finish: (saved: number) => void = () => undefined;
+    jest.mocked(uploadArtworks).mockClear();
+    jest.mocked(uploadArtworks).mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Galleries'));
+    await fireEvent.press(await screen.findByLabelText('Gallery ABC, Chennai, has events'));
+    await fireEvent.press(await screen.findByText('Add artworks'));
+    await fireEvent.press(await screen.findByText('Choose photos'));
+    await fireEvent.changeText(await screen.findByLabelText('Title for photo 1'), 'Dusk');
+    await fireEvent.changeText(screen.getByLabelText('Artist for photo 1'), 'R. Kumar');
+    await fireEvent.changeText(screen.getByLabelText('Medium for photo 1'), 'Oil');
+    await fireEvent.press(screen.getByRole('checkbox'));
+    // Not awaited here: the press ends only when the upload does.
+    const saving = fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(uploadArtworks).toHaveBeenCalled());
+    for (let page = 0; page < 3; page++) await pressBack(); // the gallery, the map, the camera
+    expect(await screen.findByLabelText('Scan')).toBeTruthy();
+    await act(async () => {
+      finish(1);
+      await saving;
+    });
+    expect(screen.getByLabelText('Scan')).toBeTruthy();
+  });
+
+  it('goes from Settings back to the camera without saving', async () => {
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Settings'));
+    expect(await screen.findByLabelText('API address')).toBeTruthy();
+    expect(await pressBack()).toBe(true);
+    expect(await screen.findByLabelText('Scan')).toBeTruthy();
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  it('leaves the app from Settings on first use, when there is no camera to go back to', async () => {
+    jest.mocked(loadSettings).mockResolvedValue(null);
+    await render(<App />);
+    expect(await screen.findByText('Connect to ArtLens')).toBeTruthy();
+    expect(await pressBack()).toBe(false);
+  });
+
+  it('listens once, and stops when the app closes', async () => {
+    const app = await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Settings'));
+    expect(handlers).toHaveLength(1);
+    await app.unmount();
+    expect(handlers).toHaveLength(0);
+  });
 });
 
 describe('Sticky Lens (#376)', () => {

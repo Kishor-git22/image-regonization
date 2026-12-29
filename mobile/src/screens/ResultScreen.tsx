@@ -24,6 +24,7 @@ import { offersFullSize, resultImage } from '../images';
 import type { Settings } from '../settings';
 import { colors, fonts, radius, space, styles as shared } from '../theme';
 import { Button } from '../ui/Button';
+import { useAndroidBack } from '../useAndroidBack';
 
 interface ResultScreenProps {
   result: ScanResult;
@@ -411,6 +412,12 @@ function NoMatch({ nearest, settings, device }: { nearest?: Choice } & Pick<Artw
 
 export function ResultScreen({ result, settings, device = {}, onDone }: ResultScreenProps) {
   const [picked, setPicked] = useState<number | null>(null);
+  // From a picked artwork, Android's Back returns to the choices, as the arrow does; else App decides.
+  useAndroidBack(() => {
+    if (picked === null) return false;
+    setPicked(null);
+    return true;
+  });
   const choice = result.status === 'candidates' && picked !== null ? result.candidates[picked] : undefined;
   return (
     <SafeAreaView style={shared.screen} edges={['top', 'bottom']}>
