@@ -203,6 +203,13 @@ function showAndroid(info) {
   if (!info || !VERSION.test(info.version) || !Number.isInteger(info.size) || !SHA256.test(info.sha256)) return;
   const megabytes = Math.max(1, Math.round(info.size / 1_000_000));
   $('android-details').textContent = `Version ${info.version} · ${megabytes} MB · Android 7 or newer`;
+  // VirusTotal files its reports by checksum, so this always opens the report for this exact file.
+  $('android-scan').href = `https://www.virustotal.com/gui/file/${info.sha256}`;
+  // Shown only after `make android-scan` saved a clean result: before that there may be no report to open.
+  const { scanners, flagged } = info.scan ?? {};
+  if (!Number.isInteger(scanners) || scanners < 1 || flagged !== 0) return;
+  $('android-scan').textContent = `Virus scan: ${scanners} of ${scanners} clean`;
+  $('android-scan').hidden = false;
 }
 
 async function load(path) {

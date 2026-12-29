@@ -1,5 +1,5 @@
 # Everything CI runs, runnable locally. `make ci` is the gate before a commit.
-.PHONY: android-apk android-key help install format lint test test-all coverage security sast secrets check ci mobile website website-data api-docs up down index eval model
+.PHONY: android-apk android-scan android-key help install format lint test test-all coverage security sast secrets check ci mobile website website-data api-docs up down index eval model
 
 PACKAGES := backend ai .github/scripts
 SEMGREP_IMAGE := semgrep/semgrep:1.185.0@sha256:67518c174185a2043fdbed16c70631b79209499b3671178e7194379b48295a0d
@@ -82,6 +82,9 @@ website: ## The website's CI job: Playwright tests on desktop and phone, depende
 
 android-apk: ## Build the signed Android APK into website/downloads (needs Java 17, the Android SDK and the release key)
 	scripts/build-android-apk.sh
+
+android-scan: ## Scan that APK with VirusTotal and save the result for the Downloads page (needs its API key)
+	uv run python .github/scripts/virus_scan.py
 
 android-key: ## One-time: create the Android release key (~/.artlens, Keychain, GitHub secrets)
 	scripts/android-key.sh

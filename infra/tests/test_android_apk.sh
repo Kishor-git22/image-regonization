@@ -33,6 +33,7 @@ cat > android/gradlew <<'G'
 #!/usr/bin/env bash
 mkdir -p app/build/outputs/apk/release
 printf 'PK\003\004fake-apk' > app/build/outputs/apk/release/app-release.apk
+[[ -z "${FAKE_APK_BYTES:-}" ]] || head -c "$FAKE_APK_BYTES" /dev/zero > app/build/outputs/apk/release/app-release.apk
 G
 chmod +x android/gradlew
 EOF
@@ -105,6 +106,11 @@ setup; rm "$work/home/.artlens/artlens-release.jks"
 expect_refused "no key"
 setup; echo 'EXPO_PUBLIC_API_URL=http://192.168.1.20:8000' > "$work/repo/mobile/.env"
 expect_refused "plain http server"
+
+# Size limit (#490): exactly at the limit is published, one byte more is refused.
+setup; FAKE_APK_BYTES=30000000 build || fail "at the size limit: refused: $(tail -n 1 "$work/out")"
+setup; FAKE_APK_BYTES=30000001 expect_refused "over the size limit"
+grep -q "over the limit of 30000000" "$work/out" || fail "over the size limit: no clear message"
 
 # DSN gate (#405): a DSN in .env or the environment is refused without ARTLENS_PRIVACY_READY=1,
 # allowed with it, and an empty DSN builds as before.
