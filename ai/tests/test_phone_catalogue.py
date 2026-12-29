@@ -2,13 +2,15 @@
 
 import json
 import os
+import re
 import struct
 import sys
+from pathlib import Path
 
 import cv2
 import numpy as np
 import pytest
-from artlens_ai import embedding, phone_catalogue, train, views
+from artlens_ai import embedding, phone_catalogue, search, train, views
 from helpers_ai import artwork
 
 SHA = "a" * 64
@@ -254,3 +256,10 @@ def test_the_models_vectors_are_unit_length_and_an_empty_one_is_an_error(monkeyp
     assert embed(ready).tolist() == [0.5] * 4
     with pytest.raises(ValueError, match="empty vector"):
         embed(ready)
+
+
+def test_the_phone_is_as_strict_as_the_server():
+    """The app's own copy of the sure rule: change both together."""
+    app = (Path(__file__).parents[2] / "mobile/src/phoneScan.ts").read_text(encoding="utf-8")
+    rule = {name: float(value) for name, value in re.findall(r"export const (SURE_\w+) = ([\d.]+);", app)}
+    assert rule == {"SURE_SIMILARITY": search.FAST_SIMILARITY, "SURE_LEAD": search.FAST_MARGIN}

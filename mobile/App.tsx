@@ -3,13 +3,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { type ScanResult, ScanError, scan } from './src/api';
+import { type Candidate, type ScanResult, ScanError, scan } from './src/api';
 import type { StickyArtwork } from './src/autoFrame/sticky';
 import { deviceHeaders } from './src/device';
 import { features } from './src/features';
 import type { FrameMode } from './src/frameModes';
 import { type Photo, cropForFrame, prepareForUpload } from './src/photo';
 import type { Gallery, GalleryEvent } from './src/galleries';
+import { type PhoneAnswer, preparePhoneScan, recogniseOnPhone } from './src/phoneScan';
 import { shouldQueue } from './src/queue';
 import { QueueBanner } from './src/screens/QueueBanner';
 import { builtInApiUrl, register } from './src/register';
@@ -76,6 +77,10 @@ export default function App() {
         else setScreen('settings');
       })
       .catch(() => setScreen('settings'));
+  }, []);
+
+  useEffect(() => {
+    if (features.phoneScan) void preparePhoneScan();
   }, []);
 
   /** First launch with a built-in server: get this install's own key, then open the camera (#272). */
@@ -168,15 +173,17 @@ export default function App() {
     // A tap on the shutter aims at something new; Hands-free re-checks the labelled artwork and keeps it meanwhile.
     if (!automatic) setSticky(null);
     let small: Photo | null = null;
+    let phone: PhoneAnswer | null = null;
     const timer = startScanTimer();
     try {
       setBusy('Preparing the photo…');
       small = await prepareForUpload(photo, crop);
       timer.prepared();
-      setBusy('Sending to ArtLens… this can take a while on a weak signal');
       const labels = await deviceHeaders();
       setDevice(labels);
-      const answer = await scanWithRenewal(small, settings, labels);
+      if (features.phoneScan) phone = await recogniseOnPhone(small);
+      if (!phone?.match) setBusy('Sending to ArtLens… this can take a while on a weak signal');
+      const answer = phone?.match ?? (await scanWithRenewal(small, settings, labels));
       timer.answered();
       if (automatic && answer.status === 'match' && result?.status === 'match' && answer.artwork.id === result.artwork.id) {
         setSameArtwork(true);
@@ -196,14 +203,17 @@ export default function App() {
     } catch (failure: unknown) {
       // The error card is about this scan: an older label beside it would read as its answer.
       setSticky(null);
+      const reason = failure instanceof ScanError ? failure.message : 'Something went wrong. Please try again.';
+      // The server could not be asked, so the phone's best guess is all there is: said as a guess.
+      const guess = shouldQueue(failure) && phone?.nearest ? ` ${guessText(phone.nearest)}` : '';
       if (queue.enabled && small && shouldQueue(failure)) {
         await queue.keep(small).then(
-          () => setError('No signal. Saved — ArtLens will scan it when you are back online.'),
-          () => setError(failure instanceof ScanError ? failure.message : 'Something went wrong. Please try again.'),
+          () => setError(`No signal. Saved — ArtLens will scan it when you are back online.${guess}`),
+          () => setError(reason + guess),
         );
         return;
       }
-      setError(failure instanceof ScanError ? failure.message : 'Something went wrong. Please try again.');
+      setError(reason + guess);
     } finally {
       setBusy(null);
     }
@@ -284,6 +294,11 @@ export default function App() {
       ) : null}
     </SafeAreaProvider>
   );
+}
+
+/** The phone's closest artwork when it is not sure and the server can't be reached. */
+function guessText({ artwork, artist }: Candidate): string {
+  return `It looks like “${artwork.title}”${artist ? ` by ${artist.name}` : ''}, but it may not be the same.`;
 }
 
 /** The label Sticky Lens shows for a match. */
