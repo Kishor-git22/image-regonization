@@ -7,6 +7,7 @@ an unfixed one gets a "⏳ Still open: <reason>" reply. Claude approves only whe
 Usage (PR, REPO and SHA come from the workflow step's environment, never from Claude; the token
 is the one the Claude action already gives its gh commands, so replies come from claude[bot]):
     python3 .github/scripts/claude_threads.py list
+    python3 .github/scripts/claude_threads.py accepted   # findings a person closed: don't raise them again
     python3 .github/scripts/claude_threads.py resolve <thread-id>
     python3 .github/scripts/claude_threads.py still-open <thread-id> <reason>
 
@@ -35,6 +36,7 @@ query($owner: String!, $name: String!, $pr: Int!, $after: String) {
         pageInfo { hasNextPage endCursor }
         nodes {
           id isResolved path line
+          resolvedBy { login }
           comments(first: 1) { nodes { body author { login } } }
         }
       }
@@ -68,6 +70,7 @@ def claude_threads(nodes: list[dict]) -> list[dict]:
                 {
                     "id": node["id"],
                     "resolved": bool(node.get("isResolved")),
+                    "resolved_by": (node.get("resolvedBy") or {}).get("login"),
                     "path": node.get("path"),
                     "line": node.get("line"),
                     "finding": first.get("body", ""),
@@ -121,6 +124,11 @@ def main(argv: list[str]) -> int:
         print(json.dumps(open_threads, ensure_ascii=False, indent=1))
         print(f"{len(open_threads)} open claude[bot] thread(s)", file=sys.stderr)
         return 0
+    if command == "accepted" and len(argv) == 1:
+        # Closed by a person, not by Claude's own "Fixed": the owner has seen it and decided.
+        closed = [t for t in mine if t["resolved"] and t["resolved_by"] not in (None, CLAUDE, f"{CLAUDE}[bot]")]
+        print(json.dumps(closed, ensure_ascii=False, indent=1))
+        return 0
     if command == "resolve" and len(argv) == 2:
         check_thread(argv[1], mine)
         graphql(token, REPLY, {"thread": argv[1], "body": f"✅ Fixed in {sha[:7]}."})
@@ -132,7 +140,7 @@ def main(argv: list[str]) -> int:
         graphql(token, REPLY, {"thread": argv[1], "body": f"⏳ Still open: {clean(argv[2])}"})
         print("replied")
         return 0
-    raise SystemExit("usage: claude_threads.py list | resolve <thread-id> | still-open <thread-id> <reason>")
+    raise SystemExit("usage: claude_threads.py list | accepted | resolve <thread-id> | still-open <thread-id> <reason>")
 
 
 if __name__ == "__main__":

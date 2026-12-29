@@ -5,10 +5,9 @@ name: Release
 # released until that pull request is merged; merging it creates the vX.Y.Z tag and the
 # GitHub Release, and the packages job then attaches the built wheels.
 #
-# Pull requests opened with the default token do not trigger CI. To have CI run on the
-# release pull request too, add a fine-grained token as the RELEASE_PLEASE_TOKEN secret
-# (this repository only; Contents and Pull requests: read and write). Without it the
-# default token is used and everything else still works.
+# The pull request is made with a one-hour token from the repo's "ArtLens Bot" GitHub App, like
+# the KPI report's (kpi.yml), so CI, SonarCloud and Claude's review start on it by themselves.
+# Made with the default token, its checks would wait for someone to approve them.
 
 # Where jobs run: GitHub-hosted runners (free monthly minutes) when the "Pick runner" job can run;
 # otherwise the self-hosted Mac runner (free, no limit). The repo variable CI_RUNNER overrides:
@@ -48,19 +47,29 @@ jobs:
     if: "${{ !cancelled() && (needs.pick.result == 'success' || vars.CI_RUNNER == 'self-hosted' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !(github.event_name == 'push' && (contains(github.event.head_commit.message, format('{0}/kpi/update', github.repository_owner)) || startsWith(github.event.head_commit.message, 'chore(kpi): update the KPI report'))) }}"
     runs-on: ${{ (vars.CI_RUNNER == 'github' || needs.pick.result == 'success') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     timeout-minutes: 10
-    permissions:
-      contents: write
-      pull-requests: write
+    # The app's token does the writing, so the default token gets nothing.
+    permissions: {}
     outputs:
       on_github: ${{ runner.environment == 'github-hosted' }}
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
       version: ${{ steps.release.outputs.version }}
     steps:
+      # One hour, this repository only, contents and pull requests only.
+      - name: Token for the ArtLens Bot app
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ vars.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: release
         with:
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          token: ${{ steps.app.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 

@@ -64,9 +64,9 @@ jobs:
     # <owner>/kpi/update, or its squashed "chore(kpi): update the KPI report" commit), whose new
     # timestamp would open the next KPI PR; or a release PR (a merge from
     # <owner>/release-please--branches--..., or its squashed "chore: release ..." commit authored
-    # by github-actions[bot]). Matched on the exact bot branch or bot author, so a real PR titled
+    # by artlens-bot[bot], or github-actions[bot] for older ones). Matched on the exact bot branch or bot author, so a real PR titled
     # "chore: release ..." or a branch like feat/kpi/update-x still counts as real.
-    if: "${{ !cancelled() && (needs.pick.result == 'success' || vars.CI_RUNNER == 'self-hosted' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !(github.event_name == 'push' && (contains(github.event.head_commit.message, format('{0}/kpi/update', github.repository_owner)) || startsWith(github.event.head_commit.message, 'chore(kpi): update the KPI report') || contains(github.event.head_commit.message, format('{0}/release-please--branches--', github.repository_owner)) || (startsWith(github.event.head_commit.message, 'chore: release ') && github.event.head_commit.author.username == 'github-actions[bot]'))) }}"
+    if: "${{ !cancelled() && (needs.pick.result == 'success' || vars.CI_RUNNER == 'self-hosted' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !(github.event_name == 'push' && (contains(github.event.head_commit.message, format('{0}/kpi/update', github.repository_owner)) || startsWith(github.event.head_commit.message, 'chore(kpi): update the KPI report') || contains(github.event.head_commit.message, format('{0}/release-please--branches--', github.repository_owner)) || (startsWith(github.event.head_commit.message, 'chore: release ') && github.event.head_commit.author.username == 'github-actions[bot]') || (startsWith(github.event.head_commit.message, 'chore: release ') && github.event.head_commit.author.username == 'artlens-bot[bot]'))) }}"
     runs-on: ${{ (vars.CI_RUNNER == 'github' || needs.pick.result == 'success') && 'ubuntu-24.04' || fromJSON('["self-hosted", "macOS", "ARM64", "artlens-mac"]') }}
     outputs:
       on_github: ${{ runner.environment == 'github-hosted' }}
@@ -175,7 +175,7 @@ jobs:
           if [ -z "$(gh pr list --repo "$REPO" --head kpi/update --base main --state open --json number --jq '.[].number')" ]; then
             gh pr create --repo "$REPO" --base main --head kpi/update \
               --title "chore(kpi): update the KPI report" \
-              --body "Daily KPI report from the KPI workflow: README.md, docs/kpi/, website/data/kpi.json and website/data/updates.json only. Approve once CI and SonarCloud pass."
+              --body "Daily KPI report from the KPI workflow: README.md, docs/kpi/, website/data/kpi.json and website/data/updates.json only. Merge once CI, SonarCloud and Claude's review pass."
           else
             echo "The open KPI pull request now has the latest report."
           fi

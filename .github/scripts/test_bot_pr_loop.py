@@ -23,7 +23,8 @@ BY_AUTHOR = re.compile(
     r"\(startsWith\(github\.event\.head_commit\.message, '([^']+)'\) && "
     r"github\.event\.head_commit\.author\.username == '([^']+)'\)"
 )
-BOT = "github-actions[bot]"
+BOT = "github-actions[bot]"  # opened release PRs until they moved to the ArtLens Bot app
+APP = "artlens-bot[bot]"
 HUMAN = "Kishor-git22"
 
 REAL_MERGE = "Merge pull request #390 from Kishor-git22/feat/386-api-error-tracking\n\nfeat(api): send errors"
@@ -67,6 +68,7 @@ def skipped(workflow: str, job: str, message: str, author: str = HUMAN) -> bool:
         (REAL_CHORE_RELEASE, False, HUMAN),
         # A release PR squash-merged: same title, but authored by release-please's bot.
         (RELEASE_SQUASH, True, BOT),
+        (RELEASE_SQUASH, True, APP),
         # A person's squash with a release-like title is still real.
         (RELEASE_SQUASH, False, HUMAN),
         (REAL_KPI_BRANCH, False, HUMAN),
@@ -100,6 +102,7 @@ def test_release_please_skips_only_kpi_merges(message, skip):
 
 def test_release_please_still_runs_for_a_squashed_release_by_its_bot():
     assert skipped("release.yml", "release-please", RELEASE_SQUASH, BOT) is False
+    assert skipped("release.yml", "release-please", RELEASE_SQUASH, APP) is False
 
 
 def test_the_kpi_report_has_no_schedule():

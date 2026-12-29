@@ -40,7 +40,7 @@ Weekly on Monday: grouped patch and minor updates for Python dependencies and Gi
 
 Commit messages decide the version: `feat:` → new minor version, `fix:` → patch, `feat!:` or a `BREAKING CHANGE:` footer → major. Changelog sections: Features, Bug Fixes, Performance, Documentation, Maintenance (`chore:`, `ci:`).
 
-The version is stamped into the packages at build time, so `pyproject.toml` and `uv.lock` never change on a release. Optional: a fine-grained token in the `RELEASE_PLEASE_TOKEN` secret (this repository only; Contents and Pull requests: read and write) lets CI run on the release pull request as well.
+The version is stamped into the packages at build time, so `pyproject.toml` and `uv.lock` never change on a release. The release pull request is opened by the repo's ArtLens Bot app, so CI and Claude's review run on it by themselves.
 
 ## Mobile app job
 
