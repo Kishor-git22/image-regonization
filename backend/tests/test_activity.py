@@ -78,6 +78,27 @@ def test_a_scan_line_carries_the_stage_times(client, auth, lines, monkeypatch):
     assert all(field.split(":")[1].isdigit() for field in stages.removeprefix("stages=").split(","))
 
 
+def test_a_scan_line_says_what_the_photo_was_like(client, auth, lines, monkeypatch):
+    """#493: numbers only, on a line every reader of the log still understands."""
+
+    def measured_search(*_):
+        main.photo.note(w=1024, h=768, kb=143, sharp=212, light=187, points=812, closest=9)
+        return Result(status="no_match", confidence=0.0)
+
+    monkeypatch.setattr(main.search, "search", measured_search)
+    scan(client, auth | PHONE)
+    line = next(line for line in lines() if line.startswith("event=scan"))
+    assert " photo=w:1024,h:768,kb:143,sharp:212,light:187,points:812,closest:9 route=" in line
+    entry = team.parse(f"2026-12-29 12:00:00 {line}")
+    assert (entry["result"], entry["app"], entry["model"]) == ("no_match", "1.0.0", "iPhone 13")
+    assert live.SCAN.search(f"2026-12-29 12:00:00 {line}")[1] == "no_match"
+
+
+def test_a_scan_without_measurements_logs_a_dash(client, auth, lines, no_match):
+    scan(client, auth | PHONE)
+    assert any(" photo=- " in line for line in lines() if line.startswith("event=scan"))
+
+
 PARTS = ["body", "unpack", "key", "wait", "read", "match", "catalog", "reply"]
 
 

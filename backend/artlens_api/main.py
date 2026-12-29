@@ -12,7 +12,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 
 import psycopg
-from artlens_ai import build_index, embedding, index, search, timing
+from artlens_ai import build_index, embedding, index, photo, search, timing
 from artlens_ai.fingerprint import ImageError
 from artlens_ai.settings import Settings as AiSettings
 from fastapi import (
@@ -950,9 +950,10 @@ def scan(
         data = read_image(image)
         activity.mark(request, "read")
         try:
-            with timing.collect() as stages:
+            with timing.collect() as stages, photo.collect() as facts:
                 result = search.search(data, clients["ai"], clients["qdrant"], clients["valkey"])
             request.state.stages = stages
+            request.state.photo = facts
             activity.mark(request, "match")
         except ImageError as exc:
             raise HTTPException(status_code=422, detail="Image could not be processed") from exc

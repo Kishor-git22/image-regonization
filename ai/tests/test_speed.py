@@ -181,7 +181,13 @@ def test_the_command_records_its_window_for_reproducing_the_row(tmp_path, log, m
 
 
 def test_stages_are_listed_in_the_order_a_scan_runs_them():
-    assert speed.ordered({"light": 1, "zeta": 1, "decode": 1, "words": 1}) == ["decode", "words", "light", "zeta"]
+    assert speed.ordered({"light": 1, "zeta": 1, "measure": 1, "decode": 1, "words": 1}) == [
+        "decode",
+        "measure",
+        "words",
+        "light",
+        "zeta",
+    ]
 
 
 @pytest.mark.parametrize(

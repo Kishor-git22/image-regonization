@@ -28,7 +28,19 @@ SCAN_LINE = re.compile(
     r"status=200 ms=(?P<ms>\d+)(?: stages=(?P<stages>[a-z]+:\d+(?:,[a-z]+:\d+)*))?"
 )
 # The order a scan runs its stages in; see artlens_ai.timing.
-STAGE_ORDER = ("decode", "fingerprint", "phash", "words", "load", "prefilter", "verify", "crops", "light", "lowres")
+STAGE_ORDER = (
+    "decode",
+    "measure",
+    "fingerprint",
+    "phash",
+    "words",
+    "load",
+    "prefilter",
+    "verify",
+    "crops",
+    "light",
+    "lowres",
+)
 
 
 def percentile(values: list[float], fraction: float) -> float | None:

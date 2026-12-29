@@ -125,6 +125,18 @@ Every request under `/v1/` writes one line to the console and to `data/logs/api.
 
 - `device=new` appears the first time a phone is seen since the API started.
 - `event=scan` gives the result (`match`, `candidates` or `no_match`) and the matched artwork.
+- `photo=` on a scan line says what the photo was like, in numbers only, so a failed scan can be explained:
+
+  | Name | Meaning |
+  |---|---|
+  | `w`, `h` | Width and height in pixels, as received. The app shrinks and compresses the photo before sending it, so this is not the camera's own size |
+  | `kb` | File size |
+  | `sharp` | How crisp it is, at the size the matcher uses. Low means blurred, or an artwork with little texture. Noise raises it, so a grainy dim photo can look crisp |
+  | `light` | How far the light spans, out of 255. Under 150 is dim, flat or washed out, or an artwork that is dark or pale itself |
+  | `points` | Details found in the photo as it came |
+  | `closest` | The most details that agreed with one artwork, in any try. The retries find their own details, so it can be more than `points`. A look-alike, such as the same mount, can score high and still be refused. 0 means nothing agreed: a poor photo, the right artwork missing from the shortlist, or an artwork ArtLens doesn't have |
+
+  No number explains a failure alone: read them together. A scan ArtLens-1 is very sure about has no `points` or `closest`, because it doesn't need them.
 - `event=error` gives a plain reason: wrong API key, photo too large, not a JPEG or PNG, photo unreadable, too many scans, artwork not found, or server error. `key=ok` means the caller's API key had been accepted.
 
 The phone sends its model, app version and a random per-install ID (`X-Device-Model`, `X-App-Version`, `X-Install-Id`). These are labels only and grant no access. They are cut to 48 allow-listed characters, so a header can't forge or split a log line. The photo, the API key and the phone's own name are never logged.
