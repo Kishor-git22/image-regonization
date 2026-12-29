@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.73.0](https://github.com/Kishor-git22/image-regonization/compare/v1.72.0...v1.73.0) (2026-12-29)
+
+
+### Features
+
+* **app:** recognise artworks on the iPhone itself, off by default ([#516](https://github.com/Kishor-git22/image-regonization/issues/516)) ([4136872](https://github.com/Kishor-git22/image-regonization/commit/4136872347eafe7560ee0b9f16393b45be5240e8))
+* **app:** recognise artworks on the iPhone itself, off by default ([#516](https://github.com/Kishor-git22/image-regonization/issues/516)) ([aa2725a](https://github.com/Kishor-git22/image-regonization/commit/aa2725ad43f579ca3e9362f0d9dcf2bbdbcbb9b5))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([f90751a](https://github.com/Kishor-git22/image-regonization/commit/f90751a39687cadf697ce98e1ba60c0aebf3957b))
+
 ## [1.72.0](https://github.com/Kishor-git22/image-regonization/compare/v1.71.0...v1.72.0) (2026-12-29)
 
 
