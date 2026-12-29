@@ -1,6 +1,7 @@
 /**
  * Feature switches, read when the app is built. Set a variable to `false` in `mobile/.env` to
- * turn its feature off; any other value, or leaving it out, keeps it on.
+ * turn its feature off; any other value, or leaving it out, keeps it on. The one exception is
+ * EXPO_PUBLIC_STICKY_LENS, which is off unless set to `true`: a match opens the detail page.
  *
  *   EXPO_PUBLIC_OFFLINE_QUEUE=false   no wait-for-signal queue: a failed scan only shows an error
  *   EXPO_PUBLIC_SMALL_IMAGES=false    results load the full original image straight away
@@ -9,13 +10,18 @@
  *   EXPO_PUBLIC_AUTO_CAPTURE=false    in Auto, the visitor always taps the shutter themselves
  *   EXPO_PUBLIC_GALLERIES=false       no Gallery button: no map of galleries and their events
  *   EXPO_PUBLIC_GALLERY_UPLOADS=false no Add artworks button: galleries can be browsed but not changed
- *   EXPO_PUBLIC_STICKY_LENS=false     a match opens the result screen at once, with no label on the camera
+ *   EXPO_PUBLIC_STICKY_LENS=true      a match stays on the camera as a label; its Details button opens the page
  *
  * EXPO_PUBLIC_ values are built into the app, so they are switches, never secrets.
  */
 
 export function enabled(value: string | undefined): boolean {
   return value?.trim().toLowerCase() !== 'false';
+}
+
+/** For a switch that is off unless it is turned on. */
+export function optedIn(value: string | undefined): boolean {
+  return value?.trim().toLowerCase() === 'true';
 }
 
 export const features = {
@@ -27,5 +33,5 @@ export const features = {
   autoCapture: enabled(process.env.EXPO_PUBLIC_AUTO_CAPTURE),
   galleries: enabled(process.env.EXPO_PUBLIC_GALLERIES),
   galleryUploads: enabled(process.env.EXPO_PUBLIC_GALLERY_UPLOADS),
-  stickyLens: enabled(process.env.EXPO_PUBLIC_STICKY_LENS),
+  stickyLens: optedIn(process.env.EXPO_PUBLIC_STICKY_LENS),
 };

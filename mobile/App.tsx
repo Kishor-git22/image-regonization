@@ -52,6 +52,13 @@ export default function App() {
   // Sticky Lens (#376): the artwork just matched, labelled on the camera until it is lost.
   const [sticky, setSticky] = useState<StickyArtwork | null>(null);
   const clearSticky = useCallback(() => setSticky(null), []);
+  // A scan's answer opens its page from the camera only: someone who went to Settings or Galleries
+  // while it was sending keeps that screen, and sees the answer once back on the camera.
+  const [answerWaiting, setAnswerWaiting] = useState(false);
+  if (answerWaiting && screen === 'camera') {
+    setAnswerWaiting(false);
+    setScreen('result');
+  }
   // One renewal at a time: two scans refused together share it, so only one new key is made.
   const renewing = useRef<Promise<Settings> | null>(null);
   // The server refused to renew (cut off, already set up, or too many sign-ups): don't ask again
@@ -172,7 +179,7 @@ export default function App() {
         return;
       }
       setSticky(null);
-      setScreen('result');
+      setAnswerWaiting(true);
       if (__DEV__) requestAnimationFrame(() => timer.shown(answer));
     } catch (failure: unknown) {
       // The error card is about this scan: an older label beside it would read as its answer.

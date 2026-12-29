@@ -1,4 +1,4 @@
-import { enabled } from '../features';
+import { enabled, features, optedIn } from '../features';
 
 const settings = { apiUrl: 'http://192.168.1.20:8000', apiKey: 'k'.repeat(32) };
 const artwork = {
@@ -22,6 +22,36 @@ describe('feature switches', () => {
     [' FALSE ', false],
   ])('%p turns the feature %s', (value, expected) => {
     expect(enabled(value)).toBe(expected);
+  });
+});
+
+describe('switches that are off unless turned on', () => {
+  it.each([
+    [undefined, false],
+    ['', false],
+    ['1', false],
+    ['false', false],
+    ['true', true],
+    [' TRUE ', true],
+  ])('%p turns the feature %s', (value, expected) => {
+    expect(optedIn(value)).toBe(expected);
+  });
+
+  it('opens the detail page after a match by default, with no label left on the camera', () => {
+    expect(features.stickyLens).toBe(false);
+  });
+
+  it('EXPO_PUBLIC_STICKY_LENS=true keeps a match on the camera', () => {
+    const before = process.env.EXPO_PUBLIC_STICKY_LENS;
+    jest.resetModules();
+    process.env.EXPO_PUBLIC_STICKY_LENS = 'true';
+    try {
+      expect(jest.requireActual<typeof import('../features')>('../features').features.stickyLens).toBe(true);
+    } finally {
+      if (before === undefined) delete process.env.EXPO_PUBLIC_STICKY_LENS;
+      else process.env.EXPO_PUBLIC_STICKY_LENS = before;
+      jest.resetModules();
+    }
   });
 });
 

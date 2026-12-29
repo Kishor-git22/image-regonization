@@ -77,7 +77,7 @@ The details are in [ai/README.md](ai/README.md#how-a-scan-is-decided) and [docs/
 | Recall (synthetic views) | full 99% · angled 96% · cluttered 94% · screen 87% · partial 64% · zoomed 23% · **0 wrong answers** |
 | Real phone | First iPhone scan recognised end to end (iPhone 14 Pro Max, 0.2–0.7 s) |
 | Speed | p95 661 ms per scan, server side, under load |
-| After a match (Sticky Lens, #376) | The app stays on the camera and the label follows the artwork: no upload or matching until it is lost. Each finder reading then only moves the label: ~0.75 µs (Jest on the Mac, 200,000 readings; target 1 ms per frame). Phone figure to follow |
+| After a match | The artwork's detail page opens. With the optional Sticky Lens (#376, off by default), the app instead stays on the camera and a label follows the artwork: no upload or matching until it is lost. Each finder reading then only moves the label: ~0.75 µs (Jest on the Mac, 200,000 readings; target 1 ms per frame). Phone figure to follow |
 | Next | Gallery member uploads, then palette and skeleton recognition; old-camera views; a larger catalog ([plan](docs/MASTER_PLAN.md)) |
 
 ## Quick start
