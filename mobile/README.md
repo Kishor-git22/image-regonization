@@ -36,8 +36,11 @@ The website's "Download for Android" button serves a signed APK from `website/do
 
 1. Once: `make android-key`. It creates the release key in `~/.artlens/artlens-release.jks`, keeps its password in the macOS Keychain (`artlens-android-release`), stores both as GitHub Actions secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`) and prints the certificate fingerprint, pinned in `mobile/release-cert.sha256`.
 2. For each release: raise `expo.version` and `expo.android.versionCode` in `app.json` (versionCode must go up every time), run `npx expo prebuild --platform android` so the generated `android/` folder picks them up, then `make android-apk` and commit `website/downloads/ArtLens.apk` and `website/data/android.json`.
+3. Before publishing, upload the new APK at [virustotal.com](https://www.virustotal.com) (no account needed) and check the report. The Downloads page links to it by the file's checksum, so the link shows no report until the file has been uploaded.
 
 The build needs Java 17 (`brew install openjdk@17`), the Android SDK and `mobile/.env` with `EXPO_PUBLIC_API_URL=https://…`. It refuses to publish an APK not signed with the pinned key.
+
+**Size (#490).** The build refuses an APK over 30 MB and lists its largest files. `plugins/smallerApk.js` compresses the native libraries and leaves out unused resources. Android unpacks the libraries when it installs the app, so the download is smaller but the installed app takes more space. Turn `expo.useLegacyPackaging` off for a Google Play build, because Play compresses downloads itself. Import icons as `@expo/vector-icons/Ionicons`: the package's main entry adds all 19 icon fonts.
 
 **Back up the key file and its password** (e.g. in a password manager). Android installs an update only if it is signed with the same key; without it, everyone must uninstall ArtLens before installing a new version. Never commit or share either.
 

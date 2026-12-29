@@ -438,6 +438,13 @@ test('Android downloads the signed APK from this site, matching the published ch
   await expect(page.locator('#android-details')).toHaveText(
     `Version ${android.version} · ${Math.max(1, Math.round(android.size / 1_000_000))} MB · Android 7 or newer`,
   );
+  const scan = page.getByRole('link', { name: 'Virus scan report' });
+  await expect(scan).toHaveAttribute('href', `https://www.virustotal.com/gui/file/${android.sha256}`);
+  await expect(scan).toHaveAttribute('rel', 'noopener noreferrer');
+  for (const [width, height] of [[360, 640], [390, 844], [1366, 768]]) {
+    await page.setViewportSize({ width, height });
+    await expect(scan, `the scan link at ${width} by ${height}`).toBeInViewport();
+  }
   const response = await request.get('/downloads/ArtLens.apk');
   expect(response.status()).toBe(200);
   expect(response.headers()['content-type']).toBe('application/vnd.android.package-archive');
@@ -469,6 +476,7 @@ for (const [name, reply] of BAD_ANDROID) {
     await openSite(page, '#download');
     await expect(page.getByRole('link', { name: 'Download for Android' })).toBeVisible();
     await expect(page.locator('#android-details')).toHaveText('');
+    await expect(page.locator('#android-scan')).toBeHidden();
   });
 }
 

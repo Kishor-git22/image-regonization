@@ -9,7 +9,8 @@
 # from scripts/android-key.sh (file in ~/.artlens, password in the macOS Keychain).
 #
 # Writes website/downloads/ArtLens.apk and website/data/android.json (version, size, SHA-256).
-# Refuses to finish if the APK isn't signed with the key pinned in mobile/release-cert.sha256.
+# Refuses to finish if the APK isn't signed with the key pinned in mobile/release-cert.sha256,
+# or is larger than MAX_BYTES (#490).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -32,6 +33,7 @@ fi
 BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
 OUT_APK="$ROOT/website/downloads/ArtLens.apk"
 OUT_JSON="$ROOT/website/data/android.json"
+MAX_BYTES=30000000 # visitors often download on mobile data
 
 [[ -f "$KEYSTORE" ]] || { echo "No signing key at $KEYSTORE: run scripts/android-key.sh once." >&2; exit 1; }
 grep -q '^EXPO_PUBLIC_API_URL=https://' "$MOBILE/.env" \
@@ -40,7 +42,8 @@ grep -q '^EXPO_PUBLIC_API_URL=https://' "$MOBILE/.env" \
 cd "$MOBILE"
 # Regenerated every time, so app.json changes (version, icons, permissions) always reach the APK.
 npx expo prebuild --platform android --clean --no-install
-(cd android && ./gradlew --quiet assembleRelease -PreactNativeArchitectures=arm64-v8a)
+# Low priority and four workers: a full build otherwise takes over the whole Mac.
+(cd android && ./gradlew --quiet --priority low --max-workers 4 assembleRelease -PreactNativeArchitectures=arm64-v8a)
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -61,10 +64,18 @@ if [[ "$SIGNED_BY" != "$PINNED" ]]; then
   exit 1
 fi
 
+SIZE="$(wc -c < "$WORK/ArtLens.apk" | tr -d ' ')"
+echo "Largest files in the APK (bytes in the download):"
+unzip -v "$WORK/ArtLens.apk" 2>/dev/null | awk '$3 ~ /^[0-9]+$/ && NF >= 8 {print $3, $8}' | sort -rn | awk 'NR <= 10' || true
+if ((SIZE > MAX_BYTES)); then
+  echo "The APK is $SIZE bytes, over the limit of $MAX_BYTES; not publishing. See mobile/README.md." >&2
+  exit 1
+fi
+
 mkdir -p "$(dirname "$OUT_APK")"
 cp "$WORK/ArtLens.apk" "$OUT_APK"
 VERSION="$(node -p "require('./app.json').expo.version")"
-SIZE="$(wc -c < "$OUT_APK" | tr -d ' ')"
 SHA="$(shasum -a 256 "$OUT_APK" | cut -d' ' -f1)"
 printf '{"version":"%s","size":%s,"sha256":"%s","date":"%s"}\n' "$VERSION" "$SIZE" "$SHA" "$(date -u +%F)" > "$OUT_JSON"
 echo "ArtLens $VERSION: $OUT_APK ($SIZE bytes), sha256 $SHA"
+echo "Before publishing, scan it: upload the file at https://www.virustotal.com, then open https://www.virustotal.com/gui/file/$SHA"
