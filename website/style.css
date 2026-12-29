@@ -2203,11 +2203,65 @@ main:focus {
   font-size: 14px;
   font-weight: 700;
 }
+/* The virus scan result, beside the card's title. The negative margin keeps the row as tall as the title,
+   and the row carries the title's bottom margin, so the badge is centred on the title itself.
+   Where both don't fit, the badge goes on a line of its own. */
+.download-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 9px 10px;
+  margin-bottom: 4px;
+}
+#download .download .download-head h2 {
+  margin: 0;
+}
+.scan-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-block: -2px -1px;
+  padding: 5px 12px 5px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.scan-badge[hidden] {
+  display: none;
+}
+.scan-badge:hover {
+  border-color: var(--accent);
+  text-decoration: underline;
+}
+.scan-badge svg {
+  flex: none;
+  fill: var(--accent);
+  stroke: none;
+}
+.scan-badge svg path + path {
+  fill: none;
+  stroke: var(--on-accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 #download .aside {
   color: var(--muted);
   font-weight: 500;
 }
 @media (min-width: 601px) and (max-width: 999px) {
+  .scan-badge {
+    gap: 4px;
+    padding-inline: 6px 10px;
+    font-size: 12px;
+  }
   .home .download {
     padding: 18px 20px;
   }
@@ -2311,8 +2365,13 @@ main:focus {
     line-height: 1.4;
   }
   #download .download h2 {
-    margin: 0 0 2px;
+    margin: 0 0 4px;
     font-size: 18px;
+  }
+  .scan-badge {
+    gap: 4px;
+    padding: 3px 10px 3px 6px;
+    font-size: 12px;
   }
   #download .download p {
     margin: 0 0 8px;
@@ -2355,6 +2414,18 @@ main:focus {
   }
 }
 
+/* The narrowest phones, and phones held sideways: the badge's words alone, so it stays on the title's line. */
+@media (max-width: 340px), (orientation: landscape) and (max-height: 500px) {
+  .scan-badge {
+    padding-inline: 8px;
+    font-size: 11px;
+    line-height: 16px;
+  }
+  .scan-badge svg {
+    display: none;
+  }
+}
+
 /* Short phones, such as one with the browser's bars showing: the open tab already says Downloads. */
 @media (max-width: 600px) and (max-height: 780px), (orientation: landscape) and (max-height: 500px) {
   #download:target {
@@ -2370,7 +2441,8 @@ main:focus {
   #download .download > p:not(.soon) {
     display: none;
   }
-  #download .download h2 {
+  #download .download h2,
+  .download-head {
     margin-bottom: 6px;
   }
 }
