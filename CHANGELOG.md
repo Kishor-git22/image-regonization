@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.75.0](https://github.com/Kishor-git22/image-regonization/compare/v1.74.2...v1.75.0) (2026-12-30)
+
+
+### Features
+
+* **api:** list the slowest scans on the team dashboard ([#542](https://github.com/Kishor-git22/image-regonization/issues/542)) ([20e8dc5](https://github.com/Kishor-git22/image-regonization/commit/20e8dc502768e0da04d03ba0d8832954bcf79be7))
+* **api:** list the slowest scans on the team dashboard ([#542](https://github.com/Kishor-git22/image-regonization/issues/542)) ([2ffadb1](https://github.com/Kishor-git22/image-regonization/commit/2ffadb115ec46c1ffcb264365da41c18f4ae4634))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([d249345](https://github.com/Kishor-git22/image-regonization/commit/d2493454c528a0cb042e5eb2acb4b947ba54bcd9))
+
 ## [1.74.2](https://github.com/Kishor-git22/image-regonization/compare/v1.74.1...v1.74.2) (2026-12-30)
 
 
