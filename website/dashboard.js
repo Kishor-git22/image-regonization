@@ -92,7 +92,7 @@ function draw(data) {
   $('compare-note').textContent = compareNote(before, past);
 
   const phone = all.speed.filter((row) => row.source === 'phone');
-  const [fast, sure, wrong, suite] = [last(phone, 'all_p50_ms'), last(all.recognition, 'recall_overall'), last(all.recognition, 'false_matches'), last(all.tests, 'test_functions')];
+  const [held, fast, sure, wrong, suite] = [last(all.recognition, 'indexed_artworks'), last(phone, 'all_p50_ms'), last(all.recognition, 'recall_overall'), last(all.recognition, 'false_matches'), last(all.tests, 'test_functions')];
   const newest = all.releases.at(-1);
   const on = (row) => (row ? `on ${row.date}` : undefined);
   const trend = (rows, key) => rows.map((row) => row[key]).filter(finite);
@@ -100,6 +100,7 @@ function draw(data) {
     stat('Recognised (recall)', sure ? percent(sure.recall_overall) : '–', on(sure), { trend: trend(all.recognition, 'recall_overall') }),
     stat('Wrong matches, last test', wrong ? count(wrong.false_matches) : '–', on(wrong), { trend: trend(all.recognition, 'false_matches'), tone: wrong?.false_matches ? 'bad' : '' }),
     stat('Scan time on a phone (median)', fast ? seconds(fast.all_p50_ms) : '–', on(fast), { trend: trend(phone, 'all_p50_ms') }),
+    stat('Artworks it knows', held ? count(held.indexed_artworks) : '–', on(held), { trend: trend(all.recognition, 'indexed_artworks') }),
     stat('Automated tests', suite ? count(suite.test_functions) : '–', on(suite), { trend: trend(all.tests, 'test_functions') }),
     stat('Latest release', newest ? newest.tag : '–', on(newest)),
   );
@@ -117,6 +118,7 @@ function draw(data) {
   graph('speed-chart', { change: secondsChange, up: 'Seconds per scan', about: { what: 'The middle scan time: half the scans were faster, half slower. Test runs are prepared photos scanned by a program.', up: 'seconds per scan. Lower is better.', point: 'one test' }, label: 'Median scan time in seconds over time', format: seconds, series: bySource(speed, all.speed, 'all_p50_ms', scans, past.speed) });
   graph('slow-chart', { change: secondsChange, up: 'Seconds per scan', about: { what: '95 of every 100 scans finished within this time.', up: 'seconds per scan. Lower is better.', point: 'one test' }, label: 'Slowest 5% of scans in seconds over time', format: seconds, series: bySource(speed, all.speed, 'all_p95_ms', scans, past.speed) });
   graph('wrong-chart', { change: countChange, up: 'Wrong matches', about: { what: 'How often a test named the wrong artwork.', up: 'wrong matches. 0 is best.', point: 'one test run' }, label: 'Wrong matches over time', format: count, whole: true, series: [line('Wrong matches', 8, recognition, 'false_matches', stage, past.recognition)] });
+  graph('catalogue-chart', { change: countChange, up: 'Artworks', about: { what: 'How many artworks ArtLens could recognise at each test.', up: 'number of artworks. More means more to find, and a harder test.', point: 'one test run' }, label: 'Artworks ArtLens knows over time', format: count, whole: true, series: [line('Artworks', 2, recognition, 'indexed_artworks', stage, past.recognition)] });
   graph('tests-chart', { change: countChange, up: 'Number of tests', label: 'Automated tests over time', format: count, whole: true, word: 'Day', series: [line('Tests', 6, tests, 'test_functions', undefined, past.tests)] });
 
   const recent = releases.slice(-10).reverse();
