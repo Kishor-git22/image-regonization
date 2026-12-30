@@ -538,7 +538,11 @@ class ScanResponse(BaseModel):
     status: Literal["match", "candidates", "no_match"] = Field(
         description="match: one sure artwork. candidates: a few likely ones. no_match: nothing sure enough."
     )
-    confidence: float = Field(description="How sure the answer is, from 0 to 1.")
+    confidence: float = Field(
+        description="How often answers like this one were right in our tests on computer-generated photos, from 0 to "
+        "1: 0.99 or 0.95 for a match, 0.9 for the first candidate, 0 for no match. Real photos may do worse. "
+        "Use status, not this number, to tell a match from candidates."
+    )
     artwork: dict | None = Field(default=None, description="The matched artwork. Only with match.")
     artist: dict | None = Field(default=None, description="The matched artwork's artist, if known. Only with match.")
     match_region: list[list[float]] | None = Field(
@@ -905,7 +909,7 @@ def register(
         },
         {
             "status": "match",
-            "confidence": 1.0,
+            "confidence": 0.99,
             "artwork": ARTWORK_EXAMPLE,
             "artist": ARTIST_EXAMPLE,
             "match_region": [[12.0, 8.0], [980.0, 10.0], [978.0, 760.0], [14.0, 758.0]],
