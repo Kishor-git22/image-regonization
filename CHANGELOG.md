@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.77.1](https://github.com/Kishor-git22/image-regonization/compare/v1.77.0...v1.77.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **ai:** link records that show a part of another work to that work ([#350](https://github.com/Kishor-git22/image-regonization/issues/350)) ([36f1e99](https://github.com/Kishor-git22/image-regonization/commit/36f1e9960ee15250da6c54f6e04875205df9c597))
+
+
+### Performance
+
+* **mobile:** send smaller scan photos ([#349](https://github.com/Kishor-git22/image-regonization/issues/349)) ([ec72e03](https://github.com/Kishor-git22/image-regonization/commit/ec72e03241fec1d3bf040e2d23a8635b438b3c0a))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([ce03e93](https://github.com/Kishor-git22/image-regonization/commit/ce03e9304affcd237a26417170250184a49dcceb))
+
 ## [1.77.0](https://github.com/Kishor-git22/image-regonization/compare/v1.76.0...v1.77.0) (2026-12-30)
 
 
