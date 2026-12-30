@@ -119,7 +119,7 @@ Expect 5–8 MP sensors, weak or no autofocus, noise, blur, low light, scratched
 
 Gallery rooms may have only E, E+ or 2G/3G coverage, or a signal that comes and goes.
 
-- **Small uploads:** the app shrinks and compresses each photo before sending it (about 1024 px on the long side, roughly 100–200 KB), not the 3–8 MB the camera produces. On a weak connection it sends a smaller version first.
+- **Small uploads:** the app shrinks and compresses each photo before sending it (768 px on the long side, about 60 KB), not the 3–8 MB the camera produces. On a weak connection it sends a smaller version first.
 - **Patient, visible waiting:** long timeouts, a progress indicator, and automatic retry with backoff. Every failure gets a clear message, never a silent spinner.
 - **Wait for signal:** with no connection, the photo is kept on the phone and scanned automatically when signal returns.
 - **Small results:** the result screen loads a reduced image first and the full original only on request; recent results are cached.
