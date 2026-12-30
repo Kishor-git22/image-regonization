@@ -9,10 +9,12 @@ recordCoverage('/app.js', '/releases.js');
 
 // The museums' servers are never called in tests: every picture gets this 1x1 PNG.
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+/** The Met's picture server, and our own copies of Chicago's pictures (#559). */
+const PICTURES = /^https:\/\/(images\.metmuseum\.org|kishor-git22\.github\.io\/artlens-pictures)\//;
 type Artwork = { id: string; title: string; artist: string | null; museum: string; image: string; medium: string | null; kind: string };
 const DATA: Artwork[] = JSON.parse(readFileSync(new URL('../data/catalogue.json', import.meta.url), 'utf8'));
 /** The famous works of app.js that open the list. */
-const WELL_KNOWN = /WELL_KNOWN = \[([^\]]+)\]/.exec(readFileSync(new URL('../app.js', import.meta.url), 'utf8'))![1].match(/\d+/g)!.map((id) => `met:${id}`);
+const WELL_KNOWN = /WELL_KNOWN = \[([^\]]+)\]/.exec(readFileSync(new URL('../app.js', import.meta.url), 'utf8'))![1].match(/(met|aic):\d+/g)!;
 const ordered = (artworks: Artwork[]) => [...WELL_KNOWN.map((id) => artworks.find((a) => a.id === id)).filter((a) => a !== undefined), ...artworks.filter((a) => !WELL_KNOWN.includes(a.id))];
 const CATALOGUE = ordered(DATA);
 
@@ -41,7 +43,7 @@ async function openSite(page: Page, view: View = '#catalogue', errors: string[] 
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text());
   });
-  await page.route('https://images.metmuseum.org/**', (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }));
+  await page.route(PICTURES, (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }));
   await mockGitHub(page);
   const response = await page.goto(`/${view}`);
   if (view === '#catalogue') await expect(page.getByRole('status')).toHaveText(/artworks?$/);
@@ -53,7 +55,7 @@ test('loads every artwork with no errors, under the strict security headers', as
   const response = await openSite(page, '#catalogue', errors);
   const headers = response!.headers();
   expect(headers['content-security-policy']).toContain("script-src 'self'");
-  expect(headers['content-security-policy']).toContain("img-src 'self' blob: https://images.metmuseum.org https://images2.metmuseum.org;");
+  expect(headers['content-security-policy']).toContain("img-src 'self' blob: https://images.metmuseum.org https://images2.metmuseum.org https://kishor-git22.github.io/artlens-pictures/;");
   expect(headers['x-content-type-options']).toBe('nosniff');
   expect(headers['referrer-policy']).toBe('no-referrer');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Artworks');
@@ -76,8 +78,10 @@ test('search finds by title or artist, ignores case, accents and punctuation', a
 });
 
 test('with one museum in the data, there is no museum filter', async ({ page }) => {
+  await page.route('**/data/catalogue.json', (route) => route.fulfill({ json: DATA.filter((a) => a.museum === 'The Met').slice(0, 3) }));
   await openSite(page);
-  expect(new Set(CATALOGUE.map((a) => a.museum))).toEqual(new Set(['The Met']));
+  await expect(page.getByRole('status')).toHaveText('3 artworks');
+  await expect(page.locator('#grid .meta', { hasText: 'The Met' })).toHaveCount(0); // said only where there are several
   await expect(page.locator('#museum')).toBeHidden();
 });
 
@@ -95,6 +99,31 @@ test('with several museums, the filter offers each and shows one museum only', a
   await museum.selectOption('The Met');
   await expect(page.getByRole('status')).toHaveText('2 artworks');
   for (const meta of await page.locator('#grid .meta').allTextContents()) expect(meta).toContain('The Met');
+});
+
+test('both museums are listed, together from the start and each on its own', async ({ page }) => {
+  await openSite(page);
+  const museum = page.getByLabel('Museum', { exact: true });
+  await expect(museum.locator('option')).toHaveText(['All museums', 'Art Institute of Chicago', 'The Met']);
+  for (const name of ['Art Institute of Chicago', 'The Met']) {
+    await museum.selectOption('');
+    expect((await page.locator('#grid .meta').allTextContents()).slice(0, 4).join()).toContain(name);
+    await museum.selectOption(name);
+    const works = CATALOGUE.filter((a) => a.museum === name);
+    expect(works.length).toBeGreaterThan(4_000);
+    await expect(page.getByRole('status')).toHaveText(`${works.length.toLocaleString('en')} artworks`);
+    await expect(page.locator('#grid .title').first()).toHaveText(works[0].title);
+  }
+});
+
+test("a Chicago artwork opens large with our copy of its picture and the museum's own page", async ({ page }) => {
+  await openSite(page);
+  await page.getByLabel('Search title or artist').fill('Paris Street; Rainy Day');
+  await page.getByRole('button', { name: /^Paris Street; Rainy Day/ }).click();
+  await expect(page.locator('#viewer-image')).toHaveAttribute('src', 'https://kishor-git22.github.io/artlens-pictures/aic/20684.webp');
+  await expect.poll(() => page.locator('#viewer-image').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1); // the security headers let it load
+  await expect(page.locator('#viewer-meta')).toContainText('Art Institute of Chicago');
+  await expect(page.getByRole('link', { name: "See it on the museum's website" })).toHaveAttribute('href', 'https://www.artic.edu/artworks/20684');
 });
 
 test('scrolling keeps adding artworks, in order and without repeats, until the last one', async ({ page }) => {
@@ -248,7 +277,7 @@ test('says so when the artworks cannot be loaded, and opening them again tries a
   await page.goto('/#catalogue');
   await expect(page.getByRole('status')).toHaveText('The artworks could not be loaded. Please try again later.');
   await page.unroute('**/data/catalogue.json');
-  await page.route('https://images.metmuseum.org/**', (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }));
+  await page.route(PICTURES, (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }));
   await mockGitHub(page);
   await openMenu(page);
   await page.getByRole('banner').getByRole('link', { name: 'Releases' }).click();
@@ -608,7 +637,7 @@ test('the header links to the public status page, opened safely', async ({ page 
 
 for (const path of ['/#catalogue', '/dashboard', '/models', '/scan', '/team']) {
   test(`${path} has no footer and no scan button in a header`, async ({ page }) => {
-    await page.route('https://images.metmuseum.org/**', (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }));
+    await page.route(PICTURES, (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }));
     await mockGitHub(page);
     await mockApi(page);
     await page.goto(path);
@@ -617,9 +646,9 @@ for (const path of ['/#catalogue', '/dashboard', '/models', '/scan', '/team']) {
   });
 }
 
-test('the artworks credit the museum for its pictures', async ({ page }) => {
+test('the artworks credit the museums for their pictures', async ({ page }) => {
   await openSite(page);
-  await expect(page.locator('#catalogue .lead')).toContainText('The Metropolitan Museum of Art, open access (CC0)');
+  await expect(page.locator('#catalogue .lead')).toContainText('The Met and the Art Institute of Chicago, open access (CC0)');
 });
 
 const CHOICES = ['Downloads', 'Artworks', 'Dashboards', 'Models', 'Releases', 'App status'];
@@ -690,7 +719,7 @@ test('the painting on the start screen changes when it is pressed, and each is o
 });
 
 test('without the painting, the start screen still works', async ({ page }) => {
-  await page.route('https://images.metmuseum.org/**', (route) => route.abort());
+  await page.route(PICTURES, (route) => route.abort());
   const failed = page.waitForEvent('requestfailed');
   await page.goto('/');
   await failed;
@@ -765,7 +794,7 @@ test('the team page looks like the other pages, and its card stays clear of the 
 });
 
 test('every page is white with black text, and tells the browser so', async ({ page }) => {
-  await page.route('https://images.metmuseum.org/**', (route) => route.abort());
+  await page.route(PICTURES, (route) => route.abort());
   await mockGitHub(page);
   await mockApi(page);
   for (const path of ['/', '/dashboard', '/models', '/team', '/no-such-page']) {
@@ -778,7 +807,7 @@ test('every page is white with black text, and tells the browser so', async ({ p
 
 for (const [width, height] of [[390, 844], [690, 829], [768, 1024], [901, 1100], [950, 1300], [1024, 1366], [1280, 720], [1920, 1080], [2560, 1440]]) {
   test(`every page fills a ${width} by ${height} screen`, async ({ page }) => {
-    await page.route('https://images.metmuseum.org/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="700"/>' }));
+    await page.route(PICTURES, (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="700"/>' }));
     await mockApi(page);
     await page.setViewportSize({ width, height });
     // What reaches the lowest on each page ends in the lowest eighth of the screen, or below it.
@@ -804,7 +833,7 @@ test('the artwork cards fill the width in as many columns as fit', async ({ page
   }
 });
 
-test('the search stands beside the title, and goes full width below it on a phone', async ({ page }) => {
+test('the search and the museum filter stand beside the title, and go full width below it on a phone', async ({ page }) => {
   await openSite(page);
   const boxes = async () => [(await page.locator('#catalogue-title').boundingBox())!, (await page.getByLabel('Search title or artist').boundingBox())!];
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -815,6 +844,9 @@ test('the search stands beside the title, and goes full width below it on a phon
   [title, search] = await boxes();
   expect(search.y).toBeGreaterThanOrEqual(title.y + title.height);
   expect([search.x, search.width]).toEqual([16, 390 - 32]);
+  const museum = (await page.locator('#museum').boundingBox())!;
+  expect([museum.x, museum.width]).toEqual([16, 390 - 32]);
+  expect(museum.y).toBeGreaterThanOrEqual(search.y + search.height);
 });
 
 test('Downloads offers paintings to scan where there is room, and loads none where there is not', async ({ page }) => {
@@ -851,7 +883,7 @@ test('the dashboard tiles leave no gap at the end of a row on a tablet', async (
 for (const [width, height] of [[1024, 600], [1440, 900], [844, 390], [667, 375]]) {
   test(`the start painting has no blank strip beside it at ${width}×${height}`, async ({ page }) => {
     const tall = '<svg xmlns="http://www.w3.org/2000/svg" width="534" height="600"><rect width="534" height="600"/></svg>';
-    await page.route('https://images.metmuseum.org/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: tall }));
+    await page.route(PICTURES, (route) => route.fulfill({ contentType: 'image/svg+xml', body: tall }));
     await page.setViewportSize({ width, height });
     await page.goto('/'); // not openSite: it answers with a picture of one pixel
     await expect(page.locator('.seen')).toBeVisible();
@@ -881,7 +913,7 @@ test('in high-contrast mode the chosen filter and the open page still stand out'
 
 test('every page has the very same header', async ({ page }) => {
   await page.route('**/data/kpi.json', (route) => route.fulfill({ contentType: 'application/json', body: KPI }));
-  await page.route('https://images.metmuseum.org/**', (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }));
+  await page.route(PICTURES, (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }));
   await mockGitHub(page);
   await mockApi(page);
   const seen: object[] = [];
@@ -907,7 +939,7 @@ test('every page has the very same header', async ({ page }) => {
 for (const path of ['/#download', '/#catalogue', '/#updates', '/dashboard', '/models', '/team']) {
   test(`${path} goes from edge to edge on a wide screen`, async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1000 });
-    await page.route('https://images.metmuseum.org/**', (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }));
+    await page.route(PICTURES, (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }));
     await mockGitHub(page);
     await mockApi(page);
     await page.goto(path);
@@ -943,7 +975,7 @@ for (const [name, width, height] of SCREENS) {
   test(`every page fits a ${name} (${width} by ${height}), and the start screen needs no scrolling`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.route('**/data/kpi.json', (route) => route.fulfill({ contentType: 'application/json', body: KPI }));
-    await page.route('https://images.metmuseum.org/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900"/>' }));
+    await page.route(PICTURES, (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900"/>' }));
     await mockGitHub(page);
     await mockApi(page);
     for (const path of ['/', '/#download', '/#catalogue', '/#updates', '/dashboard', '/models', '/team', '/scan']) {
@@ -966,7 +998,7 @@ test('the start screen, the downloads and the header still fit in a wide font', 
   await openSite(page, '');
   // A real painting's size, wide and tall by turns: the 1 px stand-in would leave the page room it does not have.
   let tallOne = false;
-  await page.route('https://images.metmuseum.org/**', (route) => {
+  await page.route(PICTURES, (route) => {
     const size = tallOne ? 'width="900" height="1200"' : 'width="1200" height="900"';
     return route.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" ${size}/>` });
   });
@@ -1027,15 +1059,15 @@ test('the famous works open the list, and cards name the museum only where there
   expect(WELL_KNOWN.filter((id) => !DATA.some((a) => a.id === id))).toEqual([]);
   await openSite(page);
   await expect(page.locator('#grid .title').first()).toHaveText('Wheat Field with Cypresses');
-  await expect(page.locator('#grid .meta').first()).toHaveText('Vincent van Gogh · 1889');
+  await expect(page.locator('#grid .meta').first()).toHaveText('Vincent van Gogh · 1889 · The Met');
   await page.locator('#grid .card').first().click();
   await expect(page.locator('#viewer-meta')).toContainText('The Met');
 });
 
-test('the search box reaches the right edge of the pictures', async ({ page }) => {
+test('the search and the museum filter end at the right edge of the pictures', async ({ page }) => {
   await openSite(page);
   const right = (selector: string) => page.locator(selector).first().evaluate((node) => node.getBoundingClientRect().right);
-  expect(Math.abs((await right('#search')) - (await right('#catalogue .page-head')))).toBeLessThanOrEqual(1);
+  expect(Math.abs((await right('#museum')) - (await right('#catalogue .page-head')))).toBeLessThanOrEqual(1);
 });
 
 test('the large view steps through the list as filtered, with buttons or arrow keys, and stops at both ends', async ({ page }) => {
@@ -1130,7 +1162,7 @@ test('the phone menu opens, goes to another part of the page and closes; Escape 
 
 for (const path of ['/', '/dashboard', '/scan', '/team']) {
   test(`${path} uses the site's own letters, allowed by the security rules`, async ({ page }) => {
-    await page.route('https://images.metmuseum.org/**', (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }));
+    await page.route(PICTURES, (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }));
     await mockGitHub(page);
     await mockApi(page);
     await page.goto(path);

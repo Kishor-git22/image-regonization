@@ -4,12 +4,11 @@
     uv run python -m artlens_ai.export_website --out some/dir
 
 - catalogue.json: every open-licence (CC0) artwork ArtLens can recognise (it has a stored image
-  to match against), from museums whose image servers let other websites show their pictures:
-  today The Met only. The Art Institute of Chicago's server refuses to be shown on other sites,
-  so its artworks are left out (their images are CC0 too; showing them would need our own
-  copies). For each: id, title, artist, year, medium, kind (the filter it belongs to), museum, the
-  museum's page and a small picture served by the museum itself. Nothing from gallery uploads,
-  no keys, no file paths, no personal data.
+  to match against). For each: id, title, artist, year, medium, kind (the filter it belongs to),
+  museum, the museum's page and a small picture. The Met serves its pictures itself. The Art
+  Institute of Chicago's server refuses to be shown on other sites, so its pictures are our own
+  small copies (CC0 too), made by website_pictures.py and served by GitHub Pages (#559). Nothing
+  from gallery uploads, no keys, no file paths, no personal data.
 - updates.json: the latest app releases, read from CHANGELOG.md. The KPI workflow rebuilds this one
   with every report, so it stays fresh without anyone running this.
 
@@ -29,19 +28,22 @@ from artlens_ai.settings import Settings
 logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
-# Museums whose image server lets other websites show its pictures (checked in a browser, #273).
-MUSEUMS = {"met": "The Met"}
-# The only hosts a picture or museum link may point at: the site's CSP allows these and no other.
+MUSEUMS = {"met": "The Met", "aic": "Art Institute of Chicago"}
+# Museums whose pictures we serve as our own small copies, from the artlens-pictures repository (#559).
+COPIED = {"aic"}
+COPIES_URL = "https://kishor-git22.github.io/artlens-pictures/"
+# The only hosts a museum's own picture or page may point at. The site's CSP allows these and COPIES_URL.
 IMAGE_HOSTS = {"images.metmuseum.org"}
-PAGE_HOSTS = {"www.metmuseum.org"}
+PAGE_HOSTS = {"www.metmuseum.org", "www.artic.edu"}
 OPEN_LICENCE = "CC0"
 
+# A mixed but steady order, so the page shows both museums from the start.
 QUERY = """
 SELECT a.id, a.source, a.title, a.date_display, a.medium, a.source_url, a.image_url, ar.name AS artist
 FROM artworks a
 LEFT JOIN artists ar ON ar.id = a.artist_id
 WHERE a.source = ANY(%s) AND a.licence = %s AND a.event_id IS NULL AND a.image_path IS NOT NULL
-ORDER BY a.id
+ORDER BY md5(a.id)
 """
 
 
@@ -91,6 +93,20 @@ def thumbnail(image_url: str | None) -> str | None:
     return image_url.replace("/original/", "/web-large/", 1)
 
 
+def copy_path(artwork_id: str) -> str | None:
+    """Where an artwork's small copy lives in the pictures repository: "aic:27992" is aic/27992.webp."""
+    source, _, number = artwork_id.partition(":")
+    return f"{source}/{number}.webp" if source in COPIED and re.fullmatch(r"[0-9]+", number) else None
+
+
+def picture(row: dict) -> str | None:
+    """The small picture the website shows: our own copy, or the museum's."""
+    if row["source"] not in COPIED:
+        return thumbnail(row["image_url"])
+    path = copy_path(row["id"])
+    return COPIES_URL + path if path else None
+
+
 def museum_page(url: str | None) -> str | None:
     if not url:
         return None
@@ -99,9 +115,9 @@ def museum_page(url: str | None) -> str | None:
 
 
 def artwork_entry(row: dict) -> dict | None:
-    picture = thumbnail(row["image_url"])
+    image = picture(row)
     title = clean(row["title"])
-    if picture is None or title is None or row["source"] not in MUSEUMS:
+    if image is None or title is None or row["source"] not in MUSEUMS:
         return None
     return {
         "id": row["id"],
@@ -112,7 +128,7 @@ def artwork_entry(row: dict) -> dict | None:
         "kind": kind(row["medium"]),
         "museum": MUSEUMS[row["source"]],
         "page": museum_page(row["source_url"]),
-        "image": picture,
+        "image": image,
     }
 
 

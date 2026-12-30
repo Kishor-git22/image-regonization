@@ -234,7 +234,7 @@ test('the scanner page has the strict headers, allows only the ArtLens server, a
   const { response } = await openScanner(page);
   const csp = response!.headers()['content-security-policy'];
   expect(csp).toContain(`connect-src 'self' ${API} https://app.glitchtip.com https://api.github.com/repos/Kishor-git22/image-regonization/releases;`);
-  expect(csp).toContain("img-src 'self' blob: https://images.metmuseum.org https://images2.metmuseum.org;");
+  expect(csp).toContain("img-src 'self' blob: https://images.metmuseum.org https://images2.metmuseum.org https://kishor-git22.github.io/artlens-pictures/;");
   expect(csp).toContain("script-src 'self';");
   expect(response!.headers()['permissions-policy']).toContain('camera=(self)');
   expect((await request.get('/')).headers()['permissions-policy']).toContain('camera=()');
