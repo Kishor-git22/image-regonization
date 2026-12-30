@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.78.0](https://github.com/Kishor-git22/image-regonization/compare/v1.77.1...v1.78.0) (2026-12-30)
+
+
+### Features
+
+* **website:** show the Art Institute of Chicago's artworks ([#559](https://github.com/Kishor-git22/image-regonization/issues/559)) ([4b1279d](https://github.com/Kishor-git22/image-regonization/commit/4b1279de08420d9d263ee1f13f7e15d4d58cf565))
+* **website:** show the Art Institute of Chicago's artworks ([#559](https://github.com/Kishor-git22/image-regonization/issues/559)) ([5154be5](https://github.com/Kishor-git22/image-regonization/commit/5154be57bc320c0a838f3085342540bdbf285436))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([068c245](https://github.com/Kishor-git22/image-regonization/commit/068c2457c91ec89cdd4bc93fc9d739f030c7557f))
+
 ## [1.77.1](https://github.com/Kishor-git22/image-regonization/compare/v1.77.0...v1.77.1) (2026-12-30)
 
 
