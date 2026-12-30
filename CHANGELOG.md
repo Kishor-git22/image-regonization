@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.74.2](https://github.com/Kishor-git22/image-regonization/compare/v1.74.1...v1.74.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **infra:** open only JPEG and PNG in the gallery page builder ([#423](https://github.com/Kishor-git22/image-regonization/issues/423)) ([34e7905](https://github.com/Kishor-git22/image-regonization/commit/34e7905fd0845c3f70ce616f8fff41ab3afa5c86))
+* **infra:** open only JPEG and PNG in the gallery page builder ([#423](https://github.com/Kishor-git22/image-regonization/issues/423)) ([9a3caeb](https://github.com/Kishor-git22/image-regonization/commit/9a3caeb3bb07624675d22194b0a869b5f0fcb802))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([b96585b](https://github.com/Kishor-git22/image-regonization/commit/b96585bfa533eabff3f5b5191ad9e2fdc8334d3d))
+
 ## [1.74.1](https://github.com/Kishor-git22/image-regonization/compare/v1.74.0...v1.74.1) (2026-12-30)
 
 
