@@ -475,6 +475,17 @@ def confine(path: Path | None) -> Path | None:
     return Path(real)
 
 
+def read_confined(path: Path) -> bytes:
+    """The content of a file inside one of `ALLOWED_ROOTS`; a ValueError for any other file. The check
+    is repeated here, beside the opening, because SonarCloud does not follow it out of `confine`."""
+    data_root, kaggle_root = ALLOWED_ROOTS
+    real = os.path.realpath(path)
+    if not (real.startswith(data_root + os.sep) or real.startswith(kaggle_root + os.sep)):
+        raise ValueError(f"{path} is outside the allowed folders ({data_root}, {kaggle_root})")
+    with open(real, "rb") as handle:  # noqa: PTH123 - opened by the checked string path
+        return handle.read()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, help="train, and save the weights here")

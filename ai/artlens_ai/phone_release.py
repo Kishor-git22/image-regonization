@@ -69,7 +69,7 @@ def details(data: bytes, ids: list[str]) -> bytes:
 
 def build(model: Path, catalogue: Path, artworks: Path, out: Path) -> list[dict]:
     """Fill `out`, which must be an empty folder. Returns what `files.json` lists."""
-    packed = phone_catalogue.from_bytes(catalogue.read_bytes())
+    packed = phone_catalogue.from_bytes(train.read_confined(catalogue))
     if model_sha256(model) != packed.model_sha256:
         raise ValueError("the model and the catalogue file are from different training runs")
     # A link could bring a file from outside the data folder into what gets published.
@@ -86,7 +86,7 @@ def build(model: Path, catalogue: Path, artworks: Path, out: Path) -> list[dict]
     for place, path in places.items():
         shutil.copyfile(path, out / names[place])
     shutil.copyfile(catalogue, out / "catalogue.bin")
-    (out / "artworks.json").write_bytes(details(artworks.read_bytes(), packed.ids))
+    (out / "artworks.json").write_bytes(details(train.read_confined(artworks), packed.ids))
     names |= {"catalogue.bin": "catalogue.bin", "artworks.json": "artworks.json"}
     files = [
         {
@@ -120,7 +120,8 @@ def main() -> None:
         parser.error(f"{out} exists already; move it away first")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     out.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=out.parent, prefix=".phone-release-") as work:
+    # In the data folder itself, a fixed place on the same disk, so the finished folder is only renamed.
+    with tempfile.TemporaryDirectory(dir=train.ALLOWED_ROOTS[0], prefix=".phone-release-") as work:
         ready = Path(work) / "ready"
         ready.mkdir()
         try:
