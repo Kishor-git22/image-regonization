@@ -44,13 +44,13 @@ def fetch_artworks(connection) -> list[Artwork]:
 
 
 def make_thumbnail(source: Path, target: Path) -> bool:
-    """Write a small JPEG of source to target. False when the source is missing or unreadable."""
+    """Write a small JPEG of source to target. False when the source is missing, unreadable or another format."""
     if target.exists():
         return True
     if not source.is_file():
         return False
     try:
-        with Image.open(source) as image:
+        with Image.open(source, formats=("JPEG", "PNG")) as image:
             image.draft("RGB", (THUMB_SIZE * 2, THUMB_SIZE * 2))
             image.thumbnail((THUMB_SIZE, THUMB_SIZE))
             target.parent.mkdir(parents=True, exist_ok=True)

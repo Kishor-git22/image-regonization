@@ -26,6 +26,7 @@ const KPI = {
     { tag: 'v1.0.0', date: '2026-11-12' },
     { tag: 'v1.43.0', date: '2026-12-10' },
   ],
+  quality: { runs: { passed: 94, total: 100 }, tests: { passed: 1204, total: 1205 }, security: { passed: 380, total: 380 } },
 };
 
 async function openDashboard(page: Page, body: unknown = KPI, status = 200) {
@@ -176,7 +177,12 @@ test('the home page links to the dashboard from the header of its views', async 
 
 test('the real kpi.json holds only the public fields', async ({ request }) => {
   const data = await (await request.get('/data/kpi.json')).json();
-  expect(Object.keys(data).sort()).toEqual(['generated', 'models', 'recognition', 'releases', 'speed', 'tests']);
+  // The KPI report adds "quality" the first time it runs after #374.
+  expect(Object.keys(data).filter((key) => key !== 'quality').sort()).toEqual(['generated', 'models', 'recognition', 'releases', 'speed', 'tests']);
+  if (data.quality) {
+    const counts = { passed: expect.any(Number), total: expect.any(Number) };
+    expect(data.quality).toEqual({ runs: counts, tests: counts, security: counts });
+  }
   const text = JSON.stringify(data);
   expect(text).not.toMatch(/\b\d{1,3}(\.\d{1,3}){3}\b/); // no IP addresses
   expect(text).not.toMatch(/install|device|error/i);
@@ -340,11 +346,105 @@ test('results come first, and each jump link leads to its part, clear of the hea
   await openDashboard(page);
   await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText('Latest results');
   const jumps = page.getByRole('navigation', { name: 'On this page' }).getByRole('link');
-  await expect(jumps).toHaveText(['Results', 'Live', 'Accuracy', 'Speed', 'Models', 'Average times']);
+  await expect(jumps).toHaveText(['Results', 'Live', 'Accuracy', 'Speed', 'Quality', 'Models', 'Average times']);
   for (const link of await jumps.all()) {
     const target = page.locator((await link.getAttribute('href'))!);
     await expect(target).toHaveCount(1);
     await link.evaluate((a: HTMLElement) => a.click());
     await expect(target).toBeInViewport();
   }
+});
+
+test('quality checks show counts, and 100% only when every one passed', async ({ page }) => {
+  await openDashboard(page);
+  const tiles = page.locator('#quality-tiles .tile');
+  await expect(tiles.locator('.tile-value')).toHaveText(['94%', '99%', '100%']);
+  await expect(tiles.locator('.hint')).toHaveText(['94 of 100', '1,204 of 1,205', '380 of 380']);
+});
+
+test('the three quality tiles leave no gap at any width', async ({ page }) => {
+  await openDashboard(page);
+  const tops = () => page.locator('#quality-tiles .tile').evaluateAll((tiles) => tiles.map((tile) => tile.getBoundingClientRect().top));
+  for (const width of [641, 820, 999, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(new Set(await tops()).size, `one row at ${width}px`).toBe(1);
+  }
+  await page.setViewportSize({ width: 640, height: 900 });
+  const [grid, last] = await page.locator('#quality-tiles, #quality-tiles .tile:last-child').evaluateAll((boxes) => boxes.map((box) => box.getBoundingClientRect().width));
+  expect(last).toBeCloseTo(grid, 0);
+});
+
+for (const [name, quality] of [['are missing', undefined], ['are empty', { runs: { passed: 0, total: 0 } }], ['are broken', { runs: 'x', tests: null }]] as const) {
+  test(`quality checks stay hidden, with their link, while the counts ${name}`, async ({ page }) => {
+    const errors = await openDashboard(page, { ...KPI, quality });
+    await expect(page.getByRole('status')).toHaveText('Updated 2026-12-10');
+    await expect(page.locator('#quality')).toBeHidden();
+    await expect(page.getByRole('link', { name: 'Quality', exact: true })).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+}
+
+test('all dates have nothing to compare with, and the page says how to get a comparison', async ({ page }) => {
+  await openDashboard(page);
+  await expect(page.locator('#compare-note')).toHaveText('Choose a later From date to compare with the days before it.');
+  await expect(page.locator('.chart-card th', { hasText: 'Change' })).toHaveCount(0);
+});
+
+test('chosen dates are compared with the same number of days before', async ({ page }) => {
+  await openDashboard(page, {
+    ...KPI,
+    recognition: [
+      { date: '2026-12-05', recall_overall: 0.5, false_matches: 9 }, // one day too early to count
+      { date: '2026-12-06', recall_overall: 0.93, false_matches: 1 },
+      { date: '2026-12-08', recall_overall: 0.95, false_matches: 1 },
+    ],
+    speed: [
+      { date: '2026-12-07', source: 'phone', all_p50_ms: 300, all_p95_ms: 400 },
+      { date: '2026-12-08', source: 'phone', all_p50_ms: 254, all_p95_ms: 480 },
+      { date: '2026-12-09', source: 'eval', all_p50_ms: 560, all_p95_ms: 830 },
+    ],
+    tests: [{ date: '2026-12-07', test_functions: 1000 }, { date: '2026-12-09', test_functions: 2200 }],
+  });
+  await page.getByLabel('From', { exact: true }).fill('2026-12-08');
+  await page.getByLabel('To', { exact: true }).fill('2026-12-09');
+  await expect(page.locator('#compare-note')).toHaveText('Change: the last figure, compared with the last one from the days before (6 Dec to 7 Dec).');
+  await expect(page.locator('#recall-chart thead th').last()).toHaveText('Change');
+  await expect(page.locator('#recall-chart tbody tr')).toHaveText('Recall95%95%95%+2 points');
+  await expect(page.locator('#wrong-chart tbody td').last()).toHaveText('0');
+  await expect(page.locator('#recall-chart thead th').last()).toHaveClass('num'); // lined up like the other figures
+  // Each kind of scan is compared with itself: there was no test run in the days before.
+  await expect(page.locator('#speed-chart tbody tr')).toHaveText(['Phone scans0.25 s0.25 s0.25 s−0.05 s', 'Test runs0.56 s0.56 s0.56 s–']);
+  await expect(page.locator('#slow-chart tbody tr').first()).toContainText('+0.08 s');
+  await expect(page.locator('#tests-chart tbody td').last()).toHaveText('+1,200');
+  // No figures by photo type before, so no column of dashes.
+  await expect(page.locator('#views-chart th', { hasText: 'Change' })).toHaveCount(0);
+});
+
+test('a period before with no tests says so', async ({ page }) => {
+  await openDashboard(page);
+  await page.getByLabel('From', { exact: true }).fill('2026-12-01');
+  await page.getByLabel('To', { exact: true }).fill('2026-12-10');
+  await expect(page.locator('#compare-note')).toHaveText('Nothing was tested in the days before (21 Nov to 30 Nov), so there is no comparison.');
+  await expect(page.locator('.chart-card th', { hasText: 'Change' })).toHaveCount(0);
+});
+
+test('the days before never reach past the first day, and one day is named once', async ({ page }) => {
+  await openDashboard(page);
+  await page.getByLabel('From', { exact: true }).fill('2026-11-11');
+  await expect(page.locator('#compare-note')).toHaveText('Change: the last figure, compared with the last one from the days before (10 Nov).');
+  await expect(page.locator('#recall-chart tbody td').last()).toHaveText('+37 points');
+});
+
+test('one point is not "1 points"', async ({ page }) => {
+  await openDashboard(page, { ...KPI, recognition: [{ date: '2026-12-07', recall_overall: 0.96 }, { date: '2026-12-08', recall_overall: 0.95 }] });
+  await page.getByLabel('From', { exact: true }).fill('2026-12-08');
+  await expect(page.locator('#recall-chart tbody td').last()).toHaveText('−1 point');
+});
+
+test('the comparison fits a phone', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'phone layout only');
+  await openDashboard(page);
+  await page.getByLabel('From', { exact: true }).fill('2026-11-11');
+  await expect(page.locator('#recall-chart thead th').last()).toHaveText('Change');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });

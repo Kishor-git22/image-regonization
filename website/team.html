@@ -95,6 +95,24 @@
           </div>
         </section>
 
+        <section class="chart-card" aria-labelledby="slowest-title">
+          <h2 id="slowest-title">Slowest scans</h2>
+          <p class="hint">The 10 scans that took longest on the server, slowest first. Failed scans are not listed. A matching step can include others.</p>
+          <fieldset class="range pick">
+            <legend>Slowest in</legend>
+            <label><input type="radio" name="slow-window" data-keep value="24h" /> 24 hours</label>
+            <label><input type="radio" name="slow-window" data-keep value="7d" checked /> 7 days</label>
+          </fieldset>
+          <div class="table-wrap">
+            <table id="slowest">
+              <thead>
+                <tr><th scope="col">Time</th><th scope="col">Took</th><th scope="col">Longest part</th><th scope="col">Longest matching step</th><th scope="col">Result</th><th scope="col">Artwork</th><th scope="col">App</th><th scope="col">Install</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+
         <section class="chart-card" aria-labelledby="devices-title">
           <h2 id="devices-title">Installs</h2>
           <div class="tiles" id="device-tiles"></div>

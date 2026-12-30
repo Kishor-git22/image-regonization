@@ -17,6 +17,7 @@ from artlens_api import activity
 
 LINE = re.compile(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) (.+)")
 FIELD = re.compile(r'(\w+)=(?:"([^"]*)"|(\S+))')
+TIMES = re.compile(r"(\w+):(\d+)")
 INSTALL_SHOWN = 8
 MAX_ROWS = 500
 # Parsed lines are reused while no log file changed, and for at most CACHE_SECONDS, so a busy
@@ -146,6 +147,46 @@ def percentile(values: list[int], share: float) -> int | None:
     if len(values) == 1:
         return values[0]
     return round(statistics.quantiles(values, n=100, method="inclusive")[round(share * 100) - 1])
+
+
+def _longest(times: str | None) -> tuple[str, int] | tuple[None, None]:
+    """The longest entry of a "body:120,match:190" log field and its ms; (None, None) without one."""
+    found = [(name, int(ms)) for name, ms in TIMES.findall(times or "")]
+    return max(found, key=lambda entry: entry[1], default=(None, None))
+
+
+def slowest(log: list[dict], window: str, now: datetime, limit: int = 10) -> list[dict]:
+    """The scans that took longest in the window, slowest first, with where most of the time went.
+
+    `part` is the longest part of the whole request (see activity.py), and `stage` the longest step of
+    the matching; a step can include others. Failed scans are left out: they have no such times.
+    """
+    start = now - WINDOWS[window]
+    timed = [
+        (ms, entry)
+        for entry in log
+        if entry.get("event") == "scan" and entry["at"] >= start and (ms := _int(entry.get("ms"))) is not None
+    ]
+    timed.sort(key=lambda scan: (scan[0], scan[1]["at"]), reverse=True)
+    rows = []
+    for ms, entry in timed[: min(limit, MAX_ROWS)]:
+        part, part_ms = _longest(entry.get("parts"))
+        stage, stage_ms = _longest(entry.get("stages"))
+        rows.append(
+            {
+                "at": entry["at"].isoformat(),
+                "ms": ms,
+                "part": part,
+                "part_ms": part_ms,
+                "stage": stage,
+                "stage_ms": stage_ms,
+                "result": entry.get("result"),
+                "artwork": entry.get("artwork") if entry.get("artwork") != "-" else None,
+                "app": entry.get("app") if entry.get("app") != "unknown" else None,
+                "install": _install(entry.get("install")),
+            }
+        )
+    return rows
 
 
 def _route_label(route: str | None) -> str | None:

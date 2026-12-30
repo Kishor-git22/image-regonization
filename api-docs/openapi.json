@@ -1086,6 +1086,139 @@
         }
       }
     },
+    "/v1/team/slowest": {
+      "get": {
+        "tags": [
+          "Team"
+        ],
+        "summary": "List the slowest scans",
+        "description": "The scans that took longest, slowest first, and where most of the time went. Needs a team key.\n\n`part` is the longest part of the whole request, such as `body` for the photo's upload, and `stage`\nthe longest step of the matching. Each is empty for scans logged before it was recorded.",
+        "operationId": "team_slowest_v1_team_slowest_get",
+        "security": [
+          {
+            "TeamKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "24h",
+                "7d"
+              ],
+              "type": "string",
+              "description": "How far back to look.",
+              "default": "7d",
+              "title": "Window"
+            },
+            "description": "How far back to look."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "description": "How many scans to return.",
+              "default": 10,
+              "title": "Limit"
+            },
+            "description": "How many scans to return."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Team Slowest V1 Team Slowest Get"
+                },
+                "example": {
+                  "window": "7d",
+                  "scans": [
+                    {
+                      "at": "2026-12-26T16:40:03",
+                      "ms": 1620,
+                      "part": "body",
+                      "part_ms": 910,
+                      "stage": "verify",
+                      "stage_ms": 240,
+                      "result": "match",
+                      "artwork": "met:436535",
+                      "app": "1.61.0",
+                      "install": "3f2a9c1e"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, wrong or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait a minute and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is busy or unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/team/devices": {
       "get": {
         "tags": [

@@ -30,7 +30,14 @@ const SCANS = {
     { at: '2026-12-10T09:00:00', result: 'error', artwork: null, reason: '=HYPERLINK("x")', status: 413, ms: 4, stages: null, app: '<b>1.1</b>', install: null },
   ],
 };
-const DEFAULTS: Record<string, unknown> = { calls: CALLS, devices: DEVICES, scans: SCANS };
+const SLOWEST = {
+  window: '7d',
+  scans: [
+    { at: '2026-12-10T10:00:00', ms: 1620, part: 'body', part_ms: 910, stage: 'verify', stage_ms: 240, result: 'match', artwork: 'met:1', app: '1.2.0', install: '3f2a9c1e' },
+    { at: '2026-12-10T09:00:00', ms: 90, part: null, part_ms: null, stage: null, stage_ms: null, result: 'no_match', artwork: null, app: '<b>1.1</b>', install: null },
+  ],
+};
+const DEFAULTS: Record<string, unknown> = { calls: CALLS, slowest: SLOWEST, devices: DEVICES, scans: SCANS };
 
 type Seen = { url: string; key: string | undefined }[];
 /** How the mock answers one path: a status, a body, an abort, or held until `gate` opens. */
@@ -127,7 +134,7 @@ test('a key already in this tab signs straight in after a reload', async ({ page
   await expect(page.getByRole('status')).toHaveText(/^Updated /);
   await expect(page.locator('#signed-in')).toBeVisible();
   await expect(page.locator('#scans tbody tr')).toHaveCount(2);
-  expect(seen.filter((r) => r.key === KEY).length).toBe(3);
+  expect(seen.filter((r) => r.key === KEY).length).toBe(4);
 });
 
 test('a malformed key left in this tab is cleared and the sign-in form shown', async ({ page }) => {
@@ -166,6 +173,7 @@ test('sign out clears the key and the data', async ({ page }) => {
   await expect(page.getByRole('status')).toHaveText('Signed out.');
   expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
   await expect(page.locator('#scans tbody tr')).toHaveCount(0);
+  await expect(page.locator('#slowest tbody tr')).toHaveCount(0);
   await page.reload();
   await expect(page.locator('#sign-in')).toBeVisible();
 });
@@ -185,7 +193,7 @@ test('a key refused while switching the call window signs the member out', async
   await mockApi(page, (key) => key === KEY && !revoked);
   await signIn(page);
   revoked = true;
-  await page.getByLabel('7 days').check();
+  await page.getByRole('group', { name: 'Window' }).getByLabel('7 days').check();
   await expect(page.getByRole('alert')).toHaveText(/was not accepted/);
   await expect(page.locator('#sign-in')).toBeVisible();
   await expect(page.locator('#calls tbody tr')).toHaveCount(0);
@@ -206,7 +214,7 @@ test('the key is sent only in the header and is kept nowhere but this tab', asyn
   await signIn(page);
   await page.getByRole('button', { name: 'Show' }).click();
   await expect(page.getByRole('status')).toHaveText(/^Updated /);
-  expect(seen.length).toBeGreaterThanOrEqual(4);
+  expect(seen.length).toBeGreaterThanOrEqual(5);
   for (const request of seen) expect(request.url).not.toContain(KEY);
   expect(page.url()).not.toContain(KEY);
   const kept = await page.evaluate(() => ({
@@ -282,11 +290,13 @@ test('empty answers show what is empty instead of blank tables', async ({ page }
     if (path.endsWith('/calls')) return { json: { window: '24h', calls: [] } };
     if (path.endsWith('/devices')) return { json: { new_installs: [{ date: '2026-12-10', count: 0 }], active_24h: 0, active_7d: 0 } };
     if (path.endsWith('/scans')) return { json: { scans: [] } };
+    if (path.endsWith('/slowest')) return { json: { window: '7d', scans: [] } };
     return undefined;
   });
   await signIn(page);
   await expect(page.locator('#calls tbody')).toHaveText('No calls in this window.');
   await expect(page.locator('#scans tbody')).toHaveText('No scans match these filters.');
+  await expect(page.locator('#slowest tbody')).toHaveText('No scans in this time.');
   await expect(page.locator('#new-installs')).toHaveText('No new installs in the last 30 days.');
   await expect(page.locator('#device-tiles .tile-value')).toHaveText(['0', '0', '0']);
 });
@@ -301,6 +311,52 @@ test('stages sent as a list or an object are shown as text, not [object Object]'
   await expect(page.locator('#scans tbody tr').first()).toContainText('{"decode":9}');
   await expect(page.locator('#scans tbody tr').nth(1)).toContainText('["a","b"]');
   await expect(page.locator('#scans')).not.toContainText('[object Object]');
+});
+
+// ---------- slowest scans ----------
+
+test('the slowest scans say in seconds and plain words where the time went', async ({ page }) => {
+  await mockApi(page);
+  await signIn(page);
+  const rows = page.locator('#slowest tbody tr');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first().locator('td')).toHaveText(['2026-12-10T10:00:00', '1.62 s', 'Photo upload, 0.91 s', 'Compare shapes, 0.24 s', 'match', 'met:1', '1.2.0', '3f2a9c1e']);
+  // Logged before the times were recorded; and values are text, never HTML.
+  await expect(rows.nth(1).locator('td')).toHaveText(['2026-12-10T09:00:00', '0.09 s', '–', '–', 'no_match', '–', '<b>1.1</b>', '–']);
+});
+
+test('a part or step this page has no words for is shown by its own name', async ({ page }) => {
+  await mockApi(page, (key) => key === KEY, (path) =>
+    path.endsWith('/slowest') ? { json: { scans: [{ at: 't1', ms: 500, part: 'constructor', part_ms: 300, stage: 'newstep', stage_ms: 200, result: 'match' }] } } : undefined,
+  );
+  await signIn(page);
+  await expect(page.locator('#slowest tbody tr')).toContainText('constructor, 0.30 s');
+  await expect(page.locator('#slowest tbody tr')).toContainText('newstep, 0.20 s');
+});
+
+test('the slowest scans start with 7 days and switch to 24 hours on their own', async ({ page }) => {
+  const seen = await mockApi(page);
+  await signIn(page);
+  expect(seen.map((r) => r.url)).toContain(`${API}/v1/team/slowest?window=7d`);
+  await page.getByRole('group', { name: 'Slowest in' }).getByLabel('24 hours').check();
+  await expect.poll(() => seen.at(-1)?.url).toBe(`${API}/v1/team/slowest?window=24h`);
+  expect(seen.filter((r) => r.url.includes('/calls')).length).toBe(1); // the API calls table is left alone
+});
+
+test('a server without the slowest list yet leaves the rest of the dashboard working', async ({ page }) => {
+  await mockApi(page, (key) => key === KEY, (path) => (path.endsWith('/slowest') ? { status: 404, json: { detail: 'Not Found' } } : undefined));
+  await signIn(page);
+  await expect(page.locator('#slowest tbody')).toHaveText('The server needs an update before it can show this list.');
+  await expect(page.locator('#scans tbody tr')).toHaveCount(2);
+  await expect(page.getByRole('alert')).toHaveText('');
+});
+
+test('another problem with the slowest list is said out loud', async ({ page }) => {
+  await mockApi(page, (key) => key === KEY, (path) => (path.endsWith('/slowest') ? { status: 500 } : undefined));
+  await page.goto('/team');
+  await page.getByLabel('Team key').fill(KEY);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('alert')).toHaveText('The API answered 500. Try again shortly.');
 });
 
 // ---------- late answers ----------
@@ -324,7 +380,7 @@ test('signing out while answers are still on their way leaves nothing behind', a
   expect(readFileSync(await download.path(), 'utf8')).toBe('at,result,artwork,reason,ms,stages,route,app,install\r\n'); // header only
 });
 
-for (const view of ['calls', 'devices'] as const) {
+for (const view of ['calls', 'slowest', 'devices'] as const) {
   test(`a late ${view} answer after sign out is dropped`, async ({ page }) => {
     const held = gate();
     await mockApi(page, (key) => key === KEY, (path) => (path.endsWith(`/${view}`) ? { gate: held.shut } : undefined));
@@ -333,7 +389,7 @@ for (const view of ['calls', 'devices'] as const) {
     await page.getByRole('button', { name: 'Sign in' }).click();
     await page.getByRole('button', { name: 'Sign out' }).click();
     await delivered(page, `/v1/team/${view}`, held.open);
-    await expect(page.locator(view === 'calls' ? '#calls tbody tr' : '#device-tiles .tile')).toHaveCount(0);
+    await expect(page.locator(view === 'devices' ? '#device-tiles .tile' : `#${view} tbody tr`)).toHaveCount(0);
     await expect(page.getByRole('status')).toHaveText('Signed out.');
   });
 }
@@ -378,7 +434,7 @@ test('the scan filters reach the API as query values', async ({ page }) => {
 test('the call window switches between 24 hours and 7 days', async ({ page }) => {
   const seen = await mockApi(page);
   await signIn(page);
-  await page.getByLabel('7 days').check();
+  await page.getByRole('group', { name: 'Window' }).getByLabel('7 days').check();
   await expect.poll(() => seen.at(-1)?.url).toBe(`${API}/v1/team/calls?window=7d`);
 });
 
@@ -444,7 +500,7 @@ test('the retired API docs page and its files are gone', async ({ request }) => 
 test('a refresh keeps the chosen window and the scan filters, and never puts the key in the history', async ({ page }) => {
   const seen = await mockApi(page);
   await signIn(page);
-  await page.getByLabel('7 days').check();
+  await page.getByRole('group', { name: 'Window' }).getByLabel('7 days').check();
   await page.getByLabel('Rows').fill('25');
   await page.getByLabel('App version').fill('1.2.3');
   await page.locator('#scan-filters').getByRole('button').first().click();
@@ -452,7 +508,7 @@ test('a refresh keeps the chosen window and the scan filters, and never puts the
   seen.length = 0;
   await page.reload();
   await expect(page.getByRole('status')).toHaveText(/^Updated /);
-  await expect(page.getByLabel('7 days')).toBeChecked();
+  await expect(page.getByRole('group', { name: 'Window' }).getByLabel('7 days')).toBeChecked();
   await expect(page.getByLabel('Rows')).toHaveValue('25');
   expect(seen.some((r) => r.url.includes('limit=25') && r.url.includes('app=1.2.3'))).toBe(true);
   expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(KEY);

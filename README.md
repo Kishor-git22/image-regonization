@@ -9,17 +9,18 @@ Point a phone at an artwork (full, angled, zoomed, partial or on a screen) and s
 
 - **Our own recognition engine.** Our matching code, plus ArtLens-1, a model we fine-tuned from Meta's open DINOv2-small. No paid AI services.
 - **Open-access images only.** CC0 works from The Met and the Art Institute of Chicago.
+- **Open API.** Every endpoint is in the [API docs](https://bm-6f6fbf1e.mintlify.site/) (Mintlify).
 - **Honest answers.** Every scan is `match`, `candidates` or `no_match`, never a forced guess.
 - **Free and open.** Runs on your own Mac or on a server; GitHub holds the code.
 
 <!-- KPI:START -->
 ## KPIs
 
-Updated after each merge to main · last run 30 Dec 2026, 06:00 UTC · [full report](docs/kpi/README.md) · [live numbers](https://image-regonization.vercel.app/dashboard)
+Updated after each merge to main · last run 30 Dec 2026, 11:43 UTC · [full report](docs/kpi/README.md) · [live numbers](https://image-regonization.vercel.app/dashboard)
 
 | Recognition (overall) | Wrong matches shown | Scan time, p50 (recognised) | Scan time, p95 | Artworks indexed | Automated tests | Test suites, summed time | CI failure rate | Flaky CI runs | PR lead time, median | Releases |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **96%** 🟢 | **0** 🟢 | **274 ms** 🔴 | **1,068 ms** 🟢 | **10,046** | **1,302** | **3.1 min** 🟢 | **6%** 🟢 | **1%** 🟢 | **26 min** 🟢 | **140** |
+| **96%** 🟢 | **0** 🟢 | **274 ms** 🔴 | **1,068 ms** 🟢 | **10,046** | **1,237** | **3.0 min** 🟢 | **6%** 🟢 | **1%** 🟢 | **25 min** 🟢 | **144** |
 
 ![Recognition by view](docs/kpi/recall.svg)
 
@@ -107,7 +108,8 @@ API, website and phone app errors can go to GlitchTip (#328). Each part is off u
 | Topic | Read |
 |---|---|
 | The phone app: run it on your phone | [mobile/README.md](mobile/README.md) |
-| The API: endpoints, requests, errors | [backend/README.md](backend/README.md) |
+| The API docs online: endpoints, keys, examples | [ArtLens API on Mintlify](https://bm-6f6fbf1e.mintlify.site/) |
+| The API's code: requests, errors, settings | [backend/README.md](backend/README.md) |
 | How recognition works, and the AI commands | [ai/README.md](ai/README.md) |
 | Docker services, ports and settings | [infra/README.md](infra/README.md) |
 | CI, security checks, releases and deploy | [docs/ci-cd.md](docs/ci-cd.md) |

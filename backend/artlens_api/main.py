@@ -1116,6 +1116,45 @@ def team_calls(
 
 
 @app.get(
+    "/v1/team/slowest",
+    tags=["Team"],
+    summary="List the slowest scans",
+    responses=documented(
+        KEY_REFUSALS,
+        {
+            "window": "7d",
+            "scans": [
+                {
+                    "at": "2026-12-26T16:40:03",
+                    "ms": 1620,
+                    "part": "body",
+                    "part_ms": 910,
+                    "stage": "verify",
+                    "stage_ms": 240,
+                    "result": "match",
+                    "artwork": "met:436535",
+                    "app": "1.61.0",
+                    "install": "3f2a9c1e",
+                }
+            ],
+        },
+    ),
+)
+def team_slowest(
+    _: TeamKeyDep,
+    clients: ClientsDep,
+    window: Annotated[Literal["24h", "7d"], Query(description="How far back to look.")] = "7d",
+    limit: Annotated[int, Query(ge=1, le=50, description="How many scans to return.")] = 10,
+) -> dict:
+    """The scans that took longest, slowest first, and where most of the time went. Needs a team key.
+
+    `part` is the longest part of the whole request, such as `body` for the photo's upload, and `stage`
+    the longest step of the matching. Each is empty for scans logged before it was recorded."""
+    log = team.entries(clients["ai"].data_dir)
+    return {"window": window, "scans": team.slowest(log, window, datetime.now(), limit)}
+
+
+@app.get(
     "/v1/team/devices",
     tags=["Team"],
     summary="Get install counts",
