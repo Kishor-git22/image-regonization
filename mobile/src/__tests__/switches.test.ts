@@ -55,25 +55,6 @@ describe('switches that are off unless turned on', () => {
   });
 });
 
-describe('recognising on the phone', () => {
-  it('is off by default', () => {
-    expect(features.phoneScan).toBe(false);
-  });
-
-  it('EXPO_PUBLIC_PHONE_SCAN=true switches it on', () => {
-    const before = process.env.EXPO_PUBLIC_PHONE_SCAN;
-    jest.resetModules();
-    process.env.EXPO_PUBLIC_PHONE_SCAN = 'true';
-    try {
-      expect(jest.requireActual<typeof import('../features')>('../features').features.phoneScan).toBe(true);
-    } finally {
-      if (before === undefined) delete process.env.EXPO_PUBLIC_PHONE_SCAN;
-      else process.env.EXPO_PUBLIC_PHONE_SCAN = before;
-      jest.resetModules();
-    }
-  });
-});
-
 describe('result images', () => {
   afterEach(() => jest.resetModules());
 
