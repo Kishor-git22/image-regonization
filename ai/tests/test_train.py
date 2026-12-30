@@ -555,3 +555,19 @@ def test_a_file_is_read_only_from_an_allowed_folder(tmp_path, monkeypatch):
     for path in (beside / "secret", data / "../data-private/secret", data / "link"):
         with pytest.raises(ValueError, match="outside the allowed folders"):
             train.read_confined(path)
+
+
+def test_a_file_is_moved_only_into_an_allowed_folder(tmp_path, monkeypatch):
+    data, beside = tmp_path / "data", tmp_path / "data-private"
+    data.mkdir()
+    beside.mkdir()
+    monkeypatch.setattr(train, "ALLOWED_ROOTS", (os.path.realpath(data), os.path.realpath(data)))
+    (data / "new").write_bytes(b"new")
+    (data / "link").symlink_to(beside)
+    for target in (beside / "new", data / "../data-private/new", data / "link/new"):
+        with pytest.raises(ValueError, match="outside the allowed folders"):
+            train.move_confined(data / "new", target)
+    assert list(beside.iterdir()) == []
+    train.move_confined(data / "new", data / "moved")
+    assert (data / "moved").read_bytes() == b"new"
+    assert not (data / "new").exists()

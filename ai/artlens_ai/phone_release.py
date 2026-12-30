@@ -128,7 +128,7 @@ def main() -> None:
             files = build(model, catalogue, artworks, ready)
         except (ValueError, OSError) as exc:
             raise SystemExit(f"not written: {exc}") from exc
-        ready.rename(out)
+        train.move_confined(ready, out)
     logger.info("wrote %s: %d files, %.1f MB to download", out, len(files), sum(f["bytes"] for f in files) / 1e6)
 
 

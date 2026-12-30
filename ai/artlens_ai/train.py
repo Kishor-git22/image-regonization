@@ -486,6 +486,16 @@ def read_confined(path: Path) -> bytes:
         return handle.read()
 
 
+def move_confined(source: Path, target: Path) -> None:
+    """Rename `source` to `target`, which must be inside one of `ALLOWED_ROOTS`; else a ValueError. The
+    check is repeated here for the same reason as in `read_confined`."""
+    data_root, kaggle_root = ALLOWED_ROOTS
+    real = os.path.realpath(target)
+    if not (real.startswith(data_root + os.sep) or real.startswith(kaggle_root + os.sep)):
+        raise ValueError(f"{target} is outside the allowed folders ({data_root}, {kaggle_root})")
+    os.rename(source, real)  # noqa: PTH104 - renamed to the checked string path
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, help="train, and save the weights here")
