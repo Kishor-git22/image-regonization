@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.77.0](https://github.com/Kishor-git22/image-regonization/compare/v1.76.0...v1.77.0) (2026-12-30)
+
+
+### Features
+
+* **website:** show how many artworks ArtLens can recognise ([#549](https://github.com/Kishor-git22/image-regonization/issues/549)) ([1f5ee2c](https://github.com/Kishor-git22/image-regonization/commit/1f5ee2c28767f2bac7fa123904ba103b1b48c59d))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([31c3b97](https://github.com/Kishor-git22/image-regonization/commit/31c3b979061d0480199f71c66128d92772fdfa2e))
+
 ## [1.76.0](https://github.com/Kishor-git22/image-regonization/compare/v1.75.0...v1.76.0) (2026-12-30)
 
 
