@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.74.0](https://github.com/Kishor-git22/image-regonization/compare/v1.73.1...v1.74.0) (2026-12-30)
+
+
+### Features
+
+* **ai:** prepare the files the phone will download ([#524](https://github.com/Kishor-git22/image-regonization/issues/524)) ([9854f9f](https://github.com/Kishor-git22/image-regonization/commit/9854f9f9d6ab6fad7ba8f649547f5e68caf67ead))
+* **ai:** prepare the files the phone will download ([#524](https://github.com/Kishor-git22/image-regonization/issues/524)) ([c8a0e60](https://github.com/Kishor-git22/image-regonization/commit/c8a0e60ee52fb31286d746fab28373ac1fa0b645))
+
+
+### Bug Fixes
+
+* **ai:** check each path on its own and refuse links in the phone's model ([#524](https://github.com/Kishor-git22/image-regonization/issues/524)) ([788eea7](https://github.com/Kishor-git22/image-regonization/commit/788eea7886c3d91059bdfa23d07d1b98c9b4b829))
+* **ai:** check the path where each phone file is opened ([#524](https://github.com/Kishor-git22/image-regonization/issues/524)) ([032f094](https://github.com/Kishor-git22/image-regonization/commit/032f09442176891c5b73605940bde60d9815d29c))
+* **ai:** check the path where the finished folder is moved ([#524](https://github.com/Kishor-git22/image-regonization/issues/524)) ([c6957e7](https://github.com/Kishor-git22/image-regonization/commit/c6957e7d1ee88d0fe16f531b594a1ae508b9cab2))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([0a84570](https://github.com/Kishor-git22/image-regonization/commit/0a845703f3ee7107823a49e47b199b8bbf97ff8a))
+
 ## [1.73.1](https://github.com/Kishor-git22/image-regonization/compare/v1.73.0...v1.73.1) (2026-12-29)
 
 
