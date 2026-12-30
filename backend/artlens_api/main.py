@@ -554,18 +554,16 @@ class ScanResponse(BaseModel):
     about: str | None = Field(default=None, description="The museum's own text about the artwork, if it has one.")
     duplicates: list[dict] = Field(
         default=[],
-        description="Other records of the same artwork: a duplicate scan, or another museum's impression.",
+        description="Other records of the same artwork: a duplicate scan, another museum's impression, "
+        "the whole work this is a part of, or its parts.",
     )
     nearest: dict | None = Field(
         default=None, description="The closest artwork found, which may be a different work. Only with no_match."
     )
 
 
-def build_response(
-    result: search.Result, records: dict[str, dict], members: dict[str, list[dict]] | None = None
-) -> ScanResponse:
+def build_response(result: search.Result, records: dict[str, dict], related: list[dict] | None = None) -> ScanResponse:
     """Turn a search result plus catalog rows into the app's response."""
-    members = members or {}
     if result.status == "match":
         row = records.get(result.artwork_id)
         if row is None:
@@ -580,11 +578,7 @@ def build_response(
             match_region=result.region,
             match_area=result.area,
             about=catalog.about(row),
-            duplicates=[
-                catalog.artwork_payload(other)
-                for other in members.get(row.get("duplicate_group"), [])
-                if other["id"] != row["id"]
-            ],
+            duplicates=[catalog.artwork_payload(other) for other in related or []],
         )
     candidates, seen_groups = [], set()
     for candidate in result.candidates:
@@ -961,14 +955,14 @@ def scan(
     if result.nearest is not None:
         wanted.append(result.nearest.artwork_id)
     records: dict[str, dict] = {}
-    members: dict[str, list[dict]] = {}
+    related: list[dict] = []
     if wanted:
         with catalog_connection(clients["ai"]) as connection:
             records = catalog.fetch(connection, wanted)
             matched = records.get(result.artwork_id) if result.status == "match" else None
-            if matched and matched.get("duplicate_group"):
-                members = catalog.group_members(connection, [matched["duplicate_group"]])
-    response = build_response(result, records, members)
+            if matched:
+                related = catalog.related(connection, matched)
+    response = build_response(result, records, related)
     if response.nearest is not None:
         # How often a nearest artwork is shown, and how weak it is; no image or personal data.
         logger.info("no match; nearest shown with %d inliers", result.nearest.inliers)

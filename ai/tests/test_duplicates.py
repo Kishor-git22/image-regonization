@@ -4,10 +4,20 @@ from types import SimpleNamespace
 import cv2
 import numpy as np
 import pytest
-from artlens_ai import duplicates, index, views
+from artlens_ai import duplicates, index
 from artlens_ai.catalog import Artwork, upsert
 from artlens_ai.db import connect, migrate
-from artlens_ai.duplicates import MAX_BUCKET, candidate_pairs, group, is_duplicate, save, summary
+from artlens_ai.duplicates import (
+    MAX_BUCKET,
+    candidate_pairs,
+    compare,
+    families,
+    group,
+    link_parts,
+    same_work,
+    save,
+    summary,
+)
 from artlens_ai.fingerprint import fingerprint
 from artlens_ai.settings import Settings
 from helpers_ai import artwork
@@ -35,12 +45,12 @@ def test_pairs_that_chain_become_one_group_keyed_by_the_smallest_id():
 def test_unrelated_pairs_stay_separate_groups():
     groups = group([("a", "b"), ("c", "d")])
     assert groups == {"a": "a", "b": "a", "c": "c", "d": "c"}
-    assert summary(groups) == {"duplicate_groups": 2, "duplicate_artworks": 4}
+    assert summary(groups, {"e": "a"}) == {"duplicate_groups": 2, "duplicate_artworks": 4, "part_artworks": 1}
 
 
 def test_no_pairs_means_no_groups():
     assert group([]) == {}
-    assert summary({}) == {"duplicate_groups": 0, "duplicate_artworks": 0}
+    assert summary({}, {}) == {"duplicate_groups": 0, "duplicate_artworks": 0, "part_artworks": 0}
 
 
 # Candidate pairs from pHash
@@ -82,7 +92,7 @@ def stored(monkeypatch, tmp_path):
 
 
 def check(stored, first, second):
-    return is_duplicate(stored.settings, first, second, stored.paths)
+    return compare(stored.settings, first, second, stored.paths)
 
 
 def framed(picture: np.ndarray, frame: np.ndarray, border: int = 120) -> np.ndarray:
@@ -96,7 +106,7 @@ def test_the_same_image_under_two_records_is_a_duplicate(stored):
     image = artwork(1, (600, 500))
     stored("met:1", image)
     stored("aic:1", image)
-    assert check(stored, "met:1", "aic:1") is True
+    assert check(stored, "met:1", "aic:1") == "same"
 
 
 def test_the_same_picture_saved_again_with_compression_is_a_duplicate(stored):
@@ -104,7 +114,7 @@ def test_the_same_picture_saved_again_with_compression_is_a_duplicate(stored):
     resaved = cv2.imdecode(cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 70])[1], cv2.IMREAD_COLOR)
     stored("met:4", image)
     stored("aic:4", resaved)
-    assert check(stored, "met:4", "aic:4") is True
+    assert check(stored, "met:4", "aic:4") == "same"
 
 
 def test_the_same_work_photographed_again_is_still_a_duplicate(stored):
@@ -118,7 +128,7 @@ def test_the_same_work_photographed_again_is_still_a_duplicate(stored):
     other = np.clip(((other / 255.0) ** 1.3) * 255, 0, 255).astype(np.uint8)
     stored("met:5", image)
     stored("aic:5", other)
-    assert check(stored, "met:5", "aic:5") is True
+    assert check(stored, "met:5", "aic:5") == "same"
 
 
 def test_a_pair_whose_image_is_missing_is_logged(stored, caplog):
@@ -126,7 +136,7 @@ def test_a_pair_whose_image_is_missing_is_logged(stored, caplog):
     stored("met:1", image)
     stored("aic:1", image)
     del stored.paths["aic:1"]
-    assert check(stored, "met:1", "aic:1") is False
+    assert check(stored, "met:1", "aic:1") is None
     assert "an image is missing" in caplog.text
 
 
@@ -135,7 +145,7 @@ def test_an_unreadable_image_file_is_logged_and_not_grouped(stored, caplog):
     stored("met:1", image)
     stored("aic:1", image)
     (stored.settings.data_dir / stored.paths["aic:1"]).write_bytes(b"not an image")
-    assert check(stored, "met:1", "aic:1") is False
+    assert check(stored, "met:1", "aic:1") is None
     assert "an image is missing" in caplog.text
 
 
@@ -144,7 +154,7 @@ def test_an_image_replaced_without_re_indexing_is_logged_and_not_grouped(stored,
     stored("met:1", image)
     stored("aic:1", image)
     cv2.imwrite(str(stored.settings.data_dir / stored.paths["aic:1"]), cv2.resize(image, (300, 360)))
-    assert check(stored, "met:1", "aic:1") is False
+    assert check(stored, "met:1", "aic:1") is None
     assert "differ in size" in caplog.text
 
 
@@ -162,14 +172,18 @@ def test_find_groups_only_confirmed_pairs_using_the_catalog_image_paths(stored, 
             return False
 
         def execute(self, sql):
-            assert "image_path" in sql
-            return SimpleNamespace(fetchall=lambda: list(stored.paths.items()))
+            assert "id, image_path, title" in sql
+            return SimpleNamespace(fetchall=lambda: [(*item, "Title of " + item[0]) for item in stored.paths.items()])
 
     import artlens_ai.db
 
     monkeypatch.setattr(artlens_ai.db, "connect", lambda settings: Connection())
     monkeypatch.setattr(duplicates, "candidate_pairs", lambda cache: [("aic:6", "met:6"), ("met:6", "met:7")])
-    assert duplicates.find(stored.settings, None) == {"aic:6": "aic:6", "met:6": "aic:6"}
+    monkeypatch.setattr(duplicates, "part_candidates", lambda client: [])
+    seen, real = {}, duplicates.title_candidates
+    monkeypatch.setattr(duplicates, "title_candidates", lambda titles: seen.update(titles) or real(titles))
+    assert duplicates.find(stored.settings, None, None) == ({"aic:6": "aic:6", "met:6": "aic:6"}, {})
+    assert seen == {artwork_id: "Title of " + artwork_id for artwork_id in ("met:6", "aic:6", "met:7")}
 
 
 def test_find_uses_the_image_paths_it_is_given_without_the_database(stored, monkeypatch):
@@ -180,13 +194,17 @@ def test_find_uses_the_image_paths_it_is_given_without_the_database(stored, monk
 
     monkeypatch.setattr(artlens_ai.db, "connect", lambda settings: pytest.fail("the catalog was opened"))
     monkeypatch.setattr(duplicates, "candidate_pairs", lambda cache: [("aic:6", "met:6")])
-    assert duplicates.find(stored.settings, None, dict(stored.paths)) == {"aic:6": "aic:6", "met:6": "aic:6"}
+    monkeypatch.setattr(duplicates, "part_candidates", lambda client: [])
+    assert duplicates.find(stored.settings, None, None, dict(stored.paths), {}) == (
+        {"aic:6": "aic:6", "met:6": "aic:6"},
+        {},
+    )
 
 
 def test_two_different_artworks_are_not_duplicates(stored):
     stored("met:1", artwork(1, (600, 500)))
     stored("met:2", artwork(2, (600, 500)))
-    assert check(stored, "met:1", "met:2") is False
+    assert check(stored, "met:1", "met:2") is None
 
 
 def test_different_pictures_in_an_identical_frame_are_not_duplicates(stored):
@@ -203,33 +221,207 @@ def test_different_pictures_in_an_identical_frame_are_not_duplicates(stored):
     )  # fmt: skip
     assert outcome.inliers >= duplicates.MIN_INLIERS  # the old rule would have grouped them
     assert duplicates.coverage(outcome.region, keypoints_second.size) >= duplicates.MIN_COVERAGE
-    assert check(stored, "met:10", "met:11") is False
+    assert check(stored, "met:10", "met:11") is None
 
 
 def test_the_same_picture_in_the_same_frame_is_still_a_duplicate(stored):
     frame, picture = artwork(9, (900, 800)), artwork(12, (600, 500))
     stored("met:12", framed(picture, frame))
     stored("aic:12", framed(picture, frame))
-    assert check(stored, "met:12", "aic:12") is True
+    assert check(stored, "met:12", "aic:12") == "same"
 
 
-def test_a_detail_of_an_artwork_is_not_a_duplicate_record(stored):
-    # A crop shares keypoints but covers only part of the work: a different record, not a copy.
-    image = artwork(3, (600, 500))
-    stored("met:3", image)
-    stored("met:30", views.make(image, "partial", 1))
-    assert check(stored, "met:30", "met:3") is False
+def screen_pair() -> tuple[np.ndarray, np.ndarray]:
+    """Two folding screens one above the other, and a separate photo of the upper one: aic:198899 and aic:23481."""
+    upper, lower = artwork(3, (260, 900)), artwork(4, (260, 900))
+    whole = np.vstack([upper, np.full((20, 900, 3), 235, np.uint8), lower])
+    # A photo of its own: a slightly different size, softer and brighter.
+    part = cv2.convertScaleAbs(cv2.GaussianBlur(cv2.resize(upper, (840, 243)), (0, 0), 0.8), alpha=0.95, beta=8)
+    return whole, part
+
+
+def test_a_part_with_its_own_record_is_linked_to_its_whole_whichever_comes_first(stored):
+    whole, part = screen_pair()
+    stored("aic:198899", whole)
+    stored("aic:23481", part)
+    assert check(stored, "aic:198899", "aic:23481") == "part"
+    assert check(stored, "aic:23481", "aic:198899") == "whole"
+
+
+def test_the_other_screen_of_a_pair_is_not_the_same_artwork(stored):
+    whole, part = screen_pair()
+    stored("aic:1", part)
+    stored("aic:2", whole[-260:])
+    assert check(stored, "aic:1", "aic:2") is None
+
+
+def test_a_part_in_the_same_frame_as_a_different_whole_is_not_grouped(stored):
+    # The shared frame matches well, but the picture inside it is another one.
+    frame = artwork(9, (900, 800))
+    stored("met:20", np.vstack([framed(artwork(10, (600, 500)), frame), artwork(13, (900, 800))]))
+    stored("met:21", framed(artwork(11, (600, 500)), frame))
+    assert check(stored, "met:20", "met:21") is None
+    assert check(stored, "met:21", "met:20") is None
+
+
+def test_part_candidates_are_each_artworks_nearest_by_words_once_per_pair(monkeypatch):
+    nearest = {"aic:1": ["met:2"], "met:2": ["aic:1", "met:3"], "met:3": []}
+    monkeypatch.setattr(duplicates.index, "indexed_ids", lambda client, collection: set(nearest))
+
+    def similar(client, artwork_ids, limit):
+        assert artwork_ids == sorted(nearest) and limit == duplicates.PART_NEIGHBOURS
+        return nearest
+
+    monkeypatch.setattr(duplicates.index, "similar_by_words", similar)
+    assert duplicates.part_candidates(None) == [("aic:1", "met:2"), ("met:2", "met:3")]
+
+
+@pytest.mark.parametrize(("height", "relation"), [(0.85, "same"), (0.6, "part")])
+def test_a_slightly_cropped_photo_is_the_same_picture_but_a_much_smaller_piece_is_a_part(stored, height, relation):
+    image = artwork(5, (900, 750))
+    stored("met:1", image)
+    stored("met:2", image[: int(len(image) * height)])
+    assert check(stored, "met:1", "met:2") == relation
+
+
+def test_find_links_a_part_whose_phash_is_close_instead_of_grouping_it(stored, monkeypatch):
+    whole, part = screen_pair()
+    stored("aic:1", part)
+    stored("aic:2", whole)
+    monkeypatch.setattr(duplicates, "candidate_pairs", lambda cache: [("aic:1", "aic:2")])
+    monkeypatch.setattr(duplicates, "part_candidates", lambda client: [("aic:1", "aic:2")])
+    assert duplicates.find(stored.settings, None, None, dict(stored.paths), {}) == ({}, {"aic:1": "aic:2"})
+
+
+def test_find_links_a_part_that_only_the_words_suggest(stored, monkeypatch):
+    whole, part = screen_pair()
+    stored("aic:198899", whole)
+    stored("aic:23481", part)
+    monkeypatch.setattr(duplicates, "candidate_pairs", lambda cache: [])
+    monkeypatch.setattr(duplicates, "part_candidates", lambda client: [("aic:198899", "aic:23481")])
+    assert duplicates.find(stored.settings, None, None, dict(stored.paths), {}) == ({}, {"aic:23481": "aic:198899"})
+
+
+def test_find_links_a_part_that_only_the_title_suggests(stored, monkeypatch):
+    # As aic:23480: its colours are so different that the words never bring it up.
+    whole, part = screen_pair()
+    stored("aic:198899", whole)
+    stored("aic:23480", part)
+    monkeypatch.setattr(duplicates, "candidate_pairs", lambda cache: [])
+    monkeypatch.setattr(duplicates, "part_candidates", lambda client: [])
+    titles = {"aic:198899": "Southern Barbarians", "aic:23480": "Southern  barbarians"}
+    assert duplicates.find(stored.settings, None, None, dict(stored.paths), titles) == (
+        {},
+        {"aic:23480": "aic:198899"},
+    )
+
+
+def test_title_candidates_share_a_title_and_a_source():
+    titles = {"aic:2": "The  Wave", "aic:1": "the wave", "met:1": "The Wave", "aic:3": "Dish"}
+    untitled = {"aic:4": "", "aic:5": None, "aic:6": ""}
+    # Uploads count as one source, whichever gallery they are from.
+    uploads = {"gallery:b": "Harbour", "gallery:a": "Harbour"}
+    assert duplicates.title_candidates(titles | untitled | uploads) == [("aic:1", "aic:2"), ("gallery:a", "gallery:b")]
+
+
+def test_a_title_shared_by_too_many_artworks_suggests_nothing(monkeypatch, caplog):
+    caplog.set_level("INFO", logger=duplicates.__name__)
+    monkeypatch.setattr(duplicates, "MAX_SAME_TITLE", 2)
+    assert duplicates.title_candidates({"aic:1": "Dish", "aic:2": "Dish"}) == [("aic:1", "aic:2")]
+    assert duplicates.title_candidates(dict.fromkeys(("aic:1", "aic:2", "aic:3"), "Dish")) == []
+    assert "1 titles are shared by more than 2 artworks" in caplog.text
 
 
 def test_missing_keypoints_are_not_a_duplicate(stored):
     stored("met:1", artwork(1, (600, 500)))
-    assert check(stored, "met:1", "met:absent") is False
+    assert check(stored, "met:1", "met:absent") is None
 
 
 def test_a_flat_middle_gives_no_evidence():
     blank = np.full((400, 400, 3), 255, np.uint8)
     corners = [[0, 0], [400, 0], [400, 400], [0, 400]]
     assert duplicates.centre_correlation(blank, blank, corners) == 0.0
+
+
+# Parts and wholes
+
+
+def test_each_part_is_linked_to_its_whole_and_not_to_the_other_part():
+    groups, parts = {}, link_parts([("left", "pair"), ("right", "pair")], {})
+    assert parts == {"left": "pair", "right": "pair"}
+    assert same_work("left", "pair", groups, parts) and same_work("pair", "right", groups, parts)
+    assert not same_work("left", "right", groups, parts)
+
+
+def test_every_record_of_a_part_is_linked_to_every_record_of_the_whole():
+    groups = group([("pair", "pair2"), ("left", "left2")])
+    parts = link_parts([("left2", "pair2")], groups)
+    assert parts == {"left": "pair", "left2": "pair"}
+    assert all(same_work(one, other, groups, parts) for one in ("left", "left2") for other in ("pair", "pair2"))
+
+
+def test_a_part_of_two_wholes_is_linked_to_the_first_and_logged(caplog):
+    assert link_parts([("detail", "met:2"), ("detail", "met:1")], {}) == {"detail": "met:1"}
+    assert "linked to the first only" in caplog.text
+
+
+def test_a_pair_already_in_one_group_is_not_also_a_part():
+    assert link_parts([("a", "b")], group([("a", "b")])) == {}
+
+
+def test_nothing_found_is_never_the_same_work():
+    assert not same_work(None, "met:1", {}, {}) and not same_work("met:1", None, {}, {})
+
+
+def test_families_join_parts_and_wholes_so_training_never_tells_them_apart():
+    joined = families({"b": "b", "c": "b"}, {"a": "b", "d": "b", "f": "e"})
+    assert len({joined[one] for one in "abcd"}) == 1 and joined["e"] == joined["f"] != joined["a"]
+
+
+def fixed_match(monkeypatch, inliers):
+    """Every pair lines up edge to edge with exactly this many matching points."""
+    outcome = SimpleNamespace(inliers=inliers, region=[[0, 0], [500, 0], [500, 600], [0, 600]])
+    monkeypatch.setattr(duplicates, "verify", lambda *_: outcome)
+
+
+def test_a_pair_only_the_words_suggest_needs_more_matching_points(stored, monkeypatch):
+    # met:670541 and met:670542: two different scrolls in the same mount, with 40 matching points.
+    stored("met:1", artwork(1, (600, 500)))
+    stored("met:2", artwork(1, (600, 500)))
+    fixed_match(monkeypatch, 49)
+    assert compare(stored.settings, "met:1", "met:2", stored.paths, alike=False) is None
+    assert compare(stored.settings, "met:1", "met:2", stored.paths, alike=True) == "same"
+    fixed_match(monkeypatch, 50)
+    assert compare(stored.settings, "met:1", "met:2", stored.paths, alike=False) == "same"
+
+
+def test_the_quick_look_passes_a_part_and_stops_unrelated_works(stored):
+    whole, part = screen_pair()
+    stored("aic:1", whole)
+    stored("aic:2", part)
+    stored("aic:3", artwork(21, (600, 500)))
+    assert duplicates.shares_details(stored.settings, "aic:1", "aic:2")
+    assert duplicates.shares_details(stored.settings, "aic:2", "aic:1")
+    assert not duplicates.shares_details(stored.settings, "aic:1", "aic:3")
+    assert not duplicates.shares_details(stored.settings, "aic:1", "aic:absent")
+
+
+def test_find_links_both_halves_to_the_whole_and_only_fully_checks_likely_pairs(stored, monkeypatch):
+    whole, part = screen_pair()
+    stored("aic:1", part)
+    stored("aic:2", whole)
+    stored("aic:3", whole[-260:])
+    stored("aic:4", artwork(21, (600, 500)))
+    pairs = [("aic:1", "aic:2"), ("aic:1", "aic:3"), ("aic:2", "aic:3"), ("aic:2", "aic:4")]
+    monkeypatch.setattr(duplicates, "candidate_pairs", lambda cache: [])
+    monkeypatch.setattr(duplicates, "part_candidates", lambda client: pairs)
+    checked, real = [], duplicates.compare
+    monkeypatch.setattr(duplicates, "compare", lambda s, a, b, *rest: checked.append((a, b)) or real(s, a, b, *rest))
+    assert duplicates.find(stored.settings, None, None, dict(stored.paths), {}) == (
+        {},
+        {"aic:1": "aic:2", "aic:3": "aic:2"},
+    )
+    assert ("aic:2", "aic:4") not in checked
 
 
 # Saving groups
@@ -269,14 +461,14 @@ def database(tmp_path):
 @integration
 def test_groups_are_saved_and_read_back(database):
     with connect(database) as connection:
-        save(connection, {"met:1": "met:1", "met:2": "met:1"})
-    assert duplicates.load_groups(database) == {"met:1": "met:1", "met:2": "met:1"}
+        save(connection, {"met:1": "met:1", "met:2": "met:1"}, {"met:3": "met:1"})
+    assert duplicates.load_links(database) == ({"met:1": "met:1", "met:2": "met:1"}, {"met:3": "met:1"})
 
 
 @integration
 def test_saving_again_replaces_the_old_groups(database):
     with connect(database) as connection:
-        save(connection, {"met:1": "met:1", "met:2": "met:1"})
+        save(connection, {"met:1": "met:1", "met:2": "met:1"}, {"met:3": "met:1"})
     with connect(database) as connection:
-        save(connection, {"met:2": "met:2", "met:3": "met:2"})
-    assert duplicates.load_groups(database) == {"met:2": "met:2", "met:3": "met:2"}
+        save(connection, {"met:2": "met:2", "met:3": "met:2"}, {})
+    assert duplicates.load_links(database) == ({"met:2": "met:2", "met:3": "met:2"}, {})

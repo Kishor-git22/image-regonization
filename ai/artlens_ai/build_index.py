@@ -7,7 +7,8 @@ words: a vocabulary is trained from our own artworks' keypoints the first time (
 --rebuild-vocabulary), and each artwork's word weights are stored for the shortlist.
 Then each artwork gets a small (low-resolution) reference with its own words, for photos
 from poor cameras. With the ArtLens-1 model (`make model`), each artwork's embedding is stored
-for the shortlist. Last, records that show the same artwork are grouped (see duplicates.py).
+for the shortlist. Last, records of the same artwork are grouped, and parts are linked to their whole
+(see duplicates.py).
 
 Safe to stop and re-run: artworks already in the index are skipped unless --rebuild.
 """
@@ -45,9 +46,9 @@ def run(
     started = time.monotonic()
     with connect(settings) as connection:
         rows = connection.execute(
-            "SELECT id, image_path FROM artworks WHERE image_path IS NOT NULL ORDER BY id"
+            "SELECT id, image_path, title FROM artworks WHERE image_path IS NOT NULL ORDER BY id"
         ).fetchall()
-    for artwork_id, image_path in rows:
+    for artwork_id, image_path, _ in rows:
         if limit is not None and counts["indexed"] >= limit:
             break
         if artwork_id in done:
@@ -67,16 +68,18 @@ def run(
     counts |= index_lowres(settings, client, recreate=rebuild_vocabulary or rebuild, refresh=rebuild)
     counts |= index_embeddings(settings, client, recreate=rebuild)
     counts |= index_crops(settings, client, recreate=rebuild)
-    groups = duplicates.find(settings, cache, dict(rows))
-    save_duplicates(settings, groups)
-    return counts | duplicates.summary(groups)
+    image_paths = {artwork_id: image_path for artwork_id, image_path, _ in rows}
+    titles = {artwork_id: title for artwork_id, _, title in rows}
+    groups, parts = duplicates.find(settings, cache, client, image_paths, titles)
+    save_duplicates(settings, groups, parts)
+    return counts | duplicates.summary(groups, parts)
 
 
-def save_duplicates(settings: Settings, groups: dict[str, str]) -> None:
-    """Store the duplicate groups, migrating first so the column exists."""
+def save_duplicates(settings: Settings, groups: dict[str, str], parts: dict[str, str]) -> None:
+    """Store the duplicate groups and part links, migrating first so the columns exist."""
     with connect(settings) as connection:
         migrate(connection)
-        duplicates.save(connection, groups)
+        duplicates.save(connection, groups, parts)
 
 
 def _descriptors(settings: Settings, artwork_id: str) -> np.ndarray:

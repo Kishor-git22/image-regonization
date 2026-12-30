@@ -15,8 +15,8 @@ const KPI = {
     { date: '2026-12-08', source: 'eval', scans: 400, all_p50_ms: 560, all_p95_ms: 830, what_changed: 'test run' },
   ],
   recognition: [
-    { date: '2026-11-10', recall_overall: 0.54, recall_zoomed: 0.03, false_matches: 0, queries: 150, p50_ms: 156, p95_ms: null, stage: 'baseline' },
-    { date: '2026-12-09', recall_overall: 0.91, recall_zoomed: 0.8, false_matches: 1, queries: 1600, p50_ms: 60, p95_ms: 120, stage: 'ArtLens-1' },
+    { date: '2026-11-10', indexed_artworks: 1348, recall_overall: 0.54, recall_zoomed: 0.03, false_matches: 0, queries: 150, p50_ms: 156, p95_ms: null, stage: 'baseline' },
+    { date: '2026-12-09', indexed_artworks: 10046, recall_overall: 0.91, recall_zoomed: 0.8, false_matches: 1, queries: 1600, p50_ms: 60, p95_ms: 120, stage: 'ArtLens-1' },
   ],
   tests: [
     { date: '2026-11-10', test_functions: 142 },
@@ -158,7 +158,7 @@ test('missing or broken data shows a message, not a blank page', async ({ page }
 
 test('blank figures show a dash', async ({ page }) => {
   await openDashboard(page, { generated: '2026-12-10T06:00:00Z', speed: [], recognition: [], tests: [], releases: [] });
-  await expect(page.locator('#tiles .tile-value')).toHaveText(['–', '–', '–', '–', '–']);
+  await expect(page.locator('#tiles .tile-value')).toHaveText(['–', '–', '–', '–', '–', '–']);
 });
 
 test('fits a phone screen without sideways scrolling', async ({ page }, info) => {
@@ -346,7 +346,7 @@ test('results come first, and each jump link leads to its part, clear of the hea
   await openDashboard(page);
   await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText('Latest results');
   const jumps = page.getByRole('navigation', { name: 'On this page' }).getByRole('link');
-  await expect(jumps).toHaveText(['Results', 'Live', 'Accuracy', 'Speed', 'Quality', 'Models', 'Average times']);
+  await expect(jumps).toHaveText(['Results', 'Live', 'Accuracy', 'Artworks known', 'Speed', 'Quality', 'Models', 'Average times']);
   for (const link of await jumps.all()) {
     const target = page.locator((await link.getAttribute('href'))!);
     await expect(target).toHaveCount(1);
@@ -447,4 +447,27 @@ test('the comparison fits a phone', async ({ page }, info) => {
   await page.getByLabel('From', { exact: true }).fill('2026-11-11');
   await expect(page.locator('#recall-chart thead th').last()).toHaveText('Change');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test('the number of artworks ArtLens knows is shown, and how it grew', async ({ page }) => {
+  await openDashboard(page);
+  await expect(page.locator('#tiles .tile').filter({ hasText: 'Artworks it knows' })).toContainText('10,046on 2026-12-09');
+  await expect(page.locator('#catalogue-chart tbody tr')).toHaveText('Artworks10,0461,34810,046');
+  await page.getByLabel('From', { exact: true }).fill('2026-11-11');
+  await expect(page.locator('#catalogue-chart tbody tr')).toHaveText('Artworks10,04610,04610,046+8,698');
+});
+
+test('older figures without the number of artworks leave the graph empty, not broken', async ({ page }) => {
+  const errors = await openDashboard(page, { ...KPI, recognition: [{ date: '2026-12-09', recall_overall: 0.91 }] });
+  await expect(page.locator('#catalogue-chart')).toHaveText('No figures in this time range.');
+  expect(errors).toEqual([]);
+});
+
+test('the latest figures fill whole rows at any width', async ({ page }) => {
+  await openDashboard(page);
+  for (const [width, rows] of [[390, [2, 2, 2]], [641, [3, 3]], [1199, [3, 3]], [1280, [6]]] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    const tops = await page.locator('#tiles .tile').evaluateAll((tiles) => tiles.map((tile) => Math.round(tile.getBoundingClientRect().top)));
+    expect([...new Set(tops)].map((top) => tops.filter((other) => other === top).length), `tiles in each row at ${width}px`).toEqual(rows);
+  }
 });

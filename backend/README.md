@@ -57,7 +57,7 @@ Response:
 - `status` is `match`, `candidates` (up to 3 artworks to choose from, each with its artist) or `no_match`.
 - `match_region` is where the photo sits on the original, as four corners.
 - `about` is the museum's own description when it has one. AIC text is CC BY 4.0, so it ends with its credit.
-- `duplicates` lists other catalog records of the same artwork: the same image held under two records, or another museum's impression of the same print (the Great Wave is at both AIC and the Met). Empty when there are none. Candidates never show the same artwork twice.
+- `duplicates` lists other catalog records of the same artwork: the same image held under two records, or another museum's impression of the same print (the Great Wave is at both AIC and the Met). When the match is a part of a larger work, such as one screen of a pair, it lists the whole; when the match is the whole, it lists its parts. One part never lists another. Empty when there are none. Candidates never show the same artwork twice.
 
 ### Errors
 

@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-30T11:43:05Z",
+ "generated": "2026-12-30T16:16:00Z",
  "speed": [
   {
    "date": "2026-12-03",
@@ -158,6 +158,7 @@
  "recognition": [
   {
    "date": "2026-11-10",
+   "indexed_artworks": 1348.0,
    "queries": 150.0,
    "recall_overall": 0.54,
    "recall_full": 1.0,
@@ -175,6 +176,7 @@
   },
   {
    "date": "2026-11-10",
+   "indexed_artworks": 2102.0,
    "queries": 200.0,
    "recall_overall": 0.505,
    "recall_full": 1.0,
@@ -192,6 +194,7 @@
   },
   {
    "date": "2026-11-10",
+   "indexed_artworks": 2102.0,
    "queries": 200.0,
    "recall_overall": 0.505,
    "recall_full": 1.0,
@@ -209,6 +212,7 @@
   },
   {
    "date": "2026-11-10",
+   "indexed_artworks": 10088.0,
    "queries": 400.0,
    "recall_overall": 0.44,
    "recall_full": 0.98,
@@ -226,6 +230,7 @@
   },
   {
    "date": "2026-11-10",
+   "indexed_artworks": 10088.0,
    "queries": 400.0,
    "recall_overall": 0.72,
    "recall_full": 0.99,
@@ -243,6 +248,7 @@
   },
   {
    "date": "2026-11-11",
+   "indexed_artworks": 10088.0,
    "queries": 400.0,
    "recall_overall": 0.723,
    "recall_full": 0.988,
@@ -260,6 +266,7 @@
   },
   {
    "date": "2026-11-12",
+   "indexed_artworks": 10088.0,
    "queries": 400.0,
    "recall_overall": 0.73,
    "recall_full": 0.988,
@@ -277,6 +284,7 @@
   },
   {
    "date": "2026-11-12",
+   "indexed_artworks": 10088.0,
    "queries": 420.0,
    "recall_overall": 0.681,
    "recall_full": 0.971,
@@ -294,6 +302,7 @@
   },
   {
    "date": "2026-11-12",
+   "indexed_artworks": 10088.0,
    "queries": 420.0,
    "recall_overall": 0.771,
    "recall_full": 0.986,
@@ -311,6 +320,7 @@
   },
   {
    "date": "2026-11-13",
+   "indexed_artworks": 10079.0,
    "queries": 420.0,
    "recall_overall": 0.781,
    "recall_full": 0.983,
@@ -328,6 +338,7 @@
   },
   {
    "date": "2026-11-13",
+   "indexed_artworks": 10079.0,
    "queries": 420.0,
    "recall_overall": 0.738,
    "recall_full": 0.983,
@@ -345,6 +356,7 @@
   },
   {
    "date": "2026-11-13",
+   "indexed_artworks": 10079.0,
    "queries": 420.0,
    "recall_overall": 0.781,
    "recall_full": 0.983,
@@ -362,6 +374,7 @@
   },
   {
    "date": "2026-11-13",
+   "indexed_artworks": 10079.0,
    "queries": 420.0,
    "recall_overall": 0.812,
    "recall_full": 0.983,
@@ -379,6 +392,7 @@
   },
   {
    "date": "2026-11-14",
+   "indexed_artworks": 10087.0,
    "queries": 420.0,
    "recall_overall": 0.824,
    "recall_full": 0.967,
@@ -396,6 +410,7 @@
   },
   {
    "date": "2026-11-14",
+   "indexed_artworks": 10087.0,
    "queries": 420.0,
    "recall_overall": 0.869,
    "recall_full": 1.0,
@@ -413,6 +428,7 @@
   },
   {
    "date": "2026-11-14",
+   "indexed_artworks": 10087.0,
    "queries": 1589.0,
    "recall_overall": 0.861,
    "recall_full": 1.0,
@@ -430,6 +446,7 @@
   },
   {
    "date": "2026-11-15",
+   "indexed_artworks": 10046.0,
    "queries": 1976.0,
    "recall_overall": 0.862,
    "recall_full": 0.99,
@@ -447,6 +464,7 @@
   },
   {
    "date": "2026-11-15",
+   "indexed_artworks": 10045.0,
    "queries": 1976.0,
    "recall_overall": 0.884,
    "recall_full": 0.99,
@@ -464,6 +482,7 @@
   },
   {
    "date": "2026-11-16",
+   "indexed_artworks": 10045.0,
    "queries": 1976.0,
    "recall_overall": 0.899,
    "recall_full": 0.99,
@@ -481,6 +500,7 @@
   },
   {
    "date": "2026-11-25",
+   "indexed_artworks": 10045.0,
    "queries": 1976.0,
    "recall_overall": 0.899,
    "recall_full": 0.99,
@@ -498,6 +518,7 @@
   },
   {
    "date": "2026-12-03",
+   "indexed_artworks": 10046.0,
    "queries": 50.0,
    "recall_overall": 0.94,
    "recall_full": null,
@@ -515,6 +536,7 @@
   },
   {
    "date": "2026-12-08",
+   "indexed_artworks": 10045.0,
    "queries": 400.0,
    "recall_overall": 0.925,
    "recall_full": 1.0,
@@ -532,6 +554,7 @@
   },
   {
    "date": "2026-12-08",
+   "indexed_artworks": 10045.0,
    "queries": 400.0,
    "recall_overall": 0.915,
    "recall_full": 1.0,
@@ -549,6 +572,7 @@
   },
   {
    "date": "2026-12-08",
+   "indexed_artworks": 10045.0,
    "queries": 400.0,
    "recall_overall": 0.92,
    "recall_full": 1.0,
@@ -566,6 +590,7 @@
   },
   {
    "date": "2026-12-08",
+   "indexed_artworks": 10045.0,
    "queries": 400.0,
    "recall_overall": 0.95,
    "recall_full": 1.0,
@@ -583,6 +608,7 @@
   },
   {
    "date": "2026-12-11",
+   "indexed_artworks": 10046.0,
    "queries": 1600.0,
    "recall_overall": 0.941,
    "recall_full": 0.995,
@@ -600,6 +626,7 @@
   },
   {
    "date": "2026-12-14",
+   "indexed_artworks": 10046.0,
    "queries": 400.0,
    "recall_overall": 0.955,
    "recall_full": 1.0,
@@ -617,6 +644,7 @@
   },
   {
    "date": "2026-12-14",
+   "indexed_artworks": 10046.0,
    "queries": 400.0,
    "recall_overall": 0.935,
    "recall_full": 1.0,
@@ -634,6 +662,7 @@
   },
   {
    "date": "2026-12-14",
+   "indexed_artworks": 10046.0,
    "queries": 400.0,
    "recall_overall": 0.95,
    "recall_full": 1.0,
@@ -651,6 +680,7 @@
   },
   {
    "date": "2026-12-14",
+   "indexed_artworks": 10046.0,
    "queries": 200.0,
    "recall_overall": 0.955,
    "recall_full": 1.0,
@@ -668,6 +698,7 @@
   },
   {
    "date": "2026-12-14",
+   "indexed_artworks": 10046.0,
    "queries": 200.0,
    "recall_overall": 0.96,
    "recall_full": 1.0,
@@ -685,6 +716,7 @@
   },
   {
    "date": "2026-12-14",
+   "indexed_artworks": 10046.0,
    "queries": 200.0,
    "recall_overall": 0.935,
    "recall_full": 1.0,
@@ -702,6 +734,7 @@
   },
   {
    "date": "2026-12-14",
+   "indexed_artworks": 10046.0,
    "queries": 200.0,
    "recall_overall": 0.94,
    "recall_full": 1.0,
@@ -719,6 +752,7 @@
   },
   {
    "date": "2026-12-14",
+   "indexed_artworks": 10046.0,
    "queries": 200.0,
    "recall_overall": 0.95,
    "recall_full": 1.0,
@@ -736,6 +770,7 @@
   },
   {
    "date": "2026-12-14",
+   "indexed_artworks": 10046.0,
    "queries": 200.0,
    "recall_overall": 0.955,
    "recall_full": 1.0,
@@ -1486,6 +1521,10 @@
   {
    "tag": "v1.75.0",
    "date": "2026-12-30"
+  },
+  {
+   "tag": "v1.76.0",
+   "date": "2026-12-30"
   }
  ],
  "models": [
@@ -2078,12 +2117,12 @@
    "total": 100
   },
   "tests": {
-   "passed": 200,
-   "total": 200
+   "passed": 203,
+   "total": 203
   },
   "security": {
-   "passed": 468,
-   "total": 468
+   "passed": 467,
+   "total": 467
   }
  }
 }

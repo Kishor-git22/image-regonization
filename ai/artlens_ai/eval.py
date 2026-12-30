@@ -178,18 +178,25 @@ def unknown_queries(settings: Settings, count: int, seed: int, held: set[str]) -
     return queries
 
 
-def evaluate(queries: list[tuple[str, str, bytes]], settings: Settings, groups: dict[str, str] | None = None) -> dict:
+def evaluate(
+    queries: list[tuple[str, str, bytes]],
+    settings: Settings,
+    groups: dict[str, str] | None = None,
+    parts: dict[str, str] | None = None,
+) -> dict:
     """Run every query and summarise by view type.
 
-    `groups` maps artwork id -> duplicate group (loaded from the catalog when not given).
-    Matching another record of the same artwork counts as correct, and is reported
+    `groups` maps artwork id -> duplicate group, and `parts` artwork id -> the work it is a part of
+    (both loaded from the catalog when `groups` is not given). Matching another record of the same
+    artwork, or its whole or a part of it, counts as correct, and is reported
     separately as a duplicate record so it stays visible.
     """
     if groups is None:
-        groups = duplicates.load_groups(settings)
+        groups, parts = duplicates.load_links(settings)
+    parts = parts or {}
 
     def same_artwork(found: str | None, expected: str) -> bool:
-        return found == expected or (found in groups and groups.get(found) == groups.get(expected))
+        return duplicates.same_work(found, expected, groups, parts)
 
     client = index.qdrant(settings)
     cache = index.valkey(settings)
