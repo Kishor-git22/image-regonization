@@ -30,7 +30,7 @@ Look at `status` first. All three answers use the code `200`.
 ```json
 {
   "status": "match",
-  "confidence": 1.0,
+  "confidence": 0.99,
   "artwork": {
     "id": "met:436535",
     "title": "Wheat Field with Cypresses",
@@ -58,7 +58,7 @@ Look at `status` first. All three answers use the code `200`.
 }
 ```
 
-- `confidence` goes from 0 to 1.
+- `confidence` is how often answers like this one were right in our tests on computer-generated photos: 0.99 for a strong match, 0.95 for a weaker one, 0.9 for the first candidate and 0 for no match. Real photos may do worse. Use `status`, not this number, to tell a match from candidates.
 - `match_area` is the part of the artwork your photo showed: four corners, as fractions of the image's width and height. Use it to draw on the image. It can be `null`.
 - `about` is the museum's own text, never generated text. If it ends with a credit line, show that too.
 - `duplicates` lists other records of the same artwork. For one screen of a pair it lists the whole pair, and for the pair it lists each screen.
