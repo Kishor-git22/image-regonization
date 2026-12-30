@@ -2746,10 +2746,19 @@ body.board > main:has(#sign-in:not([hidden])) {
   padding-inline: 18px;
   border-radius: 999px;
 }
+.page-head .filters select {
+  min-height: 46px;
+  padding-inline: 18px;
+  border-radius: 999px;
+}
 @media (max-width: 640px) {
   .page-head .filters {
     flex-basis: 100%;
     max-width: none;
+  }
+  .page-head .filters > input,
+  .page-head .filters > select {
+    flex: 1 1 100%;
   }
 }
 

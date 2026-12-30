@@ -1,5 +1,5 @@
 # Everything CI runs, runnable locally. `make ci` is the gate before a commit.
-.PHONY: android-apk android-scan android-key help install format lint test test-all coverage security sast secrets check ci mobile website website-data api-docs up down index eval model
+.PHONY: android-apk android-scan android-key help install format lint test test-all coverage security sast secrets check ci mobile website website-data website-pictures api-docs up down index eval model
 
 PACKAGES := backend ai .github/scripts
 SEMGREP_IMAGE := semgrep/semgrep:1.185.0@sha256:67518c174185a2043fdbed16c70631b79209499b3671178e7194379b48295a0d
@@ -91,6 +91,9 @@ android-key: ## One-time: create the Android release key (~/.artlens, Keychain, 
 
 website-data: ## Re-export the website's catalogue and release notes (needs the database), then commit website/data
 	uv run python -m artlens_ai.export_website
+
+website-pictures: ## Make the website's missing small copies of Chicago's pictures in ../artlens-pictures, then push that repository
+	uv run python -m artlens_ai.website_pictures --out ../artlens-pictures
 
 api-docs: ## Regenerate the API spec the Mintlify docs show, then commit api-docs/openapi.json
 	uv run python -c "import json, pathlib; from artlens_api.main import app; pathlib.Path('api-docs/openapi.json').write_text(json.dumps(app.openapi() | {'servers': [{'url': 'https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech'}]}, indent=2, ensure_ascii=False) + chr(10), encoding='utf-8', newline=chr(10))"

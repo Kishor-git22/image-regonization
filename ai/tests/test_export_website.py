@@ -1,5 +1,6 @@
 """The website's data files (#273): only public museum fields, safe links, release notes."""
 
+import hashlib
 import json
 import os
 import re
@@ -78,11 +79,22 @@ def test_each_medium_falls_under_one_filter(medium, expected):
     assert ew.kind(medium) == expected
 
 
-def test_only_museums_whose_server_allows_other_sites_are_exported():
-    """The Art Institute's image server refuses to be shown on other websites (#273): left out."""
-    assert ew.MUSEUMS == {"met": "The Met"}
+def test_a_chicago_artwork_shows_our_own_copy_never_the_museums_server():
+    """The Art Institute's image server refuses to be shown on other websites (#273, #559)."""
+    entry = ew.artwork_entry(
+        row(id="aic:27992", source="aic", image_url=AIC_IMAGE, source_url="https://www.artic.edu/artworks/27992")
+    )
+    assert entry["museum"] == "Art Institute of Chicago"
+    assert entry["image"] == "https://kishor-git22.github.io/artlens-pictures/aic/27992.webp"
+    assert entry["page"] == "https://www.artic.edu/artworks/27992"
     assert ew.thumbnail(AIC_IMAGE) is None
-    assert ew.artwork_entry(row(id="aic:1", source="aic", image_url=AIC_IMAGE)) is None
+
+
+@pytest.mark.parametrize("artwork_id", ["aic:", "aic:../1", "aic:1/2", "aic:1a", "aic:¹", "aic", "met:1", "gallery:1"])
+def test_only_a_numbered_chicago_artwork_has_a_copy(artwork_id):
+    assert ew.copy_path(artwork_id) is None
+    if artwork_id.startswith("aic"):
+        assert ew.artwork_entry(row(id=artwork_id, source="aic", image_url=AIC_IMAGE)) is None
 
 
 @pytest.mark.parametrize(
@@ -106,7 +118,8 @@ def test_a_picture_not_on_an_allowed_image_server_is_refused(url):
     [
         ("https://www.metmuseum.org/art/collection/search/1", "https://www.metmuseum.org/art/collection/search/1"),
         ("http://www.metmuseum.org/art/collection/search/1", None),
-        ("https://www.artic.edu/artworks/1", None),
+        ("https://www.artic.edu/artworks/1", "https://www.artic.edu/artworks/1"),
+        ("http://www.artic.edu/artworks/1", None),
         ("https://evil.example/artworks/1", None),
         ("javascript:alert(1)", None),
         (None, None),
@@ -268,7 +281,7 @@ def test_run_writes_both_files_from_the_database(tmp_path, monkeypatch):
 
     class Connection:
         def execute(self, query, params):
-            assert params == (["met"], "CC0")
+            assert params == (["met", "aic"], "CC0")
             return Cursor()
 
         def __enter__(self):
@@ -313,7 +326,7 @@ def test_settings(tmp_path):
 
 
 @integration
-def test_the_export_keeps_only_scannable_met_works_never_gallery_uploads(test_settings, tmp_path):
+def test_the_export_keeps_only_scannable_museum_works_never_gallery_uploads(test_settings, tmp_path):
     """A non-CC0 museum row can't be stored at all (the database refuses it), so it isn't tried here."""
     from artlens_ai.db import connect
 
@@ -339,9 +352,9 @@ def test_the_export_keeps_only_scannable_met_works_never_gallery_uploads(test_se
         )
         connection.commit()
 
-    assert ew.run(test_settings, tmp_path)[0] == 1
+    assert ew.run(test_settings, tmp_path)[0] == 2
     catalogue = json.loads((tmp_path / "catalogue.json").read_text())
-    assert [entry["id"] for entry in catalogue] == ["met:1"]
+    assert {entry["id"] for entry in catalogue} == {"aic:1", "met:1"}
 
 
 def test_the_committed_website_data_is_safe_and_complete():
@@ -350,10 +363,14 @@ def test_the_committed_website_data_is_safe_and_complete():
     catalogue = json.loads((out / "catalogue.json").read_text(encoding="utf-8"))
     assert catalogue
     assert len({entry["id"] for entry in catalogue}) == len(catalogue)
+    assert {entry["museum"] for entry in catalogue} == set(ew.MUSEUMS.values())
+    ids = [entry["id"] for entry in catalogue]
+    assert ids == sorted(ids, key=lambda id_: hashlib.md5(id_.encode(), usedforsecurity=False).digest())  # mixed
     for entry in catalogue:
         assert set(entry) == {"id", "title", "artist", "date", "medium", "kind", "museum", "page", "image"}
         assert entry["museum"] in ew.MUSEUMS.values()
-        assert ew.thumbnail(entry["image"]) == entry["image"]
+        copy = ew.copy_path(entry["id"])
+        assert entry["image"] == (ew.COPIES_URL + copy if copy else ew.thumbnail(entry["image"]))
         assert entry["page"] is None or ew.museum_page(entry["page"]) == entry["page"]
         assert ew.clean(entry["title"]) == entry["title"]
         assert ew.kind(entry["medium"]) == entry["kind"]
