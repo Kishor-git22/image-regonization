@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.73.1](https://github.com/Kishor-git22/image-regonization/compare/v1.73.0...v1.73.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **app:** replace an outdated on-phone model and test the model part ([#520](https://github.com/Kishor-git22/image-regonization/issues/520)) ([7e4a4f2](https://github.com/Kishor-git22/image-regonization/commit/7e4a4f27a069ef8561f4356e9d5a1a26060dac60))
+* **app:** replace an outdated on-phone model and test the model part ([#520](https://github.com/Kishor-git22/image-regonization/issues/520)) ([577f310](https://github.com/Kishor-git22/image-regonization/commit/577f31093de5e351a526056321d3b4067a11cb42))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([669104a](https://github.com/Kishor-git22/image-regonization/commit/669104a4c3a2383daed214e9233f6fdf3933018f))
+
 ## [1.73.0](https://github.com/Kishor-git22/image-regonization/compare/v1.72.0...v1.73.0) (2026-12-29)
 
 
