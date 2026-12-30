@@ -71,7 +71,9 @@ def test_main_leaves_out_the_eval_artworks_and_their_duplicates(monkeypatch, tmp
     monkeypatch.setattr(kaggle_pack, "Settings", lambda: None)
     monkeypatch.setattr(kaggle_pack.train, "catalogue", lambda settings: items)
     monkeypatch.setattr(kaggle_pack.train, "eval_artworks", lambda settings, seed, count: ["met:0"])
-    monkeypatch.setattr(kaggle_pack.duplicates, "load_groups", lambda settings: {"met:0": "g", "met:3": "g"})
+    monkeypatch.setattr(
+        kaggle_pack.duplicates, "load_links", lambda settings: ({"met:0": "met:0", "met:3": "met:0"}, {})
+    )
     out = tmp_path / "pack"
     monkeypatch.setattr("sys.argv", ["kaggle_pack", "--out", str(out)])
     kaggle_pack.main()
@@ -92,7 +94,7 @@ def _main_with(monkeypatch, tmp_path, items, *flags):
     monkeypatch.setattr(kaggle_pack, "Settings", lambda: None)
     monkeypatch.setattr(kaggle_pack.train, "catalogue", lambda settings: items)
     monkeypatch.setattr(kaggle_pack.train, "eval_artworks", lambda settings, seed, count: [])
-    monkeypatch.setattr(kaggle_pack.duplicates, "load_groups", lambda settings: {})
+    monkeypatch.setattr(kaggle_pack.duplicates, "load_links", lambda settings: ({}, {}))
     out = tmp_path / "pack"
     monkeypatch.setattr("sys.argv", ["kaggle_pack", "--out", str(out), *flags])
     return out

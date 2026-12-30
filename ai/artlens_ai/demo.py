@@ -65,7 +65,7 @@ class Scan:
 def pick(settings: Settings, seed: int = SEED) -> list[dict]:
     """Choose the demo works by MIX: indexed CC0 works with an image, the same set for a seed."""
     rng = random.Random(seed)  # noqa: S311  # nosec B311
-    groups = duplicates.load_groups(settings)
+    groups = duplicates.families(*duplicates.load_links(settings))
     chosen: list[tuple] = []
     with connect(settings) as connection:
         for source, kind, count in MIX:
@@ -174,22 +174,17 @@ def read_scans(log: Path, since: str, install: str, until: str | None = None) ->
     return scans
 
 
-def outcome(item_id: str, scan: Scan | None, groups: dict[str, str]) -> str:
+def outcome(item_id: str, scan: Scan | None, groups: dict[str, str], parts: dict[str, str]) -> str:
     """right / wrong / not_sure / no_match / missing / error for one checklist item."""
     if scan is None:
         return "missing"
     if scan.status != 200:
         return "error"
     if scan.result == "match":
-        same_group = scan.artwork in groups and groups.get(scan.artwork) == groups.get(item_id)
-        return "right" if scan.artwork == item_id or same_group else "wrong"
+        return "right" if duplicates.same_work(item_id, scan.artwork, groups, parts) else "wrong"
     if scan.result == "candidates":
         return "not_sure"
     return "no_match"
-
-
-def _matches(item_id: str, artwork: str | None, groups: dict[str, str]) -> bool:
-    return artwork == item_id or (artwork in groups and groups.get(artwork) == groups.get(item_id))
 
 
 def _assign(pending: list[Scan], count: int) -> list[list[Scan]]:
@@ -202,7 +197,9 @@ def _assign(pending: list[Scan], count: int) -> list[list[Scan]]:
     return [pending[:head]] + [[scan] for scan in pending[head:]]
 
 
-def walk(items: list[dict], scans: list[Scan], groups: dict[str, str]) -> tuple[list, list, list]:
+def walk(
+    items: list[dict], scans: list[Scan], groups: dict[str, str], parts: dict[str, str]
+) -> tuple[list, list, list]:
     """Walk the scans in the order the works were shown, and never give the benefit of the doubt.
 
     - A match to the work on screen is right, and the checklist moves on.
@@ -212,7 +209,7 @@ def walk(items: list[dict], scans: list[Scan], groups: dict[str, str]) -> tuple[
     - Any other match, including one to a different work on the checklist, is wrong.
     Returns each work's scans, which works were right, and a note for every scan not paired one to one.
     """
-    state = _Walk(items, groups)
+    state = _Walk(items, groups, parts)
     for scan in scans:
         state.step(scan)
     state.reject_tentative()
@@ -222,8 +219,8 @@ def walk(items: list[dict], scans: list[Scan], groups: dict[str, str]) -> tuple[
 
 
 class _Walk:
-    def __init__(self, items: list[dict], groups: dict[str, str]) -> None:
-        self.items, self.groups = items, groups
+    def __init__(self, items: list[dict], groups: dict[str, str], parts: dict[str, str]) -> None:
+        self.items, self.groups, self.parts = items, groups, parts
         self.attempts: list[list[Scan]] = [[] for _ in items]
         self.right = [False] * len(items)
         self.notes: list[tuple[Scan, str]] = []
@@ -235,7 +232,11 @@ class _Walk:
         if scan.result != "match" or scan.status != 200:
             self.pending.append(scan)
             return
-        candidates = [n for n, item in enumerate(self.items) if _matches(item["id"], scan.artwork, self.groups)]
+        candidates = [
+            n
+            for n, item in enumerate(self.items)
+            if duplicates.same_work(item["id"], scan.artwork, self.groups, self.parts)
+        ]
         if self.tentative:
             work = self.tentative[0]
             if work + 1 in candidates:
@@ -277,15 +278,16 @@ class _Walk:
         self.tentative = None
 
 
-def score(items: list[dict], scans: list[Scan], groups: dict[str, str]) -> dict:
+def score(items: list[dict], scans: list[Scan], groups: dict[str, str], parts: dict[str, str] | None = None) -> dict:
     """Score the walk: one outcome per work, and the pass gate. "wrong" counts wrong scans, not works."""
-    attempts, right, notes = walk(items, scans, groups)
+    parts = parts or {}
+    attempts, right, notes = walk(items, scans, groups, parts)
     rows = []
     for n, item in enumerate(items):
         tried = attempts[n]
         last = tried[-1] if tried else None
         wrong = any(scan.result == "match" and scan.status == 200 for scan in tried)  # a match not credited
-        result = "right" if right[n] else "wrong" if wrong else outcome(item["id"], last, groups)
+        result = "right" if right[n] else "wrong" if wrong else outcome(item["id"], last, groups, parts)
         rows.append({**item, "scan": last, "tries": len(tried), "outcome": result})
     counts = {
         name: sum(row["outcome"] == name for row in rows)
@@ -413,7 +415,7 @@ def main() -> None:
         scans = leave_out(scans, arguments.exclude, arguments.reason)
     except ValueError as error:
         parser.error(str(error))
-    scored = score(items, scans, duplicates.load_groups(settings))
+    scored = score(items, scans, *duplicates.load_links(settings))
     with connect(settings) as connection:
         indexed = connection.execute("SELECT count(*) FROM artworks WHERE image_path IS NOT NULL").fetchone()[0]
     window = {

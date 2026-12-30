@@ -1772,7 +1772,7 @@
             },
             "type": "array",
             "title": "Duplicates",
-            "description": "Other records of the same artwork: a duplicate scan, or another museum's impression.",
+            "description": "Other records of the same artwork: a duplicate scan, another museum's impression, the whole work this is a part of, or its parts.",
             "default": []
           },
           "nearest": {

@@ -114,6 +114,20 @@ def test_phash_lookup_finds_an_identical_image_and_ignores_a_different_one(servi
 
 
 @integration
+def test_similar_by_words_ranks_the_others_and_leaves_the_artwork_itself_out(services):
+    _, client, _ = services
+    index.ensure_words_collection(client)
+    shared, few, none = np.array([1, 2]), np.array([2, 3]), np.array([8, 9])
+    half = np.array([0.5, 0.5], np.float32)
+    index.store_words(client, [("aic:1", shared, half), ("aic:2", shared, half), ("aic:3", few, half)])
+    index.store_words(client, [("aic:4", none, half)])
+
+    found = index.similar_by_words(client, ["aic:1", "aic:4"], limit=5)
+
+    assert found == {"aic:1": ["aic:2", "aic:3"], "aic:4": []}
+
+
+@integration
 def test_a_removed_artwork_is_gone_from_every_store_and_the_others_stay(services):
     settings, client, cache = services
     index.ensure_words_collection(client)
@@ -150,16 +164,17 @@ def test_missing_keypoints_return_none(services):
 
 
 class FakeConnection:
-    """Stands in for the catalog query build_index makes."""
+    """Stands in for the catalog queries build_index makes. Rows are (id, image path, title)."""
 
-    def __init__(self, rows: list[tuple[str, str]]):
-        self.rows = rows
+    def __init__(self, rows: list[tuple[str, str, str]]):
+        self.rows, self.width = rows, 3
 
-    def execute(self, *_):
+    def execute(self, sql, *_):
+        self.width = 3 if "id, image_path, title" in sql else 2
         return self
 
     def fetchall(self):
-        return self.rows
+        return [row[: self.width] for row in self.rows]
 
     def __enter__(self):
         return self
@@ -184,15 +199,17 @@ def catalog(services, monkeypatch, tmp_path):
                 path.write_bytes(b"not an image")
             else:
                 cv2.imwrite(str(path), artwork(seed, (600, 500)))
-            rows.append((f"met:{seed}", f"images/met/{seed}.jpg"))
+            rows.append((f"met:{seed}", f"images/met/{seed}.jpg", f"Title {seed}"))
         monkeypatch.setattr(build_index, "connect", lambda settings: FakeConnection(rows))
         monkeypatch.setattr(build_index.index, "qdrant", lambda settings: client)
         monkeypatch.setattr(build_index.index, "valkey", lambda settings: cache)
-        # The fake catalog cannot run migrations; record the groups instead of saving them.
-        monkeypatch.setattr(build_index, "save_duplicates", lambda settings, groups: saved.append(groups))
-        return [artwork_id for artwork_id, _ in rows]
+        # The fake catalog cannot run migrations; record the links instead of saving them.
+        monkeypatch.setattr(
+            build_index, "save_duplicates", lambda settings, groups, parts: saved.append((groups, parts))
+        )
+        return [row[0] for row in rows]
 
-    saved: list[dict[str, str]] = []
+    saved: list[tuple[dict[str, str], dict[str, str]]] = []
     arrange.saved = saved
 
     return arrange
@@ -205,7 +222,7 @@ def test_build_index_is_resumable(services, catalog):
     # tf-idf rightly gives all of them zero weight.
     catalog([5, 6, 7])
     first = build_index.run(settings, words=64)
-    no_duplicates = {"duplicate_groups": 0, "duplicate_artworks": 0}
+    no_duplicates = {"duplicate_groups": 0, "duplicate_artworks": 0, "part_artworks": 0}
     small = {"lowres_indexed": 3, "lowres_failed": 0} | NO_MODEL
     assert (
         first == {"indexed": 3, "skipped": 0, "failed": 0, "words_indexed": 3, "words_empty": 0} | small | no_duplicates
@@ -221,6 +238,22 @@ def test_build_index_is_resumable(services, catalog):
     assert client.count(index.WORDS_COLLECTION).count == 3
     assert client.count(index.LOWRES_WORDS_COLLECTION).count == 3
     assert all(index.load_lowres_keypoints(settings, f"met:{n}") is not None for n in (5, 6, 7))
+
+
+@integration
+def test_build_index_saves_the_groups_and_the_part_links_it_found(services, catalog, monkeypatch):
+    settings, _, _ = services
+    catalog([5, 6, 7])
+    found = {"met:5": "met:5", "met:6": "met:5"}, {"met:7": "met:5"}
+    given = []
+    monkeypatch.setattr(build_index.duplicates, "find", lambda *args: given.extend(args[3:]) or found)
+    counts = build_index.run(settings, words=64)
+    assert given == [
+        {f"met:{n}": f"images/met/{n}.jpg" for n in (5, 6, 7)},
+        {f"met:{n}": f"Title {n}" for n in (5, 6, 7)},
+    ]
+    assert catalog.saved == [found]
+    assert (counts["duplicate_groups"], counts["duplicate_artworks"], counts["part_artworks"]) == (1, 2, 1)
 
 
 @integration
@@ -242,6 +275,7 @@ def test_build_index_counts_an_unreadable_file_as_failed_and_carries_on(services
         "crops_failed": 0,
         "duplicate_groups": 0,
         "duplicate_artworks": 0,
+        "part_artworks": 0,
     }
 
 

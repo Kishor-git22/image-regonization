@@ -55,7 +55,7 @@ def test_a_new_phone_is_announced_once_then_each_scan_is_logged(client, auth, li
 def test_a_match_logs_the_artwork(client, auth, lines, monkeypatch):
     monkeypatch.setattr(main.search, "search", lambda *_: Result(status="match", confidence=0.9, artwork_id="met:1"))
     monkeypatch.setattr(main.catalog, "fetch", lambda connection, ids: {"met:1": ARTWORK_ROW})
-    monkeypatch.setattr(main.catalog, "group_members", lambda connection, groups: {})
+    monkeypatch.setattr(main.catalog, "related", lambda connection, row: [])
     monkeypatch.setattr(main, "catalog_connection", lambda settings: _NoConnection())
     scan(client, auth | PHONE)
     assert any("event=scan result=match artwork=met:1 status=200" in line for line in lines())

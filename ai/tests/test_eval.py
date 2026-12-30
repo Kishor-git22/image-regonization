@@ -108,6 +108,22 @@ def test_matching_another_record_of_the_same_artwork_counts_as_correct(monkeypat
     assert outcome["totals"]["duplicate_records"] == 1
 
 
+def test_a_part_and_its_whole_are_right_for_each_other_but_the_other_part_is_wrong(monkeypatch, tmp_path):
+    parts = {"aic:29757": "aic:198906", "aic:29759": "aic:198906"}
+    _match(monkeypatch, "aic:29757")
+    queries = [("aic:198906", "zoomed", b"x")]
+    assert evaluation.evaluate(queries, _settings(tmp_path), {}, parts)["totals"]["false_matches"] == 0
+    queries = [("aic:29759", "zoomed", b"x")]
+    assert evaluation.evaluate(queries, _settings(tmp_path), {}, parts)["totals"]["false_matches"] == 1
+
+
+def test_the_stored_links_are_used_when_none_are_given(monkeypatch, tmp_path):
+    _match(monkeypatch, "aic:1")
+    monkeypatch.setattr(evaluation.duplicates, "load_links", lambda settings: ({}, {"aic:1": "aic:2"}))
+    totals = evaluation.evaluate([("aic:2", "full", b"x")], _settings(tmp_path))["totals"]
+    assert totals["false_matches"] == 0 and totals["duplicate_records"] == 1
+
+
 def test_a_different_group_is_still_a_false_match(monkeypatch, tmp_path):
     _match(monkeypatch, "met:2")
     groups = {"met:1": "met:1", "met:9": "met:1", "met:2": "met:2", "met:3": "met:2"}

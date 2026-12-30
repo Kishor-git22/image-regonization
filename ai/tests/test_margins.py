@@ -16,46 +16,46 @@ def pick(outcome: str, similarity: float, rival: float, view: str = "full", seed
 
 
 def test_a_right_first_pick_and_its_margin_against_the_next_artwork():
-    found = margins.read_pick(41, "met:1", "full", [("met:1", 0.9), ("met:2", 0.6)], {})
+    found = margins.read_pick(41, "met:1", "full", [("met:1", 0.9), ("met:2", 0.6)], {}, {})
     assert (found.outcome, found.top, found.similarity, found.rival, found.margin) == (RIGHT, "met:1", 0.9, 0.6, 0.3)
 
 
 def test_another_record_of_the_same_artwork_is_not_a_rival():
     groups = {"met:1": "g", "nga:9": "g"}
-    found = margins.read_pick(41, "met:1", "full", [("met:1", 0.9), ("nga:9", 0.88), ("met:2", 0.5)], groups)
+    found = margins.read_pick(41, "met:1", "full", [("met:1", 0.9), ("nga:9", 0.88), ("met:2", 0.5)], groups, {})
     assert found.rival == 0.5
     assert found.margin == pytest.approx(0.4)
 
 
 def test_a_first_pick_that_is_another_record_of_the_expected_artwork_counts_as_right():
     groups = {"met:1": "g", "nga:9": "g"}
-    found = margins.read_pick(41, "met:1", "angled", [("nga:9", 0.8), ("met:3", 0.7)], groups)
+    found = margins.read_pick(41, "met:1", "angled", [("nga:9", 0.8), ("met:3", 0.7)], groups, {})
     assert found.outcome == RIGHT
 
 
 def test_a_wrong_first_pick():
-    found = margins.read_pick(41, "met:1", "zoomed", [("met:2", 0.7), ("met:1", 0.69)], {})
+    found = margins.read_pick(41, "met:1", "zoomed", [("met:2", 0.7), ("met:1", 0.69)], {}, {})
     assert found.outcome == WRONG
     assert found.margin == pytest.approx(0.01)
 
 
 def test_any_first_pick_for_an_unknown_painting_is_marked_unknown():
-    found = margins.read_pick(41, "none:aic:5", "full", [("met:2", 0.95), ("met:3", 0.4)], {})
+    found = margins.read_pick(41, "none:aic:5", "full", [("met:2", 0.95), ("met:3", 0.4)], {}, {})
     assert found.outcome == UNKNOWN
 
 
 def test_no_different_artwork_among_the_neighbours_means_no_rival_and_never_cleared():
-    alone = margins.read_pick(41, "met:1", "full", [("met:1", 0.8)], {})
+    alone = margins.read_pick(41, "met:1", "full", [("met:1", 0.8)], {}, {})
     groups = {"met:1": "g", "nga:9": "g"}
-    only_its_records = margins.read_pick(41, "met:1", "full", [("met:1", 0.95), ("nga:9", 0.9)], groups)
+    only_its_records = margins.read_pick(41, "met:1", "full", [("met:1", 0.95), ("nga:9", 0.9)], groups, {})
     for found in (alone, only_its_records):
         assert (found.rival, found.margin) == (None, 0.0)
         assert not margins.clears(found, 0.0, 0.0)
 
 
 def test_no_neighbours_is_never_cleared_and_a_known_view_counts_as_not_right():
-    known = margins.read_pick(41, "met:1", "full", [], {})
-    unknown = margins.read_pick(41, "none:x", "full", [], {})
+    known = margins.read_pick(41, "met:1", "full", [], {}, {})
+    unknown = margins.read_pick(41, "none:x", "full", [], {}, {})
     assert (known.top, known.outcome) == (None, WRONG)
     assert unknown.outcome == UNKNOWN
     assert not margins.clears(known, 0.0, 0.0)
@@ -168,7 +168,7 @@ def test_collect_prepares_each_view_like_a_scan_and_reads_the_nearest_artworks(m
 
     monkeypatch.setattr(margins.embedding, "available", lambda _s: True)
     monkeypatch.setattr(margins.index, "qdrant", lambda _s: "client")
-    monkeypatch.setattr(margins.duplicates, "load_groups", lambda _s: {})
+    monkeypatch.setattr(margins.duplicates, "load_links", lambda _s: ({}, {}))
     monkeypatch.setattr(margins, "connect", lambda _s: Connection())
     monkeypatch.setattr(margins.evaluation, "synthetic_queries", lambda _s, count, seed: views[seed][:count])
     monkeypatch.setattr(margins.evaluation, "unknown_queries", lambda _s, count, seed, held: unknowns[seed][:count])
@@ -251,7 +251,7 @@ def test_each_seed_draws_unknown_paintings_no_earlier_seed_used(monkeypatch, tmp
 
     monkeypatch.setattr(margins.embedding, "available", lambda _s: True)
     monkeypatch.setattr(margins.index, "qdrant", lambda _s: None)
-    monkeypatch.setattr(margins.duplicates, "load_groups", lambda _s: {})
+    monkeypatch.setattr(margins.duplicates, "load_links", lambda _s: ({}, {}))
     monkeypatch.setattr(margins, "connect", lambda _s: Connection())
     monkeypatch.setattr(margins.evaluation, "unknown_dir", lambda _s: folder)
     monkeypatch.setattr(margins.evaluation, "synthetic_queries", lambda _s, count, seed: [])
@@ -303,3 +303,9 @@ def test_a_seed_or_view_with_no_known_views_reports_a_dash_instead_of_crashing()
     ]
     text = margins.report(margins.summarise(picks))
     assert "| 13 | 0 / 0 (–) |" in text
+
+
+def test_a_part_is_right_for_its_whole_and_is_not_its_rival():
+    nearest = [("aic:part", 0.9), ("aic:whole", 0.88), ("met:2", 0.5)]
+    found = margins.read_pick(41, "aic:whole", "full", nearest, {}, {"aic:part": "aic:whole"})
+    assert found.outcome == margins.RIGHT and found.rival == 0.5
