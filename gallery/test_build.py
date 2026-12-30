@@ -39,6 +39,20 @@ def test_missing_or_broken_source_gives_no_thumbnail(tmp_path):
     assert not (tmp_path / "t2.jpg").exists()
 
 
+def test_only_jpeg_and_png_are_opened(tmp_path):
+    for allowed in ("JPEG", "PNG"):
+        source = tmp_path / f"allowed.{allowed}"
+        Image.new("RGB", (400, 300), "red").save(source, allowed)
+        assert make_thumbnail(source, tmp_path / f"{allowed}.jpg")
+    for refused in ("TIFF", "GIF", "BMP", "WEBP"):
+        # Named like a stored picture: the content decides, not the file name.
+        source = tmp_path / f"{refused}-source.jpg"
+        Image.new("RGB", (400, 300), "red").save(source, refused)
+        target = tmp_path / f"{refused}.jpg"
+        assert not make_thumbnail(source, target)
+        assert not target.exists()
+
+
 def test_entry_points_at_image_and_thumbnail(tmp_path):
     _image(tmp_path / "images/aic/1.jpg")
     item = entry(Artwork("aic:1", "aic", "Lilies", "Monet", "1900", "images/aic/1.jpg"), tmp_path)
