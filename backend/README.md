@@ -33,7 +33,7 @@ Response:
 ```json
 {
   "status": "match",
-  "confidence": 0.94,
+  "confidence": 0.99,
   "artwork": {
     "id": "met:436535",
     "title": "Wheat Field with Cypresses",
