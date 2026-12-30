@@ -72,9 +72,7 @@ Each of these features can be turned off without a code change. Copy `.env.examp
 | `EXPO_PUBLIC_GALLERIES` | No Gallery button: no map of galleries and their events |
 | `EXPO_PUBLIC_GALLERY_UPLOADS` | No Add artworks button: galleries can be browsed but not changed |
 
-Two switches are the other way round, off unless set to `true`. With `EXPO_PUBLIC_STICKY_LENS` off, a match opens the artwork's detail page. On, the app stays on the camera with a label that follows the artwork, and the label's **Details** button opens the page.
-
-With `EXPO_PUBLIC_PHONE_SCAN` on, an iPhone recognises the artwork itself (#271). When it is sure, it shows the match right away and the photo is not sent. Without signal this works too, but the artwork's picture stays empty: it comes from the server. When it is not sure, the server answers as before; with no signal, the photo waits and the closest artwork is named as "may not be the same". It needs three files in the app's private folder, listed in `src/phoneScan.ts`; without them every scan goes to the server. The app does not download them yet. The phone knows only the museums' artworks, not the galleries' uploads, so check how it handles look-alike uploads before switching it on for everyone. The iPhone code is in `modules/artwork-finder`, and `ai/tests/test_phone_finder.py` checks it on a Mac against the Python the model was trained with. After changing its `.nitro.ts` file, run `npx nitrogen .` in that folder.
+One switch is the other way round, off unless set to `true`: with `EXPO_PUBLIC_STICKY_LENS` off, a match opens the artwork's detail page. On, the app stays on the camera with a label that follows the artwork, and the label's **Details** button opens the page.
 
 The API has its own switch for the small images, `SMALL_IMAGES_ENABLED` in the root `.env`. The code for each feature lives in its own files: `src/queue.ts`, `src/useScanQueue.ts`, `src/screens/QueueBanner.tsx`, `src/images.ts` and `src/features.ts`.
 

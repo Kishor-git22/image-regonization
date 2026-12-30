@@ -7,7 +7,6 @@ import { ScanError, type ScanResult, scan } from '../api';
 import { DEV_SAMPLES } from '../devSamples';
 import { features } from '../features';
 import { uploadArtworks } from '../uploads';
-import { type PhoneAnswer, preparePhoneScan, recogniseOnPhone } from '../phoneScan';
 import { prepareForUpload } from '../photo';
 import { builtInApiUrl, register } from '../register';
 import { loadSettings, saveSettings } from '../settings';
@@ -25,7 +24,6 @@ jest.mock('expo-image-picker', () => ({
 // No built-in server unless a test sets one: the app then asks for settings, as before.
 jest.mock('../register', () => ({ builtInApiUrl: jest.fn(() => null), register: jest.fn() }));
 jest.mock('../api', () => ({ ...jest.requireActual('../api'), scan: jest.fn() }));
-jest.mock('../phoneScan', () => ({ preparePhoneScan: jest.fn(async () => undefined), recogniseOnPhone: jest.fn() }));
 jest.mock('../device', () => ({ deviceHeaders: jest.fn(async () => ({ 'X-Install-Id': 'id-1' })) }));
 type QueueSend = (photo: { uri: string; width: number; height: number }, settings: unknown, device: Record<string, string>) => Promise<unknown>;
 const mockQueue = {
@@ -69,9 +67,9 @@ jest.mock('../autoFrame/useAutoFrame', () => ({
 // Sticky Lens is off for the tests written for the result-screen flow; its own tests switch it on.
 jest.mock('../features', () => {
   const actual = jest.requireActual('../features');
-  return { ...actual, features: { ...actual.features, stickyLens: false, phoneScan: false } };
+  return { ...actual, features: { ...actual.features, stickyLens: false } };
 });
-const mockFeatures = features as { stickyLens: boolean; phoneScan: boolean };
+const mockFeatures = features as { stickyLens: boolean };
 const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
@@ -89,7 +87,6 @@ beforeEach(() => {
   mockAuto.detection = null;
   mockAuto.missing = false;
   mockFeatures.stickyLens = false;
-  mockFeatures.phoneScan = false;
 });
 
 it('asks for settings on first use, then opens the camera', async () => {
@@ -978,84 +975,5 @@ describe('Sticky Lens (#376)', () => {
     } finally {
       jest.useRealTimers();
     }
-  });
-});
-
-describe('recognising on the phone (#271)', () => {
-  const record = {
-    id: 'met:1',
-    title: 'Water Lilies',
-    date: null,
-    medium: null,
-    imageUrl: '/v1/artworks/met:1/image',
-    source: 'The Met',
-    sourceUrl: null,
-    creditLine: null,
-  };
-  const artist = { name: 'Claude Monet', life: null };
-  const sure: PhoneAnswer = { match: { status: 'match', artwork: record, artist, duplicates: [] }, nearest: null };
-  const unsure: PhoneAnswer = { match: null, nearest: { artwork: record, artist } };
-  const noSignal = new ScanError('No connection to ArtLens. Check your signal or Wi-Fi.', true);
-
-  beforeEach(() => {
-    mockFeatures.phoneScan = true;
-    jest.mocked(loadSettings).mockResolvedValue(settings);
-  });
-
-  async function scanOnce() {
-    await render(<App />);
-    await fireEvent.press(await screen.findByLabelText('Scan'));
-  }
-
-  it('switched off, never touches the phone finder', async () => {
-    mockFeatures.phoneScan = false;
-    jest.mocked(scan).mockResolvedValue({ status: 'no_match' });
-    await scanOnce();
-    expect(await screen.findByText('No match')).toBeTruthy();
-    expect(preparePhoneScan).not.toHaveBeenCalled();
-    expect(recogniseOnPhone).not.toHaveBeenCalled();
-  });
-
-  it('gets ready when the app opens, and shows a sure answer without sending the photo', async () => {
-    jest.mocked(recogniseOnPhone).mockResolvedValue(sure);
-    await scanOnce();
-    expect(await screen.findByText('Water Lilies')).toBeTruthy();
-    expect(preparePhoneScan).toHaveBeenCalledTimes(1);
-    expect(recogniseOnPhone).toHaveBeenCalledWith({ uri: 'file:///small.jpg', width: 1024, height: 768 });
-    expect(scan).not.toHaveBeenCalled();
-  });
-
-  it("asks the server when the phone is not sure, and shows the server's answer", async () => {
-    jest.mocked(recogniseOnPhone).mockResolvedValue(unsure);
-    jest.mocked(scan).mockResolvedValue({ status: 'no_match' });
-    await scanOnce();
-    expect(await screen.findByText('No match')).toBeTruthy();
-    expect(scan).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText(/Water Lilies/)).toBeNull();
-  });
-
-  it('not sure and no signal: keeps the photo for later and names the closest artwork as a guess', async () => {
-    jest.mocked(recogniseOnPhone).mockResolvedValue(unsure);
-    jest.mocked(scan).mockRejectedValue(noSignal);
-    await scanOnce();
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      /No signal\. Saved — ArtLens will scan it when you are back online\. It looks like “Water Lilies” by Claude Monet, but it may not be the same\.$/,
-    );
-    expect(mockQueue.keep).toHaveBeenCalledTimes(1);
-  });
-
-  it('names the guess beside the reason when the photo is not kept', async () => {
-    mockQueue.enabled = false;
-    jest.mocked(recogniseOnPhone).mockResolvedValue({ match: null, nearest: { artwork: record, artist: null } });
-    jest.mocked(scan).mockRejectedValue(noSignal);
-    await scanOnce();
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Wi-Fi\. It looks like “Water Lilies”, but it may not be the same\./);
-  });
-
-  it('gives no guess when the server answered with a refusal', async () => {
-    jest.mocked(recogniseOnPhone).mockResolvedValue(unsure);
-    jest.mocked(scan).mockRejectedValue(new ScanError('Too many scans in a minute.', false, 429));
-    await scanOnce();
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Too many scans in a minute\.$/);
   });
 });
