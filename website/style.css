@@ -1371,29 +1371,14 @@ body.board .releases b {
 
 /* Full rows of tiles on every screen: never one alone at the end. */
 @media (min-width: 641px) {
-  body.board :is(#live-tiles, #quality-tiles) {
+  body.board :is(#tiles, #live-tiles, #quality-tiles) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  body.board #tiles {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-  body.board #tiles > * {
-    grid-column: span 2;
-  }
-  body.board #tiles > :nth-child(n + 4) {
-    grid-column: span 3;
   }
   body.board .tiles.four {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (min-width: 1000px) {
-  body.board #tiles {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  body.board #tiles > :nth-child(n) {
-    grid-column: auto;
-  }
   body.board .tiles.four {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -1443,7 +1428,7 @@ body.board .times > :first-child dd {
   }
 }
 @media (min-width: 1200px) {
-  body.board #live-tiles {
+  body.board :is(#live-tiles, #tiles) {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
   body.board :is(.hint, .note) {
@@ -1547,9 +1532,6 @@ body.board .times > :first-child dd {
   }
   body.board .row-title {
     margin-top: 40px;
-  }
-  body.board #tiles > :nth-child(5) {
-    grid-column: span 2;
   }
   body.board .tiles,
   body.board .tiles.four {

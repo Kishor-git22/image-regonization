@@ -43,12 +43,14 @@ const EXPLAINED: Record<string, string[]> = {
     'Recognised (recall)',
     'Wrong matches, last test',
     'Scan time on a phone (median)',
+    'Artworks it knows',
     'Matched',
     'Median scan',
     'Slowest 5% (p95)',
     'Recognised, all photos',
     'Wrong matches per test run',
     'Recognised, by photo type',
+    'Artworks ArtLens can recognise',
     'Median scan',
     'Slowest 5% (p95)',
     'Recognised',
@@ -154,7 +156,7 @@ test('a tap shows it on a phone', async ({ page }, info) => {
   test.skip(info.project.name !== 'mobile', 'touch only');
   await open(page, '/dashboard');
   await page.locator('#tiles .info').last().tap();
-  await expect(bubble(page)).toHaveText(/^The middle time of the last phone scans/);
+  await expect(bubble(page)).toHaveText(/^How many artworks ArtLens could recognise in the last test/);
 });
 
 test('both axes explain themselves, and follow Graph by', async ({ page }) => {

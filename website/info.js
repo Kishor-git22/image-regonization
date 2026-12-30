@@ -10,6 +10,7 @@ const MEANS = new Map(
     'Median scan': 'The middle scan time today: half the scans were faster, half slower. Lower is better.',
     'Slowest 5% (p95)': '95 of every 100 scans today finished within this time. Lower is better.',
     // Latest figures
+    'Artworks it knows': 'How many artworks ArtLens could recognise in the last test, from The Met and the Art Institute of Chicago. The Artworks page lists only those from The Met.',
     'Recognised (recall)': 'Share of photos of artworks in ArtLens, in the last test, where the right one was found. Higher is better.',
     'Wrong matches, last test': 'How often the last test named the wrong artwork. 0 is best.',
     'Scan time on a phone (median)': 'The middle time of the last phone scans, measured on the server, without the upload. Half were faster, half slower.',
