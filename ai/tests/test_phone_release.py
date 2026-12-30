@@ -128,6 +128,15 @@ def test_a_folder_that_is_no_exported_model_stops_it(parts, monkeypatch):
         run(monkeypatch, parts)
 
 
+def test_a_link_inside_the_model_stops_it(parts, monkeypatch, tmp_path):
+    secret = tmp_path / "secret.txt"
+    secret.write_text("private")
+    (parts / "phone.mlpackage/Data/extra.bin").symlink_to(secret)
+    with pytest.raises(SystemExit, match="has links in it"):
+        run(monkeypatch, parts)
+    assert not (parts / "out").exists()
+
+
 def test_two_model_files_with_one_name_stop_it(parts, monkeypatch):
     (parts / "phone.mlpackage/Data/Manifest.json").write_text("{}")
     with pytest.raises(SystemExit, match="same name"):

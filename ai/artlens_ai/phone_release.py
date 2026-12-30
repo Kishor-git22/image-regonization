@@ -72,6 +72,9 @@ def build(model: Path, catalogue: Path, artworks: Path, out: Path) -> list[dict]
     packed = phone_catalogue.from_bytes(catalogue.read_bytes())
     if model_sha256(model) != packed.model_sha256:
         raise ValueError("the model and the catalogue file are from different training runs")
+    # A link could bring a file from outside the data folder into what gets published.
+    if any(path.is_symlink() for path in model.rglob("*")):
+        raise ValueError(f"{model} has links in it; the exporter makes none")
     # Where each file goes on the phone (see mobile/src/phoneScan.ts). A release holds no folders, so
     # each file is published under its own name alone.
     # Hidden files, such as Finder's .DS_Store, are not part of the model.
@@ -107,9 +110,10 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True, help="the folder to make")
     arguments = parser.parse_args()
     try:
-        model, catalogue, artworks, out = (
-            train.confine(path) for path in (arguments.model, arguments.catalogue, arguments.artworks, arguments.out)
-        )
+        model = train.confine(arguments.model)
+        catalogue = train.confine(arguments.catalogue)
+        artworks = train.confine(arguments.artworks)
+        out = train.confine(arguments.out)
     except ValueError as exc:
         parser.error(str(exc))
     if out.exists():
