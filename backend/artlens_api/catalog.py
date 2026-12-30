@@ -6,7 +6,7 @@ from psycopg.rows import dict_row
 ARTWORK_QUERY = """
 SELECT a.id, a.title, a.date_display, a.medium, a.dimensions, a.classification,
        a.description, a.description_licence, a.credit_line, a.source, a.source_url,
-       a.licence, a.image_path, a.duplicate_group, a.palette, a.skeleton_path, a.price,
+       a.licence, a.image_path, a.duplicate_group, a.part_of, a.palette, a.skeleton_path, a.price,
        ar.name AS artist_name, ar.birth_year, ar.death_year, ar.nationality, ar.bio,
        e.name AS event_name, e.starts_on AS event_starts_on, e.ends_on AS event_ends_on,
        g.name AS gallery_name, g.city AS gallery_city
@@ -34,18 +34,22 @@ def fetch(connection: psycopg.Connection, artwork_ids: list[str]) -> dict[str, d
     return {row["id"]: row for row in rows}
 
 
-GROUP_QUERY = ARTWORK_QUERY.replace("WHERE a.id = ANY(%s)", "WHERE a.duplicate_group = ANY(%s) ORDER BY a.id")
+# The other records of an artwork: the same picture, its parts, and the whole it is a part of. Never
+# another part of that whole, which shows something else.
+RELATED_QUERY = ARTWORK_QUERY.replace(
+    "WHERE a.id = ANY(%s)",
+    """WHERE a.id <> %(id)s
+  AND (a.id = ANY(%(works)s) OR a.duplicate_group = ANY(%(works)s) OR a.part_of = %(work)s)
+ORDER BY a.id""",
+)
 
 
-def group_members(connection: psycopg.Connection, groups: list[str]) -> dict[str, list[dict]]:
-    """Every record in the given duplicate groups, keyed by group."""
-    if not groups:
-        return {}
-    members: dict[str, list[dict]] = {}
+def related(connection: psycopg.Connection, row: dict) -> list[dict]:
+    """Every other record of the artwork in `row`, of its parts and of the whole it is a part of."""
+    work = row.get("duplicate_group") or row["id"]
+    works = [work, row["part_of"]] if row.get("part_of") else [work]
     with connection.cursor(row_factory=dict_row) as cursor:
-        for row in cursor.execute(GROUP_QUERY, (groups,)).fetchall():
-            members.setdefault(row["duplicate_group"], []).append(row)
-    return members
+        return cursor.execute(RELATED_QUERY, {"id": row["id"], "work": work, "works": works}).fetchall()
 
 
 def _gallery_extras(row: dict) -> dict:

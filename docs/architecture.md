@@ -33,7 +33,7 @@ See [ai/README.md](../ai/README.md#how-a-scan-is-decided): ArtLens-1 and pHash f
 ## Data model
 
 **PostgreSQL**
-- `artworks`: id, source, source_id, title, artist_id, date_display, medium, dimensions, classification, description, description_licence, credit_line, source_url, image_url, image_path, licence, ingested_at, duplicate_group. `licence` must be `CC0`, enforced by the database. `duplicate_group` links records of the same artwork.
+- `artworks`: id, source, source_id, title, artist_id, date_display, medium, dimensions, classification, description, description_licence, credit_line, source_url, image_url, image_path, licence, ingested_at, duplicate_group, part_of. `licence` must be `CC0`, enforced by the database. `duplicate_group` links records of the same artwork. `part_of` links a record that shows only a part of a work to the whole.
 - `artists`: id, name, birth_year, death_year, nationality, bio, wikidata_url. Unique per name and life dates.
 
 **Qdrant**

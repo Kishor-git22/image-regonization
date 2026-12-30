@@ -85,7 +85,7 @@ def test_a_forged_line_inside_another_value_is_not_a_scan(tmp_path: Path):
     ],
 )
 def test_each_scan_gets_one_outcome(scan, expected):
-    assert outcome("met:1", scan, {"met:1": "g", "aic:9": "g"}) == expected
+    assert outcome("met:1", scan, {"met:1": "g", "aic:9": "g"}, {}) == expected
 
 
 def test_passes_with_45_right_and_no_wrong_match():
@@ -283,3 +283,9 @@ def test_leave_out_needs_a_reason_and_exactly_one_scan_at_the_time():
         demo.leave_out(scans, ["2026-12-03 12:00:00"], "x")
     with pytest.raises(ValueError, match="matches 2 scans"):
         demo.leave_out([*scans, scans[1]], ["2026-12-03 11:00:05"], "x")
+
+
+def test_a_scan_of_a_part_credits_its_whole_and_never_the_other_part():
+    parts = {"met:2": "met:1", "met:3": "met:1"}
+    assert outcome("met:1", match("met:2"), {}, parts) == "right"
+    assert outcome("met:2", match("met:3"), {}, parts) == "wrong"

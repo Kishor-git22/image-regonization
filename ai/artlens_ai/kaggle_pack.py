@@ -114,7 +114,7 @@ def main() -> None:
     settings = Settings()
     items = train.catalogue(settings)
     expected = train.eval_artworks(settings, arguments.hold_out_seed, train.HOLD_OUT_COUNT)
-    groups = duplicates.load_groups(settings)
+    groups = duplicates.families(*duplicates.load_links(settings))
     kept_out = train.held_out(expected, groups)
     items = [(artwork_id, path) for artwork_id, path in items if artwork_id not in kept_out]
     counts = pack(items, arguments.out, arguments.side, groups)

@@ -13,10 +13,10 @@ AREA = [[0.0, 0.0], [0.5, 0.0], [0.5, 0.4], [0.0, 0.4]]
 def given(monkeypatch):
     """Fix the search result and the catalog rows the endpoint will see."""
 
-    def arrange(result: Result, rows: dict[str, dict] | None = None, members: dict[str, list[dict]] | None = None):
+    def arrange(result: Result, rows: dict[str, dict] | None = None, related: list[dict] | None = None):
         monkeypatch.setattr(main.search, "search", lambda *_: result)
         monkeypatch.setattr(main.catalog, "fetch", lambda connection, ids: rows or {})
-        monkeypatch.setattr(main.catalog, "group_members", lambda connection, groups: members or {})
+        monkeypatch.setattr(main.catalog, "related", lambda connection, row: related or [])
         monkeypatch.setattr(main, "catalog_connection", lambda settings: _NoConnection())
 
     return arrange
@@ -189,12 +189,21 @@ def test_a_match_lists_the_other_records_of_the_same_artwork(client, auth, given
     given(
         Result(status="match", confidence=0.9, artwork_id="aic:89503"),
         {"aic:89503": GREAT_WAVE_AIC},
-        {"aic:89503": [GREAT_WAVE_AIC, GREAT_WAVE_MET]},
+        [GREAT_WAVE_MET],
     )
     body = post(client, auth).json()
     assert body["artwork"]["id"] == "aic:89503"
     assert [d["id"] for d in body["duplicates"]] == ["met:39799"]
     assert body["duplicates"][0]["source"] == "The Metropolitan Museum of Art"
+
+
+def test_a_part_and_its_whole_stay_two_choices(client, auth, given):
+    part, whole = (
+        ARTWORK_ROW | {"id": one, "part_of": of} for one, of in (("aic:23481", "aic:198899"), ("aic:198899", None))
+    )
+    found = [Candidate(artwork_id=one, inliers=30, score=0.9) for one in ("aic:23481", "aic:198899")]
+    given(Result(status="candidates", confidence=0.4, candidates=found), {"aic:23481": part, "aic:198899": whole})
+    assert [c["id"] for c in post(client, auth).json()["candidates"]] == ["aic:23481", "aic:198899"]
 
 
 def test_an_ungrouped_match_has_no_duplicates(client, auth, given):

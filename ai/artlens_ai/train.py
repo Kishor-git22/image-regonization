@@ -132,7 +132,7 @@ def check_holdout(manifest: Path, items: list[tuple[str, Path]], seed: int | Non
 
 
 def held_out(expected: list[str], groups: dict[str, str]) -> set[str]:
-    """The eval's artworks and every other record of the same picture."""
+    """The eval's artworks and every other record of the same picture, or of a part of it."""
     kept = set(expected)
     group_ids = {groups[artwork_id] for artwork_id in kept if artwork_id in groups}
     return kept | {artwork_id for artwork_id, group in groups.items() if group in group_ids}
@@ -526,7 +526,7 @@ def main() -> None:
             settings = Settings()
             seed = HOLD_OUT_SEED if arguments.hold_out_seed is None else arguments.hold_out_seed
             items = catalogue(settings)
-            groups = duplicates.load_groups(settings)
+            groups = duplicates.families(*duplicates.load_links(settings))
             kept_out = held_out(eval_artworks(settings, seed, HOLD_OUT_COUNT), groups)
             items = [(artwork_id, path) for artwork_id, path in items if artwork_id not in kept_out]
             manifest_sha = None

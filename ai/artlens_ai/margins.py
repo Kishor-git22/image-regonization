@@ -51,17 +51,19 @@ class Pick:
         return 0.0 if self.rival is None else round(self.similarity - self.rival, 6)
 
 
-def group_of(artwork_id: str, groups: dict[str, str]) -> str:
-    """The artwork itself: its duplicate group when it has one, else its id."""
-    return groups.get(artwork_id, artwork_id)
-
-
 def percent(share: float | None) -> str:
     """A share as a percentage; a dash when there were no known views."""
     return "–" if share is None else f"{share:.0%}"
 
 
-def read_pick(seed: int, expected: str, view: str, nearest: list[tuple[str, float]], groups: dict[str, str]) -> Pick:
+def read_pick(
+    seed: int,
+    expected: str,
+    view: str,
+    nearest: list[tuple[str, float]],
+    groups: dict[str, str],
+    parts: dict[str, str],
+) -> Pick:
     """One view's pick from ArtLens-1's nearest artworks (best first)."""
     known = evaluation.is_known(expected)
     if not nearest:
@@ -69,11 +71,11 @@ def read_pick(seed: int, expected: str, view: str, nearest: list[tuple[str, floa
         return Pick(seed, expected, view, None, 0.0, None, WRONG if known else UNKNOWN)
     top, similarity = nearest[0]
     rival = next(
-        (score for artwork_id, score in nearest[1:] if group_of(artwork_id, groups) != group_of(top, groups)), None
+        (score for artwork_id, score in nearest[1:] if not duplicates.same_work(artwork_id, top, groups, parts)), None
     )
     if not known:
         outcome = UNKNOWN
-    elif group_of(top, groups) == group_of(expected, groups):
+    elif duplicates.same_work(top, expected, groups, parts):
         outcome = RIGHT
     else:
         outcome = WRONG
@@ -292,7 +294,7 @@ def collect(settings: Settings, seeds: list[int], synthetic: int, unknown: int) 
     if not embedding.available(settings):
         raise SystemExit("ArtLens-1 is not loaded; see embedding.py")
     client = index.qdrant(settings)
-    groups = duplicates.load_groups(settings)
+    groups, parts = duplicates.load_links(settings)
     with connect(settings) as connection:
         held = {row[0] for row in connection.execute("SELECT id FROM artworks")}
     unknown_ids = {path.stem.replace("-", ":", 1) for path in evaluation.unknown_dir(settings).glob("*.jpg")}
@@ -310,7 +312,7 @@ def collect(settings: Settings, seeds: list[int], synthetic: int, unknown: int) 
         for expected, view, image_bytes in queries:
             vector = embedding.embed(settings, search.decode(image_bytes))
             nearest = index.search_embeddings(client, vector, NEIGHBOURS)
-            picks.append(read_pick(seed, expected, view, nearest, groups))
+            picks.append(read_pick(seed, expected, view, nearest, groups, parts))
         logger.info("seed %d: %d views", seed, len(queries))
     return picks
 

@@ -36,6 +36,9 @@ EMBEDDINGS_COLLECTION = f"artwork_embeddings_{EMBEDDING_SHA256[:12]}"
 # partial photos (#268). Named after the model like EMBEDDINGS_COLLECTION.
 CROPS_COLLECTION = f"artwork_crops_{EMBEDDING_SHA256[:12]}"
 WORDS_BATCH = 256
+# Whole artworks looked up by their words in one request. Each has thousands of words, so a big batch
+# can pass the client's 30 s timeout on a busy machine.
+SIMILAR_BATCH = 16
 # pHash is split into 4 bands of 16 bits. Two near-identical images share at least one band,
 # so a lookup is a few set reads instead of a scan over every artwork.
 PHASH_BANDS = 4
@@ -308,6 +311,24 @@ def search_words(
         limit=limit,
     ).points
     return [(hit.payload["artwork_id"], hit.score) for hit in hits]
+
+
+def similar_by_words(client: QdrantClient, artwork_ids: list[str], limit: int) -> dict[str, list[str]]:
+    """For each stored artwork, the other artworks sharing the most weighted words with it, best first."""
+    found: dict[str, list[str]] = {}
+    for start in range(0, len(artwork_ids), SIMILAR_BATCH):
+        batch = artwork_ids[start : start + SIMILAR_BATCH]
+        # Asked by stored point, so Qdrant leaves the artwork itself out of its own answer.
+        answers = client.query_batch_points(
+            WORDS_COLLECTION,
+            requests=[
+                models.QueryRequest(query=point_id(artwork_id), using=WORDS, limit=limit, with_payload=True)
+                for artwork_id in batch
+            ],
+        )
+        for artwork_id, answer in zip(batch, answers, strict=True):
+            found[artwork_id] = [point.payload["artwork_id"] for point in answer.points]
+    return found
 
 
 def ensure_embeddings_collection(client: QdrantClient, recreate: bool = False) -> bool:
