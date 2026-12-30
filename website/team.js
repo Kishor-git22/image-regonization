@@ -17,14 +17,19 @@ const key = {
 
 class Refused extends Error {}
 /** An API answer we can explain to the team member in plain words. */
-class ApiError extends Error {}
+class ApiError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
 /** A response that arrived after a sign out or a newer request: it is dropped. */
 class Stale extends Error {}
 
 // Bumped on every sign out and on every new load of a view, so a late answer never repaints the
 // page (or the CSV) after the member signed out or asked for something newer.
 let generation = 0;
-const views = { calls: 0, devices: 0, scans: 0 };
+const views = { calls: 0, slowest: 0, devices: 0, scans: 0 };
 
 async function team(path, view) {
   const asked = { all: generation, view: ++views[view] };
@@ -37,7 +42,7 @@ async function team(path, view) {
   });
   if (asked.all !== generation || asked.view !== views[view]) throw new Stale();
   if (response.status === 401 || response.status === 403) throw new Refused();
-  if (!response.ok) throw new ApiError(response.status === 429 ? 'Too many requests. Try again in a minute.' : `The API answered ${response.status}. Try again shortly.`);
+  if (!response.ok) throw new ApiError(response.status === 429 ? 'Too many requests. Try again in a minute.' : `The API answered ${response.status}. Try again shortly.`, response.status);
   const body = await response.json();
   if (asked.all !== generation || asked.view !== views[view]) throw new Stale();
   return body;
@@ -93,6 +98,32 @@ async function showCalls() {
   const range = document.querySelector('input[name="window"]:checked').value;
   const body = await team(`/v1/team/calls?window=${encodeURIComponent(range)}`, 'calls');
   fill($('calls').tBodies[0], body.calls || [], ['endpoint', 'calls', 'errors', (r) => reasons(r.errors_by_reason), 'p50_ms', 'p95_ms', (r) => reasons(r.routes)], 'No calls in this window.');
+}
+
+/** The parts of a request (backend activity.py) and the steps of the matching, in plain words. */
+const PARTS = { body: 'Photo upload', unpack: 'Unpack the upload', key: 'Key check', wait: 'Waiting for a free slot', read: 'Read the photo', match: 'Matching', catalog: 'Artwork record', reply: 'Write the answer' };
+const STEPS = {
+  decode: 'Open photo', embed: 'AI model', fast: 'Quick check', fingerprint: 'Find details', phash: 'Exact copy check', words: 'Shortlist', artlens_crops: 'AI zoom check',
+  load: 'Load candidates', prefilter: 'Narrow down', verify: 'Compare shapes', crops: 'Zoomed search', wide: 'Wider search', light: 'Retry, better light', lowres: 'Retry, low detail',
+  measure: 'Photo facts',
+};
+const seconds = (ms) => (Number.isFinite(ms) ? `${(ms / 1000).toFixed(2)} s` : '');
+/** "Photo upload, 0.91 s"; blank for scans logged before the times were recorded. */
+const longest = (names, name, ms) => (name ? `${Object.hasOwn(names, name) ? names[name] : name}, ${seconds(ms)}` : '');
+
+const SLOWEST_COLUMNS = ['at', (r) => seconds(r.ms), (r) => longest(PARTS, r.part, r.part_ms), (r) => longest(STEPS, r.stage, r.stage_ms), 'result', 'artwork', 'app', 'install'];
+
+async function showSlowest() {
+  const range = document.querySelector('input[name="slow-window"]:checked').value;
+  const rows = $('slowest').tBodies[0];
+  try {
+    const body = await team(`/v1/team/slowest?window=${encodeURIComponent(range)}`, 'slowest');
+    fill(rows, body.scans || [], SLOWEST_COLUMNS, 'No scans in this time.');
+  } catch (error) {
+    // The website can be newer than the server: the rest of the dashboard still works.
+    if (error.status !== 404) throw error;
+    fill(rows, [], SLOWEST_COLUMNS, 'The server needs an update before it can show this list.');
+  }
 }
 
 function tile(label, value) {
@@ -171,7 +202,7 @@ function signOut(message, failed = false) {
   key.clear();
   lastScans = [];
   $('team-key').value = '';
-  for (const id of ['calls', 'scans']) $(id).tBodies[0].replaceChildren();
+  for (const id of ['calls', 'slowest', 'scans']) $(id).tBodies[0].replaceChildren();
   $('device-tiles').replaceChildren();
   $('new-installs').textContent = '';
   signedIn(false);
@@ -190,7 +221,7 @@ async function load(action) {
   }
 }
 
-const loadAll = () => load(() => Promise.all([showCalls(), showDevices(), showScans()]));
+const loadAll = () => load(() => Promise.all([showCalls(), showSlowest(), showDevices(), showScans()]));
 
 function start() {
   $('sign-in').addEventListener('submit', (event) => {
@@ -207,6 +238,7 @@ function start() {
   });
   $('sign-out').addEventListener('click', () => signOut('Signed out.'));
   for (const input of document.querySelectorAll('input[name="window"]')) input.addEventListener('change', () => load(showCalls));
+  for (const input of document.querySelectorAll('input[name="slow-window"]')) input.addEventListener('change', () => load(showSlowest));
   $('scan-filters').addEventListener('submit', (event) => {
     event.preventDefault();
     load(showScans);

@@ -12,7 +12,7 @@ from helpers_api import GALLERY_API_KEY, TEST_API_KEY
 
 TEAM_KEY = "m" * 43
 SITE = "https://image-regonization.vercel.app"
-ENDPOINTS = ["/v1/team/scans", "/v1/team/calls", "/v1/team/devices", "/v1/team/openapi.json"]
+ENDPOINTS = ["/v1/team/scans", "/v1/team/calls", "/v1/team/slowest", "/v1/team/devices", "/v1/team/openapi.json"]
 INSTALL = "3f2a9c1e-1111-4222-8333-444455556666"
 
 
@@ -146,7 +146,7 @@ def test_scans_are_newest_first_with_only_the_allowed_fields(client, member, log
 
 
 def test_no_ip_or_phone_model_ever_leaves_the_team_endpoints(client, member, log):
-    for path in ["/v1/team/scans", "/v1/team/calls", "/v1/team/devices"]:
+    for path in ["/v1/team/scans", "/v1/team/calls", "/v1/team/slowest", "/v1/team/devices"]:
         text = client.get(path, headers=member).text
         for private in ("192.168", "10.0.0.9", "iPhone", "Pixel", INSTALL):
             assert private not in text, (path, private)
@@ -234,6 +234,43 @@ def test_calls_refuse_an_unknown_window(client, member):
     assert client.get("/v1/team/calls?window=1y", headers=member).status_code == 422
 
 
+def test_slowest_scans_come_first_with_where_the_time_went(client, member, clients):
+    now = datetime.now()
+    folder = clients["ai"].data_dir / "logs"
+    folder.mkdir()
+    (folder / "api.log").write_text(
+        f"{_ago(now, days=6)} event=scan result=match artwork=met:1 status=200 ms=1620 "
+        f"stages=decode:9,verify:240,words:95 parts=body:910,match:600,reply:4 photo=w:1024 "
+        f"install={INSTALL} model=Pixel app=1.2.0 ip=10.0.0.9\n"
+        f"{_ago(now, hours=2)} event=scan result=no_match artwork=- status=200 ms=2400 stages=wide:1500 "
+        "parts=body:300,match:2000 install=unknown model=unknown app=unknown ip=10.0.0.9\n"
+        f"{_ago(now, hours=1)} event=scan result=match artwork=met:2 status=200 ms=90 stages=- app=1.0.0 ip=10.0.0.9\n"
+        f"{_ago(now, minutes=5)} event=error reason=busy path=scan status=503 ms=9000 app=1.2.0 ip=10.0.0.9\n"
+        f"{_ago(now, minutes=4)} event=image status=200 ms=8000 app=1.2.0 ip=10.0.0.9\n"
+        f"{_ago(now, days=8)} event=scan result=match artwork=met:3 status=200 ms=7000 app=1.2.0 ip=10.0.0.9\n"
+    )
+    body = client.get("/v1/team/slowest", headers=member).json()
+    assert body["window"] == "7d"
+    # Not in the list: a failed scan, an image read, and a scan from before the window.
+    assert [scan["ms"] for scan in body["scans"]] == [2400, 1620, 90]
+    assert body["scans"][1] | {"at": None} == {
+        "at": None, "ms": 1620, "part": "body", "part_ms": 910, "stage": "verify", "stage_ms": 240,
+        "result": "match", "artwork": "met:1", "app": "1.2.0", "install": "3f2a9c1e",
+    }  # fmt: skip
+    assert (body["scans"][0]["part"], body["scans"][0]["stage"]) == ("match", "wide")
+    assert [body["scans"][0][name] for name in ("artwork", "app", "install")] == [None, None, None]
+    old = body["scans"][2]  # logged before the times were recorded
+    assert [old[name] for name in ("part", "part_ms", "stage", "stage_ms")] == [None] * 4
+
+    day = client.get("/v1/team/slowest?window=24h&limit=1", headers=member).json()["scans"]
+    assert [scan["ms"] for scan in day] == [2400]
+
+
+@pytest.mark.parametrize("query", ["window=1y", "limit=0", "limit=51"])
+def test_slowest_refuses_bad_values(client, member, query):
+    assert client.get(f"/v1/team/slowest?{query}", headers=member).status_code == 422
+
+
 def test_devices_new_and_active(client, member, log):
     body = client.get("/v1/team/devices", headers=member).json()
     assert len(body["new_installs"]) == 30
@@ -244,6 +281,7 @@ def test_devices_new_and_active(client, member, log):
 def test_with_no_log_yet_every_endpoint_answers_empty(client, member):
     assert client.get("/v1/team/scans", headers=member).json() == {"scans": []}
     assert client.get("/v1/team/calls", headers=member).json()["calls"] == []
+    assert client.get("/v1/team/slowest", headers=member).json()["scans"] == []
     assert client.get("/v1/team/devices", headers=member).json()["active_7d"] == 0
 
 

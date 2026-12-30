@@ -76,6 +76,40 @@ curl "$ARTLENS_API/v1/team/calls?window=7d" \
 - Half of the calls were faster than `p50_ms`, and 95 out of 100 were faster than `p95_ms`.
 - Calls to the team endpoints are not counted.
 
+## Slowest scans
+
+```bash
+curl "$ARTLENS_API/v1/team/slowest?window=7d&limit=10" \
+  -H "X-Team-Key: $ARTLENS_TEAM_KEY"
+```
+
+```json
+{
+  "window": "7d",
+  "scans": [
+    {
+      "at": "2026-12-26T16:40:03",
+      "ms": 1620,
+      "part": "body",
+      "part_ms": 910,
+      "stage": "verify",
+      "stage_ms": 240,
+      "result": "match",
+      "artwork": "met:436535",
+      "app": "1.61.0",
+      "install": "3f2a9c1e"
+    }
+  ]
+}
+```
+
+The slowest scan comes first. Failed scans are left out.
+
+- `window` is `7d` (the default) or `24h`, and `limit` is 1 to 50. The default is 10.
+- `part` is the part of the request that took longest: `body` (the photo's upload), `unpack`, `key`, `wait`, `read`, `match`, `catalog` or `reply`.
+- `stage` is the longest step of the matching. A step can include others.
+- `part` and `part_ms` are `null` for scans logged before they were recorded, and so are `stage` and `stage_ms`. A scan can have one pair without the other.
+
 ## Installs
 
 ```bash
@@ -93,4 +127,4 @@ curl "$ARTLENS_API/v1/team/devices" \
 
 `new_installs` has one entry for each of the last 30 days. The example shows one.
 
-All three endpoints read the activity log, which keeps a limited amount of history. Older entries drop out.
+All four endpoints read the activity log, which keeps a limited amount of history. Older entries drop out.
