@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-30T16:48:09Z",
+ "generated": "2026-12-30T18:14:50Z",
  "speed": [
   {
    "date": "2026-12-03",
@@ -946,7 +946,7 @@
   },
   {
    "date": "2026-12-30",
-   "test_functions": 1263.0
+   "test_functions": 1273.0
   }
  ],
  "releases": [
@@ -1528,6 +1528,10 @@
   },
   {
    "tag": "v1.77.0",
+   "date": "2026-12-30"
+  },
+  {
+   "tag": "v1.77.1",
    "date": "2026-12-30"
   }
  ],
@@ -2121,12 +2125,12 @@
    "total": 100
   },
   "tests": {
-   "passed": 211,
-   "total": 211
+   "passed": 215,
+   "total": 215
   },
   "security": {
-   "passed": 474,
-   "total": 474
+   "passed": 476,
+   "total": 476
   }
  }
 }
