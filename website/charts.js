@@ -69,7 +69,7 @@ function table(caption, head, rows, { explained = true } = {}) {
   wrap.setAttribute('role', 'region');
   wrap.setAttribute('aria-label', caption);
   // A column of figures lines up on the right, so its digits can be compared.
-  const figures = head.map((_, i) => i > 0 && rows.length > 0 && rows.every((row) => /^[–\d]/.test(row[i])));
+  const figures = head.map((_, i) => i > 0 && rows.length > 0 && rows.every((row) => /^[–+−\d]/.test(row[i])));
   const node = html('table');
   const top = html('tr');
   for (const [i, text] of head.entries()) {
@@ -99,14 +99,18 @@ function table(caption, head, rows, { explained = true } = {}) {
   return wrap;
 }
 
-/** Each line's name with its last, lowest and highest value, as in Grafana's table legend. */
-function valueLegend(label, series, format) {
+/**
+ * Each line's name with its last, lowest and highest value, as in Grafana's table legend. With `change`
+ * and a line that has `before` (its last value in the period before), also how far the last value moved.
+ */
+function valueLegend(label, series, format, change) {
+  const compared = change && series.some((s) => finite(s.before));
   return table(
     `${label}: values`,
-    ['', 'Last', 'Min', 'Max'],
+    ['', 'Last', 'Min', 'Max', ...(compared ? ['Change'] : [])],
     series.map((s) => {
       const values = s.points.map((p) => p.value);
-      return [html('span', s.name, `key c${s.color}`), format(values.at(-1)), format(Math.min(...values)), format(Math.max(...values))];
+      return [html('span', s.name, `key c${s.color}`), format(values.at(-1)), format(Math.min(...values)), format(Math.max(...values)), ...(compared ? [finite(s.before) ? change(values.at(-1), s.before) : '–'] : [])];
     }),
     { explained: false }, // the graph's own "i" says what its lines are
   );
@@ -114,12 +118,12 @@ function valueLegend(label, series, format) {
 
 /**
  * A line graph. `series`: [{ name, color: 1-8, points: [{ t, n, value, note }] }], where t is the moment
- * and n the iteration. `axis` is 'date' or 'iteration'. `ceiling` caps the scale (1 for a share);
+ * and n the iteration. `change(now, before)` words the difference for lines with a `before`. `axis` is 'date' or 'iteration'. `ceiling` caps the scale (1 for a share);
  * `whole` keeps the scale to whole numbers. `up` names the vertical axis. `about`, for a graph that needs explaining: { what, up, point }, its meaning, its scale and one point.
  */
 const ACROSS_NAMES = { Iteration: 'Iteration (test number)', Day: 'Day number', Round: 'Training round' };
 const ACROSS = { Iteration: 'tests in order. #1 is the first.', Round: 'training rounds in order. #1 is the first.' };
-function lineGraph(box, { label, series, format, axis = 'date', releases = [], ceiling = Infinity, whole = false, word = 'Iteration', up: upName, about }) {
+function lineGraph(box, { label, series, format, axis = 'date', releases = [], ceiling = Infinity, whole = false, word = 'Iteration', up: upName, about, change }) {
   const lines = series.filter((s) => s.points.length);
   const plot = html('div', undefined, 'plot');
   watched.get(box.firstElementChild)?.disconnect();
@@ -253,7 +257,7 @@ function lineGraph(box, { label, series, format, axis = 'date', releases = [], c
     });
     plot.replaceChildren(svg, tip, spoken);
   });
-  box.append(valueLegend(label, lines, format));
+  box.append(valueLegend(label, lines, format, change));
 }
 
 /** A stat panel: a big number, a note, and a small trend line behind it. */

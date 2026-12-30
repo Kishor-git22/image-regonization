@@ -13,6 +13,10 @@ const MEANS = new Map(
     'Recognised (recall)': 'Share of photos of artworks in ArtLens, in the last test, where the right one was found. Higher is better.',
     'Wrong matches, last test': 'How often the last test named the wrong artwork. 0 is best.',
     'Scan time on a phone (median)': 'The middle time of the last phone scans, measured on the server, without the upload. Half were faster, half slower.',
+    // Quality checks
+    'Automated runs passed': 'Every change to ArtLens is checked automatically before it goes live. One run is one round of all the checks.',
+    'Test suite runs passed': 'A suite is a group of automated tests, such as those for the server or the phone app. Each suite counts once for every recent run.',
+    'Security scan runs passed': 'Scans for leaked passwords, unsafe code and parts with known security flaws. Each scan counts once for every recent run.',
     // Photo types
     Screen: 'The artwork photographed from a screen, with glare and colour changes.',
     Cluttered: 'The whole artwork, small in a busy scene.',

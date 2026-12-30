@@ -65,6 +65,8 @@ TEST_DIRS = ("backend/tests", "ai/tests", ".github/scripts")
 MAX_PAGES = 20
 # CI runs whose jobs and steps are fetched for tool and test times: one API call each.
 MAX_JOB_RUNS = 100
+# Timed with the tests, but not a test suite itself.
+COVERAGE_MERGE = "Coverage merge"
 # Each CI step we time, by step name: (group, label). "Lint" and "Dependency audit" exist in two
 # jobs, so the mobile job's are told apart in tool_for().
 TOOLS = {
@@ -79,7 +81,7 @@ TOOLS = {
     "Test ai": ("Tests", "AI tests"),
     "Test ci": ("Tests", "CI script tests"),
     "Tests (coverage threshold in package.json)": ("Tests", "Mobile tests"),
-    "Merge coverage and check the threshold": ("Tests", "Coverage merge"),
+    "Merge coverage and check the threshold": ("Tests", COVERAGE_MERGE),
 }
 # Speed rows scanned live on a phone against the server. Evaluations run offline, so they are charted
 # and compared apart and never feed the README tile or the before/after line.
@@ -1376,6 +1378,17 @@ def _pick(rows: list[dict], numbers: tuple[str, ...], texts: tuple[str, ...] = (
     return picked
 
 
+def quality_counts(data: Data) -> dict[str, dict[str, int]]:
+    """How many recent CI runs, test suites and security scans passed. Counts only: never which one
+    failed or why. Suites and scans are those of the runs whose steps were fetched (MAX_JOB_RUNS)."""
+    results = {
+        "runs": [run["ok"] for run in data.runs[-MAX_JOB_RUNS:]],
+        "tests": [step["ok"] for step in data.steps if step["group"] == "Tests" and step["tool"] != COVERAGE_MERGE],
+        "security": [step["ok"] for step in data.steps if step["group"] == "Security"],
+    }
+    return {name: {"passed": sum(oks), "total": len(oks)} for name, oks in results.items()}
+
+
 def dashboard_json(
     data: Data,
     recognition: list[dict],
@@ -1401,6 +1414,7 @@ def dashboard_json(
             key=lambda r: (r["date"], tuple(int(part) for part in r["tag"].lstrip("v").split("."))),
         ),
         "models": models or [],
+        "quality": quality_counts(data),
     }
     return json.dumps(payload, indent=1, ensure_ascii=False, allow_nan=False) + "\n"
 
