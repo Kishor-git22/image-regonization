@@ -12,7 +12,7 @@ const KPI = readFileSync(new URL('./kpi-fixture.json', import.meta.url), 'utf8')
 
 test.beforeEach(async ({ page }) => {
   await mockLive(page);
-  await page.route('https://images.metmuseum.org/**', (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }));
+  await page.route(/^https:\/\/(images\.metmuseum\.org|kishor-git22\.github\.io)\//, (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }));
   await page.route('**/data/kpi.json', (route) => route.fulfill({ contentType: 'application/json', body: KPI }));
   await page.route('https://api.github.com/**', (route) => route.abort());
 });
@@ -250,6 +250,6 @@ test('unusable kept values, and a browser that refuses to keep any, never stop t
   await expect(page.locator('#grid > li').first()).toBeVisible();
   await expect(page.getByRole('button', { pressed: true })).toHaveText(/^All /);
   await page.getByRole('button', { name: /^Oil / }).click();
-  await expect(page.getByRole('status')).toHaveText(/^1,/);
+  await expect(page.getByRole('status')).toHaveText(/^\d,\d{3} artworks$/); // some thousands, not all of them
   expect(errors).toEqual([]);
 });

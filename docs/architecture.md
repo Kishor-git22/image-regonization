@@ -58,6 +58,7 @@ Only works the museum itself marks as public domain are stored; both museums als
 | Rijksmuseum | Planned | API + IIIF | To verify when added |
 
 - Every record keeps its source, licence, credit line and link, and results always show the credit.
+- The website shows The Met's pictures from the museum's own server. Chicago's server refuses other websites, so the site uses our small copies from the `artlens-pictures` repository on GitHub Pages.
 - AIC description text is CC BY 4.0, so it is stored with its own licence and credited.
 - Only flat works (paintings, drawings, prints, photographs): matching relies on the geometry of a flat surface.
 - Open Art Images is excluded: it has no bulk API or licence terms.
