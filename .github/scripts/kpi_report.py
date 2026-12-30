@@ -1405,7 +1405,15 @@ def dashboard_json(
         "speed": _pick(speed, ("scans", "all_p50_ms", "all_p95_ms"), ("at", "source", "what_changed")),
         "recognition": _pick(
             recognition,
-            ("queries", "recall_overall", *(f"recall_{v}" for v in VIEWS), "false_matches", "p50_ms", "p95_ms"),
+            (
+                "indexed_artworks",
+                "queries",
+                "recall_overall",
+                *(f"recall_{v}" for v in VIEWS),
+                "false_matches",
+                "p50_ms",
+                "p95_ms",
+            ),
             ("at", "stage"),
         ),
         "tests": _pick(tests_rows, ("test_functions",)),

@@ -748,7 +748,8 @@ def test_the_dashboard_json_is_written_with_the_report(tmp_path):
     assert data["generated"] == NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", data["generated"])
     assert data["recognition"][-1] == {
-        "date": "2026-11-12", "at": "2026-11-12T07:00:00Z", "stage": "", "queries": 400.0, "false_matches": 0.0,
+        "date": "2026-11-12", "at": "2026-11-12T07:00:00Z", "stage": "", "indexed_artworks": 10000.0,
+        "queries": 400.0, "false_matches": 0.0,
         "recall_overall": 0.73, "recall_full": 0.99, "recall_angled": 0.95, "recall_screen": 0.88,
         "recall_partial": 0.68, "recall_zoomed": 0.16, "recall_cluttered": None, "recall_oldcam": None,
         "p50_ms": 30.0, "p95_ms": 78.0,
