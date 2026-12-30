@@ -5,7 +5,7 @@
 Needs the API running and a per-install key in ARTLENS_API_KEY, in the environment or .env
 (make one with `uv run python -m artlens_ai.api_keys create --label "Network timing"`). Each scan goes through a
 local proxy that limits upload and download speed and adds network delay, the way a weak
-mobile signal does. The photo is prepared like the app prepares it (1024 px, JPEG quality
+mobile signal does. The photo is prepared like the app prepares it (768 px, JPEG quality
 60), and after a match the small result image (?w=600) is fetched too, as the app does.
 
 Results are printed and added to docs/kpi/network.csv for the KPI report.
@@ -31,7 +31,7 @@ FIELDS = [
 ]  # fmt: skip
 
 # The same limits the app uses (mobile/src/config.ts and images.ts).
-APP_LONG_SIDE = 1024
+APP_LONG_SIDE = 768
 APP_JPEG_QUALITY = 60
 RESULT_IMAGE_WIDTH = 600
 CHUNK = 4096
@@ -139,7 +139,7 @@ class ThrottledProxy:
 
 def app_photo(path: Path, seed: int = 0, grain: float = 0.0) -> bytes:
     """A catalog image made to look like a phone photo, then prepared the way the app prepares
-    one: camera grain and softness (which make a JPEG bigger), 1024 px long side, quality 60."""
+    one: camera grain and softness (which make a JPEG bigger), 768 px long side, quality 60."""
     import cv2
     import numpy as np
     from artlens_ai import views
@@ -148,7 +148,7 @@ def app_photo(path: Path, seed: int = 0, grain: float = 0.0) -> bytes:
     if image is None:
         raise ValueError(f"could not read {path}")
     height, width = image.shape[:2]
-    # A phone camera always gives the app more pixels than it sends, so the upload is 1024 px.
+    # A phone camera always gives the app more pixels than it sends, so the upload is 768 px.
     scale = APP_LONG_SIDE / max(height, width)
     image = cv2.resize(image, (round(width * scale), round(height * scale)), interpolation=cv2.INTER_CUBIC)
     image = views.make(image, "full", seed)

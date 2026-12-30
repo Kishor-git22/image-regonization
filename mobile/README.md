@@ -48,7 +48,7 @@ The build needs Java 17 (`brew install openjdk@17`), the Android SDK and `mobile
 
 From [the plan](../docs/MASTER_PLAN.md#hard-conditions-old-cameras-and-weak-networks):
 
-- Each photo is shrunk to 1024 px on its longest side and compressed to JPEG (about 100–200 KB) before upload. A small photo from an old camera is never enlarged.
+- Each photo is shrunk to 768 px on its longest side and compressed to JPEG (about 60 KB) before upload. A small photo from an old camera is never enlarged.
 - Each attempt waits up to 45 s. A dropped connection, a timeout or a server error is retried twice, after 1.5 s and then 3 s. A refused request (wrong key, bad photo, too many scans) is not retried, and the user is told why.
 - A **Light** button switches on the torch for dark rooms.
 - **Portrait**, **Landscape**, **Auto** and **Hands-free** (top bar) choose the frame. Only what's inside the frame is sent. Auto fits the frame and waits for your tap; Hands-free also takes the photo by itself.

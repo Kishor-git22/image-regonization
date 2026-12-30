@@ -1,9 +1,8 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
-import { UPLOAD_QUALITY } from '../config';
 import { cropForFrame, frameIn, prepareForUpload, resizeFor } from '../photo';
 
-const mockSaveAsync = jest.fn(async () => ({ uri: 'file:///small.jpg', width: 1024, height: 768 }));
+const mockSaveAsync = jest.fn(async () => ({ uri: 'file:///small.jpg', width: 768, height: 576 }));
 const mockContext = { resize: jest.fn(), crop: jest.fn(), renderAsync: jest.fn(async () => ({ saveAsync: mockSaveAsync })) };
 
 jest.mock('expo-image-manipulator', () => ({
@@ -15,14 +14,15 @@ beforeEach(() => jest.clearAllMocks());
 
 describe('resizeFor', () => {
   it('shrinks the longer side to the limit', () => {
-    expect(resizeFor(4032, 3024)).toEqual({ width: 1024 });
-    expect(resizeFor(3024, 4032)).toEqual({ height: 1024 });
-    expect(resizeFor(2000, 2000)).toEqual({ width: 1024 });
+    expect(resizeFor(4032, 3024)).toEqual({ width: 768 });
+    expect(resizeFor(3024, 4032)).toEqual({ height: 768 });
+    expect(resizeFor(2000, 2000)).toEqual({ width: 768 });
+    expect(resizeFor(1024, 768)).toEqual({ width: 768 });
   });
 
   it('leaves a small photo alone, so an old low-resolution camera is not upscaled', () => {
     expect(resizeFor(640, 480)).toBeNull();
-    expect(resizeFor(1024, 768)).toBeNull();
+    expect(resizeFor(768, 576)).toBeNull();
   });
 });
 
@@ -30,9 +30,9 @@ describe('prepareForUpload', () => {
   it('shrinks and compresses a large camera photo to JPEG', async () => {
     const small = await prepareForUpload({ uri: 'file:///big.jpg', width: 4032, height: 3024 });
     expect(ImageManipulator.manipulate).toHaveBeenCalledWith('file:///big.jpg');
-    expect(mockContext.resize).toHaveBeenCalledWith({ width: 1024 });
-    expect(mockSaveAsync).toHaveBeenCalledWith({ compress: UPLOAD_QUALITY, format: SaveFormat.JPEG });
-    expect(small).toEqual({ uri: 'file:///small.jpg', width: 1024, height: 768 });
+    expect(mockContext.resize).toHaveBeenCalledWith({ width: 768 });
+    expect(mockSaveAsync).toHaveBeenCalledWith({ compress: 0.6, format: SaveFormat.JPEG });
+    expect(small).toEqual({ uri: 'file:///small.jpg', width: 768, height: 576 });
   });
 
   it('still compresses a small photo without resizing it', async () => {
@@ -90,7 +90,7 @@ describe('prepareForUpload with a crop', () => {
     const crop = { originX: 665, originY: 806, width: 1694, height: 2420 };
     await prepareForUpload({ uri: 'file:///big.jpg', width: 3024, height: 4032 }, crop);
     expect(mockContext.crop).toHaveBeenCalledWith(crop);
-    expect(mockContext.resize).toHaveBeenCalledWith({ height: 1024 });
+    expect(mockContext.resize).toHaveBeenCalledWith({ height: 768 });
   });
 
   it('does not enlarge a small crop', async () => {
