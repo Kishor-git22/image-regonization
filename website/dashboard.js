@@ -3,6 +3,11 @@
 
 const percent = (v) => `${Math.round(v * 100)}%`;
 const count = (v) => Math.round(v).toLocaleString('en');
+/** A difference with its sign, worked out from the figures as shown so the two always agree. */
+const signed = (difference, text) => (difference ? `${difference > 0 ? '+' : '−'}${text(Math.abs(difference))}` : '0');
+const percentChange = (now, was) => signed(Math.round(now * 100) - Math.round(was * 100), (d) => `${d} ${d === 1 ? 'point' : 'points'}`);
+const secondsChange = (now, was) => signed(Math.round((parseFloat(seconds(now)) - parseFloat(seconds(was))) * 100), (d) => `${(d / 100).toFixed(2)} s`);
+const countChange = (now, was) => signed(Math.round(now) - Math.round(was), count);
 const SOURCES = { phone: ['Phone scans', 1], eval: ['Test runs', 2], demo: ['Demo', 3] };
 
 /** Rows with their moment (t) and iteration (n, their place in the full history), oldest first. */
@@ -15,6 +20,14 @@ function within(rows, from, to) {
   return rows.filter((row) => row.t >= dayStart(from) && row.t < dayStart(to) + DAY);
 }
 
+/** The same number of days just before `from`, or null when they are all before the first day there is. */
+function periodBefore(from, to) {
+  const [start, end] = [dayStart(from), dayStart(to)];
+  const first = dayStart($('from').min);
+  if (start <= first) return null;
+  return [Math.max(first, 2 * start - end - DAY), start - DAY].map((t) => new Date(t).toISOString().slice(0, 10));
+}
+
 /** Says what is wrong with the dates, or clears the message. True when they can be used. */
 function datesFit() {
   const [from, to] = [$('from'), $('to')];
@@ -25,17 +38,18 @@ function datesFit() {
   return fits;
 }
 
-/** One line from a column; rows at the same moment give one point, the later figure. */
-function line(name, color, rows, key, note = () => '') {
+/** One line from a column; rows at the same moment give one point, the later figure. `past`: the rows of the period before. */
+function line(name, color, rows, key, note = () => '', past = []) {
   const points = new Map();
   for (const row of rows) if (finite(row[key])) points.set(row.t, { t: row.t, n: row.n, value: row[key], note: note(row) });
-  return { name, color, points: [...points.values()] };
+  return { name, color, points: [...points.values()], before: last(past, key)?.[key] };
 }
 
 /** One line per kind of measurement; a kind not named above still gets its own line. */
-function bySource(rows, all, key, note) {
+function bySource(rows, all, key, note, past) {
   const kinds = [...new Set([...Object.keys(SOURCES), ...all.map((row) => row.source || 'other')])];
-  return kinds.map((kind, i) => line(SOURCES[kind]?.[0] || kind, Math.min(i + 1, 8), rows.filter((row) => (row.source || 'other') === kind), key, note));
+  const of = (kind) => (row) => (row.source || 'other') === kind;
+  return kinds.map((kind, i) => line(SOURCES[kind]?.[0] || kind, Math.min(i + 1, 8), rows.filter(of(kind)), key, note, past.filter(of(kind))));
 }
 
 function last(rows, key) {
@@ -71,7 +85,11 @@ function draw(data) {
   if (!shown) return;
   const axis = picked('axis');
   const all = Object.fromEntries(['speed', 'recognition', 'tests', 'releases'].map((name) => [name, numbered(data[name])]));
-  const { speed, recognition, tests, releases } = Object.fromEntries(Object.entries(all).map(([name, rows]) => [name, within(rows, ...shown)]));
+  const during = (dates) => Object.fromEntries(Object.entries(all).map(([name, rows]) => [name, dates ? within(rows, ...dates) : []]));
+  const { speed, recognition, tests, releases } = during(shown);
+  const before = periodBefore(...shown);
+  const past = during(before);
+  $('compare-note').textContent = compareNote(before, past);
 
   const phone = all.speed.filter((row) => row.source === 'phone');
   const [fast, sure, wrong, suite] = [last(phone, 'all_p50_ms'), last(all.recognition, 'recall_overall'), last(all.recognition, 'false_matches'), last(all.tests, 'test_functions')];
@@ -89,17 +107,17 @@ function draw(data) {
   const stage = (row) => [row.stage, finite(row.queries) ? `${row.queries} photos` : ''].filter(Boolean).join(', ');
   const scans = (row) => [finite(row.scans) ? `${row.scans} scans` : '', row.what_changed].filter(Boolean).join(', ');
   const graph = (id, options) => lineGraph($(id), { axis, releases, ...options });
-  graph('recall-chart', { up: 'Photos recognised (%)', about: { what: 'How many test photos ArtLens recognises.', up: 'share of photos recognised. Higher is better.', point: 'one test run' }, label: 'Recall over time', format: percent, ceiling: 1, series: [line('Recall', 1, recognition, 'recall_overall', stage)] });
-  graph('views-chart', { up: 'Photos recognised (%)', about: { what: 'How well each type of photo is recognised. Cluttered is a small artwork in a busy scene; old camera is a poor photo.', up: 'share of photos recognised. Higher is better.', point: 'one test run' },
+  graph('recall-chart', { change: percentChange, up: 'Photos recognised (%)', about: { what: 'How many test photos ArtLens recognises.', up: 'share of photos recognised. Higher is better.', point: 'one test run' }, label: 'Recall over time', format: percent, ceiling: 1, series: [line('Recall', 1, recognition, 'recall_overall', stage, past.recognition)] });
+  graph('views-chart', { change: percentChange, up: 'Photos recognised (%)', about: { what: 'How well each type of photo is recognised. Cluttered is a small artwork in a busy scene; old camera is a poor photo.', up: 'share of photos recognised. Higher is better.', point: 'one test run' },
     label: 'Recall per photo type over time',
     format: percent,
     ceiling: 1,
-    series: Object.entries(VIEWS).map(([view, name], i) => line(name, i + 1, recognition, `recall_${view}`)),
+    series: Object.entries(VIEWS).map(([view, name], i) => line(name, i + 1, recognition, `recall_${view}`, undefined, past.recognition)),
   });
-  graph('speed-chart', { up: 'Seconds per scan', about: { what: 'The middle scan time: half the scans were faster, half slower. Test runs are prepared photos scanned by a program.', up: 'seconds per scan. Lower is better.', point: 'one test' }, label: 'Median scan time in seconds over time', format: seconds, series: bySource(speed, all.speed, 'all_p50_ms', scans) });
-  graph('slow-chart', { up: 'Seconds per scan', about: { what: '95 of every 100 scans finished within this time.', up: 'seconds per scan. Lower is better.', point: 'one test' }, label: 'Slowest 5% of scans in seconds over time', format: seconds, series: bySource(speed, all.speed, 'all_p95_ms', scans) });
-  graph('wrong-chart', { up: 'Wrong matches', about: { what: 'How often a test named the wrong artwork.', up: 'wrong matches. 0 is best.', point: 'one test run' }, label: 'Wrong matches over time', format: count, whole: true, series: [line('Wrong matches', 8, recognition, 'false_matches', stage)] });
-  graph('tests-chart', { up: 'Number of tests', label: 'Automated tests over time', format: count, whole: true, word: 'Day', series: [line('Tests', 6, tests, 'test_functions')] });
+  graph('speed-chart', { change: secondsChange, up: 'Seconds per scan', about: { what: 'The middle scan time: half the scans were faster, half slower. Test runs are prepared photos scanned by a program.', up: 'seconds per scan. Lower is better.', point: 'one test' }, label: 'Median scan time in seconds over time', format: seconds, series: bySource(speed, all.speed, 'all_p50_ms', scans, past.speed) });
+  graph('slow-chart', { change: secondsChange, up: 'Seconds per scan', about: { what: '95 of every 100 scans finished within this time.', up: 'seconds per scan. Lower is better.', point: 'one test' }, label: 'Slowest 5% of scans in seconds over time', format: seconds, series: bySource(speed, all.speed, 'all_p95_ms', scans, past.speed) });
+  graph('wrong-chart', { change: countChange, up: 'Wrong matches', about: { what: 'How often a test named the wrong artwork.', up: 'wrong matches. 0 is best.', point: 'one test run' }, label: 'Wrong matches over time', format: count, whole: true, series: [line('Wrong matches', 8, recognition, 'false_matches', stage, past.recognition)] });
+  graph('tests-chart', { change: countChange, up: 'Number of tests', label: 'Automated tests over time', format: count, whole: true, word: 'Day', series: [line('Tests', 6, tests, 'test_functions', undefined, past.tests)] });
 
   const recent = releases.slice(-10).reverse();
   $('releases').replaceChildren(
@@ -109,6 +127,23 @@ function draw(data) {
       return item;
     }),
   );
+}
+
+/** What the Change column compares with, or why there is none. */
+function compareNote(before, past) {
+  if (!before) return 'Choose a later From date to compare with the days before it.';
+  const days = [...new Set(before)].map((day) => dayName(dayStart(day))).join(' to ');
+  if (![past.speed, past.recognition, past.tests].some((rows) => rows.length)) return `Nothing was tested in the days before (${days}), so there is no comparison.`;
+  return `Change: the last figure, compared with the last one from the days before (${days}).`;
+}
+
+/** Passed checks, as counts only. Hidden until the KPI report has saved some. */
+function drawQuality(quality) {
+  const kinds = [['Automated runs passed', 'runs'], ['Test suite runs passed', 'tests'], ['Security scan runs passed', 'security']];
+  const known = kinds.filter(([, key]) => finite(quality?.[key]?.passed) && quality[key].total > 0);
+  $('quality').hidden = $('quality-jump').hidden = !known.length;
+  // Rounded down, so 100% always means every one passed.
+  $('quality-tiles').replaceChildren(...known.map(([name, key]) => stat(name, `${Math.floor((quality[key].passed / quality[key].total) * 100)}%`, `${count(quality[key].passed)} of ${count(quality[key].total)}`)));
 }
 
 /** The short model comparison; /models has the details. */
@@ -143,6 +178,7 @@ async function start() {
   if (!datesFit()) [$('from').value, $('to').value] = [$('from').min, $('to').max];
   onPick(['axis'], () => draw(data));
   draw(data);
+  drawQuality(data.quality);
   drawModels(data.models || []);
   drawAverages(data.models || []);
   status.textContent = updated(data);

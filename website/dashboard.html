@@ -50,6 +50,7 @@
         <a href="#live">Live</a>
         <a href="#accuracy">Accuracy</a>
         <a href="#speed">Speed</a>
+        <a href="#quality" id="quality-jump" hidden>Quality</a>
         <a href="#compared">Models</a>
         <a href="#average">Average times</a>
       </nav>
@@ -87,6 +88,7 @@
         </fieldset>
         <p class="hint warn" id="dates-error" role="alert"></p>
       </div>
+      <p class="hint" id="compare-note" aria-live="polite"></p>
 
       <h3 class="group" id="accuracy">Accuracy</h3>
       <div class="panels">
@@ -128,6 +130,12 @@
           <ol id="releases" class="releases"></ol>
         </section>
       </div>
+
+      <section id="quality" aria-labelledby="quality-title" hidden>
+        <h2 class="row-title" id="quality-title">Quality checks</h2>
+        <p class="hint">Results of the last 100 rounds of automated checks, or fewer when there are not that many.</p>
+        <div class="tiles" id="quality-tiles"></div>
+      </section>
 
       <div class="row-head" id="compared">
         <h2 class="row-title">Models under test</h2>

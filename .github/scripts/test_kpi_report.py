@@ -744,7 +744,7 @@ def test_the_dashboard_json_is_written_with_the_report(tmp_path):
     root = _repo(tmp_path)
     files = kpi.build(kpi.load_settings(REAL_SETTINGS), _raw(), root, NOW)
     data = json.loads(files[root / "website" / "data" / "kpi.json"])
-    assert set(data) == {"generated", "speed", "recognition", "tests", "releases", "models"}
+    assert set(data) == {"generated", "speed", "recognition", "tests", "releases", "models", "quality"}
     assert data["generated"] == NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", data["generated"])
     assert data["recognition"][-1] == {
@@ -778,6 +778,29 @@ def test_the_dashboard_json_keeps_only_allowed_columns_and_blanks_as_null():
         }
     ]
     assert "api.log" not in json.dumps(data) and "10.0.0.1" not in json.dumps(data)
+
+
+def _result(group: str, ok: bool, tool: str = "Gitleaks") -> dict:
+    return {"group": group, "tool": tool, "ok": ok}
+
+
+def test_the_dashboard_counts_passed_runs_suites_and_scans_and_never_says_which_failed():
+    steps = [_result("Tests", True), _result("Tests", False), _result("Security", True), _result("Lint", False)]
+    steps.append(_result("Tests", False, "Coverage merge"))  # not a test suite, so not counted
+    data = kpi.Data([], [{"ok": True}, {"ok": True}, {"ok": False}], [], [], [], steps)
+    text = kpi.dashboard_json(data, [], [], [], NOW)
+    assert json.loads(text)["quality"] == {
+        "runs": {"passed": 2, "total": 3},
+        "tests": {"passed": 1, "total": 2},
+        "security": {"passed": 1, "total": 1},
+    }
+    assert "Gitleaks" not in text
+
+
+def test_the_dashboard_counts_only_the_newest_runs(monkeypatch):
+    monkeypatch.setattr(kpi, "MAX_JOB_RUNS", 2)
+    runs = [{"ok": False}, {"ok": True}, {"ok": True}]  # oldest first, as shape() leaves them
+    assert kpi.quality_counts(kpi.Data([], runs, [], [], []))["runs"] == {"passed": 2, "total": 2}
 
 
 def test_dashboard_releases_are_in_date_order_with_versions_breaking_same_day_ties():
