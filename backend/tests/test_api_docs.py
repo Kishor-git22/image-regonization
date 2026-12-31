@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 API_DOCS = ROOT / "api-docs"
 # What a key looks like: 43 characters of URL-safe base64, with capitals, small letters and digits.
 REAL_KEY = re.compile(r"(?<![\w-])(?=[\w-]*[A-Z])(?=[\w-]*[a-z])(?=[\w-]*\d)[A-Za-z0-9_-]{43}(?![\w-])")
-NO_KEY = {"/health", "/status", "/live", "/v1/register"}
+NO_KEY = {"/health", "/status", "/status/scans", "/live", "/v1/register"}
 
 
 def load(name: str) -> dict:
@@ -50,7 +50,7 @@ def operations() -> list[tuple[str, dict]]:
 
 
 def test_every_endpoint_is_described():
-    assert len(operations()) == 21
+    assert len(operations()) == 22
     for path, operation in operations():
         assert operation["summary"] and operation["tags"], path
         assert len(operation.get("description", "")) > 40, path

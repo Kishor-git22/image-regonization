@@ -80,7 +80,7 @@ Everything is free and open source, except Mintlify: it hosts the public API doc
 ## Security baseline
 
 - No secrets in git: `.env` is ignored; only `.env.example` is committed.
-- Every endpoint except `/health` (this machine only, plus a token when `HEALTH_TOKEN` is set) and `/status` (ok or degraded, nothing more) needs the API key; scans are rate-limited.
+- Every endpoint except `/health` (this machine only, plus a token when `HEALTH_TOKEN` is set) and the public `/status`, `/status/scans` (ok or degraded, nothing more) and `/live` (today's totals), and `/v1/register` (only when switched on), needs the API key; scans are rate-limited.
 - Uploads are size-, type- and dimension-checked and fully decoded; scan images are never stored, unless the visitor chooses to send one (next point).
 - A visitor can choose to send one photo that found no match (#494), only while `PHOTO_CONTRIBUTIONS_ENABLED` is on (it is off by default). It needs a yes for each photo. The photo is saved again without its location and other hidden data, in `data/contributions/`, apart from the catalogue and the nightly backups, with only the day and the artwork's name if given: no key, install or address. It is deleted after 90 days, or earlier with a code that only the visitor has. Only the owner can see the photos: a team key must also be marked for it.
 - The API reads the catalog through a read-only database role.

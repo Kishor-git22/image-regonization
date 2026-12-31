@@ -2542,6 +2542,21 @@ main:focus {
   background: var(--paper);
   color: var(--ink);
 }
+.next-steps ul {
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+.next-steps li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.next-steps li span {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
 .photo-grid {
   list-style: none;
   margin: 0;

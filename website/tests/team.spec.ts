@@ -5,6 +5,9 @@ import { recordCoverage } from './record-coverage';
 
 recordCoverage('/team.js', '/photos.js');
 
+// The page also asks GitHub for the open issues (#374, steps.spec.ts): none here.
+test.beforeEach(({ page }) => page.route('https://api.github.com/**', (route) => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: [] })));
+
 // The team dashboard (#307). The team API is mocked: no real key or server is used.
 // Tests that need an answer to arrive late hold it on a gate the test opens itself, never a sleep.
 const API = 'https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech';

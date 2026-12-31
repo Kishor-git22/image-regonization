@@ -47,6 +47,8 @@ const EXPLAINED: Record<string, string[]> = {
     'Matched',
     'Median scan',
     'Slowest 5% (p95)',
+    'Right now',
+    'Uptime',
     'Recognised, all photos',
     'Wrong matches per test run',
     'Recognised, by photo type',
