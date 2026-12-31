@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.82.0](https://github.com/Kishor-git22/image-regonization/compare/v1.81.0...v1.82.0) (2026-12-31)
+
+
+### Features
+
+* **website:** show the Playwright runs under Quality checks ([#585](https://github.com/Kishor-git22/image-regonization/issues/585)) ([762e8bd](https://github.com/Kishor-git22/image-regonization/commit/762e8bdfb9627c6f2436b02b555613025a72050f))
+* **website:** show the Playwright runs under Quality checks ([#585](https://github.com/Kishor-git22/image-regonization/issues/585)) ([7f9bc17](https://github.com/Kishor-git22/image-regonization/commit/7f9bc17002aa63bccae077c2720b188dfa7b6d53))
+
 ## [1.81.0](https://github.com/Kishor-git22/image-regonization/compare/v1.80.0...v1.81.0) (2026-12-31)
 
 
