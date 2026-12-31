@@ -5,8 +5,9 @@
  * it; it is public by design and can only send events). Only an https DSN on app.glitchtip.com is
  * accepted. No tracing, sessions, breadcrumbs, screenshots, view hierarchy, replay or user details.
  * Every JS event is rebuilt from an allowlist by `scrub`: the error's type, its redacted message,
- * each stack frame's file, function, line and column, and a grouping fingerprint. Never sent: the
- * API key, team key, install id, IP addresses, headers, URL query strings, request bodies or photos.
+ * each stack frame's file, function, line and column, the phone's model and system, the app version,
+ * and a grouping fingerprint. Never sent: the API key, team key, install id, IP addresses, headers,
+ * URL query strings, request bodies or photos.
  * The same error goes at most once an hour, and at most DAILY_LIMIT a day per phone (free plan).
  * JS only: the native SDK is off (`enableNative: false`), because its crash events would skip
  * `scrub` and the limits. Native crashes in iOS/Android code are therefore not reported.

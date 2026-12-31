@@ -113,7 +113,7 @@ The free plan allows 1,000 events a month, so at most 30 errors a day are sent (
 
 Repeats are grouped before they are sent: the same error (its type and the file and function it was raised in) goes out at most once an hour, and the next one that does carries `repeats_dropped`, the number held back. Repeats never use up the daily cap, so a bug that fails on every scan still leaves room for other errors.
 
-**Before setting the DSN (privacy, #328):** GlitchTip stores these events outside the box. Read and accept GlitchTip's terms and its data processing agreement (DPA) for the hosted service first; the list above is everything it receives. Until that decision is made, leave `GLITCHTIP_DSN` empty: nothing is sent. Self-hosting GlitchTip is the alternative if the DPA is not acceptable.
+**Before setting the DSN (privacy, #328):** GlitchTip stores these events outside the box. Read its terms and its [data processing agreement](https://glitchtip.com/legal/data-processing-agreement) (DPA) first; the list above is everything our reports hold. The DPA is part of the terms and applies automatically, with nothing to sign. While `GLITCHTIP_DSN` is empty, nothing is sent. Self-hosting GlitchTip is the alternative if the DPA is not acceptable.
 
 ## API docs
 
