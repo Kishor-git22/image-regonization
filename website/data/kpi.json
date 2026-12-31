@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-30T18:14:50Z",
+ "generated": "2026-12-31T03:50:49Z",
  "speed": [
   {
    "date": "2026-12-03",
@@ -153,6 +153,15 @@
    "at": "2026-12-14T11:02:42Z",
    "source": "eval",
    "what_changed": "fast path on seed 29: #269 ArtLens-1 answers alone when sure"
+  },
+  {
+   "date": "2026-12-30",
+   "scans": 1600.0,
+   "all_p50_ms": 95.0,
+   "all_p95_ms": 950.0,
+   "at": "2026-12-30T18:21:16Z",
+   "source": "eval",
+   "what_changed": "Sure-Shot measured confidence (seed 202)"
   }
  ],
  "recognition": [
@@ -785,6 +794,24 @@
    "p95_ms": 1067.9,
    "at": "2026-12-14T11:02:42Z",
    "stage": "fast path on seed 29"
+  },
+  {
+   "date": "2026-12-30",
+   "indexed_artworks": 10046.0,
+   "queries": 1600.0,
+   "recall_overall": 0.935,
+   "recall_full": 0.995,
+   "recall_angled": 1.0,
+   "recall_screen": 1.0,
+   "recall_partial": 0.935,
+   "recall_zoomed": 0.78,
+   "recall_cluttered": 0.995,
+   "recall_oldcam": 0.84,
+   "false_matches": 0.0,
+   "p50_ms": 95.1,
+   "p95_ms": 949.6,
+   "at": "2026-12-30T18:21:16Z",
+   "stage": "Sure-Shot measured confidence"
   }
  ],
  "tests": [
@@ -947,6 +974,10 @@
   {
    "date": "2026-12-30",
    "test_functions": 1273.0
+  },
+  {
+   "date": "2026-12-31",
+   "test_functions": 1279.0
   }
  ],
  "releases": [
@@ -1532,6 +1563,14 @@
   },
   {
    "tag": "v1.77.1",
+   "date": "2026-12-30"
+  },
+  {
+   "tag": "v1.78.0",
+   "date": "2026-12-30"
+  },
+  {
+   "tag": "v1.79.0",
    "date": "2026-12-30"
   }
  ],
@@ -2121,16 +2160,16 @@
  ],
  "quality": {
   "runs": {
-   "passed": 93,
+   "passed": 98,
    "total": 100
   },
   "tests": {
-   "passed": 215,
-   "total": 215
+   "passed": 204,
+   "total": 204
   },
   "security": {
-   "passed": 476,
-   "total": 476
+   "passed": 466,
+   "total": 467
   }
  }
 }
