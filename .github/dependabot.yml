@@ -44,3 +44,8 @@ updates:
     labels:
       - "dependencies"
       - "automated"
+    # Python stays on the version the tests and the server use (.python-version). A newer Python
+    # is a change for the whole project, not only for the image (#581). Its security fixes still arrive.
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

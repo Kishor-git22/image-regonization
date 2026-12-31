@@ -536,3 +536,13 @@ def test_coverage_is_expected_only_from_the_tests_that_measure_it():
     assert "needs.test.outputs.has_coverage == 'true'" in jobs["coverage"]["if"]
     # A full run always has it, so the threshold can never be skipped that way.
     assert measured <= set(ALL_TARGETS)
+
+
+def test_the_api_image_stays_on_the_python_version_the_tests_use():
+    tested = (ROOT / ".python-version").read_text().strip()
+    images = re.findall(r"^FROM python:(\d+\.\d+)-", (ROOT / "Dockerfile").read_text(), re.M)
+    assert images and set(images) == {tested}
+    docker = next(u for u in load(ROOT / ".github/dependabot.yml")["updates"] if u["package-ecosystem"] == "docker")
+    python = next(rule for rule in docker["ignore"] if rule["dependency-name"] == "python")
+    # Not "patch" and not the whole image: its security fixes must keep arriving.
+    assert set(python["update-types"]) == {"version-update:semver-major", "version-update:semver-minor"}

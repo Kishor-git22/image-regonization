@@ -42,6 +42,10 @@ docker network inspect artlens_default -f '{{(index .IPAM.Config 0).Gateway}}'
 
 Never set it to `*`: callers could then pretend to be someone else.
 
+## Moving to a newer Python
+
+Dependabot updates the image within its Python version only. A newer Python is one change for the whole project: `.python-version`, both `FROM` lines in the `Dockerfile`, and the server. Run all tests and the image test (`make ci`) on it first.
+
 ## Is it working?
 
 ```bash
