@@ -16,11 +16,11 @@ Point a phone at an artwork (full, angled, zoomed, partial or on a screen) and s
 <!-- KPI:START -->
 ## KPIs
 
-Updated after each merge to main · last run 31 Dec 2026, 10:10 UTC · [full report](docs/kpi/README.md) · [live numbers](https://image-regonization.vercel.app/dashboard)
+Updated after each merge to main · last run 31 Dec 2026, 10:34 UTC · [full report](docs/kpi/README.md) · [live numbers](https://image-regonization.vercel.app/dashboard)
 
 | Recognition (overall) | Wrong matches shown | Scan time, p50 (recognised) | Scan time, p95 | Artworks indexed | Automated tests | Test suites, summed time | CI failure rate | Flaky CI runs | PR lead time, median | Releases |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **94%** 🟢 | **0** 🟢 | **274 ms** 🔴 | **1,309 ms** 🟢 | **10,046** | **1,442** | **7.8 min** 🟢 | **5%** 🟢 | **1%** 🟢 | **25 min** 🟢 | **155** |
+| **94%** 🟢 | **0** 🟢 | **274 ms** 🔴 | **1,309 ms** 🟢 | **10,046** | **1,442** | **7.8 min** 🟢 | **5%** 🟢 | **1%** 🟢 | **25 min** 🟢 | **156** |
 
 ![Recognition by view](docs/kpi/recall.svg)
 
