@@ -42,8 +42,8 @@ from artlens_ai.fingerprint import (
     normalise,
 )
 from artlens_ai.settings import Settings
+from artlens_ai.verify import Verification, coverage, verify
 from artlens_ai.verify import _pair as ratio_test_pairs
-from artlens_ai.verify import coverage, verify
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +103,20 @@ CANDIDATE_INLIERS = 12
 # works, the tightest right match (a zoom) covered 10.5%, and the one genuine wrong match
 # covered 0%: two different works sharing a mount. 2% leaves a 5x margin below real zooms.
 MIN_COVERAGE = 0.02
+# The matching points must also span at least this share of the picture's area, in the photo or on the
+# artwork (#564): a collector's stamp or a museum's scale bar is on many pictures, and it alone can
+# match with up to 107 inliers. 31 Dec 2026, 10,046 artworks:
+# - The 46,666 pairs of catalogue artworks with the most similar details: 82 pairs of different
+#   artworks passed as a match on shared details alone. This limit stops 44 of them, and 174 of the
+#   279 that would at least be suggested. A clear photo of one of the other 38 can still name its
+#   partner: near-twins, and marks or printed parts that span more.
+# - The fast path does not look at details, so this limit does not apply to it.
+# - Right matches (700 generated photos, seed 505, measured without a limit): the smallest that was
+#   accepted spanned 1.8%, the smallest with 30+ inliers 2.4%. Closer close-ups and artworks further
+#   away than those photos show are not measured.
+# - Every artwork's own details span at least 1.4% (`met:55299`; the next one 3.7%), so each one can
+#   still match a full view of itself.
+MIN_SPREAD = 0.01
 # Stop checking the shortlist once a candidate is this sure (#219): most of a matched scan's time
 # went on proving the other ~200 candidates wrong. It equals STRONG_INLIERS, so the
 # shown confidence is already the highest. The first sure candidate wins: a later one with more inliers
@@ -226,7 +240,9 @@ def _verified(
         if close < PREFILTER_MATCHES:
             continue
         with timing.stage("verify"):
-            outcome = verify(print_.keypoints, print_.descriptors, stored.points, stored.descriptors, print_.size)
+            outcome = verify(
+                print_.keypoints, print_.descriptors, stored.points, stored.descriptors, print_.size, stored.size
+            )
         photo.note_closest(outcome.inliers)
         checked.append(
             Candidate(
@@ -234,13 +250,21 @@ def _verified(
                 inliers=outcome.inliers,
                 score=scores.get(artwork_id, 0.0),
                 region=outcome.region,
-                coverage=coverage(outcome.region, stored.size),
+                coverage=_covered(outcome, stored.size),
                 area=as_fractions(outcome.region, stored.size),
             )
         )
         if _is_sure(checked[-1]):
             break
     return _best_first(checked)
+
+
+def _covered(outcome: Verification, size: tuple[int, int]) -> float:
+    """The share of the artwork in the photo; 0 when the evidence is only a small mark on it.
+
+    The same collector's stamp or scale bar is on many pictures, and it alone can match well (#564).
+    """
+    return coverage(outcome.region, size) if outcome.spread >= MIN_SPREAD else 0.0
 
 
 def _is_sure(candidate: Candidate) -> bool:
@@ -562,9 +586,11 @@ def _lowres(image: np.ndarray, settings: Settings, client: QdrantClient) -> Resu
         stored = index.load_lowres_keypoints(settings, artwork_id)
         if stored is None or len(ratio_test_pairs(sample, stored.descriptors)[0]) < PREFILTER_MATCHES:
             continue
-        outcome = verify(points, descriptors, stored.points, stored.descriptors, (small.shape[1], small.shape[0]))
+        outcome = verify(
+            points, descriptors, stored.points, stored.descriptors, (small.shape[1], small.shape[0]), stored.size
+        )
         photo.note_closest(outcome.inliers)
-        if outcome.inliers < MATCH_INLIERS or coverage(outcome.region, stored.size) < LOWRES_MIN_COVERAGE:
+        if outcome.inliers < MATCH_INLIERS or _covered(outcome, stored.size) < LOWRES_MIN_COVERAGE:
             continue
         if best is None or outcome.inliers > best.candidates[0].inliers:
             best = Result(
