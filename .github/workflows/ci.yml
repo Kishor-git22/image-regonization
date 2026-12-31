@@ -584,7 +584,7 @@ jobs:
   publish-image:
     name: "6 · Publish image"
     needs: [changes, image, ci-status]
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.on_github == 'true' && needs.image.result == 'success' && needs.ci-status.result == 'success' }}
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.result == 'success' && needs.changes.outputs.on_github == 'true' && needs.image.result == 'success' && needs.ci-status.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
