@@ -19,6 +19,31 @@ import {
 } from '../errors';
 
 jest.mock('@sentry/react-native', () => ({ init: jest.fn() }));
+jest.mock('expo-device', () => ({ modelName: 'Pixel 9', osName: 'Android', osVersion: '16', deviceName: "Kishor's phone" }));
+jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: '1.3.0' } } }));
+let mockOff = false;
+let mockBroken: 'read' | 'write' | null = null;
+jest.mock('expo-file-system', () => ({
+  Paths: {
+    document: {
+      get exists() {
+        if (mockBroken === 'read') throw new Error('storage is locked');
+        return true;
+      },
+    },
+  },
+  File: class {
+    get exists() {
+      return mockOff;
+    }
+    create() {
+      if (mockBroken !== 'write') mockOff = true;
+    }
+    delete() {
+      if (mockBroken !== 'write') mockOff = false;
+    }
+  },
+}));
 jest.mock('expo-secure-store', () => ({
   AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 'afterFirstUnlockThisDeviceOnly',
   getItemAsync: jest.fn(async () => null),
@@ -252,6 +277,16 @@ describe('initErrorTracking', () => {
     }
   });
 
+  it('turned off: the reporter never starts, so an error during start-up goes nowhere', () => {
+    mockOff = true;
+    expect(initErrorTracking(DSN)).toBe(false);
+    mockOff = false;
+    mockBroken = 'read'; // not sure: off
+    expect(initErrorTracking(DSN)).toBe(false);
+    mockBroken = null;
+    expect(Sentry.init).not.toHaveBeenCalled();
+  });
+
   it('starts errors-only, with no personal data, tracing, sessions, breadcrumbs or screenshots', () => {
     expect(initErrorTracking(` ${DSN} `)).toBe(true);
     const options = (Sentry.init as jest.Mock).mock.calls[0][0];
@@ -259,6 +294,7 @@ describe('initErrorTracking', () => {
     expect(options).toMatchObject({
       sendDefaultPii: false,
       maxBreadcrumbs: 0,
+      sendClientReports: false,
       tracesSampleRate: 0,
       enableAutoSessionTracking: false,
       enableAppHangTracking: false,
@@ -281,5 +317,87 @@ describe('initErrorTracking', () => {
     const kept = options.integrations([{ name: 'MobileReplay' }, { name: 'HttpClient' }, { name: 'ConsoleLogs' }, { name: 'ReactNativeErrorHandlers' }]);
     expect(kept).toEqual([{ name: 'ReactNativeErrorHandlers' }]);
     expect(DROPPED_INTEGRATIONS.has('HermesProfiling')).toBe(true);
+  });
+});
+
+describe('turning error reports off and on', () => {
+  const before = process.env.EXPO_PUBLIC_GLITCHTIP_DSN;
+  type Errors = typeof import('../errors');
+  let errors: Errors;
+  let init: jest.Mock;
+  /** A new app start: the module's own state is fresh, the phone's storage is not. */
+  function start(): (event: Record<string, unknown>) => Promise<unknown> {
+    jest.resetModules();
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- a fresh copy for each start
+    init = (require('@sentry/react-native') as { init: jest.Mock }).init;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    errors = require('../errors') as Errors;
+    init.mockClear();
+    errors.initErrorTracking();
+    return (event) => init.mock.calls[0][0].beforeSend(event);
+  }
+
+  beforeEach(() => {
+    process.env.EXPO_PUBLIC_GLITCHTIP_DSN = DSN;
+    mockOff = false;
+    mockBroken = null;
+  });
+  afterAll(() => {
+    if (before === undefined) delete process.env.EXPO_PUBLIC_GLITCHTIP_DSN;
+    else process.env.EXPO_PUBLIC_GLITCHTIP_DSN = before;
+  });
+
+  it('is on until the visitor turns it off', async () => {
+    expect(await start()(rawEvent())).not.toBeNull();
+  });
+
+  it('adds the phone model, its system and the app version, which the SDK leaves out here, and not the phone name', async () => {
+    const sent = (await start()({ exception: { values: [{ type: 'TypeError', value: 'x' }] } })) as Record<string, unknown>;
+    expect(sent.contexts).toEqual({ device: { model: 'Pixel 9' }, os: { name: 'Android', version: '16' }, app: { app_version: '1.3.0' } });
+    expect(JSON.stringify(sent)).not.toContain('Kishor');
+  });
+
+  it('off stops the running reporter at once and holds after a restart', async () => {
+    const send = start();
+    expect(errors.errorReportsOn()).toBe(true);
+    errors.setErrorReports(false);
+    expect(errors.errorReportsOn()).toBe(false);
+    expect(await send(rawEvent())).toBeNull();
+    start();
+    expect(init).not.toHaveBeenCalled();
+  });
+
+  it('an error already on its way when it is turned off is dropped', async () => {
+    const waiting = start()(rawEvent());
+    errors.setErrorReports(false);
+    expect(await waiting).toBeNull();
+  });
+
+  it('on again starts the reporter once and sends', async () => {
+    mockOff = true;
+    const send = start();
+    expect(init).not.toHaveBeenCalled();
+    errors.setErrorReports(true);
+    errors.setErrorReports(false);
+    errors.setErrorReports(true);
+    expect(init).toHaveBeenCalledTimes(1);
+    expect(await send(rawEvent())).not.toBeNull();
+  });
+
+  it.each([true, false])('sends nothing when the phone cannot save the choice (%p)', async (choice) => {
+    const send = start();
+    if (choice) errors.setErrorReports(false);
+    mockBroken = 'write';
+    expect(() => errors.setErrorReports(choice)).toThrow();
+    expect(errors.errorReportsOn()).toBe(false);
+    expect(await send(rawEvent())).toBeNull();
+  });
+
+  it('without a DSN in the build, turning it on starts nothing', () => {
+    process.env.EXPO_PUBLIC_GLITCHTIP_DSN = '';
+    start();
+    errors.setErrorReports(true);
+    expect(errors.errorReportsBuiltIn()).toBe(false);
+    expect(init).not.toHaveBeenCalled();
   });
 });

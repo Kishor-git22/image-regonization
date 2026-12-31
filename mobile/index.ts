@@ -3,7 +3,8 @@ import { registerRootComponent } from 'expo';
 import App from './App';
 import { initErrorTracking } from './src/errors';
 
-// Crashes and unhandled errors to GlitchTip, only when EXPO_PUBLIC_GLITCHTIP_DSN is set (#388).
+// Crashes and unhandled errors to GlitchTip, only when EXPO_PUBLIC_GLITCHTIP_DSN is set (#388)
+// and the visitor hasn't turned them off in Settings (#405).
 try {
   initErrorTracking();
 } catch {
