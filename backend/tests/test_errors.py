@@ -309,13 +309,21 @@ def test_lifespan_starts_error_tracking(monkeypatch):
     monkeypatch.setattr(main, "get_settings", lambda: "settings")
     monkeypatch.setattr(main, "get_clients", lambda: {"ai": SimpleNamespace(data_dir="d")})
     monkeypatch.setattr(main.activity, "configure", lambda _: None)
+    steps = []
+
+    def serve(settings):
+        steps.append(f"metrics on with {settings}")
+        return lambda: steps.append("metrics off")
+
+    monkeypatch.setattr(main.metrics, "serve", serve)
 
     async def run():
         async with main.lifespan(main.app):
-            pass
+            steps.append("running")
 
     asyncio.run(run())
     assert started == ["settings"]
+    assert steps == ["metrics on with settings", "running", "metrics off"]
 
 
 def test_test_command_needs_a_dsn(monkeypatch):

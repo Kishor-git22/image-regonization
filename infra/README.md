@@ -33,6 +33,8 @@ App installs don't use a setting: each gets its own API key, stored hashed and r
 | `DATA_DIR` | Where images, keypoints and the vocabulary live (default `data`) |
 | `INGEST_USER_AGENT` | Sent to museum servers to identify the ingest; no personal details |
 
+Scan metrics (`METRICS_PORT`, `METRICS_HOST`, `GRAFANA_PASSWORD`) are optional: [docs/metrics.md](../docs/metrics.md).
+
 ## After a reboot
 
 Start the Docker runtime first (`colima start`, or `brew services start colima` once to make it automatic), then `make up`.
