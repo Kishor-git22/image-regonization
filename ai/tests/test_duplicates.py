@@ -217,7 +217,7 @@ def test_different_pictures_in_an_identical_frame_are_not_duplicates(stored):
     keypoints_second = duplicates.index.load_keypoints(None, "met:11")
     outcome = duplicates.verify(
         keypoints_first.points, keypoints_first.descriptors, keypoints_second.points, keypoints_second.descriptors,
-        keypoints_first.size,
+        keypoints_first.size, keypoints_second.size,
     )  # fmt: skip
     assert outcome.inliers >= duplicates.MIN_INLIERS  # the old rule would have grouped them
     assert duplicates.coverage(outcome.region, keypoints_second.size) >= duplicates.MIN_COVERAGE
