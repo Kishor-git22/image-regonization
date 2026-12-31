@@ -42,6 +42,8 @@ The build needs Java 17 (`brew install openjdk@17`), the Android SDK and `mobile
 
 **Size (#490).** The build refuses an APK over 30 MB and lists its largest files. `plugins/smallerApk.js` compresses the native libraries and leaves out unused resources. Android unpacks the libraries when it installs the app, so the download is smaller but the installed app takes more space. Turn `expo.useLegacyPackaging` off for a Google Play build, because Play compresses downloads itself. Import icons as `@expo/vector-icons/Ionicons`: the package's main entry adds all 19 icon fonts.
 
+**OpenCV (#490).** The live frame finder uses a small build of OpenCV 4.11.0: only core and image processing, for 64-bit ARM. The library, its Java classes and their checksums are committed in `modules/frame-finder/android`, with the licences in its `src/main/assets/licenses/opencv.txt`, which ships in the app. To use another OpenCV version or part, run `scripts/build-small-opencv.sh` (its first lines say how) and commit what it writes; `infra/tests/test_small_opencv.sh` checks it. Try the Auto frame on a real Android phone before releasing.
+
 **Back up the key file and its password** (e.g. in a password manager). Android installs an update only if it is signed with the same key; without it, everyone must uninstall ArtLens before installing a new version. Never commit or share either.
 
 ## Built for old phones and weak signal
