@@ -33,6 +33,10 @@ def test_a_new_model_result_runs_the_script_tests_that_load_it():
     assert decide(["docs/kpi/models/dinov3-strong.json", "docs/kpi/README.md"]) == (False, ["ci"])
 
 
+def test_a_change_to_the_pull_request_template_runs_the_script_tests():
+    assert decide([".github/pull_request_template.md", "README.md"]) == (False, ["ci"])
+
+
 def test_a_backend_change_tests_the_api_only():
     assert decide(["backend/artlens_api/health.py", "backend/tests/test_health.py"]) == (False, ["api"])
 

@@ -2,7 +2,7 @@
 
 One image holds the API and the matcher (#533). The live server does not use it yet; it is the base for running on our own server (#530).
 
-- **Where:** `ghcr.io/kishor-git22/artlens-api:<commit>`, for x86 servers. CI publishes one for every commit on `main`, after the tests and a Trivy scan passed. The exception is a CI run on the Mac instead of GitHub's runners: the Mac builds for ARM, so that image is not published.
+- **Where:** `ghcr.io/kishor-git22/artlens-api:<commit>`, for x86 servers. CI publishes one for every commit on `main`, after the tests and a Trivy scan passed. Anyone can download it. The exception is a CI run on the Mac instead of GitHub's runners: the Mac builds for ARM, so that image is not published.
 - **In it:** the code and its Python packages, run by a user without admin rights (id 10001).
 - **Not in it:** settings, secrets, the ArtLens-1 model, the catalogue pictures and the keypoints. CI checks this for every image.
 

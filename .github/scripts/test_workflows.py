@@ -546,3 +546,71 @@ def test_the_api_image_stays_on_the_python_version_the_tests_use():
     python = next(rule for rule in docker["ignore"] if rule["dependency-name"] == "python")
     # Not "patch" and not the whole image: its security fixes must keep arriving.
     assert set(python["update-types"]) == {"version-update:semver-major", "version-update:semver-minor"}
+
+
+VISIBILITY = ROOT / ".github" / "workflows" / "pr-visibility.yml"
+SEEN = "**Who can see it**\n- **Anyone:** the new page\n- **Private:** nothing new\n\n**Security Impact**\n- low\n"
+
+
+TEMPLATE = (ROOT / ".github" / "pull_request_template.md").read_text()
+FILLED = TEMPLATE.replace("- **Anyone:**", "- **Anyone:** x").replace("- **Private:**", "- **Private:** y")
+
+
+def check_description(body: str) -> subprocess.CompletedProcess:
+    run = load(VISIBILITY)["jobs"]["check"]["steps"][0]["run"]
+    env = {"PATH": "/usr/bin:/bin", "BODY": body}
+    return subprocess.run(
+        ["/bin/bash", "-eo", "pipefail", "-c", run], env=env, capture_output=True, text=True, check=False
+    )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [SEEN, FILLED, SEEN.replace("\n", "\r\n"), "Text\n\n" + SEEN.replace("**Who can see it**", "## Who can see it")],
+)
+def test_a_description_that_says_who_can_see_the_change_passes(body):
+    assert check_description(body).returncode == 0
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "",
+        "Anyone can see it",
+        SEEN.replace("- **Anyone:** the new page\n", ""),
+        SEEN.replace("nothing new", ""),
+        "**Who can see it**\n\n**Other**\n- **Anyone:** x\n- **Private:** y\n",
+        TEMPLATE,
+        SEEN.replace("the new page", "<!-- todo -->"),
+        f"<!--\n{SEEN}-->",
+        f"<!-- never closed\n{SEEN}",
+    ],
+    ids=[
+        "empty",
+        "no part",
+        "no anyone",
+        "private left empty",
+        "in another part",
+        "template not filled in",
+        "a comment",
+        "all in a comment",
+        "open comment",
+    ],
+)
+def test_a_description_that_does_not_say_who_can_see_the_change_fails(body):
+    result = check_description(body)
+    assert result.returncode == 1 and "Who can see it" in result.stdout
+
+
+def test_a_description_is_never_run_as_a_command(tmp_path):
+    made = tmp_path / "made"
+    check_description(f'"; touch {made}; $(touch {made}) `touch {made}`\n{SEEN}')
+    assert not made.exists()
+
+
+def test_the_visibility_check_has_no_access_and_skips_bots():
+    workflow = load(VISIBILITY)
+    job = workflow["jobs"]["check"]
+    assert workflow["permissions"] == {} and job["permissions"] == {}
+    assert "user.type == 'User'" in job["if"] and not checkouts(job)
+    assert "edited" in triggers(workflow)["pull_request"]["types"]
