@@ -19,7 +19,7 @@ import {
 } from '../errors';
 
 jest.mock('@sentry/react-native', () => ({ init: jest.fn() }));
-let mockOsName = 'Android';
+let mockOsName: string | null = 'Android';
 jest.mock('expo-device', () => ({
   modelName: 'Pixel 9',
   osVersion: '16',
@@ -375,6 +375,12 @@ describe('turning error reports off and on', () => {
     mockOsName = given;
     const event = (await start(system)({ exception: { values: [{ type: 'Error', value: 'x' }] } })) as { contexts: unknown };
     expect(event.contexts).toMatchObject({ os: { name: sent, version: '16' } });
+  });
+
+  it('leaves the system name out when the phone does not give one', async () => {
+    mockOsName = null;
+    const event = (await start('ios')({ exception: { values: [{ type: 'Error', value: 'x' }] } })) as { contexts: { os: unknown } };
+    expect(event.contexts.os).toEqual({ version: '16' });
   });
 
   it('off stops the running reporter at once and holds after a restart', async () => {
