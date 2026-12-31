@@ -260,6 +260,7 @@ def evaluate(
             "view": view_type,
             "status": result.status,
             "got": result.artwork_id,
+            "confidence": result.confidence,
             "inliers": max((candidate.inliers for candidate in result.candidates), default=None),
             "route": result.route,
             "ms": round(elapsed, 1),
@@ -269,6 +270,11 @@ def evaluate(
             record["nearest"] = result.nearest.artwork_id
             record["nearest_inliers"] = result.nearest.inliers
         records.append(record)
+        shortlist = [candidate.artwork_id for candidate in result.candidates]
+        # The artwork the confidence is about: the answer, or the first of the "not sure" choices.
+        first = result.artwork_id if result.status == "match" else next(iter(shortlist), None)
+        if result.status != "no_match":
+            record["first_right"] = known and same_artwork(first, expected_id)
 
         if not known:
             # For an artwork that is not indexed, anything other than no_match is a mistake.
@@ -289,7 +295,6 @@ def evaluate(
                 bucket["nearest_unknown"] += "nearest" in record
             continue
 
-        shortlist = [candidate.artwork_id for candidate in result.candidates]
         if result.status == "match":
             bucket["answered"] += 1
             bucket["answered_known"] += 1
@@ -382,9 +387,33 @@ def evaluate(
         },
         "by_view": summary,
         "stages": stage_summary(stage_times),
+        "confidence": confidence_table(records),
         "wrong_matches": wrong_matches[:20],
         "queries": records,
     }
+
+
+def confidence_table(records: list[dict]) -> list[dict]:
+    """What each confidence claimed against what happened: how often its first artwork was right (#381).
+
+    One row per status and confidence, for photos of known and unknown artworks together. A
+    "no match" claims nothing, so it has no row.
+    """
+    seen: dict[tuple[str, float], list[bool]] = defaultdict(list)
+    for record in records:
+        if "first_right" in record:
+            seen[record["status"], record["confidence"]].append(record["first_right"])
+    return [
+        {
+            "status": status,
+            "confidence": claimed,
+            "photos": len(right),
+            "right": sum(right),
+            # Rounded down, like the precision, so a share just under its claim never reads as meeting it.
+            "share": math.floor(sum(right) / len(right) * 1000) / 1000,
+        }
+        for (status, claimed), right in sorted(seen.items(), key=lambda item: (item[0][0] != "match", -item[0][1]))
+    ]
 
 
 def compare(before: dict, after: dict) -> dict:
@@ -464,6 +493,12 @@ def report(result: dict) -> str:
             f"{row.get('recall_1', '-')!s:>9s} {row.get('recall_5', '-')!s:>9s} "
             f"{row['false_matches']:6d} {row['p50_ms']:8.1f} {row['p95_ms']:8.1f}"
         )
+    if result.get("confidence"):
+        lines += ["", f"{'answer':10s} {'confidence':>10s} {'photos':>7s} {'right':>6s} {'share':>6s}"]
+        lines += [
+            f"{row['status']:10s} {row['confidence']:10.3f} {row['photos']:7d} {row['right']:6d} {row['share']:6.3f}"
+            for row in result["confidence"]
+        ]
     if result.get("stages"):
         lines += ["", f"{'stage':12s} {'runs':>5s} {'p50 ms':>8s} {'p95 ms':>8s} {'mean ms':>8s}"]
         lines += [

@@ -4,8 +4,9 @@
 
 /** How many more artworks appear each time the end of the list comes near. */
 const BATCH = 48;
-const PAGE_HOSTS = new Set(['www.metmuseum.org']);
-const IMAGE_HOSTS = new Set(['images.metmuseum.org']);
+const PAGE_HOSTS = new Set(['www.metmuseum.org', 'www.artic.edu']);
+// Chicago's own server refuses other sites, so its pictures are our small copies on GitHub Pages (#559).
+const IMAGE_HOSTS = new Set(['images.metmuseum.org', 'kishor-git22.github.io']);
 
 const state = { all: [], shown: [], kind: '', museums: 0 };
 const $ = (id) => document.getElementById(id);
@@ -42,9 +43,13 @@ function describe(artwork, museum = state.museums > 1) {
 
 /** The works most people know open the list; the others keep the order of the data. */
 const WELL_KNOWN = [
-  436535, 39799, 435809, 437881, 436528, 436575, 438817, 436524, 435868, 437394, 437869, 436105, 437654, 435621, 436532, 438821,
-  436838, 435844, 437880, 437878, 435702, 436819, 437980, 44918, 438815, 437879, 438822, 435877, 437854, 438100, 436526, 436140,
-].map((id) => `met:${id}`);
+  'met:436535', 'aic:27992', 'met:39799', 'met:435809', 'aic:20684', 'met:437881', 'met:436528', 'aic:28560',
+  'met:436575', 'met:438817', 'aic:80607', 'met:436524', 'met:435868', 'aic:16568', 'met:437394', 'met:437869',
+  'aic:64818', 'met:436105', 'met:437654', 'aic:61128', 'met:435621', 'met:436532', 'aic:111442', 'met:438821',
+  'met:436838', 'aic:87479', 'met:435844', 'met:437880', 'aic:14655', 'met:437878', 'met:435702', 'aic:16571',
+  'met:436819', 'met:437980', 'aic:81558', 'met:44918', 'met:438815', 'met:437879', 'met:438822', 'met:435877',
+  'met:437854', 'met:438100', 'met:436526', 'met:436140',
+];
 function wellKnownFirst(artworks) {
   const rank = new Map(WELL_KNOWN.map((id, i) => [id, i]));
   const of = ({ id }) => rank.get(id) ?? WELL_KNOWN.length;
@@ -309,7 +314,7 @@ function showView(moved) {
   $('main').focus({ preventScroll: true });
 }
 
-/** The list is over a megabyte, so it is fetched only when somebody opens the artworks. */
+/** The list is over three megabytes, so it is fetched only when somebody opens the artworks. */
 function loadArtworks() {
   artworksAsked = true;
   const before = place.kept(); // another view, with a place of its own, may be open when the list arrives

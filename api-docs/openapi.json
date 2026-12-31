@@ -347,7 +347,7 @@
                 },
                 "example": {
                   "status": "match",
-                  "confidence": 1.0,
+                  "confidence": 0.99,
                   "artwork": {
                     "id": "met:436535",
                     "title": "Wheat Field with Cypresses",
@@ -1812,7 +1812,7 @@
           "confidence": {
             "type": "number",
             "title": "Confidence",
-            "description": "How sure the answer is, from 0 to 1."
+            "description": "How often answers like this one were right in our tests on computer-generated photos, from 0 to 1: 0.99 or 0.95 for a match, 0.9 for the first candidate, 0 for no match. Real photos may do worse. Use status, not this number, to tell a match from candidates."
           },
           "artwork": {
             "anyOf": [

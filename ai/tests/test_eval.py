@@ -338,6 +338,8 @@ def test_every_scan_is_saved_with_its_outcome(monkeypatch, tmp_path):
         "view": "zoomed",
         "status": "match",
         "got": "met:1",
+        "confidence": 1.0,
+        "first_right": True,
         "inliers": 77,
         "route": "words",
         "ms": 0,
@@ -921,3 +923,52 @@ def test_the_grain_of_a_dim_photo_does_not_depend_on_the_size_of_the_original():
         return float(cv2.imdecode(np.frombuffer(data, np.uint8), 1).std())
 
     assert grain((3000, 3000)) == pytest.approx(grain((768, 768)), rel=0.05)
+
+
+def test_the_confidence_table_sets_each_claim_against_how_often_it_was_right(monkeypatch, tmp_path):
+    def unsure(first: str, confidence: float = 0.6) -> Result:
+        return Result("candidates", confidence, candidates=[Candidate(first, 20, 0.9), Candidate("met:3", 15, 0.8)])
+
+    _by_photo(
+        monkeypatch,
+        {
+            b"right": Result("match", 0.99, artwork_id="met:1"),
+            b"wrong": Result("match", 0.99, artwork_id="met:9"),
+            b"first": unsure("met:3"),
+            b"second": unsure("met:9"),  # the right artwork is only the second choice
+            b"unknown": unsure("met:5"),
+            b"weak": unsure("met:3", 0.3),
+            b"none": Result("no_match", 0.0),
+        },
+    )
+    queries = [("met:1", "full", b"right"), ("met:2", "full", b"wrong"), ("met:4", "full", b"none")]
+    queries += [("met:3", "full", photo) for photo in (b"first", b"second", b"weak")]
+    queries += [("none:aic:5", "full", b"unknown")]
+    saved = evaluation.evaluate(queries, _settings(tmp_path), groups={})
+    assert saved["confidence"] == [
+        {"status": "match", "confidence": 0.99, "photos": 2, "right": 1, "share": 0.5},
+        {"status": "candidates", "confidence": 0.6, "photos": 3, "right": 1, "share": 0.333},
+        {"status": "candidates", "confidence": 0.3, "photos": 1, "right": 1, "share": 1.0},
+    ]
+    assert "candidates      0.600       3      1  0.333" in report(saved)
+    assert "candidates  " not in report({**saved, "confidence": []})
+
+
+def test_the_confidence_table_counts_linked_records_as_right_and_leaves_failed_scans_out(monkeypatch, tmp_path):
+    answers = {
+        b"twin": Result("match", 0.99, artwork_id="met:1"),
+        b"whole": Result("candidates", 0.9, candidates=[Candidate("aic:9", 20, 0.9)]),
+    }
+    _by_photo(monkeypatch, answers)  # b"broken" has no answer, so its scan fails
+    queries = [("aic:1", "full", b"twin"), ("aic:8", "full", b"whole"), ("met:3", "full", b"broken")]
+    groups = {"aic:1": "aic:1", "met:1": "aic:1"}
+    saved = evaluation.evaluate(queries, _settings(tmp_path), groups, {"aic:8": "aic:9"})
+    assert [(row["confidence"], row["photos"], row["right"]) for row in saved["confidence"]] == [
+        (0.99, 1, 1),
+        (0.9, 1, 1),
+    ]
+
+
+def test_a_share_just_under_its_claim_is_rounded_down():
+    records = [{"status": "match", "confidence": 0.99, "first_right": n > 0} for n in range(96)]
+    assert evaluation.confidence_table(records)[0]["share"] == 0.989

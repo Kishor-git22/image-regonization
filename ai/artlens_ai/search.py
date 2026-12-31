@@ -84,9 +84,18 @@ CROP_VERIFY = 10
 # "did you mean" answers for partial and poor-camera photos into definite ones. Was 40.
 # Re-tune as the index grows: the two distributions move closer together with more artworks.
 MATCH_INLIERS = 30
-# Inliers at which a match is shown as fully certain. Fixed, so lowering MATCH_INLIERS does
-# not make every match look more certain than before (it was MATCH_INLIERS * 2 = 80).
-FULL_CONFIDENCE_INLIERS = 80
+# Inliers from which a match counts as strong (see the confidence values below).
+STRONG_INLIERS = 80
+# The confidence a scan reports: how often answers like it were right when measured (#381), as the
+# lower end of the two-sided 95% interval (Clopper-Pearson), rounded down. 30 Dec 2026, eval.py seed
+# 101, generated photos: 1,050 of artworks we hold and 250 of ones we do not. Every first artwork was
+# right, and nothing was offered for an unknown one. Real photos may do worse. Checked on
+# new photos, seed 202, 1,400 and 200: 1,119 of 1,119, 143 of 143, and 47 of 48 (the one was an
+# artwork we do not hold, 25 inliers). eval.py prints this table again, so re-check it when the
+# matching changes.
+STRONG_CONFIDENCE = 0.99  # fast path or 80+ inliers: 852 of 852, at least 99.5%
+MATCH_CONFIDENCE = 0.95  # 30-79 inliers: 87 of 87, at least 95.8%
+CANDIDATE_CONFIDENCE = 0.90  # the first "not sure" choice: 37 of 37, at least 90.5%
 # Candidates are offered as a question, not an answer, so this stays low: surfacing the
 # right artwork for the user to pick matters more here than the odd wrong suggestion.
 CANDIDATE_INLIERS = 12
@@ -95,8 +104,8 @@ CANDIDATE_INLIERS = 12
 # covered 0%: two different works sharing a mount. 2% leaves a 5x margin below real zooms.
 MIN_COVERAGE = 0.02
 # Stop checking the shortlist once a candidate is this sure (#219): most of a matched scan's time
-# went on proving the other ~200 candidates wrong. It equals FULL_CONFIDENCE_INLIERS, so the
-# shown confidence is already 1.0. The first sure candidate wins: a later one with more inliers
+# went on proving the other ~200 candidates wrong. It equals STRONG_INLIERS, so the
+# shown confidence is already the highest. The first sure candidate wins: a later one with more inliers
 # is not checked, so the artwork, region and area can differ from a full check. In practice that
 # later one is another record of the same picture. 6 Dec 2026:
 # - 600 photos (seed 11), wrong candidates with MIN_COVERAGE: at most 11 inliers on unknown
@@ -105,7 +114,7 @@ MIN_COVERAGE = 0.02
 # - 616 photos of the 88 artworks with duplicate records: the record changed on 129, all within
 #   the same duplicate group but one, where the stop picked the right artwork and a full check a
 #   wrong one; right matches 492 -> 493.
-SURE_INLIERS = FULL_CONFIDENCE_INLIERS
+SURE_INLIERS = STRONG_INLIERS
 # The least evidence for showing a nearest artwork on a no-match: the fewest matches a
 # homography can be built from. Weaker than this is noise, and no artwork is better than a
 # random one. 23 Nov 2026, 1,976 photos: 16 of 714 no-matches got a nearest (2%); 12 of 574
@@ -184,8 +193,10 @@ class Result:
 
 
 def _confidence(inliers: int) -> float:
-    """Map inlier count onto 0–1, fully certain at FULL_CONFIDENCE_INLIERS."""
-    return round(min(1.0, inliers / FULL_CONFIDENCE_INLIERS), 3)
+    """How often the first artwork was right with this much evidence (see STRONG_CONFIDENCE)."""
+    if inliers >= STRONG_INLIERS:
+        return STRONG_CONFIDENCE
+    return MATCH_CONFIDENCE if inliers >= MATCH_INLIERS else CANDIDATE_CONFIDENCE
 
 
 def as_fractions(region: list[list[float]] | None, size: tuple[int, int]) -> list[list[float]] | None:
@@ -398,9 +409,9 @@ def _fast(vector: np.ndarray, client: QdrantClient) -> Result | None:
     )
     if not sure:
         return None
-    # Passing both gates is as sure as a full SIFT match (0 of 601 let through), so it reports 1.0 on
-    # the same scale as _confidence rather than the raw similarity.
-    return Result(status="match", confidence=1.0, artwork_id=artwork_id, route="artlens_fast")
+    # Passing both gates is as sure as a full SIFT match (0 of 601 let through), so it reports
+    # the same confidence rather than the raw similarity.
+    return Result(status="match", confidence=STRONG_CONFIDENCE, artwork_id=artwork_id, route="artlens_fast")
 
 
 def _embedded(image: np.ndarray, settings: Settings, client: QdrantClient) -> np.ndarray | None:

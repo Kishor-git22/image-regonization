@@ -13,7 +13,7 @@ const PAGES = ['/', '/scan', '/dashboard', '/models', '/team'];
 async function glitchtip(page: Page, config: object | null) {
   const sent: Request[] = [];
   await mockLive(page);
-  await page.route('https://images.metmuseum.org/**', (route) => route.fulfill({ status: 204 }));
+  await page.route(/^https:\/\/(images\.metmuseum\.org|kishor-git22\.github\.io)\//, (route) => route.fulfill({ status: 204 }));
   await page.route('**/glitchtip.json', (route) =>
     config ? route.fulfill({ json: config, headers: { 'Cache-Control': 'no-store' } }) : route.fulfill({ status: 404 }),
   );
@@ -38,7 +38,7 @@ for (const path of PAGES) {
       const problems: string[] = [];
       page.on('console', (message) => message.type() === 'error' && /Content Security Policy/i.test(message.text()) && problems.push(message.text()));
       await page.unrouteAll();
-      await page.route('https://images.metmuseum.org/**', (route) => route.fulfill({ status: 204 }));
+      await page.route(/^https:\/\/(images\.metmuseum\.org|kishor-git22\.github\.io)\//, (route) => route.fulfill({ status: 204 }));
       await glitchtip(page, config);
       await page.goto(path);
       await expect(page.locator('body')).toBeVisible();

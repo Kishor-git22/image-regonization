@@ -71,7 +71,7 @@ def test_the_same_artwork_is_a_match(wiring):
     result = run_search(jpeg(image), None, client, FakeValkey())
     assert result.status == "match"
     assert result.artwork_id == "met:1"
-    assert result.confidence > 0.5
+    assert result.confidence == search.STRONG_CONFIDENCE
     assert result.region is not None
 
 
@@ -166,17 +166,21 @@ def test_a_match_needs_30_inliers_and_29_is_only_a_candidate():
     assert below.artwork_id is None
 
 
-def test_confidence_keeps_its_scale_when_the_threshold_moves():
-    # The same inliers show the same confidence as before the threshold was lowered from 40.
-    assert _decide([candidate("a", 30)], "vector").confidence == 0.375
-    assert _decide([candidate("a", 40)], "vector").confidence == 0.5
-    assert _decide([candidate("a", 80)], "vector").confidence == 1.0
-
-
-def test_confidence_rises_with_inliers_and_is_capped():
-    low = _decide([candidate("a", search.MATCH_INLIERS)], "vector").confidence
-    high = _decide([candidate("a", search.MATCH_INLIERS * 10)], "vector").confidence
-    assert 0 < low < high == 1.0
+@pytest.mark.parametrize(
+    ("inliers", "status", "confidence"),
+    [
+        (12, "candidates", 0.90),
+        (29, "candidates", 0.90),
+        (30, "match", 0.95),
+        (79, "match", 0.95),
+        (80, "match", 0.99),
+        (900, "match", 0.99),  # never "certain": the tests cannot show that
+        (11, "no_match", 0.0),
+    ],
+)
+def test_confidence_is_the_measured_share_that_was_right(inliers, status, confidence):
+    result = _decide([candidate("a", inliers)], "vector")
+    assert (result.status, result.confidence) == (status, confidence)
 
 
 # The visual-words shortlist, used once a vocabulary has been built.
@@ -545,6 +549,7 @@ def test_a_poor_camera_photo_is_matched_against_the_small_reference(small_refere
     small_references("met:1", image)
     result = search._lowres(dim_and_blurred(image), None, WordHits([("met:1", 0.9)]))
     assert (result.status, result.artwork_id, result.route) == ("match", "met:1", "lowres")
+    assert result.confidence in (search.MATCH_CONFIDENCE, search.STRONG_CONFIDENCE)
     assert result.candidates[0].inliers >= search.MATCH_INLIERS
     assert result.area is not None
     assert small_references.asked == [(search.index.LOWRES_WORDS_COLLECTION, search.LOWRES_VERIFY_TOP)]
@@ -815,7 +820,7 @@ def test_the_first_sure_candidate_wins_even_if_a_later_one_has_more_inliers(geom
     monkeypatch.setattr(search, "SURE_INLIERS", 10**6)
     full = search._decide(geometry.run(["a", "b"]), "words")
     assert (early.artwork_id, full.artwork_id) == ("a", "b")
-    assert (early.status, early.confidence) == (full.status, full.confidence) == ("match", 1.0)
+    assert (early.status, early.confidence) == (full.status, full.confidence) == ("match", search.STRONG_CONFIDENCE)
 
 
 def test_a_sure_first_candidate_is_the_only_one_checked(geometry):
@@ -838,13 +843,13 @@ def test_a_candidate_dropped_by_the_prefilter_does_not_stop_the_check(geometry):
     assert [candidate.artwork_id for candidate in found] == ["c", "b"]
 
 
-def test_the_weakest_possible_stop_still_shows_full_confidence(geometry):
-    # A stop at exactly SURE_INLIERS must already read 1.0, or stopping would lower the confidence
-    # a full check could show; setting SURE_INLIERS below FULL_CONFIDENCE_INLIERS fails here.
+def test_the_weakest_possible_stop_still_shows_the_highest_confidence(geometry):
+    # A stop at exactly SURE_INLIERS must already read the highest, or stopping would lower the confidence
+    # a full check could show; setting SURE_INLIERS below STRONG_INLIERS fails here.
     geometry.proofs.update({"a": (search.SURE_INLIERS, 0.9), "b": (500, 0.9)})
     result = search._decide(geometry.run(["a", "b"]), "words")
     assert geometry.checked == ["a"]
-    assert (result.status, result.artwork_id, result.confidence) == ("match", "a", 1.0)
+    assert (result.status, result.artwork_id, result.confidence) == ("match", "a", search.STRONG_CONFIDENCE)
 
 
 # Centre crops only when the whole photo has no sure match (#219 step 3).
@@ -1568,7 +1573,7 @@ def _sure(similarity=search.FAST_SIMILARITY, margin=search.FAST_MARGIN):
 def test_a_sure_pick_at_both_thresholds_answers_at_once():
     result = search._fast(np.ones(4), _sure())
     assert (result.status, result.artwork_id, result.route) == ("match", "met:1", "artlens_fast")
-    assert result.confidence == 1.0  # the same scale as a full SIFT match, not the raw similarity
+    assert result.confidence == search.STRONG_CONFIDENCE  # as a strong SIFT match, not the raw similarity
     assert result.region is None  # nothing was matched geometrically
 
 

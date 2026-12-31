@@ -472,3 +472,38 @@ def test_saving_again_replaces_the_old_groups(database):
     with connect(database) as connection:
         save(connection, {"met:2": "met:2", "met:3": "met:2"}, {})
     assert duplicates.load_links(database) == ({"met:2": "met:2", "met:3": "met:2"}, {})
+
+
+def test_a_checked_part_is_linked_even_when_the_pictures_alone_would_not_link_it(stored, monkeypatch):
+    # The real pair differs in angle and colour; here the pictures have nothing in common (#556).
+    for number, artwork_id in enumerate(("aic:156484", "aic:239818")):
+        stored(artwork_id, artwork(60 + number, (600, 500)))
+    monkeypatch.setattr(duplicates, "candidate_pairs", lambda cache: [])
+    monkeypatch.setattr(duplicates, "part_candidates", lambda client: [("aic:156484", "aic:239818")])
+    groups, parts = duplicates.find(stored.settings, None, None, dict(stored.paths), {})
+    assert (groups, parts) == ({}, {"aic:156484": "aic:239818"})
+    assert duplicates.same_work("aic:156484", "aic:239818", groups, parts)
+
+
+@pytest.mark.parametrize("missing", ["aic:156484", "aic:239818"])
+def test_a_checked_part_needs_both_pictures(stored, monkeypatch, missing):
+    stored("aic:156484", artwork(60, (600, 500)))
+    stored("aic:239818", artwork(61, (600, 500)))
+    paths = {artwork_id: path for artwork_id, path in stored.paths.items() if artwork_id != missing}
+    monkeypatch.setattr(duplicates, "candidate_pairs", lambda cache: [])
+    monkeypatch.setattr(duplicates, "part_candidates", lambda client: [])
+    assert duplicates.find(stored.settings, None, None, paths, {}) == ({}, {})
+
+
+def test_the_checked_list_links_parts_to_wholes_within_one_museum_only():
+    wholes = set(duplicates.CHECKED_PARTS.values())
+    assert not wholes & set(duplicates.CHECKED_PARTS)  # no whole is itself a part
+    for part, whole in duplicates.CHECKED_PARTS.items():
+        assert part.split(":")[0] == whole.split(":")[0]
+
+
+def test_a_checked_link_wins_over_an_automatic_one_to_another_whole(caplog):
+    automatic = [("met:45697", "gallery:1"), ("met:9", "met:8")]
+    parts = duplicates.link_parts(automatic, {}, [("met:45697", "met:45696")])
+    assert parts == {"met:45697": "met:45696", "met:9": "met:8"}
+    assert "linked to the first only" in caplog.text
