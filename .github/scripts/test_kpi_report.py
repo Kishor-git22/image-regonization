@@ -880,3 +880,25 @@ def test_the_recognition_table_shows_precision_and_rejection(tmp_path):
     csv_path.write_text("\n".join(lines) + "\n")
     report = kpi.build(kpi.load_settings(REAL_SETTINGS), _raw(), root, NOW)[root / "docs" / "kpi" / "README.md"]
     assert "| 0 | 98.0% 🔴 | 12.0% | 78 ms |" in report
+
+
+def test_the_hard_photos_have_their_own_table(tmp_path):
+    root = _repo(tmp_path)
+    readme = root / "docs" / "kpi" / "README.md"
+    assert "### Hard photos" not in kpi.build(kpi.load_settings(REAL_SETTINGS), _raw(), root, NOW)[readme]
+    (root / "docs" / "kpi" / "hard-cases.csv").write_text(
+        "date,stage,queries,recall_overall,recall_glare,recall_dim,recall_blur,recall_steep,recall_cutoff,"
+        "answered,precision,false_matches,unknown_queries,false_matches_unknown,p95_ms\n"
+        "2026-12-30,Before,1200,0.7,0.9,0.7,0.75,0.4,0.85,700,1.0,0,200,0,1500.4\n"
+        "2026-12-30,Bad|run,10,0.5,,,,,,4,0.75,1,,,9\n"
+    )
+    report = kpi.build(kpi.load_settings(REAL_SETTINGS), _raw(), root, NOW)[readme]
+    assert "| Glare | Dim light | Blur | Steep angle | Cut off |" in report
+    assert "| Before | 1,200 | 70% | 90% | 70% | 75% | 40% | 85% | 100.0% (700) 🟢 | 0 | 0 of 200 | 1500 ms |" in report
+    assert "| 10 | 50% | — | — | — | — | — | 75.0% (4) 🔴 | 1 | — | 9 ms |" in report
+
+
+def test_the_hard_table_covers_every_hard_photo_type():
+    text = (REAL_SETTINGS.parents[2] / "ai" / "artlens_ai" / "views.py").read_text()
+    listed = text.split("HARD_VIEW_TYPES = (")[1].split(")")[0]
+    assert [name.strip().strip('"') for name in listed.split(",")] == list(kpi.HARD_VIEWS)

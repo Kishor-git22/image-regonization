@@ -40,6 +40,7 @@ STAGE_ORDER = (
     "crops",
     "light",
     "lowres",
+    "steep",
 )
 
 

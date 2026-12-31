@@ -143,6 +143,15 @@ LIGHT_GATE = 150
 # one measured and the path is only ever stricter.
 FAST_SIMILARITY = 0.80
 FAST_MARGIN = 0.15
+# The steep-angle try (#377). A photo taken from far to the side squeezes the artwork's width, and
+# neither SIFT nor ArtLens-1 recognises it. Keeping the middle 1/STEEP_STRETCH of the photo's width
+# and stretching it back to full width undoes most of that. 30 Dec 2026, 10,046 artworks:
+# - 1,000 photos in hard conditions (seed 303): at 45 to 70 degrees 109 -> 189 of 200 matched; the
+#   other 800 unchanged. 0 wrong, also on 200 artworks we do not hold.
+# - 1.6 instead of 2.4 found fewer (50 against 59 of 71 missed photos), and
+#   stretching upwards none.
+# - It runs only when nothing else matched, and took 178 ms (p50) then.
+STEEP_STRETCH = 2.4
 # ArtLens-1 is used only once this share of indexed artworks has a vector (see _embeddings_ready).
 EMBEDDINGS_READY_SHARE = 0.99
 READY_CHECK_S = 60.0
@@ -416,7 +425,8 @@ def search(
 
     The photo is tried as it is first. Only if that is not a sure match is it tried again
     with its light evened out, so a good photo is never changed, and a dim, flat or
-    washed-out one from a poor camera gets a second chance.
+    washed-out one from a poor camera gets a second chance. The last try is for a photo taken
+    from far to the side.
     """
     with timing.stage("decode"):
         image = decode(image_bytes)
@@ -455,6 +465,11 @@ def search(
             small = _lowres(image, settings, client)
         if small is not None:
             return small
+    if vector is not None and _steep_on(settings):
+        with timing.stage("steep"):
+            straight = _steep(image, settings, client, cache)
+        if straight is not None:
+            return straight
     if first.status == "no_match" and second.status == "candidates":
         return replace(second, route=f"{second.route}+{retry}")
     if first.status == second.status == "no_match" and _stronger(second.nearest, first.nearest):
@@ -480,6 +495,33 @@ def _measure(image_bytes: bytes, image: np.ndarray) -> None:
 
 def _stronger(candidate: Candidate | None, than: Candidate | None) -> bool:
     return candidate is not None and (than is None or candidate.inliers > than.inliers)
+
+
+def _steep_on(settings: Settings) -> bool:
+    return settings.steep_angle
+
+
+def _stretched(image: np.ndarray) -> np.ndarray:
+    """The middle 1/STEEP_STRETCH of the photo's width, stretched back to the full width."""
+    height, width = image.shape[:2]
+    cut = round(width * (1 - 1 / STEEP_STRETCH) / 2)
+    return cv2.resize(image[:, cut : width - cut], (width, height), interpolation=cv2.INTER_CUBIC)
+
+
+def _steep(image: np.ndarray, settings: Settings, client: QdrantClient, cache: redis.Redis) -> Result | None:
+    """A sure match for a photo taken from far to the side, or None. Only ever answers "match".
+
+    The match is always proven by geometry on the stretched photo: ArtLens-1's own gates (_fast)
+    were never measured on stretched photos, so there it only shortlists. The region is the part
+    of the artwork in the photo's middle, so it is narrower than what the photo shows.
+    """
+    straight = _stretched(image)
+    vector = _embedded(straight, settings, client)
+    if vector is None:
+        return None
+    # Not an exact copy of anything, so its pHash is not looked up.
+    found = _search(straight, settings, client, cache, RETRY_VERIFY_TOP, vector=vector, phash_checked=True)
+    return replace(found, route=f"{found.route}+steep") if found.status == "match" else None
 
 
 def _lowres(image: np.ndarray, settings: Settings, client: QdrantClient) -> Result | None:

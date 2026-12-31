@@ -1,0 +1,2 @@
+at,date,stage,what_changed,indexed_artworks,queries,recall_overall,recall_glare,recall_dim,recall_blur,recall_steep,recall_cutoff,answered,precision,false_matches,unknown_queries,false_matches_unknown,p50_ms,p95_ms,evidence
+2026-12-30T18:30:15Z,2026-12-30,Steep-angle try,#377: the middle of the photo stretched 2.4x sideways when nothing else matched,10046,1200,0.923,0.99,0.895,0.835,0.945,0.95,900,1.0,0,200,0,183.6,1017.2,saved eval run (hard-1000-unknown-200)

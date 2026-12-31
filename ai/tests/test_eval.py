@@ -2,11 +2,15 @@
 
 import os
 
+import cv2
+import numpy as np
 import pytest
 from artlens_ai import eval as evaluation
+from artlens_ai import views
 from artlens_ai.eval import _percentile, report
 from artlens_ai.search import Candidate, Result
 from artlens_ai.settings import Settings
+from helpers_ai import artwork
 
 integration = pytest.mark.skipif(os.getenv("ARTLENS_INTEGRATION") != "1", reason="needs the services and an index")
 
@@ -266,10 +270,10 @@ def _run_main(
 
     monkeypatch.setattr("sys.argv", ["eval", *argv])
     monkeypatch.setattr(evaluation, "Settings", lambda: _settings(tmp_path))
-    monkeypatch.setattr(evaluation, "synthetic_queries", lambda settings, count, seed: [("met:1", "full", b"x")])
+    monkeypatch.setattr(evaluation, "synthetic_queries", lambda settings, count, seed, hard: [("met:1", "full", b"x")])
     monkeypatch.setattr(evaluation, "evaluate", lambda queries, settings: result or _result())
     monkeypatch.setattr(evaluation.index, "qdrant", lambda settings: Client())
-    monkeypatch.setattr(evaluation, "append_kpi", written.append)
+    monkeypatch.setattr(evaluation, "append_kpi", lambda row, *where: written.append(row))
     monkeypatch.setattr(evaluation.speed, "append", (written if speed_rows is None else speed_rows).append)
     evaluation.main()
     return written
@@ -524,14 +528,14 @@ def test_the_eval_command_compares_two_saved_runs(monkeypatch, tmp_path, capsys)
 def test_the_eval_command_adds_unknown_views(monkeypatch, tmp_path):
     asked = {}
 
-    def unknown(settings, count, seed, held):
-        asked.update(count=count, held=held)
+    def unknown(settings, count, seed, held, hard):
+        asked.update(count=count, held=held, hard=hard)
         return [("none:met:5", "full", b"y")]
 
     monkeypatch.setattr(evaluation, "connect", lambda settings: _Connection(["met:1"]))
     monkeypatch.setattr(evaluation, "unknown_queries", unknown)
     _run_main(monkeypatch, tmp_path, ["--synthetic", "1", "--unknown", "1"])
-    assert asked == {"count": 1, "held": {"met:1"}}
+    assert asked == {"count": 1, "held": {"met:1"}, "hard": False}
     assert len(list((tmp_path / "eval").glob("*-synthetic-1-unknown-1.json"))) == 1
 
 
@@ -863,3 +867,57 @@ def test_the_report_says_when_precision_is_below_the_target(monkeypatch, tmp_pat
     assert "precision 0.989 of 96 answers (below 99% target)" in report(
         evaluation.evaluate(queries, _settings(tmp_path), {})
     )
+
+
+def test_a_hard_run_is_sent_as_the_app_sends_photos_in_each_hard_condition(tmp_path):
+    settings = _settings(tmp_path)
+    folder = evaluation.unknown_dir(settings)
+    folder.mkdir(parents=True)
+    for number in range(5):
+        cv2.imwrite(str(folder / f"met-{number}.jpg"), artwork(number, (900, 1200)))
+    queries = evaluation.unknown_queries(settings, 5, seed=7, held=set(), hard=True)
+    assert [view for _, view, _ in queries] == list(views.HARD_VIEW_TYPES)
+    for _, _, data in queries:
+        photo = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+        assert max(photo.shape[:2]) == evaluation.APP_LONG_SIDE
+    standard = evaluation.unknown_queries(settings, 5, seed=7, held=set())
+    assert [view for _, view, _ in standard] == list(views.VIEW_TYPES[:5])
+    assert max(cv2.imdecode(np.frombuffer(standard[0][2], np.uint8), 1).shape[:2]) == 1200  # as before
+
+
+def test_a_small_hard_photo_is_not_enlarged():
+    _, data = evaluation._photo(artwork(3, (300, 400)), 0, 7, hard=True)
+    assert cv2.imdecode(np.frombuffer(data, np.uint8), 1).shape[:2] == (300, 400)
+
+
+def test_a_hard_run_goes_to_its_own_history_only(monkeypatch, tmp_path):
+    hard_file, speeds = tmp_path / "hard-cases.csv", []
+    real_append = evaluation.append_kpi
+    monkeypatch.setattr(evaluation, "HARD_KPI_FILE", hard_file)
+    _run_main(monkeypatch, tmp_path, ["--synthetic", "1", "--hard"], speed_rows=speeds)
+    assert len(list((tmp_path / "eval").glob("*-hard-1.json"))) == 1
+    rows = []
+    monkeypatch.setattr("sys.argv", ["eval", "--synthetic", "1", "--hard", "--kpi", "Steep", "--kpi-note", "why"])
+    monkeypatch.setattr(evaluation, "append_kpi", lambda *a: rows.append(a) or real_append(*a))
+    evaluation.main()
+    assert [(row["stage"], path) for row, path, _ in rows] == [("Steep", hard_file)]
+    assert speeds == []
+    assert hard_file.read_text().splitlines()[0].split(",") == evaluation.HARD_KPI_FIELDS
+
+
+def test_the_hard_row_has_each_conditions_recall_and_the_precision():
+    result = _result()
+    result["by_view"] = {"steep": {"queries": 4, "recall_1": 0.75, **_timing()}}
+    result["totals"] |= {"answered": 3, "precision": 1.0}
+    row = evaluation.hard_kpi_row(result, "x", "", 10)
+    assert (row["recall_steep"], row["recall_glare"], row["precision"], row["answered"]) == (0.75, "", 1.0, 3)
+    assert list(row) == evaluation.HARD_KPI_FIELDS
+
+
+def test_the_grain_of_a_dim_photo_does_not_depend_on_the_size_of_the_original():
+    def grain(size: tuple[int, int]) -> float:
+        number = views.HARD_VIEW_TYPES.index("dim")
+        _, data = evaluation._photo(np.full((*size, 3), 128, np.uint8), number, 7, hard=True)
+        return float(cv2.imdecode(np.frombuffer(data, np.uint8), 1).std())
+
+    assert grain((3000, 3000)) == pytest.approx(grain((768, 768)), rel=0.05)

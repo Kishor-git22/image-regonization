@@ -42,3 +42,7 @@ class Settings(BaseSettings):
     # ArtLens-1 answers a scan on its own when it is very sure (#269). false: every scan is proven
     # by SIFT + RANSAC, as before.
     fast_path: bool = True
+
+    # One more try for a photo taken from far to the side, when nothing else was a sure match
+    # (#377). false: no extra try, so a miss is a little faster.
+    steep_angle: bool = True
