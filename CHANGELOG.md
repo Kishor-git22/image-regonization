@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.85.0](https://github.com/Kishor-git22/image-regonization/compare/v1.84.0...v1.85.0) (2026-12-31)
+
+
+### Features
+
+* **dashboard:** show server status, next steps and scan alerts ([#374](https://github.com/Kishor-git22/image-regonization/issues/374)) ([57e11e1](https://github.com/Kishor-git22/image-regonization/commit/57e11e1aadf770f4cf099e20cbd10e44a2a425e9))
+* **dashboard:** show server status, next steps and scan alerts ([#374](https://github.com/Kishor-git22/image-regonization/issues/374)) ([801c2c0](https://github.com/Kishor-git22/image-regonization/commit/801c2c0a47f3a855d849a5661791a381418e24f9))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([20ee302](https://github.com/Kishor-git22/image-regonization/commit/20ee302ff990de7aeeab110623a3d4e31649c1bc))
+
 ## [1.84.0](https://github.com/Kishor-git22/image-regonization/compare/v1.83.0...v1.84.0) (2026-12-31)
 
 
