@@ -26,7 +26,7 @@ const KPI = {
     { tag: 'v1.0.0', date: '2026-11-12' },
     { tag: 'v1.43.0', date: '2026-12-10' },
   ],
-  quality: { runs: { passed: 94, total: 100 }, tests: { passed: 1204, total: 1205 }, security: { passed: 380, total: 380 } },
+  quality: { runs: { passed: 94, total: 100 }, tests: { passed: 1204, total: 1205 }, playwright: { passed: 57, total: 60 }, security: { passed: 380, total: 380 } },
 };
 
 async function openDashboard(page: Page, body: unknown = KPI, status = 200) {
@@ -181,7 +181,10 @@ test('the real kpi.json holds only the public fields', async ({ request }) => {
   expect(Object.keys(data).filter((key) => key !== 'quality').sort()).toEqual(['generated', 'models', 'recognition', 'releases', 'speed', 'tests']);
   if (data.quality) {
     const counts = { passed: expect.any(Number), total: expect.any(Number) };
-    expect(data.quality).toEqual({ runs: counts, tests: counts, security: counts });
+    // The report adds "playwright" the first time it runs after that count was added.
+    const { playwright = { passed: 0, total: 0 }, ...others } = data.quality;
+    expect(playwright).toEqual(counts);
+    expect(others).toEqual({ runs: counts, tests: counts, security: counts });
   }
   const text = JSON.stringify(data);
   expect(text).not.toMatch(/\b\d{1,3}(\.\d{1,3}){3}\b/); // no IP addresses
@@ -358,21 +361,27 @@ test('results come first, and each jump link leads to its part, clear of the hea
 test('quality checks show counts, and 100% only when every one passed', async ({ page }) => {
   await openDashboard(page);
   const tiles = page.locator('#quality-tiles .tile');
-  await expect(tiles.locator('.tile-value')).toHaveText(['94%', '99%', '100%']);
-  await expect(tiles.locator('.hint')).toHaveText(['94 of 100', '1,204 of 1,205', '380 of 380']);
+  await expect(tiles.locator('.tile-value')).toHaveText(['94%', '99%', '95%', '100%']);
+  await expect(tiles.locator('.hint')).toHaveText(['94 of 100', '1,204 of 1,205', '57 of 60', '380 of 380']);
 });
 
-test('the three quality tiles leave no gap at any width', async ({ page }) => {
-  await openDashboard(page);
-  const tops = () => page.locator('#quality-tiles .tile').evaluateAll((tiles) => tiles.map((tile) => tile.getBoundingClientRect().top));
-  for (const width of [641, 820, 999, 1280]) {
-    await page.setViewportSize({ width, height: 900 });
-    expect(new Set(await tops()).size, `one row at ${width}px`).toBe(1);
-  }
-  await page.setViewportSize({ width: 640, height: 900 });
-  const [grid, last] = await page.locator('#quality-tiles, #quality-tiles .tile:last-child').evaluateAll((boxes) => boxes.map((box) => box.getBoundingClientRect().width));
-  expect(last).toBeCloseTo(grid, 0);
-});
+// Three until the KPI report has counted Playwright, then four.
+for (const [tiles, quality, rows] of [
+  ['three', { ...KPI.quality, playwright: undefined }, { 641: 1, 820: 1, 999: 1, 1280: 1 }],
+  ['four', KPI.quality, { 640: 2, 641: 2, 820: 2, 999: 2, 1000: 1, 1280: 1 }],
+] as const) {
+  test(`${tiles} quality tiles leave no gap at any width`, async ({ page }) => {
+    await openDashboard(page, { ...KPI, quality });
+    const boxes = () => page.locator('#quality-tiles .tile').evaluateAll((all) => all.map((tile) => tile.getBoundingClientRect().toJSON()));
+    for (const [width, expected] of Object.entries(rows)) {
+      await page.setViewportSize({ width: Number(width), height: 900 });
+      expect(new Set((await boxes()).map((box) => box.top)).size, `rows at ${width}px`).toBe(expected);
+    }
+    await page.setViewportSize({ width: 640, height: 900 });
+    const right = await page.locator('#quality-tiles').evaluate((grid) => grid.getBoundingClientRect().right);
+    expect((await boxes()).at(-1)!.right).toBeCloseTo(right, 0);
+  });
+}
 
 for (const [name, quality] of [['are missing', undefined], ['are empty', { runs: { passed: 0, total: 0 } }], ['are broken', { runs: 'x', tests: null }]] as const) {
   test(`quality checks stay hidden, with their link, while the counts ${name}`, async ({ page }) => {

@@ -67,6 +67,8 @@ MAX_PAGES = 20
 MAX_JOB_RUNS = 100
 # Timed with the tests, but not a test suite itself.
 COVERAGE_MERGE = "Coverage merge"
+# The website's browser tests. The dashboard counts them apart from the other suites.
+PLAYWRIGHT = "Website tests (Playwright)"
 # Each CI step we time, by step name: (group, label). "Lint" and "Dependency audit" exist in two
 # jobs, so the mobile job's are told apart in tool_for().
 TOOLS = {
@@ -82,6 +84,7 @@ TOOLS = {
     "Test ai": ("Tests", "AI tests"),
     "Test ci": ("Tests", "CI script tests"),
     "Tests (coverage threshold in package.json)": ("Tests", "Mobile tests"),
+    "Playwright tests (desktop and phone)": ("Tests", PLAYWRIGHT),
     "Merge coverage and check the threshold": ("Tests", COVERAGE_MERGE),
 }
 # Speed rows scanned live on a phone against the server. Evaluations run offline, so they are charted
@@ -594,6 +597,15 @@ def svg_line(
     The x-axis follows `order` when given, else the labels in order of first appearance.
     """
     width, height, left, right, top, bottom = 640, 260, 48, 16, 34, 40
+    # Names that don't fit on the legend's row go on the next one, and the picture grows with it.
+    legend, legend_x, row = [], left, 0
+    for name in series:
+        name_width = 14 + 7 * len(name)
+        if legend_x > left and legend_x + name_width > width:
+            legend_x, row = left, row + 1
+        legend.append((legend_x, row))
+        legend_x += name_width + 16
+    height, bottom = height + 16 * row, bottom + 16 * row
     labels = order or list(dict.fromkeys(label for points in series.values() for label, _ in points))
     values = [v for points in series.values() for _, v in points] + ([target] if target is not None else [])
     top_value = max([*values, 1e-09]) * 1.1
@@ -636,14 +648,13 @@ def svg_line(
                 f'<text x="{x(label):.1f}" y="{height - bottom + 16}" text-anchor="{anchor}" fill="#555">'
                 f"{html.escape(label)}</text>"
             )
-    legend_x = left
-    for (name, points), color in zip(series.items(), colors, strict=False):
+    for (name, points), color, (legend_x, legend_row) in zip(series.items(), colors, legend, strict=False):
+        legend_y = height - 14 - 16 * (row - legend_row)
         path = " ".join(f"{'M' if i == 0 else 'L'}{x(lab):.1f},{y(v):.1f}" for i, (lab, v) in enumerate(points))
         out.append(f'<path d="{path}" fill="none" stroke="{color}" stroke-width="2"/>')
         out.extend(f'<circle cx="{x(lab):.1f}" cy="{y(v):.1f}" r="3" fill="{color}"/>' for lab, v in points)
-        out.append(f'<rect x="{legend_x}" y="{height - 14}" width="10" height="10" fill="{color}"/>')
-        out.append(f'<text x="{legend_x + 14}" y="{height - 5}" fill="#333">{html.escape(name)}</text>')
-        legend_x += 14 + 7 * len(name) + 16
+        out.append(f'<rect x="{legend_x}" y="{legend_y}" width="10" height="10" fill="{color}"/>')
+        out.append(f'<text x="{legend_x + 14}" y="{legend_y + 9}" fill="#333">{html.escape(name)}</text>')
     out.append("</svg>")
     return "\n".join(out) + "\n"
 
@@ -1428,11 +1439,16 @@ def _pick(rows: list[dict], numbers: tuple[str, ...], texts: tuple[str, ...] = (
 
 
 def quality_counts(data: Data) -> dict[str, dict[str, int]]:
-    """How many recent CI runs, test suites and security scans passed. Counts only: never which one
-    failed or why. Suites and scans are those of the runs whose steps were fetched (MAX_JOB_RUNS)."""
+    """How many recent CI runs, test suites, Playwright runs and security scans passed. Counts only:
+    never which one failed or why. Suites and scans are those of the runs whose steps were fetched (MAX_JOB_RUNS)."""
     results = {
         "runs": [run["ok"] for run in data.runs[-MAX_JOB_RUNS:]],
-        "tests": [step["ok"] for step in data.steps if step["group"] == "Tests" and step["tool"] != COVERAGE_MERGE],
+        "tests": [
+            step["ok"]
+            for step in data.steps
+            if step["group"] == "Tests" and step["tool"] not in (COVERAGE_MERGE, PLAYWRIGHT)
+        ],
+        "playwright": [step["ok"] for step in data.steps if step["tool"] == PLAYWRIGHT],
         "security": [step["ok"] for step in data.steps if step["group"] == "Security"],
     }
     return {name: {"passed": sum(oks), "total": len(oks)} for name, oks in results.items()}

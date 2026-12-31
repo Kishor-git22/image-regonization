@@ -1,3 +1,4 @@
+import html
 import json
 import re
 import subprocess
@@ -549,6 +550,20 @@ def test_every_line_of_a_chart_gets_its_own_colour():
     assert all(sum(1 for group, _ in tools if group == g) <= 6 for g in ("Lint", "Security", "Tests"))
 
 
+def test_a_long_legend_goes_on_below_and_a_short_one_changes_nothing():
+    suites = [label for group, label in kpi.TOOLS.values() if group == "Tests"]
+    suites += [label for group, label in kpi.MOBILE_TOOLS.values() if group == "Tests"]
+    assert len(suites) == 6
+    svg = kpi.svg_line({name: [("1 Dec", 1.0)] for name in suites}, "t")
+    names = re.findall(r'<text x="(\d+)" y="(\d+)" fill="#333">([^<]+)<', svg)
+    assert [html.unescape(name) for _, _, name in names] == suites
+    assert 'viewBox="0 0 640 276"' in svg
+    assert {int(y) for _, y, _ in names} == {255, 271}
+    assert all(int(x) + 7 * len(name) <= 640 for x, _, name in names)
+    short = kpi.svg_line({"a": [("1 Dec", 1.0)]}, "t")
+    assert 'viewBox="0 0 640 260"' in short and '<text x="62" y="255" fill="#333">a</text>' in short
+
+
 def test_the_last_axis_label_is_not_cut_off():
     svg = kpi.svg_line({"a": [("first", 1.0), ("last", 2.0)]}, "t")
     assert 'text-anchor="end" fill="#555">last</text>' in svg
@@ -789,11 +804,15 @@ def _result(group: str, ok: bool, tool: str = "Gitleaks") -> dict:
 def test_the_dashboard_counts_passed_runs_suites_and_scans_and_never_says_which_failed():
     steps = [_result("Tests", True), _result("Tests", False), _result("Security", True), _result("Lint", False)]
     steps.append(_result("Tests", False, "Coverage merge"))  # not a test suite, so not counted
+    # The website's browser tests have their own count, and are in no other.
+    steps += [_result("Tests", True, kpi.PLAYWRIGHT), _result("Tests", True, kpi.PLAYWRIGHT)]
+    steps.append(_result("Tests", False, kpi.PLAYWRIGHT))
     data = kpi.Data([], [{"ok": True}, {"ok": True}, {"ok": False}], [], [], [], steps)
     text = kpi.dashboard_json(data, [], [], [], NOW)
     assert json.loads(text)["quality"] == {
         "runs": {"passed": 2, "total": 3},
         "tests": {"passed": 1, "total": 2},
+        "playwright": {"passed": 2, "total": 3},
         "security": {"passed": 1, "total": 1},
     }
     assert "Gitleaks" not in text
