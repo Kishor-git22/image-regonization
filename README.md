@@ -122,6 +122,22 @@ API, website and phone app errors can go to GlitchTip (#328). Each part is off u
 | The plan and roadmap | [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) |
 | CI helper scripts | [.github/scripts/README.md](.github/scripts/README.md) |
 
+## Who can see what
+
+This repository is public. Never put a key, a visitor's data, an error message or a private address in code, an issue, a pull request or a log.
+
+| Anyone can open | Private |
+|---|---|
+| This repository: code, issues, pull requests, releases and workflow runs. The runs' logs need any GitHub account | Repository settings, secrets and security alerts, and the [project board](https://github.com/users/Kishor-git22/projects/4) (owner) |
+| [Website](https://image-regonization.vercel.app/): artworks, scanner, Android app download, models, [dashboard](https://image-regonization.vercel.app/dashboard) | [Team page](https://image-regonization.vercel.app/team) data: scans, API calls and phones (team key). The page itself opens, but shows nothing without a key |
+| The API with a free scan key, which any app or person can get: scanning, artwork images, galleries and their events. Without a key: `/status` and `/live`. Everything is in the [API docs](https://bm-6f6fbf1e.mintlify.site/) | Uploading artworks (gallery upload key), team figures (team key) and `/health` (only on the server) |
+| [Uptime page](https://artlens.betteruptime.com/) and [SonarCloud](https://sonarcloud.io/project/overview?id=Kishor-git22_image-regonization) results | [GlitchTip](docs/error-tracking.md): error messages, pages and stack traces (members only). The GitHub issue for an error is public, and shows only its type, part and times |
+| The API's [container image](docs/container.md): the same code as here, with no settings, keys, model or pictures | The server, its logs, databases and backups (owner) |
+
+Photos sent for a scan are not shown to anyone. They are not stored either, unless the visitor chooses to send one to help improve ArtLens (#494, off for now); only the owner can open those.
+
+Checked without signing in on 31 Dec 2026. A pull request that changes what someone can see updates this table, and every pull request says who can see its change.
+
 ## Repository layout
 
 ```

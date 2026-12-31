@@ -22,6 +22,8 @@ import sys
 
 # The model comparison's data (#429): the script tests load it, so a bad file never reaches main.
 MODEL_DATA = "docs/kpi/models/"
+# The script tests check that a filled-in template passes the "Who can see it" check.
+PR_TEMPLATE = ".github/pull_request_template.md"
 # kpi_report.py imports these with the runner's own Python (#448).
 KPI_IMPORTS = {"ai/artlens_ai/__init__.py", "ai/artlens_ai/release_notes.py"}
 ALL_TARGETS = ("ai", "api", "ci", "mobile", "website")
@@ -55,7 +57,7 @@ def decide(files: list[str], full: bool = False) -> tuple[bool, list[str]]:
         return True, list(ALL_TARGETS)
     targets: set[str] = set()
     for path in (line.strip() for line in files):
-        if path.startswith(MODEL_DATA):
+        if path.startswith(MODEL_DATA) or path == PR_TEMPLATE:
             targets.add("ci")
             continue
         if not path or IGNORED.search(path):

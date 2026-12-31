@@ -1,0 +1,39 @@
+name: Who can see it
+
+# This repository is public, so every pull request a person opens says who can see its change:
+# a "Who can see it" part with "Anyone:" and "Private:" filled in (README, "Who can see what").
+# Bot pull requests (Dependabot, the KPI report, release-please) are left alone. It checks out no
+# code, and the description reaches the shell only as an environment variable.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+# Only the newest description counts.
+concurrency:
+  group: pr-visibility-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Who can see it
+    if: ${{ github.event.pull_request.user.type == 'User' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Check the description
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # Hidden comments don't count, and a comment that is never closed hides the rest.
+          shown=$(perl -0pe 's/<!--.*?(?:-->|\z)//gs; s/\r//g' <<< "$BODY")
+          part=$(awk '/^(\*\*|#+ )Who can see it/ {on = 1; next} on && /^(\*\*|#+ )/ {exit} on' <<< "$shown")
+          for who in Anyone Private; do
+            if ! grep -Eq "^- \*\*$who:\*\* *[^ ]" <<< "$part"; then
+              echo "::error::Add a 'Who can see it' part to the description, with '- **$who:** ...' filled in. See 'Who can see what' in the README."
+              exit 1
+            fi
+          done
+          echo "The description says who can see this change."
