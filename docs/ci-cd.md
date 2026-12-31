@@ -32,7 +32,7 @@ Branch protection (requiring CI status before merge) isn't available for private
 
 ## Dependabot: `.github/dependabot.yml`
 
-Weekly on Monday: grouped patch and minor updates for Python dependencies and GitHub Actions. Security updates arrive at once. It only opens PRs; it never merges.
+Weekly on Monday: grouped patch and minor updates for Python dependencies and GitHub Actions. Security updates arrive at once. The container image gets new builds of its Python version, but no newer Python (see [container.md](container.md)). It only opens PRs; it never merges.
 
 ## Releases: `.github/workflows/release.yml`
 
