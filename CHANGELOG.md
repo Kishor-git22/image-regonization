@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.79.1](https://github.com/Kishor-git22/image-regonization/compare/v1.79.0...v1.79.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **ai:** link eight parts of artworks the automatic check misses ([#556](https://github.com/Kishor-git22/image-regonization/issues/556)) ([10b1ad8](https://github.com/Kishor-git22/image-regonization/commit/10b1ad848a136bdd7c9b03113fdb4307b0b68396))
+* **mobile:** update ws and js-yaml for new security advisories ([#569](https://github.com/Kishor-git22/image-regonization/issues/569)) ([b4493bc](https://github.com/Kishor-git22/image-regonization/commit/b4493bca05f400c8c477a96d7f680daa0b35f3ed))
+* **mobile:** update ws and js-yaml for new security advisories ([#569](https://github.com/Kishor-git22/image-regonization/issues/569)) ([3b5f923](https://github.com/Kishor-git22/image-regonization/commit/3b5f9230a3af3606cd674182d3db6f4bcdb53ad6))
+
 ## [1.79.0](https://github.com/Kishor-git22/image-regonization/compare/v1.78.0...v1.79.0) (2026-12-30)
 
 
