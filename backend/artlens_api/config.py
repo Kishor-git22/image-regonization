@@ -87,6 +87,14 @@ class Settings(BaseSettings):
     metrics_port: int = Field(default=0, ge=0, le=65535)
     metrics_host: str = "127.0.0.1"
 
+    # When GET /status/scans answers 503, so an uptime monitor sends an email (#374): of the newest scans
+    # in these hours (at most 50), more than this share missed, or the slowest 5% took the server longer
+    # than this. With fewer scans than the minimum it stays 200. Why these numbers: infra/README.md.
+    scan_alert_hours: int = Field(default=24, ge=1, le=168)
+    scan_alert_min_scans: int = Field(default=20, ge=5, le=50)
+    scan_alert_miss_rate: float = Field(default=0.5, gt=0, le=1)
+    scan_alert_p95_ms: int = Field(default=2000, ge=100)
+
     @field_validator("cors_origins")
     @classmethod
     def _cors_origins_exact_https(cls, value: str) -> str:

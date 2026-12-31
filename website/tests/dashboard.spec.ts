@@ -321,6 +321,7 @@ test('a release made after the figures were saved shows too; drafts and older on
     }),
   );
   await page.route('**/live', (route) => route.abort());
+  await page.route('https://artlens.betteruptime.com/**', (route) => route.abort());
   await page.route('**/data/kpi.json', (route) => route.fulfill({ json: { generated: '2026-12-10T06:00:00Z', speed: [], recognition: [], tests: [], models: [], releases: [{ tag: 'v1.43.0', date: '2026-12-10' }] } }));
   await page.goto('/dashboard');
   await expect(page.locator('#tiles .tile').last()).toHaveText('Latest releasev9.0.0on 2026-12-12');
@@ -337,6 +338,7 @@ test('a release made after the figures were saved shows too; drafts and older on
 for (const [name, body, status] of [['refuses', '{"message":"rate limit"}', 403], ['answers something else', '{"a":1}', 200]] as const) {
   test(`the saved latest release stays when GitHub ${name}`, async ({ page }) => {
     await page.route('**/live', (route) => route.abort());
+    await page.route('https://artlens.betteruptime.com/**', (route) => route.abort());
     await page.route('https://api.github.com/**', (route) => route.fulfill({ status, headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'application/json', body }));
     await page.route('**/data/kpi.json', (route) => route.fulfill({ json: { generated: '2026-12-10T06:00:00Z', speed: [], recognition: [], tests: [], models: [], releases: [{ tag: 'v1.43.0', date: '2026-12-10' }] } }));
     await page.goto('/dashboard');
@@ -349,7 +351,7 @@ test('results come first, and each jump link leads to its part, clear of the hea
   await openDashboard(page);
   await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText('Latest results');
   const jumps = page.getByRole('navigation', { name: 'On this page' }).getByRole('link');
-  await expect(jumps).toHaveText(['Results', 'Live', 'Accuracy', 'Artworks known', 'Speed', 'Quality', 'Models', 'Average times']);
+  await expect(jumps).toHaveText(['Results', 'Live', 'Status', 'Accuracy', 'Artworks known', 'Speed', 'Quality', 'Models', 'Average times']);
   for (const link of await jumps.all()) {
     const target = page.locator((await link.getAttribute('href'))!);
     await expect(target).toHaveCount(1);

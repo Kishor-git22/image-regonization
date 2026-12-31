@@ -15,6 +15,7 @@
     <script src="/averages.js" defer></script>
     <script src="/dashboard.js" defer></script>
     <script src="/live.js" defer></script>
+    <script src="/uptime.js" defer></script>
   </head>
   <body class="board">
     <a class="skip" href="#dashboard">Skip to the dashboard</a>
@@ -48,6 +49,7 @@
       <nav class="jump" aria-label="On this page">
         <a href="#latest">Results</a>
         <a href="#live">Live</a>
+        <a href="#status">Status</a>
         <a href="#accuracy">Accuracy</a>
         <a href="#catalogue">Artworks known</a>
         <a href="#speed">Speed</a>
@@ -71,6 +73,15 @@
         <p class="hint" id="live-empty" hidden>No scans yet today. The numbers fill in by themselves after the first one.</p>
         <div class="tiles" id="live-tiles"></div>
         <p class="visually-hidden" id="live-spoken" aria-live="polite"></p>
+      </section>
+
+      <section id="status" aria-labelledby="status-title">
+        <div class="row-head">
+          <h2 class="row-title" id="status-title">Server status</h2>
+          <a href="https://artlens.betteruptime.com/" rel="noopener noreferrer">Full status page</a>
+        </div>
+        <p class="hint" id="uptime-note" aria-live="polite">Asking Better Stack, the outside service that checks our server…</p>
+        <div class="tiles" id="uptime-tiles"></div>
       </section>
 
       <h2 class="row-title">Test results over time</h2>

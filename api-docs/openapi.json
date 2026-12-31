@@ -115,6 +115,48 @@
         }
       }
     },
+    "/status/scans": {
+      "get": {
+        "tags": [
+          "Service"
+        ],
+        "summary": "Check that scans go well",
+        "description": "Whether recent scans find their artwork and are fast enough. Needs no key.\n\nMade for uptime monitors. It is `ok` too when there are too few recent scans to judge. The answer is\nrefreshed at most every 30 seconds.",
+        "operationId": "scans_status_status_scans_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Scans Status Status Scans Get"
+                },
+                "example": {
+                  "status": "ok"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Scans are not going well. The body is `{\"status\": \"degraded\"}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/live": {
       "get": {
         "tags": [

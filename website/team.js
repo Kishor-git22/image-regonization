@@ -215,6 +215,7 @@ function signOut(message, failed = false) {
   $('device-tiles').replaceChildren();
   $('new-installs').textContent = '';
   clearPhotos();
+  clearSteps();
   signedIn(false);
   if (failed) problem(message);
   else status(message);
@@ -231,7 +232,10 @@ async function load(action) {
   }
 }
 
-const loadAll = () => load(() => Promise.all([showCalls(), showSlowest(), showDevices(), showScans(), showPhotos()]));
+const loadAll = () => {
+  void showSteps(); // from GitHub, not the team API: it never holds up or fails the rest
+  return load(() => Promise.all([showCalls(), showSlowest(), showDevices(), showScans(), showPhotos()]));
+};
 
 function start() {
   $('sign-in').addEventListener('submit', (event) => {
