@@ -33,7 +33,7 @@ App installs don't use a setting: each gets its own API key, stored hashed and r
 | `DATA_DIR` | Where images, keypoints and the vocabulary live (default `data`) |
 | `INGEST_USER_AGENT` | Sent to museum servers to identify the ingest; no personal details |
 
-Scan metrics (`METRICS_PORT`, `METRICS_HOST`, `GRAFANA_PASSWORD`) are optional: [docs/metrics.md](../docs/metrics.md).
+Scan alerts (`SCAN_ALERT_*`) are explained [below](#scan-alerts-better-stack-free). Scan metrics (`METRICS_PORT`, `METRICS_HOST`, `GRAFANA_PASSWORD`) are optional: [docs/metrics.md](../docs/metrics.md).
 
 ## After a reboot
 
@@ -56,11 +56,37 @@ It sets `KeepAlive` (restart whenever it exits) and `ThrottleInterval` 30 s on e
 
 ## Uptime monitor (Better Stack, free)
 
-- **Monitor:** Better Stack Uptime checks `GET /status` on the InstaBox API every 3 minutes from Asia and Europe (30 s timeout, so a slow wake is not an outage) and emails the owner when the API is unreachable, times out or returns an error. A `degraded` answer (HTTP 200) is not detected: that needs a keyword check, which is paid. The checks should also keep InstaBox from going to sleep (not yet measured).
-- **Status page:** <https://artlens.betteruptime.com/>, linked from the website's home page. It shows only "ArtLens API" and its uptime, never the server's address.
+- **Monitor:** Better Stack Uptime checks `GET /status` on the InstaBox API every 3 minutes from Asia and Europe (30 s timeout, so a slow wake is not an outage) and emails the owner when the API is unreachable, times out or returns an error. A `degraded` answer is an HTTP 503, so it sends an email too. The checks should also keep InstaBox from going to sleep (not yet measured).
+- **Status page:** <https://artlens.betteruptime.com/>, linked from the website's home page. The [dashboard](https://image-regonization.vercel.app/dashboard) shows its answer and uptime: the visitor's browser reads `https://artlens.betteruptime.com/index.json`, the only Better Stack address `website/vercel.json` allows. It shows only "ArtLens API" and its uptime, never the server's address.
 - `/status` is public and says only `ok` or `degraded`; `/health` (with the details) stays local-only.
 - Nothing about Better Stack is in this repo: no token, no account id. Change the monitor in the Better Stack dashboard (Monitors → ArtLens API → Configure).
 - If the API moves (for example off InstaBox), update the monitor's URL there and the API address in `website/vercel.json` here.
+
+### Scan alerts (Better Stack, free)
+
+A second monitor emails the owner when scans go wrong while the server itself is fine (#374). It checks `GET /status/scans`, which looks at the newest scans in the activity log (at most 50, at most 24 hours old) and answers 503 when either is true:
+
+| Limit | Default | Why |
+|---|---|---|
+| Scans without a sure match, server failures included | more than 50% (`SCAN_ALERT_MISS_RATE`) | Usually about 20% miss: 21% in the test of 30 December 2026 (1,262 of 1,600 matched, 200 of them unknown artworks) and 19% in the live phone sessions of 3 and 7 December (50 of 62, 17 of 21). At 21%, chance alone puts 20 scans over half less than once in 1,000 times |
+| Slowest 5%, the server's own time | over 2 s (`SCAN_ALERT_P95_MS`) | The same limit as the `SlowScans` alert ([docs/metrics.md](../docs/metrics.md)). The tests of 30 and 31 December took 0.95 and 1.31 s. The photo's upload does not count |
+
+With fewer than 20 scans (`SCAN_ALERT_MIN_SCANS`) in the last 24 hours (`SCAN_ALERT_HOURS`), or when the log can't be read, it answers 200: **a quiet day never alerts, and neither does a broken log.** To change a limit, set it in `.env` on the server and restart the API.
+
+**Set it up** (once, after the server runs this version):
+
+1. Open `https://<the API's address>/status/scans` in a browser. It must say `{"status":"ok"}`. "Not Found" means the server still runs an older version.
+2. In Better Stack: **Monitors → Create monitor**. URL to monitor: that same address. Keep the default alert, for a URL that becomes unavailable (any answer but 2xx).
+3. Name it "ArtLens scans", choose email, a check every 3 minutes and a 30-second timeout, and save.
+4. Do not add it to the status page: that page and the dashboard are about the server only.
+
+**When it emails:** open the team page. The scan log shows the misses, and "Slowest scans" shows where the time went. The alert ends by itself when newer scans go well, or when the bad ones are a day old.
+
+**Know this:**
+
+- When the server is unreachable, both monitors email. Better Stack can't make one wait for the other here.
+- The address is public, but says only yes or no. `/live` already shows today's match rate and times to anyone.
+- Anyone with a scan key can send 20 bad photos and cause a false email. That is all it does: nothing is switched off. Many visitors scanning artworks that ArtLens does not know also look like misses; if that happens often, raise `SCAN_ALERT_MISS_RATE`.
 
 ## Merge rules (`main`)
 
@@ -106,3 +132,9 @@ To re-apply the ruleset (needs admin):
 ```bash
 gh api -X POST repos/Kishor-git22/image-regonization/rulesets --input infra/main-ruleset.json
 ```
+
+## Website deployments (Vercel)
+
+- Vercel's free plan allows 100 deployments a day. Every push to a branch with a preview counts, and so does every merge to `main`.
+- `git.deploymentEnabled` in `website/vercel.json` turns off previews for the automatic pull requests: `kpi/update`, `release-please--*` and `dependabot/**`. Merging one still updates the live site, because that deploys `main`.
+- Once the limit is reached, Vercel's check fails with "retry in 24 hours" and the live site stays on its last version. The check is not required for merging.

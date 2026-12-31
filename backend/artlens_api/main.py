@@ -783,6 +783,44 @@ def status(settings: SettingsDep, response: Response) -> dict:
     return {"status": "ok" if healthy else "degraded"}
 
 
+# /status/scans is for a second uptime monitor (#374): are recent scans matched, and fast enough? It is
+# separate from /status, which also decides whether a deploy or container is healthy: poor photos must
+# never fail those. Yes or no only; /live already shows today's match rate and times to anyone.
+_scans_lock = threading.Lock()
+_scans = {"checked_at": -math.inf, "well": True}
+
+
+@app.get(
+    "/status/scans",
+    tags=["Service"],
+    summary="Check that scans go well",
+    responses=documented({503: 'Scans are not going well. The body is `{"status": "degraded"}`.'}, {"status": "ok"}),
+)
+def scans_status(settings: SettingsDep, clients: ClientsDep, response: Response) -> dict:
+    """Whether recent scans find their artwork and are fast enough. Needs no key.
+
+    Made for uptime monitors. It is `ok` too when there are too few recent scans to judge. The answer is
+    refreshed at most every 30 seconds."""
+    if _scans_lock.acquire(blocking=False):
+        try:
+            now = _now()
+            if now - _scans["checked_at"] >= STATUS_CACHE_SECONDS:
+                _scans["checked_at"] = now  # "well" stays as it was: others get the last answer meanwhile
+                try:
+                    _scans["well"] = live.scans_go_well(clients["ai"].data_dir, datetime.now(), settings)
+                except Exception as exc:  # noqa: BLE001 - never a 500: that would send an email
+                    # Fails open, unlike /status: a log that can't be read says nothing about the scans.
+                    _scans["well"] = True
+                    logger.error("scan status failed: %s", type(exc).__name__)
+        finally:
+            _scans_lock.release()
+    well = _scans["well"]
+    response.headers["Cache-Control"] = "no-store"
+    if not well:
+        response.status_code = 503
+    return {"status": "ok" if well else "degraded"}
+
+
 # /live is public too (#430): today's totals for the website's dashboard. Outside /v1, so the
 # dashboards that keep asking neither fill the activity log nor use up the scans' request ceiling.
 # Like /status, it is worked out at most once per LIVE_CACHE_SECONDS, whoever asks.

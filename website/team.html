@@ -11,6 +11,7 @@
     <script src="/errors.js" defer></script>
     <script src="/place.js" defer></script>
     <script src="/photos.js" defer></script>
+    <script src="/steps.js" defer></script>
     <script src="/team.js" defer></script>
   </head>
   <body class="board">
@@ -144,6 +145,13 @@
           <h2 id="devices-title">Installs</h2>
           <div class="tiles" id="device-tiles"></div>
           <p class="hint" id="new-installs"></p>
+        </section>
+
+        <section class="chart-card" aria-labelledby="steps-title">
+          <h2 id="steps-title">Next steps and open risks</h2>
+          <p class="hint">From the open issues on GitHub. Errors come first, by the time they must be fixed; then the oldest issue. The whole picture: <a href="https://github.com/Kishor-git22/image-regonization/issues/274" rel="noopener noreferrer">status, issue 274</a>.</p>
+          <p id="steps-note" class="hint" aria-live="polite" hidden></p>
+          <div id="steps" class="next-steps"></div>
         </section>
 
         <section class="chart-card" aria-labelledby="scans-title">
