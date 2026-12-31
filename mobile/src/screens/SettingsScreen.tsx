@@ -7,6 +7,7 @@ import { exampleApiUrl, type Settings, validateSettings } from '../settings';
 import { colors, radius, space, styles as shared } from '../theme';
 import { Button } from '../ui/Button';
 import { DeleteSentPhoto } from './DeleteSentPhoto';
+import { ErrorReports } from './ErrorReports';
 
 interface SettingsScreenProps {
   initial: Settings | null;
@@ -86,6 +87,7 @@ export function SettingsScreen({ initial, onSave, onPreviewResults }: SettingsSc
 
           <Button label={saving ? 'Saving…' : 'Save'} onPress={save} loading={saving} />
           {initial ? <DeleteSentPhoto settings={initial} /> : null}
+          <ErrorReports />
           {__DEV__ && onPreviewResults ? <Button label="Preview result screens" variant="quiet" icon="eye-outline" onPress={onPreviewResults} /> : null}
         </ScrollView>
       </KeyboardAvoidingView>

@@ -8,3 +8,5 @@ jest.mock('react-native-nitro-modules', () => ({
     },
   },
 }));
+// The error reporter needs its native side as well; no test may start a real one.
+jest.mock('@sentry/react-native', () => ({ init: jest.fn() }));
