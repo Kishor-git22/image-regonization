@@ -71,7 +71,7 @@ Only works the museum itself marks as public domain are stored; both museums als
 | Recognition | OpenCV (SIFT, RANSAC), NumPy, our own visual-word vocabulary, ArtLens-1 (fine-tuned DINOv2-small, run with ONNX Runtime) |
 | Data | Qdrant 1.20, PostgreSQL 16, Valkey 8 |
 | App and website | Expo with vision-camera; plain HTML, CSS and JavaScript on Vercel |
-| Runtime | Docker Compose; the public API on an InstaBox server, development on macOS (Colima) |
+| Runtime | Docker Compose; the public API on an InstaBox server, development on macOS (Colima); the API also as a container image ([container.md](container.md)) |
 | Quality | ruff, pytest, pytest-cov, bandit, pip-audit, Semgrep, Gitleaks, pre-commit |
 | CI/CD | GitHub Actions, release-please, Dependabot |
 

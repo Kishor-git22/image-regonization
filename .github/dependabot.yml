@@ -34,3 +34,13 @@ updates:
       - "dependencies"
       - "automated"
       - "ci"
+
+  # The API image's base images (Dockerfile): the tag and the digest are updated together.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels:
+      - "dependencies"
+      - "automated"

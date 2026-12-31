@@ -436,6 +436,7 @@ SPEED_CSV = (
         ("3 · Security", "Dependency audit", ("Security", "pip-audit")),
         ("4 · Mobile app", "Dependency audit", ("Security", "npm audit")),
         ("3 · Security", "Scan pull request commits for secrets", ("Security", "Gitleaks")),
+        ("4 · Container image", "Scan the image (Trivy)", ("Security", "Trivy")),
         ("4 · Tests", "Test api", ("Tests", "API tests")),
         ("4 · Tests", "Set up job", None),
     ],

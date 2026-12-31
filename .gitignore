@@ -12,6 +12,7 @@ htmlcov/
 coverage.xml
 website/coverage/
 .ci-no-data/
+.image-scan/
 
 # Written by the Vercel build from GLITCHTIP_DSN_WEBSITE (#387); never committed.
 website/glitchtip.json

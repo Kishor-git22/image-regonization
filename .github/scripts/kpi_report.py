@@ -77,6 +77,7 @@ TOOLS = {
     "Static analysis (bandit)": ("Security", "Bandit"),
     "Scan pull request commits for secrets": ("Security", "Gitleaks"),
     "Static analysis (Semgrep)": ("Security", "Semgrep"),
+    "Scan the image (Trivy)": ("Security", "Trivy"),
     "Test api": ("Tests", "API tests"),
     "Test ai": ("Tests", "AI tests"),
     "Test ci": ("Tests", "CI script tests"),

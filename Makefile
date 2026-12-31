@@ -1,7 +1,8 @@
 # Everything CI runs, runnable locally. `make ci` is the gate before a commit.
-.PHONY: android-apk android-scan android-key help install format lint test test-all coverage security sast secrets check ci mobile website website-data website-pictures api-docs up down index eval model
+.PHONY: android-apk android-scan android-key help image install format lint test test-all coverage security sast secrets check ci mobile website website-data website-pictures api-docs up down index eval model
 
 PACKAGES := backend ai .github/scripts
+TRIVY_IMAGE := ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
 SEMGREP_IMAGE := semgrep/semgrep:1.185.0@sha256:67518c174185a2043fdbed16c70631b79209499b3671178e7194379b48295a0d
 GITLEAKS_IMAGE := zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
 # CI has no indexed images, so `make ci` points the data folder at a path that never exists.
@@ -47,6 +48,16 @@ secrets: ## Gitleaks over everything this branch changes vs main, committed or n
 	{ git diff origin/main; git ls-files --others --exclude-standard -z | xargs -0 cat; } \
 		| docker run --rm -i $(GITLEAKS_IMAGE) stdin --redact --no-banner --exit-code 1
 
+image: ## Build, test and scan the API's container image, as CI does (needs Docker)
+	docker build --build-arg "APT_DATE=$$(date +%F)" --tag artlens-api:local .
+	bash infra/tests/test_api_image.sh artlens-api:local
+	mkdir -p .image-scan && docker save artlens-api:local --output .image-scan/artlens-api.tar
+	docker run --rm -v "$(CURDIR)/.image-scan:/image:ro" $(TRIVY_IMAGE) image --input /image/artlens-api.tar \
+		--scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress --skip-version-check
+	docker run --rm -v "$(CURDIR)/.image-scan:/image:ro" $(TRIVY_IMAGE) image --input /image/artlens-api.tar \
+		--scanners secret --exit-code 1 --no-progress --skip-version-check
+	rm -r .image-scan
+
 check: lint coverage security sast ## Lint, all tests with coverage, and the security scans
 
 # Reproduces .github/workflows/ci.yml as closely as a laptop can: the same stages, per-module
@@ -70,6 +81,7 @@ ci: ## Reproduce CI exactly. Run before every commit (needs `make up` and Docker
 	bash infra/tests/test_metrics.sh
 	uv run coverage combine -q
 	uv run coverage report
+	$(MAKE) image
 	$(MAKE) mobile
 	$(MAKE) website
 	@echo "All CI checks passed."

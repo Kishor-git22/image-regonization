@@ -116,6 +116,7 @@ API, website and phone app errors can go to GlitchTip (#328). Each part is off u
 | Running it online on a free InstaBox machine | [docs/instabox.md](docs/instabox.md) |
 | Cryptography and post-quantum status | [docs/crypto.md](docs/crypto.md) |
 | Error tracking (GlitchTip): setup, limits, what is never sent | [docs/error-tracking.md](docs/error-tracking.md) |
+| The API as a container image | [docs/container.md](docs/container.md) |
 | Scan metrics and alerts (Prometheus, Grafana) | [docs/metrics.md](docs/metrics.md) |
 | Architecture, data model, image sources | [docs/architecture.md](docs/architecture.md) |
 | The plan and roadmap | [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) |
