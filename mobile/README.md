@@ -83,7 +83,8 @@ The API has its own switch for the small images, `SMALL_IMAGES_ENABLED` in the r
 - The API address and key are kept in the iOS Keychain or Android Keystore (`expo-secure-store`), readable only on this device while it is unlocked. They are never in the code or the app bundle.
 - The key is sent in the `X-API-Key` header, never in a URL.
 - Everything the API returns is checked before use. Images are loaded only from this API's `/v1/artworks/<id>/image` paths, so the key is never sent anywhere else. Museum links open only if they are `https://`.
-- Photos are not stored by the app, and the API does not store them either.
+- Photos are not stored by the app, and the API does not store them either, unless the visitor chooses to send one.
+- **Help improve ArtLens** (#494): after no match, the visitor can send that one photo. It is offered only while the server takes photos (`PHOTO_CONTRIBUTIONS_ENABLED`, off by default). The page says what is kept, why and for how long, and nothing is sent before the visitor agrees, every time. These requests carry the key, but not the phone's model or install ID. The visitor gets a code that deletes the photo, at once or later in Settings; the app does not keep it, so the page can't be left while the photo is being sent. A scan that waited for signal can't be sent: its photo is already deleted.
 - For the API's [activity log](../backend/README.md#activity-log), each request carries the phone model, the app version and a random ID made once per install. The phone's own name is never sent.
 
 ## Checks

@@ -1,9 +1,9 @@
-import { expect, type Page, type Request, test } from '@playwright/test';
+import { expect, type Page, type Request, type Route, test } from '@playwright/test';
 import { mockLive } from './live';
 import { readFileSync } from 'node:fs';
 import { recordCoverage } from './record-coverage';
 
-recordCoverage('/team.js');
+recordCoverage('/team.js', '/photos.js');
 
 // The team dashboard (#307). The team API is mocked: no real key or server is used.
 // Tests that need an answer to arrive late hold it on a gate the test opens itself, never a sleep.
@@ -38,6 +38,8 @@ const SLOWEST = {
   ],
 };
 const DEFAULTS: Record<string, unknown> = { calls: CALLS, slowest: SLOWEST, devices: DEVICES, scans: SCANS };
+// Visitors' photos (#494): an ordinary team key is refused them, as here unless a test answers otherwise.
+const NOT_THE_OWNER: Answer = { status: 403, json: { detail: "This team key can't review photos" } };
 
 type Seen = { url: string; key: string | undefined }[];
 /** How the mock answers one path: a status, a body, an abort, or held until `gate` opens. */
@@ -62,7 +64,7 @@ async function mockApi(page: Page, accept = (key?: string) => key === KEY, answe
     const key = request.headers()['x-team-key'];
     seen.push({ url: request.url(), key });
     const path = new URL(request.url()).pathname;
-    const custom = answer(path) ?? {};
+    const custom = answer(path) ?? (path.startsWith('/v1/team/photos') ? NOT_THE_OWNER : {});
     if (custom.gate) await custom.gate;
     if (custom.abort) return route.abort('failed');
     if (!accept(key)) return route.fulfill({ status: 401, headers: cors, json: { detail: 'Invalid or missing team key' } });
@@ -134,7 +136,7 @@ test('a key already in this tab signs straight in after a reload', async ({ page
   await expect(page.getByRole('status')).toHaveText(/^Updated /);
   await expect(page.locator('#signed-in')).toBeVisible();
   await expect(page.locator('#scans tbody tr')).toHaveCount(2);
-  expect(seen.filter((r) => r.key === KEY).length).toBe(4);
+  expect(seen.filter((r) => r.key === KEY).length).toBe(5);
 });
 
 test('a malformed key left in this tab is cleared and the sign-in form shown', async ({ page }) => {
@@ -421,7 +423,7 @@ test('the scan filters reach the API as query values', async ({ page }) => {
   const seen = await mockApi(page);
   await signIn(page);
   await page.getByLabel('From').fill('2026-12-01');
-  await page.getByLabel('To').fill('2026-12-10');
+  await page.getByLabel('To', { exact: true }).fill('2026-12-10');
   await page.getByLabel('Result').selectOption('error');
   await page.getByLabel('App version').fill('1.2.0');
   await page.getByLabel('Rows').fill('50');
@@ -512,4 +514,198 @@ test('a refresh keeps the chosen window and the scan filters, and never puts the
   await expect(page.getByLabel('Rows')).toHaveValue('25');
   expect(seen.some((r) => r.url.includes('limit=25') && r.url.includes('app=1.2.3'))).toBe(true);
   expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(KEY);
+});
+
+// ---------- photos visitors sent (#494) ----------
+
+const PHOTO_IDS = ['a'.repeat(32), 'b'.repeat(32)];
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+type Stored = { id: string; received: string; delete_on: string; title: string | null; reason: string | null };
+
+/** The owner's API: two stored photos that can be shown, sorted and deleted. */
+async function mockOwner(page: Page, answer: (path: string) => Answer | undefined = () => undefined) {
+  const stored: Stored[] = [
+    { id: PHOTO_IDS[0], received: '2026-12-31', delete_on: '2027-03-31', title: '<b>Sunflowers</b>', reason: null },
+    { id: PHOTO_IDS[1], received: '2027-01-02', delete_on: '2027-04-02', title: null, reason: null },
+  ];
+  await mockApi(page, undefined, answer);
+  const asked: { method: string; path: string; key?: string; body: string | null }[] = [];
+  await page.route(`${API}/v1/team/photos**`, handle);
+  await page.route(`${API}/v1/team/photos/**`, handle);
+  async function handle(route: Route) {
+    const request = route.request();
+    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'X-Team-Key' };
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    const url = new URL(request.url());
+    asked.push({ method: request.method(), path: url.pathname + url.search, key: request.headers()['x-team-key'], body: request.postData() });
+    const custom = answer(url.pathname);
+    if (custom?.gate) await custom.gate;
+    if (custom?.status) return route.fulfill({ status: custom.status, headers: cors, json: custom.json ?? {} });
+    const [, , , , id, action] = url.pathname.split('/');
+    if (!id) {
+      const show = url.searchParams.get('show');
+      const skip = Number(url.searchParams.get('skip'));
+      const reasons = Object.fromEntries(['blurry', 'dark'].map((reason) => [reason, stored.filter((photo) => photo.reason === reason).length]));
+      const photos = stored.filter((photo) => show === 'all' || (photo.reason ?? 'to_sort') === show);
+      return route.fulfill({ status: 200, headers: cors, json: { total: stored.length, to_sort: stored.filter((photo) => !photo.reason).length, reasons, matching: photos.length, photos: photos.slice(skip, skip + 12) } });
+    }
+    const at = stored.findIndex((photo) => photo.id === id);
+    if (at < 0) return route.fulfill({ status: 404, headers: cors, json: { detail: 'This photo is already deleted.' } });
+    if (action === 'image') return route.fulfill({ status: 200, headers: cors, contentType: 'image/png', body: PNG });
+    if (action === 'delete') stored.splice(at, 1);
+    else stored[at].reason = new URLSearchParams(request.postData() ?? '').get('reason');
+    return route.fulfill({ status: 200, headers: cors, json: {} });
+  }
+  return { asked, stored };
+}
+
+const photoCards = (page: Page) => page.locator('#photos > li');
+
+async function saveReason(page: Page, reason: string) {
+  await photoCards(page).first().getByLabel('Why it failed').selectOption(reason);
+  await photoCards(page).first().getByRole('button', { name: 'Save reason' }).click();
+}
+
+test("a team member's key does not show the photo review, and the rest works", async ({ page }) => {
+  await mockApi(page);
+  await signIn(page);
+  await expect(page.locator('#photo-review')).toBeHidden();
+  await expect(page.locator('#scans tbody tr')).toHaveCount(2);
+});
+
+test('a server without the review yet hides it too', async ({ page }) => {
+  await mockApi(page, undefined, (path) => (path === '/v1/team/photos' ? { status: 404, json: { detail: 'Not Found' } } : undefined));
+  await signIn(page);
+  await expect(page.locator('#photo-review')).toBeHidden();
+});
+
+test("the owner's key shows each photo with its name as text and its dates", async ({ page }) => {
+  const errors = watchErrors(page);
+  const { asked } = await mockOwner(page);
+  await signIn(page);
+  await expect(page.locator('#photo-count')).toHaveText('2 stored, 2 to sort.');
+  await expect(photoCards(page)).toHaveCount(2);
+  await expect(photoCards(page).first()).toContainText('<b>Sunflowers</b>');
+  await expect(photoCards(page).first()).toContainText('Sent 31 Dec 2026. Deleted on 31 Mar 2027.');
+  await expect(photoCards(page).nth(1)).toContainText('Name not known');
+  await expect(photoCards(page).first().locator('img')).toHaveAttribute('src', /^blob:/);
+  // The key goes in the header only, and nothing about the photos is kept in the browser.
+  expect(asked.every((request) => request.key === KEY && !request.path.includes(KEY))).toBe(true);
+  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 1]);
+  expect(errors).toEqual([]);
+});
+
+test('giving a reason moves the photo out of the photos to sort', async ({ page }) => {
+  const { asked, stored } = await mockOwner(page);
+  await signIn(page);
+  await saveReason(page, 'Blurry');
+  await expect(photoCards(page)).toHaveCount(1);
+  await expect(page.locator('#photo-count')).toHaveText('2 stored, 1 to sort.');
+  expect(stored[0].reason).toBe('blurry');
+  const sent = asked.find((request) => request.method === 'POST');
+  expect([sent?.path, sent?.body]).toEqual([`/v1/team/photos/${PHOTO_IDS[0]}/reason`, 'reason=blurry']);
+  await page.locator('#photo-show').selectOption('blurry');
+  await expect(photoCards(page).first()).toContainText('<b>Sunflowers</b>');
+  await expect(photoCards(page).first().getByLabel('Why it failed')).toHaveValue('blurry');
+  await expect(page.locator('#photo-show option[value="blurry"]')).toHaveText('Blurry (1)');
+});
+
+test('a photo is deleted only after a second press', async ({ page }) => {
+  const { stored } = await mockOwner(page);
+  await signIn(page);
+  await photoCards(page).first().getByRole('button', { name: 'Delete photo' }).click();
+  expect(stored).toHaveLength(2);
+  await photoCards(page).first().getByRole('button', { name: 'Delete for good?' }).click();
+  await expect(photoCards(page)).toHaveCount(1);
+  expect(stored.map((photo) => photo.id)).toEqual([PHOTO_IDS[1]]);
+});
+
+test('leaving the delete button takes the question back', async ({ page }) => {
+  await mockOwner(page);
+  await signIn(page);
+  const remove = photoCards(page).first().getByRole('button', { name: /Delete/ });
+  await remove.click();
+  await remove.focus();
+  await page.locator('#photo-show').focus();
+  await expect(remove).toHaveText('Delete photo');
+});
+
+test('a photo its sender deleted meanwhile just goes from the list', async ({ page }) => {
+  const { stored } = await mockOwner(page);
+  await signIn(page);
+  await expect(photoCards(page)).toHaveCount(2);
+  stored.shift();
+  await saveReason(page, 'Glare');
+  await expect(photoCards(page)).toHaveCount(1);
+  await expect(page.getByRole('alert')).toHaveText('');
+});
+
+test('a photo gone before its picture loads says so', async ({ page }) => {
+  await mockOwner(page, (path) => (path.endsWith(`${PHOTO_IDS[0]}/image`) ? { status: 404 } : undefined));
+  await signIn(page);
+  await expect(photoCards(page).first().locator('img')).toHaveAttribute('alt', 'This photo is already deleted.');
+});
+
+test('a failed change says so and can be tried again', async ({ page }) => {
+  await mockOwner(page, (path) => (path.endsWith('/reason') ? { status: 503 } : undefined));
+  await signIn(page);
+  const select = photoCards(page).first().getByLabel('Why it failed');
+  await saveReason(page, 'Too dark');
+  await expect(page.getByRole('alert')).toHaveText('The API answered 503. Try again shortly.');
+  await expect(select).toBeEnabled();
+  await expect(photoCards(page).first().getByRole('button', { name: 'Save reason' })).toBeEnabled();
+});
+
+test('signing out removes the photos, also one that arrives late', async ({ page }) => {
+  const held = gate();
+  await mockOwner(page, (path) => (path.endsWith(`${PHOTO_IDS[1]}/image`) ? { gate: held.shut } : undefined));
+  await page.goto('/team');
+  await page.getByLabel('Team key').fill(KEY);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(photoCards(page).first().locator('img')).toHaveAttribute('src', /^blob:/);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await delivered(page, `/v1/team/photos/${PHOTO_IDS[1]}/image`, held.open);
+  await expect(photoCards(page)).toHaveCount(0);
+  await expect(page.locator('#photo-review')).toBeHidden();
+  expect(await page.evaluate('pictures.size')).toBe(0);
+});
+
+test('choosing a reason saves nothing until Save reason is pressed', async ({ page }) => {
+  const { asked } = await mockOwner(page);
+  await signIn(page);
+  const card = photoCards(page).first();
+  await card.getByRole('button', { name: 'Save reason' }).click(); // nothing chosen yet
+  await expect(card.getByLabel('Why it failed')).toBeFocused();
+  await card.getByLabel('Why it failed').selectOption('Blurry');
+  await expect(photoCards(page)).toHaveCount(2);
+  expect(asked.filter((request) => request.method === 'POST')).toHaveLength(0);
+});
+
+test('more than 12 photos are shown a page at a time', async ({ page }) => {
+  const { stored } = await mockOwner(page);
+  for (let i = 0; i < 11; i += 1) stored.push({ ...stored[1], id: i.toString(16).repeat(32), title: `Photo ${i}` });
+  await signIn(page);
+  await expect(page.locator('#photo-range')).toHaveText('1–12 of 13');
+  await expect(page.getByRole('button', { name: 'Previous' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.locator('#photo-range')).toHaveText('13–13 of 13');
+  await expect(page.getByRole('button', { name: 'Next' })).toBeDisabled();
+  // Sorting the last one on a page goes back to the page before.
+  await saveReason(page, 'Blurry');
+  await expect(photoCards(page)).toHaveCount(12);
+  await expect(page.locator('#photo-pages')).toBeHidden();
+});
+
+test('a page of photos that fails to load can be asked for again', async ({ page }) => {
+  let down = false;
+  const { stored } = await mockOwner(page, (path) => (down && path === '/v1/team/photos' ? { status: 503 } : undefined));
+  for (let i = 0; i < 25; i += 1) stored.push({ ...stored[1], id: (i + 16).toString(16).padStart(32, '0') });
+  await signIn(page);
+  await expect(page.locator('#photo-range')).toHaveText('1–12 of 27');
+  down = true;
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByRole('alert')).toHaveText('The API answered 503. Try again shortly.');
+  down = false;
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.locator('#photo-range')).toHaveText('13–24 of 27');
 });

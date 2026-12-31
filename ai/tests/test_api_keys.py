@@ -191,6 +191,7 @@ def test_create_list_and_revoke_a_team_key():
             assert connection.execute("SELECT 1 FROM api_keys WHERE key_hash = %s", (stored[1],)).fetchone() is None
             listed = {row["id"]: row for row in api_keys.list_team_keys(connection)}
             assert listed[key_id]["revoked_at"] is None and "key_hash" not in listed[key_id]
+            assert listed[key_id]["reviews_photos"] is False  # only when asked for (#494)
             assert api_keys.revoke_team_key(connection, key_id) is True
             assert api_keys.revoke_team_key(connection, key_id) is False
         finally:
@@ -204,6 +205,7 @@ def test_create_list_and_revoke_a_team_key():
     [
         "INSERT INTO team_keys (label, key_hash) VALUES ('x', repeat('a', 64))",
         "UPDATE team_keys SET revoked_at = NULL",
+        "UPDATE team_keys SET reviews_photos = true",
         "DELETE FROM team_keys",
     ],
 )
@@ -218,19 +220,29 @@ def test_the_api_role_can_read_team_keys_but_never_make_or_change_them(statement
 def test_the_cli_makes_lists_and_revokes_team_keys(cli, monkeypatch, capsys):
     from datetime import datetime
 
-    monkeypatch.setattr(api_keys, "create_team_key", lambda _c, label: (4, "secret"))
+    asked = []
+    monkeypatch.setattr(api_keys, "create_team_key", lambda _c, label, photos: asked.append(photos) or (4, "secret"))
     cli("team", "create", "--label", "Priya")
     assert "Team key 4 (Priya). Copy it now" in capsys.readouterr().out
+    cli("team", "create", "--label", "Owner", "--reviews-photos")
+    capsys.readouterr()
+    assert asked == [False, True]
     made = datetime(2026, 12, 10)
     rows = [
-        {"id": 4, "label": "Priya", "created_at": made, "revoked_at": None},
-        {"id": 5, "label": "Arun", "created_at": made, "revoked_at": datetime(2026, 12, 11, 9, 30)},
+        {"id": 4, "label": "Priya", "reviews_photos": True, "created_at": made, "revoked_at": None},
+        {
+            "id": 5,
+            "label": "Arun",
+            "reviews_photos": False,
+            "created_at": made,
+            "revoked_at": datetime(2026, 12, 11, 9, 30),
+        },
     ]
     monkeypatch.setattr(api_keys, "list_team_keys", lambda _c: rows)
     cli("team", "list")
     out = capsys.readouterr().out
     lines = out.splitlines()
-    assert lines[0].split() == ["4", "Priya", "created", "2026-12-10", "active"]
+    assert lines[0].split() == ["4", "Priya", "created", "2026-12-10", "active", "reviews", "photos"]
     assert lines[1].split() == ["5", "Arun", "created", "2026-12-10", "revoked", "2026-12-11", "09:30"]
     assert "secret" not in out and "key_hash" not in out and api_keys.hash_key("secret") not in out
     monkeypatch.setattr(api_keys, "revoke_team_key", lambda _c, key_id: key_id == 4)

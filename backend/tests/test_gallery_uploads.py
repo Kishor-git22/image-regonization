@@ -10,6 +10,7 @@ from artlens_api.main import app, get_clients
 from fastapi.testclient import TestClient
 from helpers_api import GALLERY_API_KEY, GALLERY_KEY_ID, TEST_API_KEY, make_image
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 from pydantic import ValidationError
 
 integration = pytest.mark.skipif(os.getenv("ARTLENS_INTEGRATION") != "1", reason="needs the docker compose services")
@@ -51,6 +52,16 @@ def test_saved_photos_lose_their_gps_and_camera_details():
     with Image.open(io.BytesIO(cleaned)) as image:
         assert image.format == "JPEG"
         assert not image.getexif()
+
+
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG"])
+def test_saved_photos_lose_a_hidden_comment(fmt):
+    buffer, text = io.BytesIO(), PngInfo()
+    text.add_text("comment", "Secret place")
+    options = {"comment": b"Secret place"} if fmt == "JPEG" else {"pnginfo": text}
+    Image.new("RGB", (300, 200), "teal").save(buffer, fmt, **options)
+    assert b"Secret place" in buffer.getvalue()
+    assert b"Secret place" not in uploads.clean_jpeg(buffer.getvalue())
 
 
 def test_big_photos_are_stored_at_most_2048_pixels():

@@ -4,6 +4,7 @@ import { BackHandler, Image } from 'react-native';
 import App from '../../App';
 import { HOLD_MS, SAME_ARTWORK_WAIT_MS } from '../autoFrame/useAutoCapture';
 import { ScanError, type ScanResult, scan } from '../api';
+import { photosWanted } from '../contributions';
 import { DEV_SAMPLES } from '../devSamples';
 import { features } from '../features';
 import { uploadArtworks } from '../uploads';
@@ -24,6 +25,8 @@ jest.mock('expo-image-picker', () => ({
 // No built-in server unless a test sets one: the app then asks for settings, as before.
 jest.mock('../register', () => ({ builtInApiUrl: jest.fn(() => null), register: jest.fn() }));
 jest.mock('../api', () => ({ ...jest.requireActual('../api'), scan: jest.fn() }));
+// The server takes no photos unless a test says so (#494).
+jest.mock('../contributions', () => ({ ...jest.requireActual('../contributions'), photosWanted: jest.fn(async () => null) }));
 jest.mock('../device', () => ({ deviceHeaders: jest.fn(async () => ({ 'X-Install-Id': 'id-1' })) }));
 type QueueSend = (photo: { uri: string; width: number; height: number }, settings: unknown, device: Record<string, string>) => Promise<unknown>;
 const mockQueue = {
@@ -975,5 +978,45 @@ describe('Sticky Lens (#376)', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('Help improve ArtLens (#494)', () => {
+  const HELP = 'Help improve ArtLens';
+  beforeEach(() => {
+    jest.mocked(loadSettings).mockResolvedValue(settings);
+    jest.mocked(photosWanted).mockResolvedValue(90);
+  });
+  afterEach(() => {
+    jest.mocked(photosWanted).mockResolvedValue(null);
+  });
+
+  it('is offered after a scan without a match', async () => {
+    jest.mocked(scan).mockResolvedValue({ status: 'no_match' });
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    expect(await screen.findByText(HELP)).toBeTruthy();
+  });
+
+  it('is not offered for a match', async () => {
+    jest.mocked(scan).mockResolvedValue(DEV_SAMPLES[0].result);
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    expect(await screen.findByText('Scan another')).toBeTruthy();
+    expect(photosWanted).not.toHaveBeenCalled();
+  });
+
+  it('is not offered for a scan that waited for signal, as its photo is already deleted', async () => {
+    mockQueue.ready = [{ id: 'q1', createdAt: 1, result: { status: 'no_match' } }];
+    jest.mocked(scan).mockResolvedValue({ status: 'no_match' });
+    await render(<App />);
+    // Even right after a scan whose photo could be sent.
+    await fireEvent.press(await screen.findByLabelText('Scan'));
+    await screen.findByText(HELP);
+    await fireEvent.press(screen.getByText('Scan another'));
+    await fireEvent.press(await screen.findByText('Ready: No match'));
+    expect(await screen.findByText('Scan another')).toBeTruthy();
+    expect(screen.queryByText(HELP)).toBeNull();
+    expect(photosWanted).toHaveBeenCalledTimes(1);
   });
 });

@@ -10,7 +10,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "io.github.kishorgit22.artlens",
       "infoPlist": {
-        "NSCameraUsageDescription": "ArtLens uses the camera to recognise the artwork in front of you. Photos are not stored."
+        "NSCameraUsageDescription": "ArtLens uses the camera to recognise the artwork in front of you. Photos are not stored unless you choose to send one."
       }
     },
     "android": {
@@ -39,7 +39,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Choose photos of artworks to add them to a gallery event. Only the photos you pick are sent.",
-          "cameraPermission": "ArtLens uses the camera to recognise the artwork in front of you. Photos are not stored.",
+          "cameraPermission": "ArtLens uses the camera to recognise the artwork in front of you. Photos are not stored unless you choose to send one.",
           "microphonePermission": false
         }
       ],

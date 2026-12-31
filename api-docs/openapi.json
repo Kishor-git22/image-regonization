@@ -515,6 +515,367 @@
         ]
       }
     },
+    "/v1/contributions": {
+      "get": {
+        "tags": [
+          "Photos you send"
+        ],
+        "summary": "Check if photos are wanted",
+        "description": "Whether visitors can send a photo that found no match, and for how many days one is kept.\n\nOffer to send a photo only while `open` is true.",
+        "operationId": "contributions_open_v1_contributions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Contributions Open V1 Contributions Get"
+                },
+                "example": {
+                  "open": true,
+                  "keep_days": 90
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, wrong or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait a minute and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is busy or unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ScanKey": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Photos you send"
+        ],
+        "summary": "Send a photo that found no match",
+        "description": "Keep one photo, to find out why it was not recognised. Only for a photo its sender agreed to send.\n\nThe photo is stored without its location and other hidden data, and without anything that says who sent\nit. It is deleted on `delete_on`, or earlier with the `code`. The code is shown only in this answer.",
+        "operationId": "contribute_v1_contributions_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_contribute_v1_contributions_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Contribute V1 Contributions Post"
+                },
+                "example": {
+                  "code": "ABCD-EFGH-IJKL-MNOP-QRST-UVWX",
+                  "delete_on": "2027-03-31"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, wrong or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many photos today. Try again tomorrow.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is busy or unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sending photos is switched off on the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The image is larger than 8 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The file is not a JPEG or PNG.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The image is missing or can't be read, the title is too long, or `consent` is not true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ScanKey": []
+          }
+        ]
+      }
+    },
+    "/v1/contributions/delete": {
+      "post": {
+        "tags": [
+          "Photos you send"
+        ],
+        "summary": "Delete a photo you sent",
+        "description": "Delete a sent photo at once, with its code. Any key works, so a new phone can do it too.\n\nThis also works while sending photos is switched off.",
+        "operationId": "delete_contribution_v1_contributions_delete_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_delete_contribution_v1_contributions_delete_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Delete Contribution V1 Contributions Delete Post"
+                },
+                "example": {
+                  "deleted": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, wrong or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait a minute and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is busy or unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No photo has this code, or it is already deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The code is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ScanKey": []
+          }
+        ]
+      }
+    },
     "/v1/artworks/{artwork_id}/skeleton": {
       "get": {
         "tags": [
@@ -1303,6 +1664,586 @@
         ]
       }
     },
+    "/v1/team/photos": {
+      "get": {
+        "tags": [
+          "Team"
+        ],
+        "summary": "List visitors' photos",
+        "description": "The photos visitors chose to send after no match, oldest first. Needs a team key that may review photos.\n\n`total`, `to_sort` and `reasons` count every stored photo; `matching` counts those that `show` asks for.",
+        "operationId": "team_photos_v1_team_photos_get",
+        "security": [
+          {
+            "TeamKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "show",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "to_sort",
+                    "all"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "enum": [
+                    "not_in_catalogue",
+                    "blurry",
+                    "dark",
+                    "glare",
+                    "too_far",
+                    "other"
+                  ],
+                  "type": "string"
+                }
+              ],
+              "description": "Photos without a reason yet, all of them, or those with one reason.",
+              "default": "to_sort",
+              "title": "Show"
+            },
+            "description": "Photos without a reason yet, all of them, or those with one reason."
+          },
+          {
+            "name": "skip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 0,
+              "description": "How many to leave out first.",
+              "default": 0,
+              "title": "Skip"
+            },
+            "description": "How many to leave out first."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "description": "The most photos to answer with.",
+              "default": 12,
+              "title": "Limit"
+            },
+            "description": "The most photos to answer with."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Team Photos V1 Team Photos Get"
+                },
+                "example": {
+                  "total": 1,
+                  "to_sort": 1,
+                  "matching": 1,
+                  "reasons": {
+                    "not_in_catalogue": 0,
+                    "blurry": 0,
+                    "dark": 0,
+                    "glare": 0,
+                    "too_far": 0,
+                    "other": 0
+                  },
+                  "photos": [
+                    {
+                      "id": "3f2a9c1e3f2a9c1e3f2a9c1e3f2a9c1e",
+                      "received": "2026-12-31",
+                      "delete_on": "2027-03-31",
+                      "title": "Sunflowers"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, wrong or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait a minute and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is busy or unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This team key can't review photos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/team/photos/{photo_id}/image": {
+      "get": {
+        "tags": [
+          "Team"
+        ],
+        "summary": "Get a visitor's photo",
+        "description": "One photo, as a JPEG. Never keep a copy: it must be gone when the visitor or the 90 days say so.",
+        "operationId": "team_photo_v1_team_photos__photo_id__image_get",
+        "security": [
+          {
+            "TeamKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "photo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "description": "The photo's `id` from the list.",
+              "title": "Photo Id"
+            },
+            "description": "The photo's `id` from the list."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, wrong or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait a minute and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is busy or unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This team key can't review photos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This photo is already deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/team/photos/{photo_id}/reason": {
+      "post": {
+        "tags": [
+          "Team"
+        ],
+        "summary": "Say why a photo failed",
+        "description": "Keep why this photo was not recognised. A second reason replaces the first.",
+        "operationId": "sort_team_photo_v1_team_photos__photo_id__reason_post",
+        "security": [
+          {
+            "TeamKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "photo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "description": "The photo's `id` from the list.",
+              "title": "Photo Id"
+            },
+            "description": "The photo's `id` from the list."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_sort_team_photo_v1_team_photos__photo_id__reason_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Sort Team Photo V1 Team Photos  Photo Id  Reason Post"
+                },
+                "example": {
+                  "reason": "blurry"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, wrong or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait a minute and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is busy or unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This team key can't review photos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This photo is already deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/team/photos/{photo_id}/delete": {
+      "post": {
+        "tags": [
+          "Team"
+        ],
+        "summary": "Delete a visitor's photo",
+        "description": "Delete a photo for good. Always do this when it shows someone's face.",
+        "operationId": "delete_team_photo_v1_team_photos__photo_id__delete_post",
+        "security": [
+          {
+            "TeamKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "photo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "description": "The photo's `id` from the list.",
+              "title": "Photo Id"
+            },
+            "description": "The photo's `id` from the list."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Delete Team Photo V1 Team Photos  Photo Id  Delete Post"
+                },
+                "example": {
+                  "deleted": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, wrong or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait a minute and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is busy or unavailable. Try again shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This team key can't review photos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This photo is already deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/galleries": {
       "get": {
         "tags": [
@@ -1718,6 +2659,57 @@
   },
   "components": {
     "schemas": {
+      "Body_contribute_v1_contributions_post": {
+        "properties": {
+          "image": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Image",
+            "description": "The photo: a JPEG or PNG of up to 8 MB."
+          },
+          "consent": {
+            "type": "boolean",
+            "title": "Consent",
+            "description": "Must be true: the visitor agreed to this photo being kept. Ask for every photo."
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "The artwork's name. Leave it out if the visitor doesn't know."
+          }
+        },
+        "type": "object",
+        "required": [
+          "image",
+          "consent"
+        ],
+        "title": "Body_contribute_v1_contributions_post"
+      },
+      "Body_delete_contribution_v1_contributions_delete_post": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code",
+            "description": "The code from sending the photo."
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "Body_delete_contribution_v1_contributions_delete_post"
+      },
       "Body_scan_v1_scan_post": {
         "properties": {
           "image": {
@@ -1751,6 +2743,28 @@
           "image"
         ],
         "title": "Body_scan_v1_scan_post"
+      },
+      "Body_sort_team_photo_v1_team_photos__photo_id__reason_post": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "not_in_catalogue",
+              "blurry",
+              "dark",
+              "glare",
+              "too_far",
+              "other"
+            ],
+            "title": "Reason",
+            "description": "Why the photo was not recognised."
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "Body_sort_team_photo_v1_team_photos__photo_id__reason_post"
       },
       "Body_upload_artworks_v1_events__event_id__artworks_post": {
         "properties": {

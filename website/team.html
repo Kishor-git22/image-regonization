@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="/style.css" />
     <script src="/errors.js" defer></script>
     <script src="/place.js" defer></script>
+    <script src="/photos.js" defer></script>
     <script src="/team.js" defer></script>
   </head>
   <body class="board">
@@ -93,6 +94,32 @@
               <tbody></tbody>
             </table>
           </div>
+        </section>
+
+        <section id="photo-review" class="chart-card" aria-labelledby="photo-review-title" hidden>
+          <h2 id="photo-review-title">Photos visitors sent</h2>
+          <p class="hint">Photos that found no match, sent with the visitor's consent. Only your key opens them. Delete every photo that shows a face, and give the others a reason. Each is deleted by itself after 90 days. Never save a copy.</p>
+          <div class="filters-row">
+            <label>Show
+              <select id="photo-show">
+                <option value="to_sort">To sort</option>
+                <option value="all">All</option>
+                <option value="not_in_catalogue">Not in the catalogue</option>
+                <option value="blurry">Blurry</option>
+                <option value="dark">Too dark</option>
+                <option value="glare">Glare</option>
+                <option value="too_far">Too far away</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+            <p id="photo-count" class="count" tabindex="-1"></p>
+          </div>
+          <ul id="photos" class="photo-grid"></ul>
+          <p id="photo-pages" class="team-actions" hidden>
+            <button type="button" id="photo-back" class="quiet">Previous</button>
+            <span id="photo-range"></span>
+            <button type="button" id="photo-next" class="quiet">Next</button>
+          </p>
         </section>
 
         <section class="chart-card" aria-labelledby="slowest-title">

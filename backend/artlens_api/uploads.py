@@ -48,6 +48,7 @@ def clean_jpeg(data: bytes) -> bytes:
         upright = ImageOps.exif_transpose(image)
         pixels = upright.convert("RGB")
     pixels.thumbnail((STORED_LONG_SIDE, STORED_LONG_SIDE))
+    pixels.info.clear()  # Pillow would write a comment found here into the new file
     buffer = io.BytesIO()
     pixels.save(buffer, "JPEG", quality=STORED_QUALITY)  # no exif= argument: nothing is copied over
     return buffer.getvalue()

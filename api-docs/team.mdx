@@ -1,6 +1,6 @@
 ---
 title: "Team endpoints"
-description: "Read recent scans, errors and install counts."
+description: "Read recent scans, errors and install counts, and review visitors' photos."
 ---
 
 These endpoints are for the ArtLens team. Anyone can read this page, but the figures need a [team key](/authorization#team-key).
@@ -9,7 +9,7 @@ These endpoints are for the ArtLens team. Anyone can read this page, but the fig
 export ARTLENS_TEAM_KEY="your-team-key"
 ```
 
-They only read. They never show IP addresses, phone models or photos, and they show only the first 8 characters of an install id.
+The figures never show IP addresses, phone models or photos, and they show only the first 8 characters of an install id. [Visitors' photos](#visitors-photos) need the owner's key.
 
 ## Recent scans
 
@@ -127,4 +127,39 @@ curl "$ARTLENS_API/v1/team/devices" \
 
 `new_installs` has one entry for each of the last 30 days. The example shows one.
 
-All four endpoints read the activity log, which keeps a limited amount of history. Older entries drop out.
+All four endpoints above read the activity log, which keeps a limited amount of history. Older entries drop out.
+
+## Visitors' photos
+
+Photos that visitors [chose to send](/scanning#send-a-photo-that-found-no-match). Only the owner's team key opens them. Any other team key gets `403`.
+
+```bash
+curl "$ARTLENS_API/v1/team/photos?show=to_sort&limit=12" \
+  -H "X-Team-Key: $ARTLENS_TEAM_KEY"
+```
+
+```json
+{
+  "total": 1,
+  "to_sort": 1,
+  "matching": 1,
+  "reasons": { "not_in_catalogue": 0, "blurry": 0, "dark": 0, "glare": 0, "too_far": 0, "other": 0 },
+  "photos": [
+    {
+      "id": "3f2a9c1e3f2a9c1e3f2a9c1e3f2a9c1e",
+      "received": "2026-12-31",
+      "delete_on": "2027-03-31",
+      "title": "Sunflowers",
+      "reason": null
+    }
+  ]
+}
+```
+
+- `show` is `to_sort` (the default), `all` or one of the reasons. `limit` is 1 to 50. The default is 12. `skip` leaves out that many first.
+- `matching` counts the photos that `show` asks for.
+- `GET /v1/team/photos/{id}/image` answers with the photo.
+- `POST /v1/team/photos/{id}/reason` keeps why it failed, in the form field `reason`.
+- `POST /v1/team/photos/{id}/delete` deletes it for good. Always delete a photo that shows a face.
+
+Don't keep copies: a photo must be gone after 90 days, or when its sender deletes it.

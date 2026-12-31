@@ -102,7 +102,8 @@ setup() {
   rm -f "$work"/count_seq_* "$work/restic_backup_fails" "$work/download_fails" "$work/pg_dump_empty" "$work/api_active" "$work/hold"
   : > "$work/calls"
   touch "$work/repo/config"
-  mkdir -p "$work/checkout/infra" "$work/home/.config"
+  mkdir -p "$work/checkout/infra" "$work/home/.config" "$work/checkout/data/contributions/2026-12-31-abc"
+  echo VISITOR-PHOTO > "$work/checkout/data/contributions/2026-12-31-abc/photo.jpg"
   mkdir -m 700 "$work/stage"
   printf 'QDRANT_API_KEY="%s"\nQDRANT_PORT=6333\n' "$QDRANT_SECRET" > "$work/checkout/.env"
   printf 'RESTIC_REPOSITORY=s3:s3.eu-central-003.backblazeb2.com/bucket/artlens\nRESTIC_PASSWORD=%s\nAWS_ACCESS_KEY_ID=id123\nAWS_SECRET_ACCESS_KEY=%s\nAWS_DEFAULT_REGION=eu-central-003\nBACKUP_PING_URL=https://hc.example/%s\n' \
@@ -134,6 +135,11 @@ if run backup; then
   manifest=$(cat "$work/repo/current/manifest.txt" 2>/dev/null || true)
   [[ $manifest == *"qdrant artworks 10"* && $manifest == *"pg public.users 5"* && $manifest == *"meta postgres_db artlens"* ]] \
     || fail "backup: manifest is $manifest"
+  # Visitors are promised that the photos they send never reach the backups (#494).
+  if grep -rq "VISITOR-PHOTO" "$work/repo" || [ "$(grep -c '^restic backup' "$work/calls")" != 1 ] \
+    || ! grep -q "^restic backup .* $work/stage/" "$work/calls"; then
+    fail "backup: something other than the work folder was sent"
+  fi
   [ "$(cat "$work/repo/current/postgres.dump" 2>/dev/null)" = DUMP ] || fail "backup: postgres.dump not saved"
   grep -q -- "restic forget --host artlens --tag artlens-nightly --keep-daily 7 --keep-weekly 4 --prune" "$work/calls" \
     || fail "backup: retention not applied"

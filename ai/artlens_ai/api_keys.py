@@ -5,15 +5,16 @@
     uv run python -m artlens_ai.api_keys list
     uv run python -m artlens_ai.api_keys revoke 3
     uv run python -m artlens_ai.api_keys team create --label "Priya"
+    uv run python -m artlens_ai.api_keys team create --label "Owner" --reviews-photos
     uv run python -m artlens_ai.api_keys team list
     uv run python -m artlens_ai.api_keys team revoke 2
 
 A key made with --gallery belongs to that gallery and is the only kind that can upload
 artworks, and only to that gallery's events. Every other key can scan but never upload.
 
-A team key (#304) is for one team member and opens only the read-only /v1/team/* endpoints. It
-lives in its own table, so it can never scan or upload, and no install key can open the team
-endpoints.
+A team key (#304) is for one team member and opens only the /v1/team/* endpoints. It lives in its
+own table, so it can never scan or upload, and no install key can open the team endpoints. Only a
+key made with --reviews-photos can see, sort and delete the photos visitors chose to send (#494).
 
 A new key is printed once and never stored: only its SHA-256 hash is. That is enough here
 because each key is 256 random bits, not a password a person chose.
@@ -88,22 +89,28 @@ def revoke(connection: psycopg.Connection, key_id: int) -> bool:
     return row is not None
 
 
-def create_team_key(connection: psycopg.Connection, label: str) -> tuple[int, str]:
-    """Store a new team key's hash under `label` (a person's name); return its id and the key,
-    which is shown only now."""
+def create_team_key(connection: psycopg.Connection, label: str, reviews_photos: bool = False) -> tuple[int, str]:
+    """Store a new team key's hash under `label` (a person's name), able to open visitors' photos
+    only with `reviews_photos`; return its id and the key, which is shown only now."""
     label = _clean_label(label)
     key = secrets.token_urlsafe(KEY_BYTES)
     row = connection.execute(
-        "INSERT INTO team_keys (label, key_hash) VALUES (%s, %s) RETURNING id", (label, hash_key(key))
+        "INSERT INTO team_keys (label, key_hash, reviews_photos) VALUES (%s, %s, %s) RETURNING id",
+        (label, hash_key(key), reviews_photos),
     ).fetchone()
     connection.commit()
-    logger.info("team access created: id=%s label=%r", row[0], label)
+    logger.info("team access created: id=%s label=%r reviews_photos=%s", row[0], label, reviews_photos)
     return row[0], key
 
 
 def list_team_keys(connection: psycopg.Connection) -> list[dict]:
-    rows = connection.execute("SELECT id, label, created_at, revoked_at FROM team_keys ORDER BY id").fetchall()
-    return [{"id": i, "label": label, "created_at": made, "revoked_at": gone} for i, label, made, gone in rows]
+    rows = connection.execute(
+        "SELECT id, label, reviews_photos, created_at, revoked_at FROM team_keys ORDER BY id"
+    ).fetchall()
+    return [
+        {"id": i, "label": label, "reviews_photos": photos, "created_at": made, "revoked_at": gone}
+        for i, label, photos, made, gone in rows
+    ]
 
 
 def revoke_team_key(connection: psycopg.Connection, key_id: int) -> bool:
@@ -120,14 +127,15 @@ def revoke_team_key(connection: psycopg.Connection, key_id: int) -> bool:
 def _team(connection: psycopg.Connection, arguments: argparse.Namespace) -> None:
     if arguments.team_command == "create":
         try:
-            key_id, key = create_team_key(connection, arguments.label)
+            key_id, key = create_team_key(connection, arguments.label, arguments.reviews_photos)
         except ValueError as exc:
             raise SystemExit(f"Not created: {exc}.") from exc
         print(f"Team key {key_id} ({arguments.label.strip()}). Copy it now; it is not shown again:\n{key}")
     elif arguments.team_command == "list":
         for row in list_team_keys(connection):
             state = f"revoked {row['revoked_at']:%Y-%m-%d %H:%M}" if row["revoked_at"] else "active"
-            print(f"{row['id']:>4}  {row['label']:<40}  created {row['created_at']:%Y-%m-%d}  {state}")
+            photos = "  reviews photos" if row["reviews_photos"] else ""
+            print(f"{row['id']:>4}  {row['label']:<40}  created {row['created_at']:%Y-%m-%d}  {state}{photos}")
     else:
         print("Revoked." if revoke_team_key(connection, arguments.id) else "No active team key with that id.")
 
@@ -140,9 +148,13 @@ def main() -> None:
     make.add_argument("--gallery", type=int, help="the gallery id this upload key belongs to")
     commands.add_parser("list", help="show every key's id, label and dates (never the key)")
     commands.add_parser("revoke", help="stop one key working").add_argument("id", type=int)
-    team = commands.add_parser("team", help="keys for team members (read-only team endpoints)")
+    team = commands.add_parser("team", help="keys for team members (the team endpoints)")
     team_commands = team.add_subparsers(dest="team_command", required=True)
-    team_commands.add_parser("create", help="make a key for one team member").add_argument("--label", required=True)
+    make_team = team_commands.add_parser("create", help="make a key for one team member")
+    make_team.add_argument("--label", required=True)
+    make_team.add_argument(
+        "--reviews-photos", action="store_true", help="this key can also see the photos visitors chose to send"
+    )
     team_commands.add_parser("list", help="show every team key's id, label and dates (never the key)")
     team_commands.add_parser("revoke", help="stop one team key working").add_argument("id", type=int)
     arguments = parser.parse_args()
