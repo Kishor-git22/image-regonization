@@ -515,7 +515,7 @@ def _steep_on(settings: Settings) -> bool:
 def _stretched(image: np.ndarray) -> np.ndarray:
     """The middle 1/STEEP_STRETCH of the photo's width, stretched back to the full width."""
     height, width = image.shape[:2]
-    cut = round(width * (1 - 1 / STEEP_STRETCH) / 2)
+    cut = min(round(width * (1 - 1 / STEEP_STRETCH) / 2), (width - 1) // 2)  # at least one column stays
     return cv2.resize(image[:, cut : width - cut], (width, height), interpolation=cv2.INTER_CUBIC)
 
 

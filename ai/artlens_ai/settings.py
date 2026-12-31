@@ -44,5 +44,5 @@ class Settings(BaseSettings):
     fast_path: bool = True
 
     # One more try for a photo taken from far to the side, when nothing else was a sure match
-    # (#377). false: no extra try, so a miss is a little faster.
+    # (#377). Needs ArtLens-1. false: no extra try, so a miss is a little faster.
     steep_angle: bool = True

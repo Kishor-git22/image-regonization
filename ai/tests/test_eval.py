@@ -1,6 +1,8 @@
 """The evaluation harness, plus a floor that fails the build if the matcher regresses."""
 
+import contextlib
 import os
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -270,7 +272,9 @@ def _run_main(
 
     monkeypatch.setattr("sys.argv", ["eval", *argv])
     monkeypatch.setattr(evaluation, "Settings", lambda: _settings(tmp_path))
-    monkeypatch.setattr(evaluation, "synthetic_queries", lambda settings, count, seed, hard: [("met:1", "full", b"x")])
+    monkeypatch.setattr(
+        evaluation, "synthetic_queries", lambda *_, hard: [("met:1", "steep" if hard else "full", b"x")]
+    )
     monkeypatch.setattr(evaluation, "evaluate", lambda queries, settings: result or _result())
     monkeypatch.setattr(evaluation.index, "qdrant", lambda settings: Client())
     monkeypatch.setattr(evaluation, "append_kpi", lambda row, *where: written.append(row))
@@ -887,6 +891,21 @@ def test_a_hard_run_is_sent_as_the_app_sends_photos_in_each_hard_condition(tmp_p
     assert max(cv2.imdecode(np.frombuffer(standard[0][2], np.uint8), 1).shape[:2]) == 1200  # as before
 
 
+def test_hard_photos_of_the_catalogue_go_through_every_hard_condition(monkeypatch, tmp_path):
+    settings = _settings(tmp_path)
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(settings.data_dir / "a.jpg"), artwork(1, (300, 400)))
+    ids = [f"met:{number}" for number in range(5)]
+    monkeypatch.setattr(evaluation.index, "qdrant", lambda _: None)
+    monkeypatch.setattr(evaluation.index, "indexed_ids", lambda _: set(ids))
+    rows = SimpleNamespace(fetchall=lambda: [(artwork_id, "a.jpg") for artwork_id in ids])
+    database = SimpleNamespace(execute=lambda _: rows)
+    monkeypatch.setattr(evaluation, "connect", lambda _: contextlib.nullcontext(database))
+    hard = evaluation.synthetic_queries(settings, 5, seed=7, hard=True)
+    assert [view for _, view, _ in hard] == list(views.HARD_VIEW_TYPES)
+    assert [view for _, view, _ in evaluation.synthetic_queries(settings, 5, seed=7)] == list(views.VIEW_TYPES[:5])
+
+
 def test_a_small_hard_photo_is_not_enlarged():
     _, data = evaluation._photo(artwork(3, (300, 400)), 0, 7, hard=True)
     assert cv2.imdecode(np.frombuffer(data, np.uint8), 1).shape[:2] == (300, 400)
@@ -894,14 +913,16 @@ def test_a_small_hard_photo_is_not_enlarged():
 
 def test_a_hard_run_goes_to_its_own_history_only(monkeypatch, tmp_path):
     hard_file, speeds = tmp_path / "hard-cases.csv", []
-    real_append = evaluation.append_kpi
+    real_append, asked = evaluation.append_kpi, []
     monkeypatch.setattr(evaluation, "HARD_KPI_FILE", hard_file)
     _run_main(monkeypatch, tmp_path, ["--synthetic", "1", "--hard"], speed_rows=speeds)
+    monkeypatch.setattr(evaluation, "evaluate", lambda queries, settings: asked.extend(queries) or _result())
     assert len(list((tmp_path / "eval").glob("*-hard-1.json"))) == 1
     rows = []
     monkeypatch.setattr("sys.argv", ["eval", "--synthetic", "1", "--hard", "--kpi", "Steep", "--kpi-note", "why"])
     monkeypatch.setattr(evaluation, "append_kpi", lambda *a: rows.append(a) or real_append(*a))
     evaluation.main()
+    assert [view for _, view, _ in asked] == ["steep"]  # --hard reached the photos too
     assert [(row["stage"], path) for row, path, _ in rows] == [("Steep", hard_file)]
     assert speeds == []
     assert hard_file.read_text().splitlines()[0].split(",") == evaluation.HARD_KPI_FIELDS

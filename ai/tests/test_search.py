@@ -1776,4 +1776,5 @@ def test_stretching_keeps_the_middle_and_the_size():
     stretched = search._stretched(image)
     assert stretched.shape == image.shape
     assert stretched.min() == 200
-    assert search._stretched(np.zeros((5, 1, 3), np.uint8)).shape == (5, 1, 3)
+    for width in (1, 2, 3):
+        assert search._stretched(np.zeros((5, width, 3), np.uint8)).shape == (5, width, 3)

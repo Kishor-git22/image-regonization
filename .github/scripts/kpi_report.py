@@ -1140,18 +1140,24 @@ def hard_section(rows: list[dict], targets: dict) -> list[str]:
         + " | Precision (answers) | Wrong | Wrong on unknown artworks | p95 |",
         "|--:|---|---|--:|--:|" + "--:|" * len(HARD_VIEWS) + "--:|--:|--:|--:|",
     ]
+
+    def cell(row: dict, field: str, shape: str) -> str:
+        return shape.format(float(row[field])) if row.get(field) else "—"
+
     for i, r in enumerate(rows, 1):
-        shares = [
-            f"{float(r[k]):.0%}" if r.get(k) else "—" for k in ("recall_overall", *[f"recall_{v}" for v in HARD_VIEWS])
-        ]
+        shares = [cell(r, k, "{:.0%}") for k in ("recall_overall", *[f"recall_{v}" for v in HARD_VIEWS])]
         precision = "—"
         if r.get("precision"):
             mark = status("precision", float(r["precision"]), targets)
-            precision = f"{float(r['precision']):.1%} ({int(float(r['answered'])):,}) {mark}".rstrip()
-        unknown = f"{r['false_matches_unknown']} of {r['unknown_queries']}" if r.get("unknown_queries") else "—"
+            answered = f" ({int(float(r['answered'])):,})" if r.get("answered") else ""
+            precision = f"{float(r['precision']):.1%}{answered} {mark}".rstrip()
+        unknown = "—"
+        if r.get("unknown_queries") and r.get("false_matches_unknown"):
+            unknown = f"{r['false_matches_unknown']} of {r['unknown_queries']}"
         out.append(
-            f"| {i} | {r['date']} | {md(r['stage'])} | {int(float(r['queries'])):,} | {' | '.join(shares)} | "
-            f"{precision} | {r['false_matches']} | {unknown} | {float(r['p95_ms']):.0f} ms |"
+            f"| {i} | {r.get('date') or '—'} | {md(r.get('stage') or '—')} | {cell(r, 'queries', '{:,.0f}')} | "
+            f"{' | '.join(shares)} | {precision} | {r.get('false_matches') or '—'} | {unknown} | "
+            f"{cell(r, 'p95_ms', '{:.0f} ms')} |"
         )
     return [*out, ""]
 

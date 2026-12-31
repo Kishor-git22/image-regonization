@@ -27,7 +27,9 @@ photo ─► ArtLens-1 vector ── top artwork ≥ 0.80 and ≥ 0.15 ahead of 
    ▼ no match, and the photo gave < 250 SIFT points (a poor camera)
  even light, 384 px ─► words of each artwork's 384 px reference ─► top 50 ─► same proof
    ─► ≥ 30 inliers and ≥ 50% of the artwork in view ─► match
-   ▼ still no match
+
+ any photo still without a sure match, when ArtLens-1 is in use:
+   ▼
  the middle of the photo stretched 2.4× sideways (taken from far to the side) ─► ArtLens-1, words, same proof ─► match
 ```
 
@@ -37,7 +39,7 @@ photo ─► ArtLens-1 vector ── top artwork ≥ 0.80 and ≥ 0.15 ahead of 
 - **SIFT + RANSAC** is the proof: a homography with many consistent keypoints only exists between two views of the same flat surface. Vectors shortlist; geometry decides, except when ArtLens-1 is sure enough to answer alone (`FAST_PATH` in [Tuned values](#tuned-values)).
 - **ArtLens-1** shortlists by what the whole picture looks like, so ~20 candidates are checked instead of 200 and a miss is about 1.6× faster (p50 1071 → 660 ms on held-out seed 41). With it, the even-light retry runs only on photos whose light spans less than 150 of 255; brighter misses get the retry's wider words-only shortlist instead. Without the model or its stored vectors, everything works as before.
 - **Artwork crops** (#268) let ArtLens-1 find a close-up: every artwork is also stored as 14 crops (four quarters and the centre at half size, a 3×3 grid at a third), and up to 10 artworks that only a crop found are added after the whole-image top 10, which stays whole. Used only once 99% of the artworks with an ArtLens-1 vector have their crops (artworks under 96 px on a side get none, so more than 1% of those keeps crops off; the build's `crops_too_small` says how many); `CROP_EMBEDDINGS=false` turns it off.
-- **Steep angles** (#377): a photo taken 45 to 70 degrees from the side squeezes the artwork's width. When nothing else matched, the middle of the photo is stretched back and checked once more. It only ever adds a sure match, and `STEEP_ANGLE=false` turns it off. The matched region is then only the part in the photo's middle.
+- **Steep angles** (#377): a photo taken 45 to 70 degrees from the side squeezes the artwork's width. When nothing else was a sure match and ArtLens-1 is in use, the middle of the photo is stretched back and checked once more. It only ever adds a sure match, and `STEEP_ANGLE=false` turns it off. The matched region is then only the part in the photo's middle.
 - Until a vocabulary has been built, the shortlist falls back to the older skeleton (edge) vector.
 
 ## Commands
