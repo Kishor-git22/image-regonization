@@ -154,12 +154,14 @@ FAST_SIMILARITY = 0.80
 FAST_MARGIN = 0.15
 # The steep-angle try (#377). A photo taken from far to the side squeezes the artwork's width, and
 # neither SIFT nor ArtLens-1 recognises it. Keeping the middle 1/STEEP_STRETCH of the photo's width
-# and stretching it back to full width undoes most of that. 30 Dec 2026, 10,046 artworks:
-# - 1,000 photos in hard conditions (seed 303): at 45 to 70 degrees 109 -> 189 of 200 matched; the
-#   other 800 unchanged. 0 wrong, also on 200 artworks we do not hold.
+# and stretching it back to full width undoes most of that. 31 Dec 2026, 10,046 artworks:
+# - 1,000 generated photos in hard conditions (seed 303): at 45 to 70 degrees 109 -> 189 of 200
+#   matched; the other 800 unchanged. 0 wrong, also on 200 artworks we do not hold. The artwork is in
+#   the middle of these photos; real ones may do worse.
 # - 1.6 instead of 2.4 found fewer (50 against 59 of 71 missed photos), and
 #   stretching upwards none.
-# - It runs only when nothing else matched, and took 178 ms (p50) then.
+# - It runs only when nothing else was a sure match, and took 178 ms (p50) and 411 ms (p95) then,
+#   with other work running on the Mac.
 STEEP_STRETCH = 2.4
 # ArtLens-1 is used only once this share of indexed artworks has a vector (see _embeddings_ready).
 EMBEDDINGS_READY_SHARE = 0.99
