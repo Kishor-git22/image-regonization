@@ -32,6 +32,21 @@ def active_keys(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_github(monkeypatch):
+    """No test reaches the real GitHub (#434): without a stand-in of its own it is simply down."""
+    import math
+
+    import httpx
+    from artlens_api import github
+
+    def down(_request):
+        raise httpx.ConnectError("no network in tests")
+
+    monkeypatch.setattr(github, "_transport", httpx.MockTransport(down))
+    monkeypatch.setattr(github, "_last", {"asked_at": -math.inf, "checks": None, "release": None})
+
+
+@pytest.fixture(autouse=True)
 def key_galleries(monkeypatch):
     """Which gallery each upload key belongs to (key id -> gallery id). Others are scan-only."""
     from artlens_api import main

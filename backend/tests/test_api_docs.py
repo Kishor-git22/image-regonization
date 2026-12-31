@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 API_DOCS = ROOT / "api-docs"
 # What a key looks like: 43 characters of URL-safe base64, with capitals, small letters and digits.
 REAL_KEY = re.compile(r"(?<![\w-])(?=[\w-]*[A-Z])(?=[\w-]*[a-z])(?=[\w-]*\d)[A-Za-z0-9_-]{43}(?![\w-])")
-NO_KEY = {"/health", "/status", "/status/scans", "/live", "/v1/register"}
+NO_KEY = {"/health", "/status", "/status/scans", "/live", "/updates", "/v1/register"}
 
 
 def load(name: str) -> dict:
@@ -50,7 +50,7 @@ def operations() -> list[tuple[str, dict]]:
 
 
 def test_every_endpoint_is_described():
-    assert len(operations()) == 22
+    assert len(operations()) == 24
     for path, operation in operations():
         assert operation["summary"] and operation["tags"], path
         assert len(operation.get("description", "")) > 40, path
@@ -70,9 +70,11 @@ def test_every_sample_request_carries_its_key_header():
     assert {name: (s["type"], s["in"], s["name"]) for name, s in schemes.items()} == {
         "ScanKey": ("apiKey", "header", "X-API-Key"),
         "TeamKey": ("apiKey", "header", "X-Team-Key"),
+        "ResultsKey": ("apiKey", "header", "X-Results-Key"),
     }
     for path, operation in operations():
-        needed = [] if path in NO_KEY else [{"TeamKey": []}] if path.startswith("/v1/team/") else [{"ScanKey": []}]
+        scheme = "TeamKey" if path.startswith("/v1/team/") else "ResultsKey" if path == "/v1/results" else "ScanKey"
+        needed = [] if path in NO_KEY else [{scheme: []}]
         assert operation.get("security", []) == needed, path
     [sample] = load("openapi.json")["paths"]["/v1/register"]["post"]["x-codeSamples"]
     assert "X-Install-Id: " in sample["source"]
