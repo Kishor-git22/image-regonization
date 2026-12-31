@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.80.0](https://github.com/Kishor-git22/image-regonization/compare/v1.79.1...v1.80.0) (2026-12-31)
+
+
+### Features
+
+* **api:** add scan metrics with Prometheus, Grafana and alerts ([#532](https://github.com/Kishor-git22/image-regonization/issues/532)) ([d4deb97](https://github.com/Kishor-git22/image-regonization/commit/d4deb97f6bfbb412992954e27f98d18e77457242))
+
 ## [1.79.1](https://github.com/Kishor-git22/image-regonization/compare/v1.79.0...v1.79.1) (2026-12-31)
 
 
