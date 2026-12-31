@@ -141,7 +141,7 @@ function compareNote(before, past) {
 
 /** Passed checks, as counts only. Hidden until the KPI report has saved some. */
 function drawQuality(quality) {
-  const kinds = [['Automated runs passed', 'runs'], ['Test suite runs passed', 'tests'], ['Security scan runs passed', 'security']];
+  const kinds = [['Automated runs passed', 'runs'], ['Test suite runs passed', 'tests'], ['Playwright runs passed', 'playwright'], ['Security scan runs passed', 'security']];
   const known = kinds.filter(([, key]) => finite(quality?.[key]?.passed) && quality[key].total > 0);
   $('quality').hidden = $('quality-jump').hidden = !known.length;
   // Rounded down, so 100% always means every one passed.

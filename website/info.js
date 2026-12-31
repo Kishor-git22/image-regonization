@@ -16,7 +16,8 @@ const MEANS = new Map(
     'Scan time on a phone (median)': 'The middle time of the last phone scans, measured on the server, without the upload. Half were faster, half slower.',
     // Quality checks
     'Automated runs passed': 'Every change to ArtLens is checked automatically before it goes live. One run is one round of all the checks.',
-    'Test suite runs passed': 'A suite is a group of automated tests, such as those for the server or the phone app. Each suite counts once for every recent run.',
+    'Test suite runs passed': 'A suite is a group of automated tests, such as those for the server or the phone app. Each suite counts once for every recent run. The website\'s tests are counted under Playwright.',
+    'Playwright runs passed': 'Playwright opens the website in a real browser, at computer and phone size, and checks that the pages work. It runs when the website changes, and after every merge.',
     'Security scan runs passed': 'Scans for leaked passwords, unsafe code and parts with known security flaws. Each scan counts once for every recent run.',
     // Photo types
     Screen: 'The artwork photographed from a screen, with glare and colour changes.',

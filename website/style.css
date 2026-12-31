@@ -1374,11 +1374,16 @@ body.board .releases b {
   body.board :is(#tiles, #live-tiles, #quality-tiles) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  body.board .tiles.four {
+  /* Not inside one :is(): the id would then outrank the wider .tiles.four rules below. */
+  body.board .tiles.four,
+  body.board #quality-tiles:has(> :nth-child(4)) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (min-width: 1000px) {
+  body.board #quality-tiles:has(> :nth-child(4)) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
   body.board .tiles.four {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }

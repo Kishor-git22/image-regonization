@@ -246,3 +246,14 @@ test('a table wider than the screen says there is more to the side, and keeps th
   await expect(table).not.toHaveClass(/more-aside/);
   expect(await page.evaluate(() => (window as unknown as { faults: string[] }).faults)).toEqual([]);
 });
+
+for (const [count, columns] of [[4, { 641: 2, 999: 2, 1000: 4, 1280: 4 }], [5, { 1000: 5, 1280: 5 }]] as const)
+  test(`${count} model tiles share one row on a computer`, async ({ page }) => {
+    await open(page, Array.from({ length: count }, (_, i) => ({ ...NEXT, name: `m${i}`, label: `Model ${i}` })));
+    await expect(page.locator('#model-tiles .tile')).toHaveCount(count);
+    for (const [width, expected] of Object.entries(columns)) {
+      await page.setViewportSize({ width: Number(width), height: 900 });
+      const lefts = await page.locator('#model-tiles .tile').evaluateAll((all) => all.map((tile) => tile.getBoundingClientRect().left));
+      expect(new Set(lefts).size, `columns at ${width}px`).toBe(expected);
+    }
+  });
