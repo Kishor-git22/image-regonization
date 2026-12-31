@@ -160,8 +160,8 @@ FAST_MARGIN = 0.15
 #   the middle of these photos; real ones may do worse.
 # - 1.6 instead of 2.4 found fewer (50 against 59 of 71 missed photos), and
 #   stretching upwards none.
-# - It runs only when nothing else was a sure match, and took 178 ms (p50) and 411 ms (p95) then,
-#   with other work running on the Mac.
+# - It runs only when nothing else was a sure match, and takes 171 ms (p50) and
+#   256 ms (p95) on the quiet Mac.
 STEEP_STRETCH = 2.4
 # ArtLens-1 is used only once this share of indexed artworks has a vector (see _embeddings_ready).
 EMBEDDINGS_READY_SHARE = 0.99
