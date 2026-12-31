@@ -54,3 +54,5 @@ Unlike the scripts above, it needs the project's packages (OpenCV and httpx), so
 ## `error_issues.py`
 
 Turns every unresolved GlitchTip error into a GitHub issue with its times and a fix-by time, and marks it resolved when the issue closes. Run every hour by `.github/workflows/error-issues.yml`; rules, limits and setup are in [docs/error-tracking.md](../../docs/error-tracking.md).
+
+Run by hand with `check_fields` set to `app` or `website`, it only checks that the part's newest test error holds nothing but the allowed fields. The list is in `report_fields.py`: change it together with the "Sent" lists in the same document.

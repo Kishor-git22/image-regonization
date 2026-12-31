@@ -19,7 +19,15 @@ import {
 } from '../errors';
 
 jest.mock('@sentry/react-native', () => ({ init: jest.fn() }));
-jest.mock('expo-device', () => ({ modelName: 'Pixel 9', osName: 'Android', osVersion: '16', deviceName: "Kishor's phone" }));
+let mockOsName = 'Android';
+jest.mock('expo-device', () => ({
+  modelName: 'Pixel 9',
+  osVersion: '16',
+  deviceName: "Kishor's phone",
+  get osName() {
+    return mockOsName;
+  },
+}));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: '1.3.0' } } }));
 let mockOff = false;
 let mockBroken: 'read' | 'write' | null = null;
@@ -326,8 +334,10 @@ describe('turning error reports off and on', () => {
   let errors: Errors;
   let init: jest.Mock;
   /** A new app start: the module's own state is fresh, the phone's storage is not. */
-  function start(): (event: Record<string, unknown>) => Promise<unknown> {
+  function start(system: 'ios' | 'android' = 'android'): (event: Record<string, unknown>) => Promise<unknown> {
     jest.resetModules();
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- the copy the fresh modules get
+    (require('react-native') as typeof import('react-native')).Platform.OS = system;
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- a fresh copy for each start
     init = (require('@sentry/react-native') as { init: jest.Mock }).init;
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -341,6 +351,7 @@ describe('turning error reports off and on', () => {
     process.env.EXPO_PUBLIC_GLITCHTIP_DSN = DSN;
     mockOff = false;
     mockBroken = null;
+    mockOsName = 'Android';
   });
   afterAll(() => {
     if (before === undefined) delete process.env.EXPO_PUBLIC_GLITCHTIP_DSN;
@@ -355,6 +366,15 @@ describe('turning error reports off and on', () => {
     const sent = (await start()({ exception: { values: [{ type: 'TypeError', value: 'x' }] } })) as Record<string, unknown>;
     expect(sent.contexts).toEqual({ device: { model: 'Pixel 9' }, os: { name: 'Android', version: '16' }, app: { app_version: '1.3.0' } });
     expect(JSON.stringify(sent)).not.toContain('Kishor');
+  });
+
+  it.each([
+    ['android', 'POCO/vayu_eea/vayu:11/RKQ1.200826.002/V12.5.4.0.RJUEUXM:user/release-keys', 'Android'],
+    ['ios', 'iPadOS', 'iPadOS'],
+  ] as const)('on %s it names only the system, also when the phone gives its build ID', async (system, given, sent) => {
+    mockOsName = given;
+    const event = (await start(system)({ exception: { values: [{ type: 'Error', value: 'x' }] } })) as { contexts: unknown };
+    expect(event.contexts).toMatchObject({ os: { name: sent, version: '16' } });
   });
 
   it('off stops the running reporter at once and holds after a restart', async () => {
