@@ -22,10 +22,11 @@ Runs on every pull request and every push to `main`, as a chain. Each stage star
 | 2 · Lint & format | `uv sync --locked` (a stale lockfile fails), `ruff format --check`, `ruff check` |
 | 3 · Security | `pip-audit` against `.audit-allowlist.json` (fails closed); `bandit`; Gitleaks on the PR's commits; Semgrep with Python, secrets and OWASP Top 10 rules |
 | 4 · Tests | Starts the data services, then "Test api", "Test ai", "Test ci". Every step runs even if one failed |
+| 4 · Container image | When the API or the matcher changed: builds the image, tests it, and scans it with Trivy (fails on high and critical findings that have a fix). On `main`, the same image is then published as `ghcr.io/kishor-git22/artlens-api:<commit>` ([container.md](container.md)) |
 | 5 · Coverage | Merges the api and ai tests' coverage; skipped when neither ran. Full runs fail below 90% (`fail_under` in `pyproject.toml`) |
 | CI status | One summary check for the whole chain |
 
-Actions are pinned to commit SHAs, Gitleaks is checksum-verified, Semgrep is pinned by image digest, the token is read-only, and CI generates its own throwaway secrets. Nothing fails silently.
+Actions are pinned to commit SHAs, Gitleaks is checksum-verified, Semgrep and Trivy are pinned by image digest, the token is read-only (only the job that publishes the image may write packages), and CI generates its own throwaway secrets. Nothing fails silently.
 
 Branch protection (requiring CI status before merge) isn't available for private repositories on GitHub's free plan.
 

@@ -1,0 +1,16 @@
+# Only what the API image needs (see Dockerfile). Everything else stays out, so a local .env, the
+# catalogue, the keypoints or the model weights can never end up in the image.
+*
+!pyproject.toml
+!uv.lock
+!backend/pyproject.toml
+!backend/artlens_api
+!ai/pyproject.toml
+!ai/artlens_ai
+**/.env*
+**/__pycache__
+**/data
+**/*.onnx
+**/*.npz
+**/*.pem
+**/*.key
