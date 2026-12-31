@@ -16,6 +16,7 @@
     <script src="/errors.js" defer></script>
     <script src="/place.js" defer></script>
     <script src="/india-map.js" defer></script>
+    <script src="/contribute.js" defer></script>
     <script src="/scan.js" defer></script>
   </head>
   <body class="app">
@@ -78,6 +79,39 @@
           <li>Step aside from glare and reflections</li>
           <li>Hold the phone straight and steady</li>
         </ul>
+        <section id="help" class="help" aria-label="Help improve ArtLens" hidden>
+          <div id="help-offer" hidden>
+            <p class="muted">You can send us this photo, so we can find out why it wasn't recognised.</p>
+            <button type="button" id="help-open" class="button secondary">Help improve ArtLens</button>
+          </div>
+          <form id="help-form" autocomplete="off" hidden>
+            <h3 id="help-title" class="serif" tabindex="-1">Send this photo to ArtLens?</h3>
+            <img id="help-picture" alt="The photo you just took" />
+            <ul class="steps">
+              <li><strong>What we keep:</strong> this one photo, the day, and the artwork's name if you give it. The location and other hidden details are removed first. We don't keep who sent it with the photo.</li>
+              <li><strong>Why:</strong> to find out why it wasn't recognised, and to test and train ArtLens.</li>
+              <li><strong>Who sees it:</strong> only the owner of ArtLens.</li>
+              <li><strong>How long:</strong> <span id="help-days">90</span> days, then it is deleted by itself.</li>
+              <li><strong>Delete it sooner:</strong> you get a code that deletes it at any time. What ArtLens has already learned from it stays.</li>
+              <li>Please don't send photos that show people. We delete them.</li>
+            </ul>
+            <label for="help-name">What is the artwork called?</label>
+            <input id="help-name" type="text" maxlength="200" />
+            <label class="check"><input id="help-unknown" type="checkbox" /> I don't know</label>
+            <p class="result-actions">
+              <button type="button" id="help-send" class="button">I agree, send this photo</button>
+              <button type="button" id="help-cancel" class="button secondary">Don't send</button>
+            </p>
+          </form>
+          <div id="help-done" hidden>
+            <h3 id="help-thanks" class="serif" tabindex="-1">Thank you</h3>
+            <p>Your photo is deleted on <strong id="help-until"></strong>. To delete it sooner, use this code in Settings:</p>
+            <p id="help-code" class="code"></p>
+            <p class="muted">The code is shown only now. Write it down or take a screenshot.</p>
+            <button type="button" id="help-delete" class="button secondary">Delete my photo now</button>
+          </div>
+          <p id="help-state" class="muted" role="status"></p>
+        </section>
         <p class="result-actions">
           <button type="button" id="back" class="button secondary" hidden>Back to the choices</button>
           <button type="button" id="again" class="button">Scan another</button>
@@ -119,9 +153,19 @@
           <ul id="history" class="history"></ul>
           <button type="button" id="clear-history" class="button secondary" hidden>Clear recent scans</button>
         </section>
+        <section class="recent">
+          <h3 class="eyebrow">Photos you sent</h3>
+          <p class="muted">Did you send a photo with Help improve ArtLens? Delete it with its code.</p>
+          <form id="sent-form" class="help" autocomplete="off">
+            <label for="sent-code">Code</label>
+            <input id="sent-code" type="text" required maxlength="64" autocapitalize="characters" spellcheck="false" />
+            <button type="submit" id="sent-delete" class="button secondary">Delete photo</button>
+            <p id="sent-state" class="muted" role="status"></p>
+          </form>
+        </section>
         <section class="about-app">
           <h3 class="eyebrow">About</h3>
-          <p class="muted">ArtLens on the web. Photos are sent only to recognise the artwork and are not stored.</p>
+          <p class="muted">ArtLens on the web. Photos are sent only to recognise the artwork and are not stored, unless you choose to send one with Help improve ArtLens.</p>
           <p class="muted">Gallery staff upload artworks with the ArtLens app.</p>
           <p><a href="/">ArtLens website</a></p>
         </section>

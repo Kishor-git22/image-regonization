@@ -74,6 +74,44 @@ Each candidate is an artwork with its `artist` inside. Show the list and let the
 
 `nearest` is the closest artwork found. It may be a different work, so don't show it as the answer.
 
+## Send a photo that found no match
+
+A scan never stores the photo. If the server takes photos, a visitor can choose to send one that found no match, to help improve ArtLens. Check first:
+
+```bash
+curl "$ARTLENS_API/v1/contributions" -H "X-API-Key: $ARTLENS_KEY"
+```
+
+```json
+{ "open": true, "keep_days": 90 }
+```
+
+Only when `open` is true, ask the visitor. Say what is kept, why and for how long, and ask again for every photo. After a yes:
+
+```bash
+curl -X POST "$ARTLENS_API/v1/contributions" \
+  -H "X-API-Key: $ARTLENS_KEY" \
+  -F "image=@photo.jpg" \
+  -F "title=Sunflowers" \
+  -F "consent=true"
+```
+
+```json
+{ "code": "ABCD-EFGH-IJKL-MNOP-QRST-UVWX", "delete_on": "2027-03-31" }
+```
+
+- `title` is the artwork's name. Leave it out if the visitor doesn't know it.
+- The location and other hidden data are removed before the photo is stored. Nothing about the sender is stored with it.
+- The photo is deleted on `delete_on`. Show the visitor the `code`: it is given only once, and deletes the photo earlier.
+
+```bash
+curl -X POST "$ARTLENS_API/v1/contributions/delete" \
+  -H "X-API-Key: $ARTLENS_KEY" \
+  -F "code=ABCD-EFGH-IJKL-MNOP-QRST-UVWX"
+```
+
+Deleting works with any key, and also while the server takes no new photos.
+
 ## Get the artwork's image
 
 Put the address and `image_url` together, and send your key again:

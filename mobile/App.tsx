@@ -36,6 +36,9 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>('loading');
   const [settings, setSettings] = useState<Settings | null>(null);
   const [result, setResult] = useState<ScanResult | null>(null);
+  // The photo of a scan that found no match, which its page offers to send (#494). Never kept for long:
+  // the next scan replaces it, and it is only a file in the app's temporary folder.
+  const [unmatched, setUnmatched] = useState<Photo | null>(null);
   const [gallery, setGallery] = useState<Gallery | null>(null);
   const [event, setEvent] = useState<GalleryEvent | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -127,6 +130,7 @@ export default function App() {
 
   function showPreview(index: number) {
     setPreview(index);
+    setUnmatched(null);
     setResult(DEV_SAMPLES[index].result);
     setScreen('result');
   }
@@ -185,6 +189,7 @@ export default function App() {
         return;
       }
       setResult(answer);
+      setUnmatched(answer.status === 'no_match' ? small : null);
       if (features.stickyLens && answer.status === 'match') {
         // Stay on the camera: the label follows the artwork, and Details opens the full result.
         setSticky(stickyFor(answer));
@@ -241,6 +246,7 @@ export default function App() {
               ready={queue.ready}
               onOpen={(id, finished) => {
                 queue.dismiss(id);
+                setUnmatched(null); // a waiting scan's photo is deleted once it is scanned
                 setResult(finished);
                 setScreen('result');
               }}
@@ -249,7 +255,7 @@ export default function App() {
         />
       ) : null}
       {screen === 'result' && result && settings ? (
-        <ResultScreen key={preview ?? 'scan'} result={result} settings={settings} device={device} onDone={handleResultDone} />
+        <ResultScreen key={preview ?? 'scan'} result={result} photo={unmatched} settings={settings} device={device} onDone={handleResultDone} />
       ) : null}
       {screen === 'galleries' && settings ? (
         <GalleryMapScreen

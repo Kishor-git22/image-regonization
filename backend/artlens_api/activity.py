@@ -19,6 +19,9 @@ from the end of the one before, so together they make up `ms`.
 
 `photo` is what the photo was like, in numbers only (#493): see artlens_ai.photo for each one.
 
+Photos visitors choose to send (#494) are logged without the phone and its address, so their lines
+never name who sent a stored photo.
+
 Never logged: the photo itself, the API key, or the phone's own name (personal data). Values sent by
 the phone are cut to a short allow-listed form, so a header cannot forge or split log lines.
 """
@@ -52,7 +55,17 @@ REASONS = {
     429: "too many scans",
 }
 
+# Requests logged without who made them.
+UNNAMED = "/v1/contributions"
+
 _seen: set[str] = set()
+
+
+class HideUnnamed(logging.Filter):
+    """Keeps uvicorn's own access lines, which start with the caller's address, out for UNNAMED paths."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return not (isinstance(record.args, tuple) and any(str(arg).startswith(UNNAMED) for arg in record.args))
 
 
 def clean(value: str | None) -> str:
@@ -107,9 +120,10 @@ def mark(request: Request, part: str) -> None:
 def record(request: Request, status: int, started: float) -> None:
     """Log one finished request under /v1/."""
     mark(request, "reply")
-    device = _device(request)
+    unnamed = request.url.path.startswith(UNNAMED)
+    device = {} if unnamed else _device(request)
     tail = " ".join(_field(k, v) for k, v in device.items())
-    if _first_time(device):
+    if not unnamed and _first_time(device):
         logger.info("device=new %s", tail)
     elapsed = round((time.perf_counter() - started) * 1000)
     scan = getattr(request.state, "scan", None)
@@ -164,6 +178,7 @@ def configure(data_dir: Path) -> None:
     """Print activity to the console, and to data/logs/api.log when the data folder exists."""
     if getattr(configure, "done", False):
         return
+    logging.getLogger("uvicorn.access").addFilter(HideUnnamed())
     logger.setLevel(logging.INFO)
     formatter = logging.Formatter("%(asctime)s %(message)s", "%Y-%m-%d %H:%M:%S")
     console = logging.StreamHandler()

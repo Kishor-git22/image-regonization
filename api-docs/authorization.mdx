@@ -12,10 +12,12 @@ The API uses keys, sent in a request header. There is no login, cookie or token 
 | Check the API: `/status`, `/live` | No key |
 | Get a scan key: `/v1/register` | No key |
 | Scan a photo: `/v1/scan` | Scan key or upload key |
+| Send a photo that found no match, or delete it: `/v1/contributions` | Scan key or upload key |
 | Get images and drawings: `/v1/artworks` | Scan key or upload key |
 | Read galleries and events: `/v1/galleries` | Scan key or upload key |
 | Add artworks: `/v1/events` | That gallery's upload key |
 | Read the team's figures: `/v1/team` | Team key |
+| See, sort and delete visitors' photos: `/v1/team/photos` | The owner's team key |
 
 `GET /health` answers only on the server itself. Everyone else gets `404`, with or without a key.
 
@@ -48,6 +50,8 @@ The ArtLens team makes upload keys. You can't get one through the API.
 ## Team key
 
 A team key belongs to one person on the ArtLens team. It only reads the figures under `/v1/team`. It can't scan or upload.
+
+Only the owner's team key can also open the photos that visitors sent. Any other team key gets `403` there.
 
 The ArtLens team makes these keys too.
 

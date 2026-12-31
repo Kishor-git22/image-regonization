@@ -50,7 +50,7 @@ def operations() -> list[tuple[str, dict]]:
 
 
 def test_every_endpoint_is_described():
-    assert len(operations()) == 14
+    assert len(operations()) == 21
     for path, operation in operations():
         assert operation["summary"] and operation["tags"], path
         assert len(operation.get("description", "")) > 40, path

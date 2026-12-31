@@ -147,6 +147,7 @@ Gallery rooms may have only E, E+ or 2G/3G coverage, or a signal that comes and 
 | 13 Nov 2026 | No labelled real-photo test set; decisions use the synthetic evaluation plus real-phone spot checks | Owner's decision; collecting and labelling 500 photos is not worth the effort now |
 | 13 Nov 2026 | Centre crops join the shortlist; cluttered photos join the evaluation | First real iPhone scan failed: background outvoted the artwork. Cluttered recall 51% → 94%, overall 68% → 77%, 0 wrong matches |
 | 13 Nov 2026 | Gallery events: a map of galleries, member uploads, palette and skeleton | Owner's idea; galleries bring their own artworks, so ArtLens is not limited to museum CC0 works |
+| 29 Dec 2026 | Visitors may send a photo that found no match: a yes for each photo, kept 90 days, reviewed only by the owner (#494) | Changes the 13 Nov decision: real failures show what to fix first |
 
 ## What the owner provides
 

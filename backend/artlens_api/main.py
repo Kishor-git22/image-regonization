@@ -6,6 +6,7 @@ import math
 import re
 import threading
 import time
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import asynccontextmanager, contextmanager
 from datetime import date, datetime
@@ -36,7 +37,19 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from starlette.datastructures import MutableHeaders
 from starlette.middleware.cors import CORSMiddleware
 
-from artlens_api import activity, catalog, errors, galleries, keys, live, metrics, team, thumbnails, uploads
+from artlens_api import (
+    activity,
+    catalog,
+    contributions,
+    errors,
+    galleries,
+    keys,
+    live,
+    metrics,
+    team,
+    thumbnails,
+    uploads,
+)
 from artlens_api.config import Settings, get_settings
 from artlens_api.health import CHECK_ERRORS, CHECKS
 from artlens_api.ratelimit import RateLimitUnavailable, allow
@@ -109,9 +122,11 @@ async def lifespan(_: FastAPI):
     clients = get_clients()
     activity.configure(clients["ai"].data_dir)
     stop_metrics = metrics.serve(settings)
+    stop_deleting = contributions.keep_deleting(clients["ai"].data_dir)
     try:
         yield
     finally:
+        stop_deleting()
         stop_metrics()
         _clients.clear()
 
@@ -482,6 +497,28 @@ def require_team_key(
 
 
 TeamKeyDep = Annotated[int, Depends(require_team_key)]
+
+REVIEWER_LOOKUP = "SELECT 1 FROM team_keys WHERE id = %s AND reviews_photos AND revoked_at IS NULL"
+
+
+def may_review_photos(ai_settings: AiSettings, team_key_id: int) -> bool:
+    with catalog_connection(ai_settings) as connection:
+        return connection.execute(REVIEWER_LOOKUP, (team_key_id,)).fetchone() is not None
+
+
+def require_photo_reviewer(team_key: TeamKeyDep, clients: ClientsDep) -> int:
+    """A team key marked as the photo reviewer's (#494). Asked every time, so a revoked key stops at once."""
+    try:
+        allowed = may_review_photos(clients["ai"], team_key)
+    except psycopg.Error as exc:
+        logger.warning("key store unavailable: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Service unavailable. Try again shortly.") from exc
+    if not allowed:
+        raise HTTPException(status_code=403, detail="This team key can't review photos")
+    return team_key
+
+
+ReviewerDep = Annotated[int, Depends(require_photo_reviewer)]
 
 
 def catalog_connection(ai_settings: AiSettings):
@@ -979,6 +1016,131 @@ def scan(
     return response
 
 
+# ---------- photos visitors choose to send after a no-match (#494) ----------
+
+# Counted in this order, so a refused key never uses up its network's limit. A venue's visitors share one address.
+CONTRIBUTION_WINDOW_SECONDS = 24 * 3600
+CONTRIBUTIONS_PER_KEY_PER_DAY = 10
+CONTRIBUTIONS_PER_CLIENT_PER_DAY = 100
+CONTRIBUTION_DELETES_PER_MINUTE = 20
+TITLE_MAX_CHARS = 200
+NOT_TAKING_PHOTOS = "ArtLens is not taking photos right now."
+
+
+@app.get(
+    "/v1/contributions",
+    tags=["Photos you send"],
+    summary="Check if photos are wanted",
+    responses=documented(KEY_REFUSALS, {"open": True, "keep_days": contributions.KEEP_DAYS}),
+)
+def contributions_open(api_key: ReadKeyDep, clients: ClientsDep, settings: SettingsDep) -> dict:
+    """Whether visitors can send a photo that found no match, and for how many days one is kept.
+
+    Offer to send a photo only while `open` is true."""
+    taking = settings.photo_contributions_enabled and not contributions.is_full(clients["ai"].data_dir)
+    return {"open": taking, "keep_days": contributions.KEEP_DAYS}
+
+
+@app.post(
+    "/v1/contributions",
+    status_code=201,
+    tags=["Photos you send"],
+    summary="Send a photo that found no match",
+    responses=documented(
+        KEY_REFUSALS
+        | {
+            404: "Sending photos is switched off on the server.",
+            413: "The image is larger than 8 MB.",
+            415: "The file is not a JPEG or PNG.",
+            422: "The image is missing or can't be read, the title is too long, or `consent` is not true.",
+            429: "Too many photos today. Try again tomorrow.",
+        },
+        {"code": "ABCD-EFGH-IJKL-MNOP-QRST-UVWX", "delete_on": "2027-03-31"},
+        status=201,
+    ),
+)
+def contribute(
+    request: Request,
+    api_key: ApiKeyDep,
+    clients: ClientsDep,
+    settings: SettingsDep,
+    image: Annotated[UploadFile, File(description="The photo: a JPEG or PNG of up to 8 MB.")],
+    consent: Annotated[
+        bool, Form(description="Must be true: the visitor agreed to this photo being kept. Ask for every photo.")
+    ],
+    title: Annotated[
+        str | None,
+        Form(max_length=TITLE_MAX_CHARS, description="The artwork's name. Leave it out if the visitor doesn't know."),
+    ] = None,
+) -> dict:
+    """Keep one photo, to find out why it was not recognised. Only for a photo its sender agreed to send.
+
+    The photo is stored without its location and other hidden data, and without anything that says who sent
+    it. It is deleted on `delete_on`, or earlier with the `code`. The code is shown only in this answer."""
+    if not settings.photo_contributions_enabled:
+        raise HTTPException(status_code=404, detail="Not Found")
+    if not consent:
+        raise HTTPException(status_code=422, detail="Agree before sending the photo")
+    data_dir = clients["ai"].data_dir
+    # Fails closed, like uploads: with the rate limit store down, no photo is kept.
+    try:
+        within = allow(
+            clients["valkey"],
+            f"contribute-key:{api_key}",
+            CONTRIBUTIONS_PER_KEY_PER_DAY,
+            True,
+            CONTRIBUTION_WINDOW_SECONDS,
+        ) and allow(
+            clients["valkey"],
+            f"contribute-ip:{lookup_bucket(request)}",
+            CONTRIBUTIONS_PER_CLIENT_PER_DAY,
+            True,
+            CONTRIBUTION_WINDOW_SECONDS,
+        )
+    except RateLimitUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Service unavailable. Try again shortly.") from exc
+    if not within:
+        raise HTTPException(status_code=429, detail="Too many photos today. Try again tomorrow.")
+    if contributions.is_full(data_dir):  # before any decoding; save() checks again
+        raise HTTPException(status_code=503, detail=NOT_TAKING_PHOTOS)
+    # The uploads' slot, so these photos never take the scans' capacity.
+    with decode_slot(_upload_slots, UPLOAD_WAIT_SECONDS):
+        photo_only = uploads.clean_jpeg(read_image(image))
+    try:
+        code, delete_on = contributions.save(data_dir, photo_only, (title or "").strip() or None)
+    except contributions.Full as exc:
+        raise HTTPException(status_code=503, detail=NOT_TAKING_PHOTOS) from exc
+    # Never the code or the title.
+    logger.info("a contributed photo was stored")
+    return {"code": code, "delete_on": delete_on.isoformat()}
+
+
+@app.post(
+    "/v1/contributions/delete",
+    tags=["Photos you send"],
+    summary="Delete a photo you sent",
+    responses=documented(
+        KEY_REFUSALS | {404: "No photo has this code, or it is already deleted.", 422: "The code is missing."},
+        {"deleted": True},
+    ),
+)
+def delete_contribution(
+    api_key: ApiKeyDep,
+    clients: ClientsDep,
+    code: Annotated[str, Form(min_length=1, max_length=64, description="The code from sending the photo.")],
+) -> dict:
+    """Delete a sent photo at once, with its code. Any key works, so a new phone can do it too.
+
+    This also works while sending photos is switched off."""
+    # The code goes in the body, never in the URL, so it can't end up in a log.
+    if not allow(clients["valkey"], f"contribute-delete:{api_key}", CONTRIBUTION_DELETES_PER_MINUTE):
+        raise HTTPException(status_code=429, detail="Too many requests. Try again shortly.")
+    if not contributions.delete(clients["ai"].data_dir, code):
+        raise HTTPException(status_code=404, detail="No photo has this code. It may already be deleted.")
+    logger.info("a contributed photo was deleted by its code")
+    return {"deleted": True}
+
+
 STORED_FILE_QUERIES = {
     "image_path": "SELECT image_path FROM artworks WHERE id = %s AND image_path IS NOT NULL",
     "skeleton_path": "SELECT skeleton_path FROM artworks WHERE id = %s AND skeleton_path IS NOT NULL",
@@ -1174,6 +1336,109 @@ def team_slowest(
 def team_devices(_: TeamKeyDep, clients: ClientsDep) -> dict:
     """New installs per day for 30 days, and installs active in the last 24 hours and 7 days. Needs a team key."""
     return team.devices(team.entries(clients["ai"].data_dir), datetime.now())
+
+
+# ---------- the owner's review of photos visitors sent (#494) ----------
+
+REVIEW_REFUSALS = KEY_REFUSALS | {403: "This team key can't review photos."}
+NO_SUCH_PHOTO = "This photo is already deleted."
+PhotoId = Annotated[str, Path(pattern=r"^[0-9a-f]{32}$", description="The photo's `id` from the list.")]
+
+
+@app.get(
+    "/v1/team/photos",
+    tags=["Team"],
+    summary="List visitors' photos",
+    responses=documented(
+        REVIEW_REFUSALS,
+        {
+            "total": 1,
+            "to_sort": 1,
+            "matching": 1,
+            "reasons": dict.fromkeys(contributions.REASONS, 0),
+            "photos": [
+                {
+                    "id": "3f2a9c1e3f2a9c1e3f2a9c1e3f2a9c1e",
+                    "received": "2026-12-31",
+                    "delete_on": "2027-03-31",
+                    "title": "Sunflowers",
+                    "reason": None,
+                }
+            ],
+        },
+    ),
+)
+def team_photos(
+    _: ReviewerDep,
+    clients: ClientsDep,
+    show: Annotated[
+        Literal["to_sort", "all"] | Literal[contributions.REASONS],
+        Query(description="Photos without a reason yet, all of them, or those with one reason."),
+    ] = "to_sort",
+    skip: Annotated[int, Query(ge=0, le=contributions.MAX_STORED, description="How many to leave out first.")] = 0,
+    limit: Annotated[int, Query(ge=1, le=50, description="The most photos to answer with.")] = 12,
+) -> dict:
+    """The photos visitors chose to send after no match, oldest first. Needs a team key that may review photos.
+
+    `total`, `to_sort` and `reasons` count every stored photo; `matching` counts those that `show` asks for."""
+    photos = contributions.listing(clients["ai"].data_dir)
+    counts = Counter(photo["reason"] for photo in photos)
+    wanted = None if show == "to_sort" else show
+    shown = photos if show == "all" else [photo for photo in photos if photo["reason"] == wanted]
+    return {
+        "total": len(photos),
+        "to_sort": counts[None],
+        "reasons": {reason: counts[reason] for reason in contributions.REASONS},
+        "matching": len(shown),
+        "photos": shown[skip : skip + limit],
+    }
+
+
+@app.get(
+    "/v1/team/photos/{photo_id}/image",
+    tags=["Team"],
+    summary="Get a visitor's photo",
+    response_class=Response,
+    responses=documented(REVIEW_REFUSALS | {404: NO_SUCH_PHOTO}, image="image/jpeg"),
+)
+def team_photo(_: ReviewerDep, clients: ClientsDep, photo_id: PhotoId) -> Response:
+    """One photo, as a JPEG. Never keep a copy: it must be gone when the visitor or the 90 days say so."""
+    photo = contributions.photo_bytes(clients["ai"].data_dir, photo_id)
+    if photo is None:
+        raise HTTPException(status_code=404, detail=NO_SUCH_PHOTO)
+    return Response(photo, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@app.post(
+    "/v1/team/photos/{photo_id}/reason",
+    tags=["Team"],
+    summary="Say why a photo failed",
+    responses=documented(REVIEW_REFUSALS | {404: NO_SUCH_PHOTO}, {"reason": "blurry"}),
+)
+def sort_team_photo(
+    _: ReviewerDep,
+    clients: ClientsDep,
+    photo_id: PhotoId,
+    reason: Annotated[Literal[contributions.REASONS], Form(description="Why the photo was not recognised.")],
+) -> dict:
+    """Keep why this photo was not recognised. A second reason replaces the first."""
+    if not contributions.set_reason(clients["ai"].data_dir, photo_id, reason):
+        raise HTTPException(status_code=404, detail=NO_SUCH_PHOTO)
+    return {"reason": reason}
+
+
+@app.post(
+    "/v1/team/photos/{photo_id}/delete",
+    tags=["Team"],
+    summary="Delete a visitor's photo",
+    responses=documented(REVIEW_REFUSALS | {404: NO_SUCH_PHOTO}, {"deleted": True}),
+)
+def delete_team_photo(_: ReviewerDep, clients: ClientsDep, photo_id: PhotoId) -> dict:
+    """Delete a photo for good. Always do this when it shows someone's face."""
+    if not contributions.delete_by_id(clients["ai"].data_dir, photo_id):
+        raise HTTPException(status_code=404, detail=NO_SUCH_PHOTO)
+    logger.info("a contributed photo was deleted by its reviewer")
+    return {"deleted": True}
 
 
 @app.get("/v1/team/openapi.json", include_in_schema=False)

@@ -21,13 +21,17 @@ import { type Artist, type Artwork, type PaletteColour, type ScanResult, imageSo
 import { formatRange } from '../galleries';
 import { type Area, containedRect, isPartial, polygonPoints } from '../matchArea';
 import { offersFullSize, resultImage } from '../images';
+import type { Photo } from '../photo';
 import type { Settings } from '../settings';
 import { colors, fonts, radius, space, styles as shared } from '../theme';
 import { Button } from '../ui/Button';
 import { useAndroidBack } from '../useAndroidBack';
+import { HelpImprove } from './HelpImprove';
 
 interface ResultScreenProps {
   result: ScanResult;
+  /** The photo of this scan, only after no match: the visitor may choose to send it (#494). */
+  photo?: Photo | null;
   settings: Settings;
   device?: Record<string, string>;
   onDone: () => void;
@@ -388,7 +392,7 @@ function Nearest({ choice, settings, device }: { choice: Choice } & Pick<Artwork
   );
 }
 
-function NoMatch({ nearest, settings, device }: { nearest?: Choice } & Pick<ArtworkProps, 'settings' | 'device'>) {
+function NoMatch({ nearest, photo, onSending, settings, device }: { nearest?: Choice; photo?: Photo | null; onSending: (sending: boolean) => void } & Pick<ArtworkProps, 'settings' | 'device'>) {
   return (
     <View style={styles.noMatch}>
       <Ionicons name="search-outline" size={44} color={colors.muted} {...DECORATIVE} />
@@ -406,14 +410,18 @@ function NoMatch({ nearest, settings, device }: { nearest?: Choice } & Pick<Artw
           </View>
         ))}
       </View>
+      {photo ? <HelpImprove photo={photo} settings={settings} onSending={onSending} /> : null}
     </View>
   );
 }
 
-export function ResultScreen({ result, settings, device = {}, onDone }: ResultScreenProps) {
+export function ResultScreen({ result, photo, settings, device = {}, onDone }: ResultScreenProps) {
   const [picked, setPicked] = useState<number | null>(null);
+  // While a photo is being sent (#494) nobody leaves the page: its answer brings the code that deletes it.
+  const [sending, setSending] = useState(false);
   // From a picked artwork, Android's Back returns to the choices, as the arrow does; else App decides.
   useAndroidBack(() => {
+    if (sending) return true;
     if (picked === null) return false;
     setPicked(null);
     return true;
@@ -421,7 +429,7 @@ export function ResultScreen({ result, settings, device = {}, onDone }: ResultSc
   const choice = result.status === 'candidates' && picked !== null ? result.candidates[picked] : undefined;
   return (
     <SafeAreaView style={shared.screen} edges={['top', 'bottom']}>
-      <ScrollView contentContainerStyle={shared.content}>
+      <ScrollView contentContainerStyle={shared.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         {result.status === 'match' ? (
           <Match artwork={result.artwork} artist={result.artist} settings={settings} device={device} duplicates={result.duplicates} matchArea={result.matchArea} />
         ) : null}
@@ -434,10 +442,10 @@ export function ResultScreen({ result, settings, device = {}, onDone }: ResultSc
         {result.status === 'candidates' && !choice ? (
           <Candidates candidates={result.candidates} settings={settings} device={device} onPick={setPicked} onNone={onDone} />
         ) : null}
-        {result.status === 'no_match' ? <NoMatch nearest={result.nearest} settings={settings} device={device} /> : null}
+        {result.status === 'no_match' ? <NoMatch nearest={result.nearest} photo={photo} onSending={setSending} settings={settings} device={device} /> : null}
       </ScrollView>
       <View style={styles.footer}>
-        <Button label="Scan another" icon="scan-outline" onPress={onDone} />
+        <Button label="Scan another" icon="scan-outline" disabled={sending} onPress={onDone} />
       </View>
     </SafeAreaView>
   );

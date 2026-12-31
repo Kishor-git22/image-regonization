@@ -56,6 +56,8 @@ When a field is missing or has the wrong form, `422` can carry a list instead:
 | Team endpoints | 120 a minute per key |
 | Uploads | 5 a minute per network, and 20 a minute per key |
 | Sign-ups | 3 an hour per install, and 20 an hour per network |
+| Photos that found no match | 10 a day per key, and 100 a day per network |
+| Deleting a photo with its code | 20 a minute per key |
 
 A network is one public address, such as a venue's Wi-Fi. Past a limit, the answer is `429`. A scan refused as busy (`503`) still counts.
 

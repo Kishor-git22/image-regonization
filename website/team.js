@@ -15,7 +15,12 @@ const key = {
   clear: () => sessionStorage.removeItem(STORE),
 };
 
-class Refused extends Error {}
+class Refused extends Error {
+  constructor(status) {
+    super();
+    this.status = status;
+  }
+}
 /** An API answer we can explain to the team member in plain words. */
 class ApiError extends Error {
   constructor(message, status) {
@@ -29,11 +34,15 @@ class Stale extends Error {}
 // Bumped on every sign out and on every new load of a view, so a late answer never repaints the
 // page (or the CSV) after the member signed out or asked for something newer.
 let generation = 0;
-const views = { calls: 0, slowest: 0, devices: 0, scans: 0 };
+const views = { calls: 0, slowest: 0, devices: 0, scans: 0, photos: 0 };
 
-async function team(path, view) {
-  const asked = { all: generation, view: ++views[view] };
+/** Ask the team API. With a `view`, a newer request for the same view makes this one stale. `form`
+ * sends those fields; `read: 'blob'` gives the answer as a file. */
+async function team(path, view, { form, read = 'json' } = {}) {
+  const asked = { all: generation, view: view ? ++views[view] : undefined };
   const response = await fetch(`${API}${path}`, {
+    method: form ? 'POST' : 'GET',
+    body: form && new URLSearchParams(form),
     headers: { 'X-Team-Key': key.get() || '' },
     mode: 'cors',
     credentials: 'omit',
@@ -41,9 +50,9 @@ async function team(path, view) {
     referrerPolicy: 'no-referrer',
   });
   if (asked.all !== generation || asked.view !== views[view]) throw new Stale();
-  if (response.status === 401 || response.status === 403) throw new Refused();
+  if (response.status === 401 || response.status === 403) throw new Refused(response.status);
   if (!response.ok) throw new ApiError(response.status === 429 ? 'Too many requests. Try again in a minute.' : `The API answered ${response.status}. Try again shortly.`, response.status);
-  const body = await response.json();
+  const body = await response[read]();
   if (asked.all !== generation || asked.view !== views[view]) throw new Stale();
   return body;
 }
@@ -205,6 +214,7 @@ function signOut(message, failed = false) {
   for (const id of ['calls', 'slowest', 'scans']) $(id).tBodies[0].replaceChildren();
   $('device-tiles').replaceChildren();
   $('new-installs').textContent = '';
+  clearPhotos();
   signedIn(false);
   if (failed) problem(message);
   else status(message);
@@ -221,7 +231,7 @@ async function load(action) {
   }
 }
 
-const loadAll = () => load(() => Promise.all([showCalls(), showSlowest(), showDevices(), showScans()]));
+const loadAll = () => load(() => Promise.all([showCalls(), showSlowest(), showDevices(), showScans(), showPhotos()]));
 
 function start() {
   $('sign-in').addEventListener('submit', (event) => {
@@ -239,6 +249,9 @@ function start() {
   $('sign-out').addEventListener('click', () => signOut('Signed out.'));
   for (const input of document.querySelectorAll('input[name="window"]')) input.addEventListener('change', () => load(showCalls));
   for (const input of document.querySelectorAll('input[name="slow-window"]')) input.addEventListener('change', () => load(showSlowest));
+  $('photo-show').addEventListener('change', () => turnPhotos(0));
+  $('photo-back').addEventListener('click', () => turnPhotos(photosFrom - PHOTOS_A_PAGE));
+  $('photo-next').addEventListener('click', () => turnPhotos(photosFrom + PHOTOS_A_PAGE));
   $('scan-filters').addEventListener('submit', (event) => {
     event.preventDefault();
     load(showScans);

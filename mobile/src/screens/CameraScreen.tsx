@@ -266,7 +266,7 @@ export function CameraScreen({
         <Ionicons name="camera-outline" size={56} color={colors.accent} />
         <Text style={[shared.title, styles.center]}>Camera access</Text>
         <Text style={[shared.body, styles.center]}>
-          ArtLens looks at the artwork through your camera. Photos are only used to find the artwork, and are not stored.
+          ArtLens looks at the artwork through your camera. Photos are only used to find the artwork, and are not stored unless you choose to send one.
         </Text>
         <Button label="Allow camera" icon="camera-outline" onPress={() => void requestPermission()} />
       </SafeAreaView>

@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     # Off unless switched on: it hands out keys without a login, so only where it's wanted.
     registration_enabled: bool = False
 
+    # Visitors may send a photo that found no match (#494). Off until the owner turns it on: every
+    # privacy text must describe it first. Deleting a photo, by code or by age, works either way.
+    photo_contributions_enabled: bool = False
+
     # Websites whose pages may call the API from a browser (CORS), comma-separated exact origins,
     # e.g. https://image-regonization.vercel.app for the iPhone web scanner (#273). Empty: none.
     cors_origins: str = ""

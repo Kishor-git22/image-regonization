@@ -48,6 +48,7 @@ def test_migrate_applies_every_pending_migration_to_a_fresh_database(fresh_datab
         "008_one_install_key.sql",
         "009_team_keys.sql",
         "010_part_of.sql",
+        "011_photo_reviewer.sql",
     ]
     with connect(fresh_database) as connection:
         tables = {row[0] for row in connection.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")}
@@ -59,6 +60,22 @@ def test_migrate_applies_every_pending_migration_to_a_fresh_database(fresh_datab
         ).fetchone()[0]
     assert galleries == 9
     assert orphans == 0
+
+
+def test_only_a_marked_team_key_may_review_photos(fresh_database):
+    """The API's own lookup (#494), run as its read-only role."""
+    from artlens_ai import api_keys, setup_api_user
+    from artlens_api.main import may_review_photos
+
+    setup_api_user.run(fresh_database)
+    with connect(fresh_database) as connection:
+        member, _ = api_keys.create_team_key(connection, "Member")
+        owner, _ = api_keys.create_team_key(connection, "Owner", reviews_photos=True)
+        assert [row["reviews_photos"] for row in api_keys.list_team_keys(connection)] == [False, True]
+        assert not may_review_photos(fresh_database, member)
+        assert may_review_photos(fresh_database, owner)
+        api_keys.revoke_team_key(connection, owner)
+        assert not may_review_photos(fresh_database, owner)
 
 
 def test_running_migrate_again_changes_nothing(fresh_database, caplog):

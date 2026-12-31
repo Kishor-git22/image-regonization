@@ -313,6 +313,8 @@ instabox start artlens
 
 The snapshot holds `.env`, the data and the GitHub token from step 2, so never share it or make a machine from it for anyone else. The free plan keeps 5. If a snapshot might have leaked, revoke the token on GitHub and change every value in `.env`.
 
+**Visitors' photos (#494):** a snapshot also copies `data/contributions/`, where photos must be gone after 90 days, or at once when a visitor asks. Before taking one, once `PHOTO_CONTRIBUTIONS_ENABLED` has been on, empty that folder, or skip the snapshot.
+
 ## 13. Nightly backups (#28)
 
 Snapshots stay with InstaBox, so losing the machine or the account loses them too. Every night, [`infra/instabox/backup.sh`](../infra/instabox/backup.sh):
@@ -327,7 +329,7 @@ restic encrypts on the box, so B2 only stores ciphertext, and it stores only wha
 
 Disk: the work folder is `/var/tmp/artlens-backup` (on the root disk, with Docker). It must be yours with mode 700: the script makes it so, and refuses one made by anyone else. A backup needs about twice its size free there, and the drill about three times. Both check first and stop if there isn't enough.
 
-`data/` (images and keypoints) isn't backed up: it can be downloaded and built again.
+`data/` (images and keypoints) isn't backed up: it can be downloaded and built again. That also keeps visitors' photos (`data/contributions/`) out of the backups, as promised to them: never add that folder.
 
 **Backblaze (browser):**
 1. Create a **private** bucket, for example `artlens-backup-<something random>`, in the region closest to the box (EU Central for InstaBox). Turn default encryption on and **Object Lock off**: locked files can't be deleted, so restic's nightly prune would fail. Note the bucket's **Endpoint** (for example `s3.eu-central-003.backblazeb2.com`).

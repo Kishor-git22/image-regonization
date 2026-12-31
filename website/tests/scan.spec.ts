@@ -2,7 +2,7 @@ import { expect, type Page, type Request, type Route, test } from '@playwright/t
 import { readFileSync } from 'node:fs';
 import { recordCoverage } from './record-coverage';
 
-recordCoverage('/scan.js', '/india-map.js');
+recordCoverage('/scan.js', '/india-map.js', '/contribute.js');
 
 // The iPhone web scanner (#273). The ArtLens API is never called: every request to it is answered here.
 const API = 'https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech';
@@ -969,7 +969,7 @@ test('settings shows recent scans and how photos are used, and has no upload', a
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.locator('#screen-settings')).toBeVisible();
   await expect(page.getByText('No scans yet.')).toBeVisible();
-  await expect(page.locator('#screen-settings')).toContainText('not stored');
+  await expect(page.locator('#screen-settings')).toContainText('not stored, unless you choose to send one');
   await expect(page.getByRole('button', { name: /upload/i })).toHaveCount(0);
 });
 
@@ -1061,4 +1061,287 @@ test('a refresh keeps Settings, the galleries and one gallery open', async ({ pa
   await expect(page.locator('#events h3').first()).toBeVisible();
   await page.goBack();
   await expect(page.locator('#gallery-list button').first()).toBeVisible();
+});
+
+// ---------- Help improve ArtLens (#494) ----------
+
+const NO_MATCH = { status: 'no_match', confidence: 0 };
+const CODE = 'ABCD-EFGH-IJKL-MNOP-QRST-UVWX';
+type HelpReply = { status?: number; json?: unknown; abort?: boolean; gate?: Promise<void> };
+type Help = { asked: Request[]; sent: Request[]; deleted: Request[]; open: HelpReply; send: HelpReply; remove: HelpReply };
+
+/** The server's side of sending a photo; by default it takes photos and answers with a code. */
+async function mockHelp(page: Page, setup: Partial<Help> = {}): Promise<Help> {
+  const server: Help = {
+    asked: [],
+    sent: [],
+    deleted: [],
+    open: { json: { open: true, keep_days: 90 } },
+    send: { status: 201, json: { code: CODE, delete_on: '2027-03-31' } },
+    remove: { json: { deleted: true } },
+    ...setup,
+  };
+  await page.route(/\/v1\/contributions(\/delete)?$/, async (route: Route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...CORS, 'Access-Control-Allow-Headers': '*' } });
+    const [list, reply] = request.url().endsWith('/delete')
+      ? ([server.deleted, server.remove] as const)
+      : request.method() === 'GET'
+        ? ([server.asked, server.open] as const)
+        : ([server.sent, server.send] as const);
+    list.push(request);
+    if (reply.gate) await reply.gate;
+    if (reply.abort) return route.abort('failed');
+    return route.fulfill({ status: reply.status ?? 200, headers: CORS, json: reply.json ?? {} });
+  });
+  return server;
+}
+
+async function noMatch(page: Page, setup: Partial<Help> = {}) {
+  await mockApi(page, { scanReplies: [NO_MATCH] });
+  const server = await mockHelp(page, setup);
+  const { errors } = await openScanner(page);
+  await takePhoto(page);
+  await expect(page.locator('#result-title')).toHaveText('No match');
+  return { server, errors };
+}
+
+const helpButton = (page: Page) => page.getByRole('button', { name: 'Help improve ArtLens' });
+const sendButton = (page: Page) => page.getByRole('button', { name: 'I agree, send this photo' });
+
+/** The text fields and the photo's size in a request, read from its form. */
+function formOf(request: Request) {
+  const body = request.postDataBuffer()!.toString('latin1');
+  const fields = Object.fromEntries([...body.matchAll(/name="(\w+)"\r\n\r\n([^\r]*)\r\n/g)].map((found) => [found[1], found[2]]));
+  return { fields, hasPhoto: /name="image"; filename="photo.jpg"\r\nContent-Type: image\/jpeg/.test(body) };
+}
+
+test('nothing is sent until the visitor opens the question, names the artwork and agrees', async ({ page }) => {
+  const { server, errors } = await noMatch(page);
+  await helpButton(page).click();
+  await expect(page.getByRole('heading', { name: 'Send this photo to ArtLens?' })).toBeFocused();
+  // What is kept, why (testing and training too), for how long, and how to delete it.
+  for (const words of ['What we keep', 'location and other hidden details are removed', 'test and train ArtLens', '90 days', 'a code that deletes it']) {
+    await expect(page.locator('#help-form')).toContainText(words);
+  }
+  await expect(page.locator('#help-picture')).toHaveAttribute('src', /^blob:/);
+  await expect(page.locator('#state')).toBeHidden(); // it would cover the buttons
+  await expect(sendButton(page)).toBeDisabled();
+  expect(server.sent).toHaveLength(0);
+  await page.getByLabel('What is the artwork called?').fill(' Sunflowers ');
+  await sendButton(page).click();
+  await expect(page.locator('#help-code')).toHaveText(CODE);
+  await expect(page.locator('#help-until')).toHaveText('31 Mar 2027');
+  expect(server.sent).toHaveLength(1);
+  expect(server.sent[0].headers()['x-api-key']).toBe('key-1');
+  expect(formOf(server.sent[0])).toEqual({ fields: { consent: 'true', title: 'Sunflowers' }, hasPhoto: true });
+  // The code and the photo are not kept in the browser.
+  expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain('ABCD');
+  expect(errors).toEqual([]);
+});
+
+test('the visitor can say they do not know the name', async ({ page }) => {
+  const { server } = await noMatch(page);
+  await helpButton(page).click();
+  await page.getByLabel('What is the artwork called?').fill('typed first');
+  await page.getByLabel("I don't know").check();
+  await expect(page.getByLabel('What is the artwork called?')).toBeDisabled();
+  await sendButton(page).click();
+  await expect(page.locator('#help-code')).toHaveText(CODE);
+  expect(formOf(server.sent[0]).fields).toEqual({ consent: 'true' });
+});
+
+test("Don't send sends nothing, and the next photo is asked about again", async ({ page }) => {
+  const { server } = await noMatch(page);
+  await helpButton(page).click();
+  await page.getByLabel("I don't know").check();
+  await page.getByRole('button', { name: "Don't send" }).click();
+  await expect(helpButton(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Scan another' }).click();
+  await takePhoto(page);
+  await helpButton(page).click();
+  await expect(page.getByLabel("I don't know")).not.toBeChecked();
+  await expect(sendButton(page)).toBeDisabled();
+  expect(server.sent).toHaveLength(0);
+});
+
+for (const [name, open] of [
+  ['switched off', { json: { open: false, keep_days: 90 } }],
+  ['an older server', { status: 404, json: { detail: 'Not Found' } }],
+  ['no connection', { abort: true }],
+  ['an odd answer', { json: { open: 'yes' } }],
+] as [string, HelpReply][]) {
+  test(`the button is not offered: ${name}`, async ({ page }) => {
+    const { server } = await noMatch(page, { open });
+    await expect.poll(() => server.asked.length).toBe(1);
+    await expect(page.locator('#tips')).toBeVisible();
+    await expect(page.locator('#help')).toBeHidden();
+  });
+}
+
+test('the button is not offered after a match, nor after a refresh', async ({ page }) => {
+  await mockApi(page, { scanReplies: [MATCH, NO_MATCH] });
+  const server = await mockHelp(page);
+  await openScanner(page);
+  await takePhoto(page);
+  await expect(page.locator('#result-title')).toHaveText('Wheat Field with Cypresses');
+  expect(server.asked).toHaveLength(0);
+  await page.getByRole('button', { name: 'Scan another' }).click();
+  await takePhoto(page);
+  await expect(helpButton(page)).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#result-title')).toHaveText('No match');
+  await expect(page.locator('#help')).toBeHidden(); // the photo is gone with the page
+});
+
+for (const [name, send, words] of [
+  ['the daily limit', { status: 429, json: { detail: 'Too many photos today. Try again tomorrow.' } }, 'Too many photos today. Try again tomorrow.'],
+  ['no connection', { abort: true }, "Can't reach ArtLens. Check your connection and try again."],
+  ['an odd answer', { status: 201, json: { code: 5 } }, 'The server sent an unexpected answer.'],
+] as [string, HelpReply, string][]) {
+  test(`a photo that could not be sent says why and can be sent again: ${name}`, async ({ page }) => {
+    const { server } = await noMatch(page, { send });
+    await helpButton(page).click();
+    await page.getByLabel("I don't know").check();
+    await sendButton(page).click();
+    await expect(page.locator('#help-state')).toHaveText(words);
+    server.send = { status: 201, json: { code: CODE, delete_on: '2027-03-31' } };
+    await sendButton(page).click();
+    await expect(page.locator('#help-code')).toHaveText(CODE);
+  });
+}
+
+test('the photo just sent can be deleted at once', async ({ page }) => {
+  const { server } = await noMatch(page);
+  await helpButton(page).click();
+  await page.getByLabel("I don't know").check();
+  await sendButton(page).click();
+  server.remove = { status: 503, json: { detail: 'Service unavailable. Try again shortly.' } };
+  await page.getByRole('button', { name: 'Delete my photo now' }).click();
+  await expect(page.locator('#help-state')).toHaveText('Service unavailable. Try again shortly.');
+  await expect(page.locator('#help-code')).toHaveText(CODE); // still needed
+  server.remove = { json: { deleted: true } };
+  await page.getByRole('button', { name: 'Delete my photo now' }).click();
+  await expect(page.locator('#help-state')).toHaveText('Your photo is deleted.');
+  await expect(page.locator('#help-done')).toBeHidden();
+  expect(formOf(server.deleted[1]).fields).toEqual({ code: CODE });
+});
+
+test('a photo sent earlier is deleted in Settings with its code', async ({ page }) => {
+  await mockApi(page);
+  const server = await mockHelp(page, { remove: { status: 404, json: { detail: 'No photo has this code. It may already be deleted.' } } });
+  await openScanner(page);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByLabel('Code').fill(CODE);
+  await page.getByRole('button', { name: 'Delete photo' }).click();
+  await expect(page.locator('#sent-state')).toHaveText('No photo has this code. It may already be deleted.');
+  await expect(page.getByLabel('Code')).toHaveValue(CODE);
+  server.remove = { json: { deleted: true } };
+  await page.getByRole('button', { name: 'Delete photo' }).click();
+  await expect(page.locator('#sent-state')).toHaveText('Your photo is deleted.');
+  await expect(page.getByLabel('Code')).toHaveValue('');
+  expect(server.deleted.every((request) => !request.url().includes('ABCD'))).toBe(true);
+});
+
+test('a refused key is renewed once before the photo is sent', async ({ page }) => {
+  const { server } = await noMatch(page);
+  server.send = { status: 401, json: { detail: 'Invalid or missing API key' } };
+  await helpButton(page).click();
+  await page.getByLabel("I don't know").check();
+  await sendButton(page).click();
+  await expect(page.locator('#help-state')).toHaveText('Invalid or missing API key');
+  expect(server.sent.map((request) => request.headers()['x-api-key'])).toEqual(['key-1', 'key-2']);
+});
+
+test('the question fits a phone without sideways scrolling', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'phone layout only');
+  await noMatch(page);
+  await helpButton(page).click();
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(await fits()).toBeLessThanOrEqual(0);
+  await page.getByLabel("I don't know").check();
+  await sendButton(page).click();
+  await expect(page.locator('#help-code')).toBeVisible();
+  expect(await fits()).toBeLessThanOrEqual(0);
+});
+
+test('Return on the keyboard never sends the photo', async ({ page }) => {
+  const { server } = await noMatch(page);
+  await helpButton(page).click();
+  await page.getByLabel('What is the artwork called?').fill('Sunflowers');
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('What is the artwork called?')).not.toBeFocused();
+  await expect(page.locator('#help-state')).toHaveText('');
+  expect(server.sent).toHaveLength(0);
+  await expect(sendButton(page)).toBeEnabled();
+});
+
+/** A server that holds its answer to a sent photo until the test lets it go. */
+function held() {
+  let open = () => {};
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  return { send: { status: 201, json: { code: CODE, delete_on: '2027-03-31' }, gate }, open };
+}
+
+test('while a photo is being sent, the page stays until its code is there', async ({ page }) => {
+  const { send, open } = held();
+  const { server } = await noMatch(page, { send });
+  await helpButton(page).click();
+  await page.getByLabel("I don't know").check();
+  await sendButton(page).click();
+  await expect(page.locator('#help-state')).toHaveText('Sending…');
+  for (const name of ["Don't send", 'Scan another', 'Back']) await expect(page.locator('#result').getByRole('button', { name, exact: true })).toBeDisabled();
+  await expect(sendButton(page)).toBeDisabled();
+  open();
+  await expect(page.locator('#help-code')).toHaveText(CODE);
+  await expect(page.getByRole('button', { name: 'Scan another' })).toBeEnabled();
+  expect(server.sent).toHaveLength(1);
+});
+
+test('leaving with the browser before the code arrives deletes the photo, and says so', async ({ page }) => {
+  const { send, open } = held();
+  const { server } = await noMatch(page, { send });
+  await helpButton(page).click();
+  await page.getByLabel("I don't know").check();
+  await sendButton(page).click();
+  await expect.poll(() => server.sent.length).toBe(1);
+  await page.goBack();
+  await expect(page.locator('#screen-camera')).toBeVisible();
+  open();
+  await expect.poll(() => server.deleted.length).toBe(1);
+  await page.goForward();
+  await expect(page.locator('#help-state')).toHaveText('You left before the code arrived, so the photo was not kept.');
+  await expect(page.locator('#help-code')).toHaveText('');
+});
+
+test('a server that never answers does not keep the visitor on the page', async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = AbortSignal.timeout.bind(AbortSignal);
+    AbortSignal.timeout = (ms) => real(ms / 30); // 1.5 s instead of 45
+  });
+  const { send, open } = held();
+  await noMatch(page, { send });
+  await helpButton(page).click();
+  await page.getByLabel("I don't know").check();
+  await sendButton(page).click();
+  await expect(page.locator('#help-state')).toHaveText("Can't reach ArtLens. Check your connection and try again.");
+  await expect(page.getByRole('button', { name: 'Scan another' })).toBeEnabled();
+  open();
+});
+
+test('a photo whose code nobody would see is deleted again', async ({ page }) => {
+  const { send, open } = held();
+  const { server } = await noMatch(page, { send });
+  await helpButton(page).click();
+  await page.getByLabel("I don't know").check();
+  await sendButton(page).click();
+  await expect.poll(() => server.sent.length).toBe(1);
+  await page.goBack(); // the browser's own Back can't be stopped
+  await takePhoto(page);
+  await expect.poll(() => server.asked.length).toBe(2);
+  open();
+  await expect.poll(() => server.deleted.length).toBe(1);
+  expect(formOf(server.deleted[0]).fields).toEqual({ code: CODE });
+  await expect(page.locator('#help-done')).toBeHidden();
+  await expect(helpButton(page)).toBeVisible();
 });

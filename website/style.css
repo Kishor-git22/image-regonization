@@ -583,6 +583,9 @@ body.app .state {
   text-align: center;
   pointer-events: none;
 }
+body.app .state:empty {
+  display: none;
+}
 body.app .shutter-button {
   width: 76px;
   height: 76px;
@@ -735,6 +738,72 @@ body.app .tag {
 body.app .recent,
 body.app .about-app {
   margin-top: 24px;
+}
+
+/* Help improve ArtLens (#494): sending one photo, and deleting it with its code */
+body.app .help {
+  margin: 16px 0;
+}
+body.app .help h3 {
+  margin: 0 0 10px;
+  font-size: 22px;
+}
+body.app .help .steps {
+  margin-bottom: 16px;
+  color: #1d1b18;
+}
+body.app .help .steps li + li {
+  margin-top: 6px;
+}
+body.app #help-picture {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+  border-radius: 8px;
+}
+body.app .help input[type='text'] {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin: 4px 0 10px;
+  padding: 10px 12px;
+  border: 1px solid #6e685f;
+  border-radius: 8px;
+  background: #fff;
+  color: #1d1b18;
+  font: inherit;
+}
+body.app .help .check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+}
+body.app .help .check input {
+  width: 20px;
+  height: 20px;
+}
+body.app .help .button {
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+body.app .help .button:disabled {
+  background: #e3dcd0;
+  border-color: #e3dcd0;
+  color: #5c564e;
+  cursor: not-allowed;
+}
+body.app .help .code {
+  padding: 12px;
+  border: 1px solid #e3dcd0;
+  border-radius: 8px;
+  background: #fff;
+  font-family: ui-monospace, monospace;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 
 /* The scan status belongs to the camera and its result, not to galleries or settings. */
@@ -2468,6 +2537,36 @@ main:focus {
   margin: 4px 0 12px;
   padding: 10px 12px;
   font: inherit;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.photo-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 20px;
+}
+.photo-grid img {
+  display: block;
+  width: 100%;
+  height: 240px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  background: var(--paper);
+  object-fit: contain;
+}
+.photo-grid b {
+  overflow-wrap: anywhere;
+}
+.photo-grid select {
+  font: inherit;
+  max-width: 100%;
+  margin: 4px 0 10px;
+  padding: 6px 8px;
   border: 1px solid var(--edge);
   border-radius: 8px;
   background: var(--paper);

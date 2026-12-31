@@ -275,14 +275,18 @@ async function scanWith(apiKey, photo) {
   return response.json();
 }
 
-/** Scan, renewing a refused key once (a revoked or lost key), as the app does. */
-async function scan(photo) {
+/** Send with this browser's key, renewing a refused key once (a revoked or lost key), as the app does. */
+async function withKey(send) {
   try {
-    return await scanWith(await key(), photo);
+    return await send(await key());
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 401) throw error;
-    return scanWith(await key({ fresh: true }), photo);
+    return send(await key({ fresh: true }));
   }
+}
+
+function scan(photo) {
+  return withKey((apiKey) => scanWith(apiKey, photo));
 }
 
 function text(tag, value, className) {
@@ -329,6 +333,7 @@ async function showPicture(apiKey, artwork) {
 
 function clear() {
   shown += 1;
+  resetHelp();
   for (const id of ['result-title', 'result-meta', 'result-artist', 'result-medium', 'result-about-text', 'result-duplicates', 'result-credit', 'result-nearest']) {
     $(id).textContent = '';
   }
@@ -392,8 +397,9 @@ function showChoices(apiKey) {
 
 let answered = null; // the answer on the result screen
 
-/** Shows an answer on the result screen; `again` when it is one from before a refresh. */
-async function show(answer, apiKey, { again = false } = {}) {
+/** Shows an answer on the result screen; `again` when it is one from before a refresh. `photo` is the
+ * one just scanned: after no match the visitor may choose to send it (contribute.js). */
+async function show(answer, apiKey, { again = false, photo = null } = {}) {
   clear();
   go('result', { push: !again });
   answered = answer;
@@ -421,6 +427,7 @@ async function show(answer, apiKey, { again = false } = {}) {
     $('result-nearest').hidden = false;
   }
   $('tips').hidden = false;
+  if (photo && answer.status === 'no_match') void offerHelp(photo); // catches its own failures
 }
 
 /** The last scans, newest first: titles only, never the photos. */
@@ -467,7 +474,7 @@ async function lookUp(photo) {
   say('Looking…');
   try {
     const answer = await scan(photo);
-    await show(answer, localStorage.getItem(KEY));
+    await show(answer, localStorage.getItem(KEY), { photo });
   } catch (error) {
     if (error instanceof ApiError && error.status === 0 && !navigator.onLine) {
       waiting = photo;
@@ -622,13 +629,7 @@ function readEvent(value) {
 
 async function getList(path, field, read) {
   const send = async (apiKey) => (await call(path, { headers: { 'X-API-Key': apiKey, Accept: 'application/json' } })).json();
-  let body;
-  try {
-    body = await send(await key());
-  } catch (error) {
-    if (!(error instanceof ApiError) || error.status !== 401) throw error;
-    body = await send(await key({ fresh: true }));
-  }
+  const body = await withKey(send);
   if (!isRecord(body) || !Array.isArray(body[field])) throw new ApiError(0, 'The server sent an unexpected answer.');
   return body[field].map(read).filter(Boolean);
 }
