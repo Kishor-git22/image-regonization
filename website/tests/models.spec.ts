@@ -114,7 +114,7 @@ for (const path of ['/models', '/dashboard'])
 
 for (const path of ['/models', '/dashboard'])
   test(`${path} names the steps without a time yet`, async ({ page }) => {
-    const steps = Object.fromEntries(['decode', 'embed', 'fast', 'fingerprint', 'phash', 'words', 'load', 'prefilter', 'verify', 'crops', 'light', 'lowres'].map((step) => [step, 5]));
+    const steps = Object.fromEntries(['decode', 'embed', 'fast', 'fingerprint', 'phash', 'words', 'load', 'prefilter', 'verify', 'crops', 'light', 'lowres', 'steep'].map((step) => [step, 5]));
     await open(page, [{ ...CURRENT, timing: timing(94.6, steps) }], path);
     await expect(page.locator('#avg-table .untimed')).toHaveText('Not measured yet: AI zoom check, Wider search.');
     await page.locator('details:has(#avg-table) > summary').click();

@@ -6,6 +6,7 @@ spot-checked on a real phone before they are decided.
 
     uv run python -m artlens_ai.eval --fetch-unknown 200         # once: artworks we do not hold
     uv run python -m artlens_ai.eval --synthetic 1400 --unknown 200
+    uv run python -m artlens_ai.eval --synthetic 1000 --unknown 200 --hard   # glare, dim, blur, steep, cut off
     uv run python -m artlens_ai.eval --compare before.json after.json
 
 Views of artworks that are not in the catalog (--unknown N) measure wrong matches the way a
@@ -45,6 +46,17 @@ KPI_FIELDS = [
     "nearest_shown_known", "nearest_right_known", "p50_ms", "p95_ms",
     "answered", "precision", "rejection_rate", "evidence",
 ]  # fmt: skip
+# The hard photos (#377) have their own history, so they never mix with the standard results.
+HARD_KPI_FILE = KPI_FILE.with_name("hard-cases.csv")
+HARD_KPI_FIELDS = [
+    "at", "date", "stage", "what_changed", "indexed_artworks", "queries", "recall_overall",
+    *[f"recall_{view}" for view in views.HARD_VIEW_TYPES],
+    "answered", "precision", "false_matches", "unknown_queries", "false_matches_unknown", "p50_ms", "p95_ms",
+    "evidence",
+]  # fmt: skip
+# How the app sends a photo: longest side and JPEG quality (mobile/src/config.ts).
+APP_LONG_SIDE = 768
+APP_JPEG_QUALITY = 60
 # #301 target: of the firm answers the app gives, at least this share must be right.
 PRECISION_TARGET = 0.99
 # Outcomes that count as the right answer when two runs are compared.
@@ -70,9 +82,9 @@ def _percentile(values: list[float], fraction: float) -> float:
 
 # The stages search() times (see artlens_ai.timing), in the order a scan runs them. "crops" runs
 # only when the whole photo has no sure match (fewer runs than in reports before Dec 2026), and
-# its candidates are then loaded and verified too. "wide", "light" and "lowres" contain the others when
-# they run, so the rows do not add up to the total. "fast" is ArtLens-1's sure-answer check (#269):
-# a scan it answers runs none of the stages after it.
+# its candidates are then loaded and verified too. "wide", "light", "lowres" and "steep" contain the
+# others when they run, so the rows do not add up to the total. "fast" is ArtLens-1's sure-answer check
+# (#269): a scan it answers runs none of the stages after it.
 STAGES = (
     "decode",
     "embed",
@@ -88,6 +100,7 @@ STAGES = (
     "wide",
     "light",
     "lowres",
+    "steep",
 )
 
 
@@ -105,8 +118,27 @@ def stage_summary(stage_times: dict[str, list[float]]) -> dict[str, dict[str, fl
     }
 
 
-def synthetic_queries(settings: Settings, count: int, seed: int) -> list[tuple[str, str, bytes]]:
-    """Build (artwork_id, view type, jpeg bytes) from indexed artworks."""
+def _as_sent(image: "cv2.typing.MatLike") -> "cv2.typing.MatLike":
+    """Shrunk to the size the app sends; a smaller picture stays as it is."""
+    scale = APP_LONG_SIDE / max(image.shape[:2])
+    return image if scale >= 1 else cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+
+
+def _photo(image: "cv2.typing.MatLike", number: int, seed: int, hard: bool) -> tuple[str, bytes] | None:
+    """The `number`th photo of a run, as (view type, jpeg bytes). Hard ones are sent as the app sends them."""
+    kinds = views.HARD_VIEW_TYPES if hard else views.VIEW_TYPES
+    view_type = kinds[number % len(kinds)]
+    if view_type in views.HARD_AT_SENT_SIZE:
+        image = _as_sent(image)
+    view = views.make(image, view_type, seed + number)
+    if hard:
+        view = _as_sent(view)
+    ok, encoded = cv2.imencode(".jpg", view, [cv2.IMWRITE_JPEG_QUALITY, APP_JPEG_QUALITY if hard else 90])
+    return (view_type, encoded.tobytes()) if ok else None
+
+
+def synthetic_queries(settings: Settings, count: int, seed: int, hard: bool = False) -> list[tuple[str, str, bytes]]:
+    """Build (artwork_id, view type, jpeg bytes) from indexed artworks; `hard` ones in hard conditions."""
     client = index.qdrant(settings)
     known = sorted(index.indexed_ids(client))
     if not known:
@@ -124,11 +156,9 @@ def synthetic_queries(settings: Settings, count: int, seed: int) -> list[tuple[s
         image = cv2.imread(str(settings.data_dir / path), cv2.IMREAD_COLOR)
         if image is None:
             continue
-        view_type = views.VIEW_TYPES[number % len(views.VIEW_TYPES)]
-        view = views.make(image, view_type, seed + number)
-        ok, encoded = cv2.imencode(".jpg", view, [cv2.IMWRITE_JPEG_QUALITY, 90])
-        if ok:
-            queries.append((artwork_id, view_type, encoded.tobytes()))
+        photo = _photo(image, number, seed, hard)
+        if photo:
+            queries.append((artwork_id, *photo))
     return queries
 
 
@@ -156,7 +186,9 @@ def fetch_unknown(settings: Settings, client: httpx.Client, count: int) -> dict[
     return counts
 
 
-def unknown_queries(settings: Settings, count: int, seed: int, held: set[str]) -> list[tuple[str, str, bytes]]:
+def unknown_queries(
+    settings: Settings, count: int, seed: int, held: set[str], hard: bool = False
+) -> list[tuple[str, str, bytes]]:
     """Views of artworks that are not in the catalog, as ("none:<id>", view type, jpeg bytes).
 
     `held` is every id in the catalog: an image that has since been added is left out.
@@ -171,10 +203,9 @@ def unknown_queries(settings: Settings, count: int, seed: int, held: set[str]) -
         image = cv2.imread(str(path), cv2.IMREAD_COLOR)
         if image is None:
             continue
-        view_type = views.VIEW_TYPES[number % len(views.VIEW_TYPES)]
-        ok, encoded = cv2.imencode(".jpg", views.make(image, view_type, seed + number), [cv2.IMWRITE_JPEG_QUALITY, 90])
-        if ok:
-            queries.append((f"{UNKNOWN}:{path.stem.replace('-', ':', 1)}", view_type, encoded.tobytes()))
+        photo = _photo(image, number, seed, hard)
+        if photo:
+            queries.append((f"{UNKNOWN}:{path.stem.replace('-', ':', 1)}", *photo))
     return queries
 
 
@@ -514,6 +545,14 @@ def kpi_row(result: dict, stage: str, what_changed: str, indexed: int) -> dict:
     }
 
 
+def hard_kpi_row(result: dict, stage: str, what_changed: str, indexed: int) -> dict:
+    """One row of docs/kpi/hard-cases.csv: the hard photos' precision and recall, kept apart (#377)."""
+    by_view = result["by_view"]
+    row = kpi_row(result, stage, what_changed, indexed)
+    row |= {f"recall_{view}": by_view.get(view, {}).get("recall_1", "") for view in views.HARD_VIEW_TYPES}
+    return {name: row[name] for name in HARD_KPI_FIELDS}
+
+
 def _target_note(precision: float | None) -> str:
     """Whether the precision meets the #301 target, so nobody has to compare by eye."""
     if precision is None:
@@ -570,7 +609,7 @@ def speed_row(result: dict, stage: str, what_changed: str = "") -> dict | None:
     return new
 
 
-def append_kpi(row: dict, path: Path = KPI_FILE) -> None:
+def append_kpi(row: dict, path: Path = KPI_FILE, fields: list[str] = KPI_FIELDS) -> None:
     """Add a row to the KPI recognition history; the daily KPI job charts it once it reaches main."""
     new = not path.exists()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -578,15 +617,15 @@ def append_kpi(row: dict, path: Path = KPI_FILE) -> None:
         with path.open(newline="") as handle:
             reader = csv.DictReader(handle)
             existing, old_rows = reader.fieldnames or [], list(reader)
-        if existing != KPI_FIELDS:
+        if existing != fields:
             # A column was added since the file was written: rewrite it with the new header,
             # leaving the new columns empty in older rows.
             with path.open("w", newline="") as handle:
-                writer = csv.DictWriter(handle, fieldnames=KPI_FIELDS, extrasaction="ignore")
+                writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
                 writer.writeheader()
                 writer.writerows(old_rows)
     with path.open("a", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=KPI_FIELDS, extrasaction="ignore")
+        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
         if new:
             writer.writeheader()
         writer.writerow(row)
@@ -598,9 +637,16 @@ def main() -> None:
     parser.add_argument("--unknown", type=int, metavar="N", default=0, help="add N views of artworks we do not hold")
     parser.add_argument("--fetch-unknown", type=int, metavar="N", help="download N artworks we do not hold, then stop")
     parser.add_argument("--compare", nargs=2, type=Path, metavar="RUN", help="list what changed between two saved runs")
+    parser.add_argument(
+        "--hard",
+        action="store_true",
+        help="photos with glare, dim light, blur, a steep angle or cut off, as sent by the app",
+    )
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument(
-        "--kpi", metavar="STAGE", help="also add this run to docs/kpi/recognition.csv and speed.csv under this name"
+        "--kpi",
+        metavar="STAGE",
+        help="also add this run to docs/kpi (recognition.csv and speed.csv, or hard-cases.csv with --hard)",
     )
     parser.add_argument("--kpi-note", default="", help="one line on what changed, for the KPI report")
     arguments = parser.parse_args()
@@ -620,15 +666,15 @@ def main() -> None:
     if not arguments.synthetic:
         parser.error("one of --synthetic, --fetch-unknown or --compare is needed")
 
-    queries = synthetic_queries(settings, arguments.synthetic, arguments.seed)
-    label = f"synthetic-{arguments.synthetic}"
+    queries = synthetic_queries(settings, arguments.synthetic, arguments.seed, hard=arguments.hard)
+    label = f"{'hard' if arguments.hard else 'synthetic'}-{arguments.synthetic}"
     if arguments.unknown:
         with connect(settings) as connection:
             held = {row[0] for row in connection.execute("SELECT id FROM artworks")}
-        queries += unknown_queries(settings, arguments.unknown, arguments.seed, held)
+        queries += unknown_queries(settings, arguments.unknown, arguments.seed, held, hard=arguments.hard)
         label += f"-unknown-{arguments.unknown}"
 
-    result = evaluate(queries, settings) | {"source": label}
+    result = evaluate(queries, settings) | {"source": f"{label}, seed {arguments.seed}" if arguments.hard else label}
     print(report(result))
     out = settings.data_dir / "eval" / f"{datetime.now(UTC):%Y%m%d-%H%M%S}-{label}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -636,6 +682,11 @@ def main() -> None:
     print(f"\nwritten to {out}")
     if arguments.kpi:
         indexed = index.qdrant(settings).count(index.WORDS_COLLECTION, exact=True).count
+        if arguments.hard:
+            row = hard_kpi_row(result, arguments.kpi, arguments.kpi_note, indexed)
+            append_kpi(row, HARD_KPI_FILE, HARD_KPI_FIELDS)
+            print(f"added to {HARD_KPI_FILE}")
+            return
         append_kpi(kpi_row(result, arguments.kpi, arguments.kpi_note, indexed))
         print(f"added to {KPI_FILE}")
         timed = speed_row(result, arguments.kpi, arguments.kpi_note)

@@ -12,9 +12,9 @@
              out, or an artwork that is dark or pale itself
     points   the details found in the photo as it came
     closest  the most details that agreed with one artwork in any try. The retries (evened light, small
-             references) find their own details, so it can be more than `points`. It is noted before the
-             look-alike check. 0 means nothing agreed: a poor photo, the right artwork missing from the
-             shortlist, or an artwork ArtLens doesn't have
+             references, stretched photo) find their own details, so it can be more than `points`. It
+             is noted before the look-alike check. 0 means nothing agreed: a poor photo, the right
+             artwork missing from the shortlist, or an artwork ArtLens doesn't have
 
 A very sure answer from ArtLens-1 comes before any details are looked for, so it has no `points` or
 `closest`. Only numbers are kept, never the photo. Outside `collect()` nothing is measured.

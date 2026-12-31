@@ -57,6 +57,7 @@ const MEANS = new Map(
     'Zoomed search': 'Searches again with the middle of the photo enlarged.',
     'Retry, better light': 'Tries again with the light in the photo evened out.',
     'Retry, low detail': 'Tries again with small pictures, for photos with little detail.',
+    'Retry, steep angle': 'Tries again as if the photo was taken from far to the side.',
   }),
 );
 

@@ -9,7 +9,7 @@ const stepTime = (value) => (finite(value) ? `${(value / 1000).toFixed(3)} s` : 
 /** The steps of a scan, in the order they run (artlens_ai.eval STAGES). */
 const STEPS = {
   decode: 'Open photo', embed: 'AI model', fast: 'Quick check', fingerprint: 'Find details', phash: 'Exact copy check', words: 'Shortlist', artlens_crops: 'AI zoom check',
-  load: 'Load candidates', prefilter: 'Narrow down', verify: 'Compare shapes', crops: 'Zoomed search', wide: 'Wider search', light: 'Retry, better light', lowres: 'Retry, low detail',
+  load: 'Load candidates', prefilter: 'Narrow down', verify: 'Compare shapes', crops: 'Zoomed search', wide: 'Wider search', light: 'Retry, better light', lowres: 'Retry, low detail', steep: 'Retry, steep angle',
 };
 const MAIN_STEPS = ['embed', 'fingerprint', 'words', 'verify', 'crops'];
 const STEPS_SHORT = { embed: 'AI', fingerprint: 'Details', words: 'Shortlist', verify: 'Shapes', crops: 'Zoom' };

@@ -43,6 +43,7 @@ STEP_LABELS = {
     "load": "Load candidates", "prefilter": "Narrow down",
     "verify": "Compare shapes", "crops": "Zoomed search", "wide": "Wider search", "light": "Retry, better light",
     "lowres": "Retry, low detail",
+    "steep": "Retry, steep angle",
 }  # fmt: skip
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 TEXT = re.compile(r"[\w .,:()+-]{1,80}")

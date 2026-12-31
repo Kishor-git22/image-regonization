@@ -21,6 +21,21 @@ OLDCAM_JPEG_QUALITY = (10, 60)
 OLDCAM_LIGHT = (0.3, 1.1)  # very dim gallery to slightly over-exposed
 OLDCAM_NOISE = (2, 18)  # grain, sigma in 0-255 levels
 
+# Hard gallery conditions (#377), from "a person would still try" to "nearly hopeless". Kept apart
+# from VIEW_TYPES, so the standard results stay comparable and ArtLens-1 is not trained on them.
+HARD_VIEW_TYPES = ("glare", "dim", "blur", "steep", "cutoff")
+# These change every pixel, so they are made at the size the photo is sent in: grain added to a
+# large picture would be averaged away when it is shrunk.
+HARD_AT_SENT_SIZE = ("glare", "dim", "blur")
+GLARE_LAMPS = (1, 3)
+GLARE_SIZE = (0.10, 0.22)  # of the photo's long side
+GLARE_VEIL = (0.08, 0.30)  # pale reflection over the whole picture
+DIM_LIGHT = (0.09, 0.35)
+DIM_NOISE = (11, 5)  # grain at the darkest and at the lightest end of DIM_LIGHT
+BLUR_LENGTH = (0.010, 0.035)  # of the photo's long side
+STEEP_DEGREES = (45, 70)
+CUTOFF_KEEP = (0.25, 0.6)  # of each side
+
 
 def _warp(image: np.ndarray, corners: np.ndarray) -> np.ndarray:
     height, width = image.shape[:2]
@@ -206,6 +221,67 @@ def oldcam(image: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     return cv2.resize(small, (width, height), interpolation=cv2.INTER_LINEAR)
 
 
+def glare(image: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Lamps mirrored in the glass: soft white spots, and a pale veil over everything."""
+    height, width = image.shape[:2]
+    ys, xs = np.mgrid[0:height, 0:width].astype(np.float32)
+    result = image.astype(np.float32)
+    for _ in range(int(rng.integers(*GLARE_LAMPS, endpoint=True))):
+        centre_x, centre_y = rng.uniform(0.2, 0.8) * width, rng.uniform(0.2, 0.8) * height
+        size = rng.uniform(*GLARE_SIZE) * max(height, width)
+        distance = ((xs - centre_x) / size) ** 2 + ((ys - centre_y) / (size * rng.uniform(0.6, 1))) ** 2
+        lamp = np.clip(1.6 * np.exp(-distance), 0, 1)[..., None]
+        result = result * (1 - lamp) + 255 * lamp
+    veil = rng.uniform(*GLARE_VEIL)
+    return np.clip(result * (1 - veil) + 225 * veil, 0, 255).astype(np.uint8)
+
+
+def dim(image: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """A dark room under warm lamps, with the grain a phone adds in low light."""
+    light = rng.uniform(*DIM_LIGHT)
+    result = image.astype(np.float32) * light * np.array([0.8, 0.95, 1.1], np.float32)
+    result += rng.normal(0, 1, result.shape) * np.interp(light, DIM_LIGHT, DIM_NOISE)
+    return np.clip(result, 0, 255).astype(np.uint8)
+
+
+def blur(image: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """The phone moved while taking the photo."""
+    length = max(3, int(max(image.shape[:2]) * rng.uniform(*BLUR_LENGTH)))
+    kernel = np.zeros((length, length), np.float32)
+    kernel[length // 2] = 1
+    rotation = cv2.getRotationMatrix2D((length / 2 - 0.5, length / 2 - 0.5), rng.uniform(0, 180), 1.0)
+    kernel = cv2.warpAffine(kernel, rotation, (length, length))
+    return cv2.filter2D(image, -1, kernel / kernel.sum())
+
+
+def steep(image: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Seen from far to the left or right, as a camera would see it, on a plain wall."""
+    height, width = image.shape[:2]
+    turn = np.radians(rng.uniform(*STEEP_DEGREES)) * rng.choice([-1, 1])
+    xs = np.array([-width / 2, width / 2, width / 2, -width / 2])
+    ys = np.array([-height / 2, -height / 2, height / 2, height / 2])
+    depth = 1.6 * max(height, width) + xs * np.sin(turn)
+    corners = np.stack([xs * np.cos(turn) / depth, ys / depth], axis=1)
+    # Filling the photo as far as it can, in the middle.
+    corners -= corners.min(axis=0)
+    corners *= min(width / corners[:, 0].max(), height / corners[:, 1].max())
+    corners += (np.array([width, height]) - corners.max(axis=0)) / 2
+    source = np.array([[0, 0], [width, 0], [width, height], [0, height]], np.float32)
+    matrix = cv2.getPerspectiveTransform(source, corners.astype(np.float32))
+    return cv2.warpPerspective(image, matrix, (width, height), borderValue=(205, 210, 212))
+
+
+def cutoff(image: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Only a piece of the artwork in the photo, from anywhere in it."""
+    height, width = image.shape[:2]
+    keep = rng.uniform(*CUTOFF_KEEP)
+    crop_height, crop_width = max(1, int(height * keep)), max(1, int(width * keep))
+    top = int(rng.integers(0, height - crop_height, endpoint=True))
+    left = int(rng.integers(0, width - crop_width, endpoint=True))
+    crop = image[top : top + crop_height, left : left + crop_width]
+    return cv2.resize(crop, (width, height), interpolation=cv2.INTER_CUBIC)
+
+
 GENERATORS: dict[str, Callable[[np.ndarray, np.random.Generator], np.ndarray]] = {
     "full": full,
     "angled": angled,
@@ -214,6 +290,11 @@ GENERATORS: dict[str, Callable[[np.ndarray, np.random.Generator], np.ndarray]] =
     "screen": screen,
     "cluttered": cluttered,
     "oldcam": oldcam,
+    "glare": glare,
+    "dim": dim,
+    "blur": blur,
+    "steep": steep,
+    "cutoff": cutoff,
 }
 
 
