@@ -14,6 +14,9 @@ One error that fails is skipped until the next run; the others are still handled
 This repository is public, so an issue holds the error's type, its part (server, website, app) and times,
 and a link. The message, the page and the stack trace stay in GlitchTip.
 
+Run by hand with CHECK_FIELDS set to a part, it does none of this. It checks that the newest test error of that
+part holds only the allowed fields (report_fields.py).
+
 GLITCHTIP_TOKEN needs the scopes event:read and event:write. Without it nothing runs.
 """
 
@@ -27,6 +30,9 @@ import urllib.parse
 import urllib.request
 from collections import Counter
 from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
+
+import report_fields
 
 SITE = "https://app.glitchtip.com"
 ORG = "art-lens"
@@ -52,6 +58,7 @@ MAX_NEW = 5  # a run
 MAX_OPEN = 20
 MAX_PAGES = 10  # of 100 errors
 MAX_TIMES = 20
+MAX_BYTES = 20_000_000  # of one answer; a longer one is cut off and can't be read
 GRACE = timedelta(hours=1)  # an old page still open in a browser can fail once more after the fix
 INDIA = timezone(timedelta(hours=5, minutes=30))
 # "done": this script has seen the issue closed. Open and done means a person opened it again.
@@ -89,13 +96,13 @@ class GlitchTip:
         try:
             with self._opener.open(request, timeout=30) as reply:
                 self._next = NEXT_PAGE.search(reply.headers.get("Link") or "")
-                return json.load(reply)
+                return json.loads(reply.read(MAX_BYTES))
         except urllib.error.HTTPError as error:
             if error.code == 404:
                 return None
             hint = "; check GLITCHTIP_TOKEN and its scopes" if error.code in (401, 403) else ""
             raise SyncError(f"GlitchTip answered {error.code}{hint}") from None
-        except (urllib.error.URLError, TimeoutError, ValueError) as error:
+        except (urllib.error.URLError, TimeoutError, ValueError, RecursionError) as error:
             raise SyncError(f"GlitchTip could not be read: {type(error).__name__}") from None
 
     def unresolved(self) -> list[dict]:
@@ -113,6 +120,22 @@ class GlitchTip:
 
     def issue(self, number: str) -> dict | None:
         return self._call(f"{API}{int(number)}/")
+
+    def newest_test(self, platform: str, text: str) -> str | None:
+        """The number of the test error seen last, resolved or not: without "is:", GlitchTip searches them all."""
+        query = urllib.parse.urlencode({"query": f"{text}*", "limit": 100})
+        page = self._call(f"{API}?{query}")
+        if page is None:
+            raise SyncError(f"GlitchTip has no organization {ORG}, or the token can't see it")
+        tests = [
+            error
+            for error in page
+            if error["project"]["platform"] == platform and error["title"].split(": ", 1)[-1] == text
+        ]
+        return str(int(max(tests, key=lambda error: when(error["lastSeen"]))["id"])) if tests else None
+
+    def newest_event(self, number: str) -> dict | None:
+        return self._call(f"{API}{int(number)}/events/latest/")
 
     def event_times(self, number: str) -> list[datetime]:
         events = self._call(f"{API}{int(number)}/events/?limit={MAX_TIMES}") or []
@@ -370,8 +393,44 @@ class Sync:
         self.done["reopened"] += 1
 
 
+def check_fields(tips: GlitchTip, part: str) -> tuple[str, list[str]]:
+    """The result and its details. Only text written in these scripts, and GlitchTip's number for the error."""
+    if part not in report_fields.PARTS:
+        return "not checked", ["There is no such part"]
+    platform, text, _ = report_fields.PARTS[part]
+    try:
+        number = tips.newest_test(platform, text)
+        if number is None:
+            return "not checked", ["GlitchTip has no test error of this part"]
+        event = tips.newest_event(number)
+        if event is None:
+            return "not checked", [f"GlitchTip error {number} has no event any more"]
+        found = report_fields.problems(event, part)
+    except SyncError as error:
+        return "not checked", [str(error)]
+    except (report_fields.Unreadable, KeyError, TypeError, ValueError, AttributeError):
+        return "not checked", ["GlitchTip's answer is not in the form this check knows"]
+    return "fail" if found else "pass", [f"Newest event of GlitchTip error {number}", *found]
+
+
+def report_check(token: str, part: str) -> int:
+    result, details = check_fields(GlitchTip(token), part) if token else ("not checked", ["No GLITCHTIP_TOKEN"])
+    name = part if part in report_fields.PARTS else "unknown part"
+    lines = [f"Field check, {name}: {result}", "", *(f"- {detail}" for detail in details)]
+    print("\n".join(lines))
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(summary).open("a", encoding="utf-8") as file:
+            file.write("\n".join(lines) + "\n")
+    if result != "pass":
+        print(f"::error::Field check, {name}: {result} (docs/error-tracking.md, One-time check)")
+    return 0 if result == "pass" else 1
+
+
 def main() -> int:
     token = os.environ.get("GLITCHTIP_TOKEN", "").strip()
+    part = os.environ.get("CHECK_FIELDS", "")
+    if part not in ("", "none"):
+        return report_check(token, part)
     if not token:
         print("::warning::GLITCHTIP_TOKEN is not set, so GlitchTip errors are not tracked (docs/error-tracking.md).")
         return 0
