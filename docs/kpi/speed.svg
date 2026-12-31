@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 260" font-family="sans-serif" font-size="11">
-<rect width="640" height="260" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 276" font-family="sans-serif" font-size="11">
+<rect width="640" height="276" fill="#ffffff"/>
 <text x="48" y="20" font-size="14" fill="#111">Scan time on the server (ms), each test run</text>
 <line x1="48" x2="624" y1="220.0" y2="220.0" stroke="#e5e5e5"/>
 <text x="42" y="224.0" text-anchor="end" fill="#555">0</text>
@@ -56,6 +56,6 @@
 <circle cx="556.2" cy="181.0" r="3" fill="#7c3aed"/>
 <circle cx="590.1" cy="208.3" r="3" fill="#7c3aed"/>
 <circle cx="624.0" cy="213.8" r="3" fill="#7c3aed"/>
-<rect x="607" y="246" width="10" height="10" fill="#7c3aed"/>
-<text x="621" y="255" fill="#333">Eval, recognised p50</text>
+<rect x="48" y="262" width="10" height="10" fill="#7c3aed"/>
+<text x="62" y="271" fill="#333">Eval, recognised p50</text>
 </svg>
