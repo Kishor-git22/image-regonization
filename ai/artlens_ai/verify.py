@@ -14,12 +14,20 @@ import numpy as np
 RATIO = 0.75
 MIN_MATCHES = 8
 RANSAC_THRESHOLD_PX = 4.0
+# The spread leaves out the outermost tenth of the points on each side, and always at least two, so
+# one or two chance matches elsewhere cannot make a small mark look spread out.
+SPREAD_LEFT_OUT = 10  # one in this many
+SPREAD_MIN_LEFT_OUT = 2
+# The directions the box is tried in. A quarter turn gives the same box again.
+SPREAD_ANGLES = np.radians(np.arange(0, 90, 2))
 
 
 @dataclass(frozen=True)
 class Verification:
     inliers: int
     region: list[list[float]] | None
+    # The share of the picture the matching points span, from 0 (one spot or line) to 1; see _spread.
+    spread: float = 0.0
 
 
 EMPTY = Verification(inliers=0, region=None)
@@ -46,6 +54,23 @@ def coverage(region: list[list[float]] | None, target_size: tuple[int, int]) -> 
     return float(min(1.0, overlap / (width * height)))
 
 
+def _spread(points: np.ndarray, size: tuple[int, int]) -> float:
+    """The area of the smallest box holding most of `points`, as a share of the picture.
+
+    The area and not the longer side, because a museum's scale bar is long but thin. The box may be
+    turned: around a bar in a slightly tilted photo, an upright box would be much larger than the bar.
+    """
+    points = points.reshape(-1, 2)
+    left_out = max(SPREAD_MIN_LEFT_OUT, len(points) // SPREAD_LEFT_OUT)
+    if len(points) <= 2 * left_out:
+        return 0.0
+    cos, sin = np.cos(SPREAD_ANGLES), np.sin(SPREAD_ANGLES)
+    along = np.sort(points @ np.stack([cos, sin]), axis=0)
+    across = np.sort(points @ np.stack([-sin, cos]), axis=0)
+    sides = [line[-1 - left_out] - line[left_out] for line in (along, across)]
+    return float((sides[0] * sides[1]).min() / max(size[0] * size[1], 1))
+
+
 def _pair(query: np.ndarray, target: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Indices of descriptors that match one-to-one and pass the ratio test."""
     matcher = cv2.BFMatcher(cv2.NORM_L2)
@@ -65,11 +90,16 @@ def verify(
     target_points: np.ndarray,
     target_descriptors: np.ndarray,
     query_size: tuple[int, int],
+    target_size: tuple[int, int],
 ) -> Verification:
     """Count inliers between two keypoint sets, and map the query's frame onto the target.
 
     `region` is the four corners of the query image expressed in the target artwork's
     coordinates, which is the area of the original the photo shows.
+
+    `spread` is taken in both pictures and the larger one counts: a close-up fills the photo with
+    a small piece of the artwork, and an artwork far away is small in the photo but whole. Only
+    a small mark on both, such as a collector's stamp or a scale bar, is small in both.
     """
     if len(query_descriptors) < MIN_MATCHES or len(target_descriptors) < MIN_MATCHES:
         return EMPTY
@@ -85,9 +115,11 @@ def verify(
     inliers = int(mask.sum())
     if inliers < MIN_MATCHES:
         return Verification(inliers=inliers, region=None)
+    agreed = mask.ravel() > 0
+    spread = max(_spread(source[agreed], query_size), _spread(destination[agreed], target_size))
     width, height = query_size
     corners = np.array([[0, 0], [width, 0], [width, height], [0, height]], np.float32).reshape(-1, 1, 2)
     projected = cv2.perspectiveTransform(corners, matrix).reshape(4, 2)
     if not np.isfinite(projected).all():
-        return Verification(inliers=inliers, region=None)
-    return Verification(inliers=inliers, region=projected.round(1).tolist())
+        return Verification(inliers=inliers, region=None, spread=spread)
+    return Verification(inliers=inliers, region=projected.round(1).tolist(), spread=spread)

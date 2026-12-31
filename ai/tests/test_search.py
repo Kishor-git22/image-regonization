@@ -567,6 +567,13 @@ def test_the_small_reference_pass_needs_half_the_artwork_in_view(small_reference
     assert search._lowres(corner, None, WordHits([("met:1", 0.9)])) is None
 
 
+def test_the_small_reference_pass_refuses_a_match_on_one_small_mark(small_references, monkeypatch):
+    image = artwork(31, (900, 1200))
+    small_references("met:1", image)
+    monkeypatch.setattr("artlens_ai.verify._spread", lambda *_: search.MIN_SPREAD - 0.001)
+    assert search._lowres(dim_and_blurred(image), None, WordHits([("met:1", 0.9)])) is None
+
+
 def test_the_small_reference_pass_does_nothing_without_a_vocabulary(monkeypatch):
     monkeypatch.setattr(search, "_vocabulary", lambda settings: None)
     assert search._lowres(artwork(35, (600, 500)), None, None) is None
@@ -763,7 +770,7 @@ def geometry(monkeypatch):
 
     def prove(*_):
         checked.append(current["id"])
-        return SimpleNamespace(inliers=proofs[current["id"]][0], region=None)
+        return SimpleNamespace(inliers=proofs[current["id"]][0], region=None, spread=1.0)
 
     monkeypatch.setattr(search.index, "load_keypoints", load)
     weak: set[str] = set()  # candidates the cheap prefilter drops before the full proof
@@ -1349,7 +1356,9 @@ def _inliers(photo, stored) -> int:
     from artlens_ai.verify import verify
 
     query = fingerprint(even_out_light(photo), QUERY_KEYPOINTS)
-    return verify(query.keypoints, query.descriptors, stored.keypoints, stored.descriptors, query.size).inliers
+    return verify(
+        query.keypoints, query.descriptors, stored.keypoints, stored.descriptors, query.size, stored.size
+    ).inliers
 
 
 def test_a_phone_photo_of_a_faint_sketch_matches_only_the_lifted_reference():
@@ -1665,6 +1674,16 @@ def test_without_an_artlens_vector_the_fast_path_is_never_asked(fast_scan, monke
     with pytest.raises(pytest.fail.Exception, match="full"):
         search.search(b"x", SimpleNamespace(fast_path=True), None, None)
     assert fast_scan == ["fingerprint"]
+
+
+def test_many_inliers_on_one_small_mark_are_not_evidence(geometry, monkeypatch):
+    # Two different drawings with the same collector's stamp (#564).
+    geometry.proofs.update({"a": (search.SURE_INLIERS, 0.9)})
+    narrow = SimpleNamespace(inliers=search.SURE_INLIERS, region=None, spread=search.MIN_SPREAD - 0.001)
+    monkeypatch.setattr(search, "verify", lambda *_: narrow)
+    assert search._decide(geometry.run(["a"]), "words").status == "no_match"
+    narrow.spread = search.MIN_SPREAD
+    assert search._decide(geometry.run(["a"]), "words").status == "match"
 
 
 STEEP_MATCH = Result(status="match", confidence=0.6, artwork_id="side", route="words+artlens")

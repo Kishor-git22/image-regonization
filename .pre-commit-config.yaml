@@ -18,6 +18,7 @@ repos:
     hooks:
       - id: check-added-large-files
         args: [--maxkb=512]
+        exclude: ^mobile/modules/frame-finder/android/src/main/jniLibs/  # the small OpenCV build (#490)
       - id: check-merge-conflict
       - id: check-toml
       - id: check-yaml

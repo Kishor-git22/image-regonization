@@ -1,5 +1,35 @@
 # Changelog
 
+## [1.81.0](https://github.com/Kishor-git22/image-regonization/compare/v1.80.0...v1.81.0) (2026-12-31)
+
+
+### Features
+
+* **ai:** try steep-angle photos stretched back ([#377](https://github.com/Kishor-git22/image-regonization/issues/377)) ([ef2403c](https://github.com/Kishor-git22/image-regonization/commit/ef2403c2f37db18d7da953771807889a0f6bee7b))
+* **infra:** package the API as a scanned container image ([#533](https://github.com/Kishor-git22/image-regonization/issues/533)) ([01ebc79](https://github.com/Kishor-git22/image-regonization/commit/01ebc79ac08f74f517c2323fea1ec391eb3bb68d))
+
+
+### Bug Fixes
+
+* **ai:** a shared collector's stamp no longer counts as proof ([#564](https://github.com/Kishor-git22/image-regonization/issues/564)) ([b1c9045](https://github.com/Kishor-git22/image-regonization/commit/b1c90450f9c92d3b338ab2d02f8355ff0b4c242a))
+
+
+### Performance
+
+* **app:** ship a smaller OpenCV in the Android app ([#490](https://github.com/Kishor-git22/image-regonization/issues/490)) ([9edcb54](https://github.com/Kishor-git22/image-regonization/commit/9edcb5460df19f958e28d82c188e91984c34a768))
+
+
+### Documentation
+
+* **ai:** record the steep-angle step's time on a quiet Mac ([#377](https://github.com/Kishor-git22/image-regonization/issues/377)) ([9b34732](https://github.com/Kishor-git22/image-regonization/commit/9b34732cf4f4272c517cca4651ac5e0cdad6a379))
+* **infra:** record how the container's answers and times compare ([#533](https://github.com/Kishor-git22/image-regonization/issues/533)) ([2fa84d4](https://github.com/Kishor-git22/image-regonization/commit/2fa84d4f7e4c5d935677b9f9224e7f9010b3e068))
+
+
+### Maintenance
+
+* keep the container image on the Python version we test ([#581](https://github.com/Kishor-git22/image-regonization/issues/581)) ([d8dae28](https://github.com/Kishor-git22/image-regonization/commit/d8dae2810fa6613b1187ea4279719b1b8c209739))
+* publish the image only after the first stage passed too ([#533](https://github.com/Kishor-git22/image-regonization/issues/533)) ([a6173d6](https://github.com/Kishor-git22/image-regonization/commit/a6173d6081a0f16033ad4d5a4c653746030268a8))
+
 ## [1.80.0](https://github.com/Kishor-git22/image-regonization/compare/v1.79.1...v1.80.0) (2026-12-31)
 
 
