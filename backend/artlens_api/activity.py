@@ -32,6 +32,8 @@ from pathlib import Path
 from artlens_ai import photo, timing
 from fastapi import Request
 
+from artlens_api import metrics
+
 logger = logging.getLogger("artlens.activity")
 
 LOG_FILE = Path("logs") / "api.log"
@@ -111,8 +113,12 @@ def record(request: Request, status: int, started: float) -> None:
         logger.info("device=new %s", tail)
     elapsed = round((time.perf_counter() - started) * 1000)
     scan = getattr(request.state, "scan", None)
+    metrics.observe(_event(request), status)
     if status < 400 and scan:
         result, artwork, route = scan
+        metrics.observe_scan(
+            result, elapsed, getattr(request.state, "parts", {}) or {}, getattr(request.state, "stages", {}) or {}
+        )
         stages = timing.as_field(getattr(request.state, "stages", {}) or {}) or "-"
         parts = timing.as_field(getattr(request.state, "parts", {}) or {}) or "-"
         facts = photo.as_field(getattr(request.state, "photo", {}) or {}) or "-"

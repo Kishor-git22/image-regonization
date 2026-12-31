@@ -1,0 +1,90 @@
+# Every alert fires when it should and stays quiet when it should not. Run by infra/tests/test_metrics.sh.
+rule_files: [alerts.yml]
+evaluation_interval: 15s
+
+tests:
+  - name: the API is down
+    interval: 15s
+    input_series:
+      - series: 'up{job="artlens-api", instance="a"}'
+        values: "1x20 0x20"
+    alert_rule_test:
+      - { eval_time: 5m, alertname: ApiDown, exp_alerts: [] }
+      - { eval_time: 6m, alertname: ApiDown, exp_alerts: [] } # a short restart
+      - eval_time: 8m
+        alertname: ApiDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: artlens-api, instance: a }
+            exp_annotations:
+              summary: Prometheus has not reached the API for 2 minutes
+              what_to_do: Check that the API runs. If scans still work, only its metrics port is closed (docs/metrics.md).
+
+  - name: slow scans
+    interval: 1m
+    input_series: # 2 scans a minute, all between 2 and 5 seconds
+      - { series: 'artlens_scan_server_seconds_bucket{le="2"}', values: "0x40" }
+      - { series: 'artlens_scan_server_seconds_bucket{le="5"}', values: "0+2x40" }
+      - { series: 'artlens_scan_server_seconds_bucket{le="+Inf"}', values: "0+2x40" }
+      - { series: 'artlens_scan_server_seconds_count', values: "0+2x40" }
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: SlowScans
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: The slowest 5% of scans take the server over 2 seconds
+              what_to_do: Open the dashboard and see which stage got slower.
+
+  - name: normal scans
+    interval: 1m
+    input_series:
+      - { series: 'artlens_scan_server_seconds_bucket{le="0.5"}', values: "0+2x40" }
+      - { series: 'artlens_scan_server_seconds_bucket{le="+Inf"}', values: "0+2x40" }
+      - { series: 'artlens_scan_server_seconds_count', values: "0+2x40" }
+    alert_rule_test:
+      - { eval_time: 30m, alertname: SlowScans, exp_alerts: [] }
+
+  - name: a few slow scans on a quiet day
+    interval: 1m
+    input_series: # one every 5 minutes
+      - { series: 'artlens_scan_server_seconds_bucket{le="2"}', values: "0x40" }
+      - { series: 'artlens_scan_server_seconds_bucket{le="+Inf"}', values: "0+0.2x40" }
+      - { series: 'artlens_scan_server_seconds_count', values: "0+0.2x40" }
+    alert_rule_test:
+      - { eval_time: 30m, alertname: SlowScans, exp_alerts: [] }
+
+  - name: many errors
+    interval: 1m
+    input_series: # 1 of 10 fails
+      - { series: 'artlens_requests_total{kind="scan", status="200"}', values: "0+9x30" }
+      - { series: 'artlens_requests_total{kind="scan", status="503"}', values: "0+1x30" }
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ManyErrors
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: More than 5% of requests fail
+              what_to_do: Look for errors in data/logs/api.log and check that the databases run.
+
+  - name: the first failures after a restart
+    interval: 15s
+    input_series: # the failures start at 0, and 8 come between two readings
+      - { series: 'artlens_requests_total{kind="scan", status="200"}', values: "0+1x40" }
+      - { series: 'artlens_requests_total{kind="scan", status="503"}', values: "0 8x40" }
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ManyErrors
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: More than 5% of requests fail
+              what_to_do: Look for errors in data/logs/api.log and check that the databases run.
+
+  - name: wrong keys are not server errors
+    interval: 1m
+    input_series:
+      - { series: 'artlens_requests_total{kind="scan", status="200"}', values: "0+9x30" }
+      - { series: 'artlens_requests_total{kind="scan", status="401"}', values: "0+9x30" }
+    alert_rule_test:
+      - { eval_time: 20m, alertname: ManyErrors, exp_alerts: [] }

@@ -1,0 +1,34 @@
+# When to look at the API (#532). Each rule is tested in alerts.test.yml.
+groups:
+  - name: artlens
+    rules:
+      - alert: ApiDown
+        expr: up{job="artlens-api"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: Prometheus has not reached the API for 2 minutes
+          what_to_do: Check that the API runs. If scans still work, only its metrics port is closed (docs/metrics.md).
+
+      # The server's own time, without the photo's upload: a visitor's slow connection must not raise this alert.
+      # At least 10 scans, so one slow scan on a quiet day is not an alert.
+      - alert: SlowScans
+        expr: >-
+          histogram_quantile(0.95, sum by (le) (rate(artlens_scan_server_seconds_bucket[15m]))) > 2
+          and sum(increase(artlens_scan_server_seconds_count[15m])) >= 10
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: The slowest 5% of scans take the server over 2 seconds
+          what_to_do: Open the dashboard and see which stage got slower.
+
+      # Only the server's own failures. A wrong key or an unreadable photo (4xx) is the caller's.
+      - alert: ManyErrors
+        expr: >-
+          sum(rate(artlens_requests_total{status=~"5.."}[10m])) / sum(rate(artlens_requests_total[10m])) > 0.05
+          and sum(increase(artlens_requests_total{status=~"5.."}[10m])) >= 5
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: More than 5% of requests fail
+          what_to_do: Look for errors in data/logs/api.log and check that the databases run.

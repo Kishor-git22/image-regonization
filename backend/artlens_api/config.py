@@ -1,3 +1,4 @@
+import ipaddress
 import re
 from functools import lru_cache
 
@@ -10,6 +11,9 @@ GLITCHTIP_DSN = re.compile(
     r"https://[A-Za-z0-9]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::[0-9]{1,5})?/[0-9]+"
 )
 ENVIRONMENT_NAME = re.compile(r"[a-z0-9_-]{1,32}")
+# Docker's default network on this machine: where Prometheus runs in a container on Linux. No wider:
+# other 172.x addresses can be a company's or a cloud's own network.
+DOCKER_NETWORK = ipaddress.ip_network("172.17.0.0/16")
 
 
 CORS_ORIGIN = re.compile(
@@ -74,6 +78,11 @@ class Settings(BaseSettings):
     # API worker processes (uvicorn --workers): the daily error cap is shared between them.
     api_workers: int = Field(default=1, ge=1, le=64)
 
+    # Prometheus metrics on a private port of their own (#532, see metrics.py). 0: off. The address is
+    # this machine's, or on Linux Docker's (172.17.0.1) so a Prometheus container can read it.
+    metrics_port: int = Field(default=0, ge=0, le=65535)
+    metrics_host: str = "127.0.0.1"
+
     @field_validator("cors_origins")
     @classmethod
     def _cors_origins_exact_https(cls, value: str) -> str:
@@ -104,6 +113,23 @@ class Settings(BaseSettings):
     def _glitchtip_environment_plain(cls, value: str) -> str:
         if not ENVIRONMENT_NAME.fullmatch(value):
             raise ValueError("GLITCHTIP_ENVIRONMENT must be 1-32 of a-z, 0-9, _ and -")
+        return value
+
+    @field_validator("metrics_port", mode="before")
+    @classmethod
+    def _metrics_port_empty_is_off(cls, value: object) -> object:
+        return 0 if value == "" else value
+
+    @field_validator("metrics_host")
+    @classmethod
+    def _metrics_host_private(cls, value: str) -> str:
+        """Only an address nobody outside this machine can reach, never 0.0.0.0 or the network's."""
+        try:
+            address = ipaddress.ip_address(value)
+        except ValueError:
+            address = None
+        if address is None or not (address.is_loopback or (address.version == 4 and address in DOCKER_NETWORK)):
+            raise ValueError("METRICS_HOST must be 127.0.0.1 or Docker's own address, e.g. 172.17.0.1")
         return value
 
     @field_validator("health_token", mode="before")
