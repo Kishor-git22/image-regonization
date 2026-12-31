@@ -44,7 +44,7 @@ The dashboard is [`scans.json`](../infra/metrics/grafana/dashboards/scans.json).
 | `SlowScans` | The slowest 5% take the server over 2 s, for 5 minutes, with at least 10 scans in 15 minutes. Upload time does not count, so a visitor's slow connection raises nothing |
 | `ManyErrors` | More than 5% of requests fail on the server (5xx) for 2 minutes, and at least 5 did in 10 minutes. Refused requests (4xx) do not count |
 
-They show on the dashboard ("Alerts now") and in Prometheus at <http://127.0.0.1:9090/alerts>. Nothing is sent by email or phone: the outside uptime monitor does that when the API is down.
+They show on the dashboard ("Alerts now") and in Prometheus at <http://127.0.0.1:9090/alerts>. Nothing is sent by email or phone. The outside uptime monitors do that: when the API is down and, once the owner has set up the second monitor, when recent scans miss too often or are slow ([infra/README.md](../infra/README.md#scan-alerts-better-stack-free)). That slow limit is the same 2 s as here; a test keeps the two equal.
 
 `bash infra/tests/test_metrics.sh` tests every alert with made-up numbers, both firing and staying quiet. CI runs it.
 
