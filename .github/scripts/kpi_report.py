@@ -1045,6 +1045,7 @@ def full_report(
                 + f" | {f'{float(r["p95_ms"]):.0f} ms' if r.get('p95_ms') else '—'} |"
             )
         out.append("")
+        out += hard_section(settings.get("_hard", []), targets)
         out += model_kpi.section(settings.get("_models", []))
     if sections["speed"]:
         out += speed_section(settings.get("_speed", []), targets, bool(settings.get("_speed_history")))
@@ -1113,6 +1114,53 @@ def full_report(
         "",
     ]
     return "\n".join(out)
+
+
+HARD_VIEWS = {
+    "glare": "Glare",
+    "dim": "Dim light",
+    "blur": "Blur",
+    "steep": "Steep angle",
+    "cutoff": "Cut off",
+}
+
+
+def hard_section(rows: list[dict], targets: dict) -> list[str]:
+    """Precision and recall on the hard photos (#377), apart from the standard ones. Empty without a run."""
+    if not rows:
+        return []
+    out = [
+        "### Hard photos",
+        "",
+        "Generated photos in difficult gallery conditions, sent as the app sends them: reflections in the glass, dim",
+        "light, a moving phone, 45 to 70 degrees from the side, or only a quarter to 60% of each side in view.",
+        "They are never mixed with the figures above.",
+        "",
+        "| Step | Date | Change | Photos | Recognised | "
+        + " | ".join(HARD_VIEWS.values())
+        + " | Precision (answers) | Wrong | Wrong on unknown artworks | p95 |",
+        "|--:|---|---|--:|--:|" + "--:|" * len(HARD_VIEWS) + "--:|--:|--:|--:|",
+    ]
+
+    def cell(row: dict, field: str, shape: str) -> str:
+        return shape.format(float(row[field])) if row.get(field) else "—"
+
+    for i, r in enumerate(rows, 1):
+        shares = [cell(r, k, "{:.0%}") for k in ("recall_overall", *[f"recall_{v}" for v in HARD_VIEWS])]
+        precision = "—"
+        if r.get("precision"):
+            mark = status("precision", float(r["precision"]), targets)
+            answered = f" ({int(float(r['answered'])):,})" if r.get("answered") else ""
+            precision = f"{float(r['precision']):.1%}{answered} {mark}".rstrip()
+        unknown = "—"
+        if r.get("unknown_queries") and r.get("false_matches_unknown"):
+            unknown = f"{r['false_matches_unknown']} of {r['unknown_queries']}"
+        out.append(
+            f"| {i} | {r.get('date') or '—'} | {md(r.get('stage') or '—')} | {cell(r, 'queries', '{:,.0f}')} | "
+            f"{' | '.join(shares)} | {precision} | {r.get('false_matches') or '—'} | {unknown} | "
+            f"{cell(r, 'p95_ms', '{:.0f} ms')} |"
+        )
+    return [*out, ""]
 
 
 def speed_section(rows: list[dict], targets: dict, history: bool = False) -> list[str]:
@@ -1483,6 +1531,7 @@ def build(
         "_api_tests": count_api_tests(root),
         "_network": read_csv(kpi_dir / "network.csv"),
         "_speed": speed,
+        "_hard": read_csv(kpi_dir / "hard-cases.csv"),
         "_speed_history": bool(speed) and speed_history_chart(recognition) is not None,
         "_has_steps": bool(data.steps),
     }

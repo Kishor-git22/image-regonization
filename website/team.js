@@ -104,7 +104,7 @@ async function showCalls() {
 const PARTS = { body: 'Photo upload', unpack: 'Unpack the upload', key: 'Key check', wait: 'Waiting for a free slot', read: 'Read the photo', match: 'Matching', catalog: 'Artwork record', reply: 'Write the answer' };
 const STEPS = {
   decode: 'Open photo', embed: 'AI model', fast: 'Quick check', fingerprint: 'Find details', phash: 'Exact copy check', words: 'Shortlist', artlens_crops: 'AI zoom check',
-  load: 'Load candidates', prefilter: 'Narrow down', verify: 'Compare shapes', crops: 'Zoomed search', wide: 'Wider search', light: 'Retry, better light', lowres: 'Retry, low detail',
+  load: 'Load candidates', prefilter: 'Narrow down', verify: 'Compare shapes', crops: 'Zoomed search', wide: 'Wider search', light: 'Retry, better light', lowres: 'Retry, low detail', steep: 'Retry, steep angle',
   measure: 'Photo facts',
 };
 const seconds = (ms) => (Number.isFinite(ms) ? `${(ms / 1000).toFixed(2)} s` : '');

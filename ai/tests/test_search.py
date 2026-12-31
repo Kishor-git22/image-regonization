@@ -969,6 +969,10 @@ def test_without_a_vocabulary_no_crops_are_searched(crops, geometry, monkeypatch
 # ArtLens-1 shortlist (#238).
 
 
+NO_STEEP = SimpleNamespace(steep_angle=False)
+CROPS_ONLY = SimpleNamespace(crop_embeddings=True, steep_angle=False)
+
+
 @pytest.fixture
 def with_artlens(monkeypatch, with_words):
     """ArtLens-1 is loaded: search_embeddings answers from `client.nearest`, and depths are recorded."""
@@ -1010,7 +1014,7 @@ def test_with_artlens_the_shortlist_is_ten_by_words_and_ten_by_embedding(with_ar
 def test_with_artlens_an_artwork_only_the_embedding_finds_is_still_proven_by_geometry(with_artlens):
     register(with_artlens.stored, "met:other", artwork(41, (600, 500)))
     client = artlens_client([], [("met:other", 0.99)])
-    assert run_search(jpeg(artwork(42, (600, 500))), None, client, FakeValkey()).status == "no_match"
+    assert run_search(jpeg(artwork(42, (600, 500))), NO_STEEP, client, FakeValkey()).status == "no_match"
 
 
 def test_the_embedding_nearest_come_first_then_the_words_without_repeats_keeping_word_scores():
@@ -1031,7 +1035,7 @@ def test_with_artlens_the_crops_are_fingerprinted_again_and_searched_ten_deep(wi
     words = [(f"met:decoy{n}", 0.9) for n in range(30)]
     client = artlens_client(words, [])
     client.word_hits = words  # the crops find nothing new either
-    run_search(jpeg(image), None, client, FakeValkey())
+    run_search(jpeg(image), NO_STEEP, client, FakeValkey())
     assert cropped, "the crops were not fingerprinted again"
     assert ("words", search.CROP_VERIFY) in with_artlens.asked
 
@@ -1439,7 +1443,7 @@ def test_an_artwork_only_its_crops_find_is_shortlisted_and_proven_by_geometry(wi
     words = [(f"met:decoy{n}", 0.9) for n in range(30)]
     client = artlens_client(words, [(f"met:far{n}", 0.5) for n in range(10)])
     client.crop_hits = [("met:1", 0.8)]
-    result = run_search(jpeg(image), SimpleNamespace(crop_embeddings=True), client, FakeValkey())
+    result = run_search(jpeg(image), CROPS_ONLY, client, FakeValkey())
     assert (result.status, result.artwork_id) == ("match", "met:1")
     assert ("crops", search.EMBEDDING_TOP) in with_crops.asked
 
@@ -1450,7 +1454,7 @@ def test_with_crops_switched_off_only_the_whole_image_is_searched(with_crops):
     words = [(f"met:decoy{n}", 0.9) for n in range(30)]
     client = artlens_client(words, [(f"met:far{n}", 0.5) for n in range(10)])
     client.crop_hits = [("met:1", 0.8)]
-    result = run_search(jpeg(image), SimpleNamespace(crop_embeddings=False), client, FakeValkey())
+    result = run_search(jpeg(image), SimpleNamespace(crop_embeddings=False, steep_angle=False), client, FakeValkey())
     assert all(kind != "crops" for kind, _ in with_crops.asked)
     assert result.artwork_id != "met:1"
 
@@ -1459,7 +1463,7 @@ def test_a_crop_found_artwork_that_geometry_rejects_is_never_a_match(with_crops)
     register(with_crops.stored, "met:other", artwork(46, (600, 500)))
     client = artlens_client([], [])
     client.crop_hits = [("met:other", 0.99)]
-    result = run_search(jpeg(artwork(47, (600, 500))), SimpleNamespace(crop_embeddings=True), client, FakeValkey())
+    result = run_search(jpeg(artwork(47, (600, 500))), CROPS_ONLY, client, FakeValkey())
     assert result.status == "no_match"
 
 
@@ -1468,7 +1472,7 @@ def test_ten_higher_scoring_crop_hits_do_not_push_out_the_right_whole_image_hit(
     register(with_crops.stored, "met:1", image)
     client = artlens_client([], [("met:1", 0.4)])
     client.crop_hits = [(f"met:busy{n}", 0.9) for n in range(10)]
-    result = run_search(jpeg(image), SimpleNamespace(crop_embeddings=True), client, FakeValkey())
+    result = run_search(jpeg(image), CROPS_ONLY, client, FakeValkey())
     assert (result.status, result.artwork_id) == ("match", "met:1")
 
 
@@ -1481,7 +1485,7 @@ def test_a_crop_search_that_fails_mid_scan_still_finds_the_artwork(with_crops, m
 
     monkeypatch.setattr(search.index, "search_crops", down)
     client = artlens_client([], [("met:1", 0.4)])
-    result = run_search(jpeg(image), SimpleNamespace(crop_embeddings=True), client, FakeValkey())
+    result = run_search(jpeg(image), CROPS_ONLY, client, FakeValkey())
     assert (result.status, result.artwork_id) == ("match", "met:1")
 
 
@@ -1661,3 +1665,116 @@ def test_without_an_artlens_vector_the_fast_path_is_never_asked(fast_scan, monke
     with pytest.raises(pytest.fail.Exception, match="full"):
         search.search(b"x", SimpleNamespace(fast_path=True), None, None)
     assert fast_scan == ["fingerprint"]
+
+
+STEEP_MATCH = Result(status="match", confidence=0.6, artwork_id="side", route="words+artlens")
+
+
+@pytest.fixture
+def steep_scan(gated, monkeypatch):
+    """A scan nothing else answered; `answers` are the two usual tries, then the stretched photo's."""
+
+    def arrange(*answers, light=search.LIGHT_GATE):
+        tries = gated(np.ones(4), light, answers)
+        monkeypatch.setattr(search, "_stretched", lambda image: "stretched")
+        return tries
+
+    return arrange
+
+
+def test_a_photo_nothing_else_matched_is_tried_as_one_from_the_side(steep_scan):
+    tries = steep_scan(NOTHING, NOTHING, STEEP_MATCH)
+    result = search.search(b"x", SimpleNamespace(steep_angle=True), None, None)
+    assert (result.status, result.artwork_id, result.route) == ("match", "side", "words+artlens+steep")
+    assert [t[0] for t in tries] == ["original", "original", "stretched"]
+    assert tries[2][1] == search.RETRY_VERIFY_TOP and tries[2][3] is True
+
+
+def test_artlens_alone_never_answers_for_a_stretched_photo(steep_scan, monkeypatch):
+    # Its gates were not measured on stretched photos, so geometry must prove the match.
+    steep_scan(NOTHING, NOTHING, NOTHING)
+    asked = []
+    monkeypatch.setattr(search, "_fast_on", lambda settings: True)
+    monkeypatch.setattr(search, "_fast", lambda vector, client: asked.append("fast"))
+    assert search.search(b"x", SimpleNamespace(steep_angle=True), None, None) == NOTHING
+    assert asked == ["fast"]  # once, for the photo as it is
+
+
+def test_a_steep_match_wins_over_an_earlier_not_sure(steep_scan):
+    unsure = Result(status="candidates", confidence=0.2, route="words")
+    steep_scan(unsure, NOTHING, STEEP_MATCH)
+    assert search.search(b"x", SimpleNamespace(steep_angle=True), None, None).artwork_id == "side"
+
+
+def test_a_small_reference_match_needs_no_steep_try(steep_scan, monkeypatch):
+    tries = steep_scan(NOTHING, NOTHING)
+    small = Result(status="match", confidence=0.5, artwork_id="small", route="lowres")
+    monkeypatch.setattr(search, "LOWRES_GATE_POINTS", 10**6)
+    monkeypatch.setattr(search, "_lowres", lambda *a: small)
+    assert search.search(b"x", SimpleNamespace(steep_angle=True), None, None) is small
+    assert len(tries) == 2
+
+
+def test_the_steep_try_is_timed_as_its_own_stage(steep_scan):
+    steep_scan(NOTHING, NOTHING, STEEP_MATCH)
+    with search.timing.collect() as stages:
+        search.search(b"x", SimpleNamespace(steep_angle=True), None, None)
+    assert "steep" in stages
+
+
+def test_a_photo_from_far_to_the_side_matches_only_once_stretched(with_artlens, monkeypatch):
+    from artlens_ai import views
+
+    image = artwork(49, (900, 1200))
+    register(with_artlens.stored, "met:1", image)
+    monkeypatch.setattr(views, "STEEP_DEGREES", (70, 70))
+    monkeypatch.setattr(search, "_lowres", lambda *a: None)
+    photo = jpeg(views.steep(image, np.random.default_rng(1)))
+    client = artlens_client([], [("met:1", 0.5)])
+    assert run_search(photo, NO_STEEP, client, FakeValkey()).status != "match"
+    found = run_search(photo, SimpleNamespace(steep_angle=True), client, FakeValkey())
+    assert (found.status, found.artwork_id) == ("match", "met:1") and found.route.endswith("+steep")
+
+
+@pytest.mark.parametrize("unsure", [NOTHING, Result(status="candidates", confidence=0.2, route="words")])
+def test_an_unsure_steep_try_leaves_the_answer_as_it_was(steep_scan, unsure):
+    steep_scan(NOTHING, NOTHING, unsure)
+    assert search.search(b"x", SimpleNamespace(steep_angle=True), None, None) == NOTHING
+
+
+def test_a_scan_that_already_matched_is_never_stretched(steep_scan):
+    tries = steep_scan(MATCH)
+    assert search.search(b"x", SimpleNamespace(steep_angle=True), None, None) is MATCH
+    assert len(tries) == 1
+
+
+def test_with_the_switch_off_or_no_artlens_vector_there_is_no_steep_try(steep_scan, monkeypatch):
+    monkeypatch.setattr(search, "_steep", lambda *a: pytest.fail("steep try ran"))
+    steep_scan(NOTHING, NOTHING)
+    assert search.search(b"x", SimpleNamespace(steep_angle=False), None, None) == NOTHING
+    steep_scan(NOTHING, NOTHING)
+    monkeypatch.setattr(search, "_embedded", lambda *a: None)
+    assert search.search(b"x", SimpleNamespace(steep_angle=True), None, None) == NOTHING
+
+
+def test_a_stretched_photo_that_cannot_be_embedded_is_not_searched(monkeypatch):
+    monkeypatch.setattr(search, "_embedded", lambda *a: None)
+    monkeypatch.setattr(search, "_search", lambda *a, **kw: pytest.fail("searched without a vector"))
+    assert search._steep(artwork(2, (300, 400)), None, None, None) is None
+
+
+def test_the_steep_try_is_on_by_default_and_the_environment_turns_it_off(monkeypatch):
+    monkeypatch.delenv("STEEP_ANGLE", raising=False)
+    assert search._steep_on(_settings_from_env()) is True
+    monkeypatch.setenv("STEEP_ANGLE", "false")
+    assert search._steep_on(_settings_from_env()) is False
+
+
+def test_stretching_keeps_the_middle_and_the_size():
+    image = np.zeros((100, 240, 3), np.uint8)
+    image[:, 70:170] = 200  # exactly the middle 1/2.4
+    stretched = search._stretched(image)
+    assert stretched.shape == image.shape
+    assert stretched.min() == 200
+    for width in (1, 2, 3):
+        assert search._stretched(np.zeros((5, width, 3), np.uint8)).shape == (5, width, 3)
