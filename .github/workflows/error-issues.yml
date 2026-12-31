@@ -1,0 +1,37 @@
+name: Error issues
+
+# Every GlitchTip error becomes a GitHub issue with its times and a fix-by time, and is marked
+# resolved there when the issue closes. Rules, limits and setup: docs/error-tracking.md.
+# Needs the repository secret GLITCHTIP_TOKEN (event:read, event:write); without it, it only warns.
+on:
+  schedule:
+    - cron: "23 * * * *" # hourly, away from the full hour, when GitHub is busiest
+  workflow_dispatch:
+
+permissions: {}
+
+# One at a time, so two runs never open the same issue twice.
+concurrency:
+  group: error-issues
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Track GlitchTip errors
+    # Only main's version of the script gets the token.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Open, update and close the issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GLITCHTIP_TOKEN: ${{ secrets.GLITCHTIP_TOKEN }}
+        run: python3 .github/scripts/error_issues.py

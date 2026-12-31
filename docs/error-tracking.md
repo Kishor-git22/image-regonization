@@ -65,3 +65,34 @@ The automated tests use a stubbed GlitchTip endpoint, so do this once per part a
 2. Open the event and confirm it holds none of the "never sent" items: no keys, no IPs, no query strings, and no cookies.
 3. Send the same test error again after an hour, from the website after a reload: GlitchTip should show it as **one issue with 2 events**, not two issues.
 4. If any of these fails, empty the DSN (that turns it off) and open an issue.
+
+## Every error becomes a GitHub issue with a fix-by time
+
+The **Error issues** workflow (`.github/workflows/error-issues.yml`, script `.github/scripts/error_issues.py`) reads GlitchTip every hour, so no error is only seen there:
+
+| When | What happens |
+|---|---|
+| A new error | A GitHub issue opens with the labels `glitchtip`, `bug` and `priority: high`, assigned to the owner. It shows the first and last time, the number of events, the time of each of the newest 20 events, and the **fix-by time** |
+| It happens again | The issue's count and times are updated |
+| The fix-by time passes | The issue gets the label `overdue` and one comment to the owner |
+| The issue is closed as completed (merged fix) | The error is marked resolved in GlitchTip |
+| The issue is closed as not planned or duplicate | The error is ignored in GlitchTip, and doesn't open an issue again |
+| It comes back more than an hour after closing, or a person opens the issue again | The issue is tracked again. The fix-by time stays if it is still ahead; otherwise there is a new one |
+| It is resolved or ignored in GlitchTip | The GitHub issue closes |
+
+**Fix-by times**, counted from when the issue opens: server **24 hours**, website and phone app **72 hours** (`PARTS` in the script).
+
+- **Server fixes:** deploy within an hour of merging. A merged fix that isn't deployed doesn't stop the error, so the issue opens again with the same fix-by time.
+- **Public repository:** an issue holds only the error's type, its part and times. The message, page and stack trace stay in GlitchTip, behind its login.
+- **Limits:** for each part (server, website, app), at most 5 new issues a run and 20 open, because the website's DSN is public and anyone could send made-up errors. They never hold up a server error. The rest wait, oldest first, and the run shows a warning; it fails if a server error has to wait. At most 1,000 errors are read a run.
+- **Failures:** an error that can't be handled is tried again in the next run, the others go on, and the run fails so GitHub reports it.
+- **Test errors** from the one-time check are marked resolved without an issue.
+- GitHub can start a scheduled run late, and pauses schedules after 60 days without a commit. Run it by hand: Actions → Error issues → Run workflow.
+
+**Setup (owner, once):** in GlitchTip, open Profile → Auth Tokens and create a token with only `event:read` and `event:write`. Then run this and paste the token when asked, so it is not shown or saved in the shell's history:
+
+```bash
+gh secret set GLITCHTIP_TOKEN -R Kishor-git22/image-regonization
+```
+
+Without the secret the workflow does nothing but warn. **Off:** delete the secret, or disable the workflow.
