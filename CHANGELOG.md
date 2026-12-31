@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.85.1](https://github.com/Kishor-git22/image-regonization/compare/v1.85.0...v1.85.1) (2026-12-31)
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([a1075e2](https://github.com/Kishor-git22/image-regonization/commit/a1075e228d1ae195c1ec7b526fb458b94f1bf294))
+* stop Vercel previews for automatic pull requests ([40d066c](https://github.com/Kishor-git22/image-regonization/commit/40d066ced20b511c9676cf2a245cf0f77d45f380))
+
 ## [1.85.0](https://github.com/Kishor-git22/image-regonization/compare/v1.84.0...v1.85.0) (2026-12-31)
 
 
