@@ -33,6 +33,9 @@ of aic:198899, is not in its 60 nearest), but a museum often gives both the same
 one source with the same title are compared too (all gallery uploads count as one source): 7,433 pairs,
 one more true part, none wrong.
 
+A few real parts fail these checks, because the museum photographed them at another angle or in other
+colours. Looser limits would link different works, so those parts are listed by hand in CHECKED_PARTS.
+
 Every pair is tried both ways round. The second way always needs 50 inliers, also for close pHashes.
 """
 
@@ -82,6 +85,18 @@ QUICK_SAMPLE = 600
 MIN_QUICK_MATCHES = 35
 # The quick look takes minutes over the whole catalogue, so it says how far it is.
 LOG_EVERY = 5000
+
+# Part -> whole, for parts the checks above miss (#556). Each was confirmed by looking at both pictures.
+CHECKED_PARTS = {
+    "aic:158485": "aic:241452",  # Monkey Trainers and Scenes of Chinese Life, one screen of the pair
+    "aic:158486": "aic:241452",
+    "aic:30419": "aic:198916",  # Flowers of All Seasons, one screen of the pair
+    "aic:30420": "aic:198916",
+    "aic:14780": "aic:198874",  # The Tale of Genji, one screen of the pair
+    "aic:20198": "aic:198874",
+    "aic:156484": "aic:239818",  # Triptych of Calligraphy, the right scroll
+    "met:45697": "met:45696",  # Chinese Children at Play, the left painting of the two
+}
 
 # How the second artwork relates to the first.
 Relation = Literal["same", "part", "whole"]
@@ -255,14 +270,17 @@ def group(pairs: list[tuple[str, str]]) -> dict[str, str]:
     return {node: root(node) for node in parent}
 
 
-def link_parts(pairs: list[tuple[str, str]], groups: dict[str, str]) -> dict[str, str]:
+def link_parts(
+    pairs: list[tuple[str, str]], groups: dict[str, str], checked: list[tuple[str, str]] | None = None
+) -> dict[str, str]:
     """Artwork id -> the work it is a part of, from (part, whole) pairs.
 
     A work is named by its duplicate group, or by its id when it has none, so every record of a part
-    is linked to every record of its whole. A part is linked to one whole: the first in the sorted pairs.
+    is linked to every record of its whole. A part is linked to one whole: the one in
+    `checked` (confirmed by a person), or else the first in the sorted pairs.
     """
     wholes: dict[str, str] = {}
-    for part, whole in sorted(pairs):
+    for part, whole in [*(checked or []), *sorted(pairs)]:
         work, whole_work = groups.get(part, part), groups.get(whole, whole)
         if work != whole_work and wholes.setdefault(work, whole_work) != whole_work:
             logger.warning("%s is a part of %s and of %s; linked to the first only", work, wholes[work], whole_work)
@@ -346,8 +364,10 @@ def find(
                 parts.append((second, first))
             elif relation == "whole":
                 parts.append((first, second))
+    # Only when both have a picture: a withdrawn or never-loaded record gets no link.
+    checked = [(part, whole) for part, whole in CHECKED_PARTS.items() if part in image_paths and whole in image_paths]
     groups = group(same)
-    return groups, link_parts(parts, groups)
+    return groups, link_parts(parts, groups, checked)
 
 
 def summary(groups: dict[str, str], parts: dict[str, str]) -> dict[str, int]:
