@@ -36,7 +36,7 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from starlette.datastructures import MutableHeaders
 from starlette.middleware.cors import CORSMiddleware
 
-from artlens_api import activity, catalog, errors, galleries, keys, live, team, thumbnails, uploads
+from artlens_api import activity, catalog, errors, galleries, keys, live, metrics, team, thumbnails, uploads
 from artlens_api.config import Settings, get_settings
 from artlens_api.health import CHECK_ERRORS, CHECKS
 from artlens_api.ratelimit import RateLimitUnavailable, allow
@@ -108,8 +108,12 @@ async def lifespan(_: FastAPI):
     errors.init_error_tracking(settings)
     clients = get_clients()
     activity.configure(clients["ai"].data_dir)
-    yield
-    _clients.clear()
+    stop_metrics = metrics.serve(settings)
+    try:
+        yield
+    finally:
+        stop_metrics()
+        _clients.clear()
 
 
 # The docs routes are off unless API_DOCS is set (see the routes below), so FastAPI's own are not

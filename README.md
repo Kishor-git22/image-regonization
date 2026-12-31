@@ -16,11 +16,11 @@ Point a phone at an artwork (full, angled, zoomed, partial or on a screen) and s
 <!-- KPI:START -->
 ## KPIs
 
-Updated after each merge to main · last run 30 Dec 2026, 18:14 UTC · [full report](docs/kpi/README.md) · [live numbers](https://image-regonization.vercel.app/dashboard)
+Updated after each merge to main · last run 31 Dec 2026, 03:50 UTC · [full report](docs/kpi/README.md) · [live numbers](https://image-regonization.vercel.app/dashboard)
 
 | Recognition (overall) | Wrong matches shown | Scan time, p50 (recognised) | Scan time, p95 | Artworks indexed | Automated tests | Test suites, summed time | CI failure rate | Flaky CI runs | PR lead time, median | Releases |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **96%** 🟢 | **0** 🟢 | **274 ms** 🔴 | **1,068 ms** 🟢 | **10,046** | **1,273** | **3.1 min** 🟢 | **5%** 🟢 | **1%** 🟢 | **26 min** 🟢 | **147** |
+| **94%** 🟢 | **0** 🟢 | **274 ms** 🔴 | **950 ms** 🟢 | **10,046** | **1,279** | **3.1 min** 🟢 | **5%** 🟢 | **1%** 🟢 | **25 min** 🟢 | **149** |
 
 ![Recognition by view](docs/kpi/recall.svg)
 
@@ -116,6 +116,7 @@ API, website and phone app errors can go to GlitchTip (#328). Each part is off u
 | Running it online on a free InstaBox machine | [docs/instabox.md](docs/instabox.md) |
 | Cryptography and post-quantum status | [docs/crypto.md](docs/crypto.md) |
 | Error tracking (GlitchTip): setup, limits, what is never sent | [docs/error-tracking.md](docs/error-tracking.md) |
+| Scan metrics and alerts (Prometheus, Grafana) | [docs/metrics.md](docs/metrics.md) |
 | Architecture, data model, image sources | [docs/architecture.md](docs/architecture.md) |
 | The plan and roadmap | [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) |
 | CI helper scripts | [.github/scripts/README.md](.github/scripts/README.md) |
@@ -125,7 +126,7 @@ API, website and phone app errors can go to GlitchTip (#328). Each part is off u
 ```
 backend/   the API (FastAPI)
 ai/        recognition: fingerprint, visual words, verification, ingest, evaluation
-infra/     Docker Compose for the data services
+infra/     Docker Compose for the data services and the metrics
 docs/      plan, architecture, CI/CD
 mobile/    the phone app (Expo)
 data/      git-ignored: museum files, images, keypoints, index data
