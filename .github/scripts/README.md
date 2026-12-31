@@ -50,3 +50,7 @@ uv run python .github/scripts/network_timing.py --api http://<mac>.local:8000 --
 - `--record` adds the results to `docs/kpi/network.csv`, which the KPI report shows under "Weak networks". The targets come from the master plan: 2G under 12 s, 3G under 4 s.
 
 Unlike the scripts above, it needs the project's packages (OpenCV and httpx), so run it with `uv run`.
+
+## `error_issues.py`
+
+Turns every unresolved GlitchTip error into a GitHub issue with its times and a fix-by time, and marks it resolved when the issue closes. Run every hour by `.github/workflows/error-issues.yml`; rules, limits and setup are in [docs/error-tracking.md](../../docs/error-tracking.md).
