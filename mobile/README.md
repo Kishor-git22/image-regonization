@@ -85,6 +85,7 @@ The API has its own switch for the small images, `SMALL_IMAGES_ENABLED` in the r
 - Everything the API returns is checked before use. Images are loaded only from this API's `/v1/artworks/<id>/image` paths, so the key is never sent anywhere else. Museum links open only if they are `https://`.
 - Photos are not stored by the app, and the API does not store them either, unless the visitor chooses to send one.
 - **Help improve ArtLens** (#494): after no match, the visitor can send that one photo. It is offered only while the server takes photos (`PHOTO_CONTRIBUTIONS_ENABLED`, off by default). The page says what is kept, why and for how long, and nothing is sent before the visitor agrees, every time. These requests carry the key, but not the phone's model or install ID. The visitor gets a code that deletes the photo, at once or later in Settings; the app does not keep it, so the page can't be left while the photo is being sent. A scan that waited for signal can't be sent: its photo is already deleted.
+- **Error reports** (#405): a build with a GlitchTip DSN reports errors, with nothing personal in them ([what is sent](../docs/error-tracking.md#phone-app-388)). Settings explains this and has a switch that turns them off at once. The choice is a file in the app's private folder, read before the reporter starts; if it can't be read, nothing is sent. A build without a DSN sends nothing and hides the switch.
 - For the API's [activity log](../backend/README.md#activity-log), each request carries the phone model, the app version and a random ID made once per install. The phone's own name is never sent.
 
 ## Checks
@@ -108,6 +109,7 @@ npm test            # Jest + React Native Testing Library, with coverage (90% li
 | `src/config.ts` | Upload size, timeouts and retry limits |
 | `src/device.ts` | Phone model, app version and install ID for the API log |
 | `src/features.ts` | Feature switches |
+| `src/errors.ts`, `src/errorReports.ts`, `src/screens/ErrorReports.tsx` | Error reports to GlitchTip, the visitor's choice, and its place in Settings |
 | `src/queue.ts`, `src/useScanQueue.ts`, `src/screens/QueueBanner.tsx` | Wait-for-signal queue |
 | `src/images.ts` | Small result images |
 | `src/frameModes.ts`, `src/screens/FrameModePicker.tsx` | Portrait, Landscape and Auto frame choice |

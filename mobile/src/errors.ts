@@ -5,14 +5,21 @@
  * it; it is public by design and can only send events). Only an https DSN on app.glitchtip.com is
  * accepted. No tracing, sessions, breadcrumbs, screenshots, view hierarchy, replay or user details.
  * Every JS event is rebuilt from an allowlist by `scrub`: the error's type, its redacted message,
- * each stack frame's file, function, line and column, and a grouping fingerprint. Never sent: the
- * API key, team key, install id, IP addresses, headers, URL query strings, request bodies or photos.
+ * each stack frame's file, function, line and column, the phone's model and system, the app version,
+ * and a grouping fingerprint. Never sent: the API key, team key, install id, IP addresses, headers,
+ * URL query strings, request bodies or photos.
  * The same error goes at most once an hour, and at most DAILY_LIMIT a day per phone (free plan).
  * JS only: the native SDK is off (`enableNative: false`), because its crash events would skip
  * `scrub` and the limits. Native crashes in iOS/Android code are therefore not reported.
+ * The visitor can turn reports off in Settings (#405, errorReports.ts). That is read before the
+ * reporter starts, and checked again for every event.
  */
 import * as Sentry from '@sentry/react-native';
+import Constants from 'expo-constants';
+import * as Device from 'expo-device';
 import * as SecureStore from 'expo-secure-store';
+
+import { reportsAllowed, saveReportsAllowed } from './errorReports';
 
 export const DSN = /^https:\/\/[A-Za-z0-9]{16,64}@app\.glitchtip\.com\/[0-9]{1,10}$/;
 export const DAILY_LIMIT = 3;
@@ -197,18 +204,60 @@ export function beforeSend(store: Store = secureStore, clock: () => number = Dat
   };
 }
 
-/** Start error tracking if EXPO_PUBLIC_GLITCHTIP_DSN holds a valid DSN; true if it started. */
+/** The phone's model and system, and the app's version. The SDK reads these natively, which is off here. */
+function phoneContexts(): Json {
+  return {
+    device: { model: Device.modelName ?? undefined },
+    os: { name: Device.osName ?? undefined, version: Device.osVersion ?? undefined },
+    app: { app_version: Constants.expoConfig?.version },
+  };
+}
+
+let started = false;
+let sending = false;
+
+/** Whether this build can send error reports at all. */
+export function errorReportsBuiltIn(): boolean {
+  return dsnFrom(process.env.EXPO_PUBLIC_GLITCHTIP_DSN) !== null;
+}
+
+/** Whether reports are being sent now. Can differ from the saved choice when the phone could not save it. */
+export function errorReportsOn(): boolean {
+  return started && sending;
+}
+
+/**
+ * The visitor turned error reports on or off. Off works at once, even if it can't be saved; on only
+ * after it is saved. Throws when the phone could not keep the choice.
+ */
+export function setErrorReports(on: boolean): void {
+  sending = false;
+  saveReportsAllowed(on);
+  if (on) initErrorTracking();
+}
+
+/** Start error tracking if EXPO_PUBLIC_GLITCHTIP_DSN holds a valid DSN and the visitor hasn't turned it off; true if it is on. */
 export function initErrorTracking(value: string | undefined = process.env.EXPO_PUBLIC_GLITCHTIP_DSN): boolean {
   const dsn = dsnFrom(value);
-  if (!dsn) return false;
+  sending = dsn !== null && reportsAllowed();
+  if (!dsn || !sending) return false;
+  if (started) return true;
+  const hook = beforeSend();
   Sentry.init({
     dsn,
     environment: __DEV__ ? 'development' : 'production',
     sendDefaultPii: false,
-    beforeSend: beforeSend() as unknown as NonNullable<Sentry.ReactNativeOptions['beforeSend']>,
+    // Checked again after the hook, which waits for the phone's storage: turned off meanwhile, nothing goes.
+    beforeSend: (async (event: Json) => {
+      if (!sending) return null;
+      const clean = await hook({ ...event, contexts: { ...(event.contexts as Json | undefined), ...phoneContexts() } });
+      return sending ? clean : null;
+    }) as unknown as NonNullable<Sentry.ReactNativeOptions['beforeSend']>,
     beforeBreadcrumb: () => null,
     beforeSendTransaction: () => null,
     beforeSendLog: () => null,
+    // These count dropped errors, also ones from while reports were off, and send the counts later.
+    sendClientReports: false,
     maxBreadcrumbs: 0,
     // Errors and crashes only: no tracing, profiling, sessions, replay, screenshots or logs.
     // Profiling and replay rates are left out on purpose: any number, even 0, installs their integrations.
@@ -230,5 +279,6 @@ export function initErrorTracking(value: string | undefined = process.env.EXPO_P
     enableNativeCrashHandling: false,
     integrations: (defaults) => defaults.filter((integration) => !DROPPED_INTEGRATIONS.has(integration.name)),
   });
+  started = true;
   return true;
 }

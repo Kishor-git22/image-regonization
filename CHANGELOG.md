@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.84.0](https://github.com/Kishor-git22/image-regonization/compare/v1.83.0...v1.84.0) (2026-12-31)
+
+
+### Features
+
+* **app:** explain error reports and let visitors turn them off ([#405](https://github.com/Kishor-git22/image-regonization/issues/405)) ([450c5d8](https://github.com/Kishor-git22/image-regonization/commit/450c5d86ae72a93070586435ff65aa4b11bc198f))
+
+
+### Documentation
+
+* **app:** add the real-DSN check before error reports ship ([#405](https://github.com/Kishor-git22/image-regonization/issues/405)) ([ba1a21f](https://github.com/Kishor-git22/image-regonization/commit/ba1a21f0d4bb2de08f756042a000a2bdf2495863))
+* say who can see what, and check it in every pull request ([#594](https://github.com/Kishor-git22/image-regonization/issues/594)) ([28b7a24](https://github.com/Kishor-git22/image-regonization/commit/28b7a24e201c5162eb453f19b2a5b01665062993))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([b8533de](https://github.com/Kishor-git22/image-regonization/commit/b8533ded25cff91e761c6607adcb0dd906c8809a))
+
 ## [1.83.0](https://github.com/Kishor-git22/image-regonization/compare/v1.82.0...v1.83.0) (2026-12-31)
 
 
