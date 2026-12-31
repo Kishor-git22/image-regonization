@@ -185,7 +185,7 @@ def _covers(settings: Settings, first: str, second: str, image_paths: dict[str, 
     a, b = index.load_keypoints(settings, first), index.load_keypoints(settings, second)
     if a is None or b is None:
         return None
-    outcome = verify(a.points, a.descriptors, b.points, b.descriptors, a.size)
+    outcome = verify(a.points, a.descriptors, b.points, b.descriptors, a.size, b.size)
     if outcome.inliers < min_inliers or coverage(outcome.region, b.size) < MIN_COVERAGE:
         return None
     first_image, second_image = _image(settings, image_paths, first), _image(settings, image_paths, second)

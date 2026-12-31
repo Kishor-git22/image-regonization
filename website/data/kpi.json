@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-31T04:25:24Z",
+ "generated": "2026-12-31T06:00:56Z",
  "speed": [
   {
    "date": "2026-12-03",
@@ -812,6 +812,24 @@
    "p95_ms": 949.6,
    "at": "2026-12-30T18:21:16Z",
    "stage": "Sure-Shot measured confidence"
+  },
+  {
+   "date": "2026-12-31",
+   "indexed_artworks": 10046.0,
+   "queries": 1600.0,
+   "recall_overall": 0.937,
+   "recall_full": 0.995,
+   "recall_angled": 1.0,
+   "recall_screen": 1.0,
+   "recall_partial": 0.95,
+   "recall_zoomed": 0.78,
+   "recall_cluttered": 0.995,
+   "recall_oldcam": 0.84,
+   "false_matches": 0.0,
+   "p50_ms": 98.7,
+   "p95_ms": 1309.3,
+   "at": "2026-12-31T05:49:36Z",
+   "stage": "Shared stamps do not count"
   }
  ],
  "tests": [
@@ -977,7 +995,7 @@
   },
   {
    "date": "2026-12-31",
-   "test_functions": 1293.0
+   "test_functions": 1329.0
   }
  ],
  "releases": [
@@ -1576,6 +1594,10 @@
   {
    "tag": "v1.79.1",
    "date": "2026-12-31"
+  },
+  {
+   "tag": "v1.80.0",
+   "date": "2026-12-31"
   }
  ],
  "models": [
@@ -2164,16 +2186,16 @@
  ],
  "quality": {
   "runs": {
-   "passed": 99,
+   "passed": 97,
    "total": 100
   },
   "tests": {
-   "passed": 206,
-   "total": 206
+   "passed": 213,
+   "total": 214
   },
   "security": {
-   "passed": 469,
-   "total": 470
+   "passed": 494,
+   "total": 495
   }
  }
 }
