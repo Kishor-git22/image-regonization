@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.83.0](https://github.com/Kishor-git22/image-regonization/compare/v1.82.0...v1.83.0) (2026-12-31)
+
+
+### Features
+
+* **ci:** track every GlitchTip error as an issue with a fix-by time ([#590](https://github.com/Kishor-git22/image-regonization/issues/590)) ([07aee65](https://github.com/Kishor-git22/image-regonization/commit/07aee65034a8c06259fd1a822d78987dade1ab20))
+* **ci:** track every GlitchTip error as an issue with a fix-by time ([#590](https://github.com/Kishor-git22/image-regonization/issues/590)) ([338ac82](https://github.com/Kishor-git22/image-regonization/commit/338ac8203672a63dfa5e83745b6982849b14d9ec))
+* let visitors send a photo that found no match ([#494](https://github.com/Kishor-git22/image-regonization/issues/494)) ([c733b72](https://github.com/Kishor-git22/image-regonization/commit/c733b724a32da3eefc5bb790e0b2ffcb3c3c87f9))
+* let visitors send a photo that found no match ([#494](https://github.com/Kishor-git22/image-regonization/issues/494)) ([5fdba73](https://github.com/Kishor-git22/image-regonization/commit/5fdba73f181919cfec247acaf1e634dd9a890582))
+
 ## [1.82.0](https://github.com/Kishor-git22/image-regonization/compare/v1.81.0...v1.82.0) (2026-12-31)
 
 
