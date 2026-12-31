@@ -8,7 +8,8 @@
 # mobile/.env with EXPO_PUBLIC_API_URL (the server built into the app), and the signing key
 # from scripts/android-key.sh (file in ~/.artlens, password in the macOS Keychain).
 #
-# Writes website/downloads/ArtLens.apk and website/data/android.json (version, size, SHA-256).
+# Writes website/downloads/ArtLens.apk and website/data/android.json (version, size, SHA-256), and keeps
+# the build's name map in ~/.artlens/android-maps, which makes a crash report readable (#404).
 # Refuses to finish if the APK isn't signed with the key pinned in mobile/release-cert.sha256,
 # or is larger than MAX_BYTES (#490).
 set -euo pipefail
@@ -77,5 +78,14 @@ cp "$WORK/ArtLens.apk" "$OUT_APK"
 VERSION="$(node -p "require('./app.json').expo.version")"
 SHA="$(shasum -a 256 "$OUT_APK" | cut -d' ' -f1)"
 printf '{"version":"%s","size":%s,"sha256":"%s","date":"%s"}\n' "$VERSION" "$SIZE" "$SHA" "$(date -u +%F)" > "$OUT_JSON"
+# Release builds shorten class names; without this file a crash in Kotlin code can't be read.
+MAP="$MOBILE/android/app/build/outputs/mapping/release/mapping.txt"
+if [[ -f "$MAP" ]]; then
+  mkdir -p "$HOME/.artlens/android-maps"
+  # Named after this APK as well, so building a version again keeps the map of the one already given out.
+  cp "$MAP" "$HOME/.artlens/android-maps/ArtLens-$VERSION-${SHA:0:12}.txt"
+else
+  echo "No name map in this build: crash reports from Kotlin code will be hard to read." >&2
+fi
 echo "ArtLens $VERSION: $OUT_APK ($SIZE bytes), sha256 $SHA"
 echo "Before publishing, scan it: make android-scan"

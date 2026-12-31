@@ -9,8 +9,10 @@
  * and a grouping fingerprint. Never sent: the API key, team key, install id, IP addresses, headers,
  * URL query strings, request bodies or photos.
  * The same error goes at most once an hour, and at most DAILY_LIMIT a day per phone (free plan).
- * JS only: the native SDK is off (`enableNative: false`), because its crash events would skip
- * `scrub` and the limits. Native crashes in iOS/Android code are therefore not reported.
+ * The SDK's native side is off (`enableNative: false`): it stores uncleaned crash data and can send
+ * reports past `scrub`, the limits and the visitor's choice. Crashes in Android code come from our own
+ * small module at the next start (#404, nativeCrashes.ts) and go through `beforeSend` like the rest;
+ * crashes in iOS code are not reported.
  * The visitor can turn reports off in Settings (#405, errorReports.ts). That is read before the
  * reporter starts, and checked again for every event.
  */
@@ -20,6 +22,7 @@ import * as Device from 'expo-device';
 import * as SecureStore from 'expo-secure-store';
 
 import { reportsAllowed, saveReportsAllowed } from './errorReports';
+import { clearNativeCrashes, startNativeCrashes } from './nativeCrashes';
 
 export const DSN = /^https:\/\/[A-Za-z0-9]{16,64}@app\.glitchtip\.com\/[0-9]{1,10}$/;
 export const DAILY_LIMIT = 3;
@@ -94,9 +97,10 @@ function cleanFrame(frame: unknown): Json {
   return kept;
 }
 
-function cleanException(value: unknown): Json {
+function cleanException(value: unknown, native: boolean): Json {
   const source = value as Json | undefined;
-  const kept: Json = { type: codeName(redact(source?.type), 100) || 'Error' };
+  // A native crash's type is a class or signal name; the token rule would take out long ones.
+  const kept: Json = { type: codeName(native ? source?.type : redact(source?.type), 100) || 'Error' };
   const mechanism = pick(source?.mechanism, ['type', 'handled']);
   if (Object.keys(mechanism).length) kept.mechanism = mechanism;
   kept.value = redact((value as Json | undefined)?.value);
@@ -105,13 +109,15 @@ function cleanException(value: unknown): Json {
   return kept;
 }
 
-/** The error's identity, for grouping and repeats: each exception's type and the file and function it was thrown in. */
+/** The error's identity, for grouping and repeats: each exception's type and the file and function it was thrown in.
+ * For Android code the class too: release builds shorten names, so many functions are just "a". */
 export function fingerprint(event: Json): string {
   const values = ((event.exception as { values?: Json[] } | undefined)?.values ?? []) as Json[];
   const parts = values.map((value) => {
     const frames = ((value.stacktrace as { frames?: Json[] } | undefined)?.frames ?? []) as Json[];
     const top = frames[frames.length - 1] ?? {};
-    return [value.type, top.filename, top.function].join('|');
+    const name = event.platform === 'java' && top.module ? `${String(top.module)}.${String(top.function)}` : top.function;
+    return [value.type, top.filename, name].join('|');
   });
   return parts.join(' / ') || (redact(event.message) ?? '');
 }
@@ -120,7 +126,10 @@ export function fingerprint(event: Json): string {
 export function scrub(event: Json): Json {
   const clean: Json = pick(event, KEPT_FIELDS);
   const values = (event.exception as { values?: unknown[] } | undefined)?.values;
-  if (Array.isArray(values)) clean.exception = { values: values.map(cleanException) };
+  if (Array.isArray(values)) {
+    const native = event.platform === 'java' || event.platform === 'native'; // only from nativeCrashes.ts
+    clean.exception = { values: values.map((value) => cleanException(value, native)) };
+  }
   if (typeof event.message === 'string') clean.message = redact(event.message);
   const contexts = pick(event.contexts, KEPT_CONTEXTS);
   if (contexts.device) contexts.device = pick(contexts.device, KEPT_DEVICE);
@@ -232,6 +241,12 @@ export function errorReportsOn(): boolean {
  */
 export function setErrorReports(on: boolean): void {
   sending = false;
+  try {
+    clearNativeCrashes();
+  } catch (error) {
+    // On: a crash from while reports were off could be sent, so stay off. Off: tried again at the next start.
+    if (on) throw error;
+  }
   saveReportsAllowed(on);
   if (on) initErrorTracking();
 }
@@ -240,8 +255,22 @@ export function setErrorReports(on: boolean): void {
 export function initErrorTracking(value: string | undefined = process.env.EXPO_PUBLIC_GLITCHTIP_DSN): boolean {
   const dsn = dsnFrom(value);
   sending = dsn !== null && reportsAllowed();
-  if (!dsn || !sending) return false;
-  if (started) return true;
+  if (!dsn) return false;
+  if (!sending) {
+    try {
+      clearNativeCrashes(); // one saved before reports were turned off
+    } catch {
+      // Not deleted, but never read either while reports are off.
+    }
+    return false;
+  }
+  if (!started) startReporter(dsn);
+  started = true;
+  for (const crash of startNativeCrashes()) Sentry.captureEvent(crash as Parameters<typeof Sentry.captureEvent>[0]);
+  return true;
+}
+
+function startReporter(dsn: string): void {
   const hook = beforeSend();
   Sentry.init({
     dsn,
@@ -279,6 +308,4 @@ export function initErrorTracking(value: string | undefined = process.env.EXPO_P
     enableNativeCrashHandling: false,
     integrations: (defaults) => defaults.filter((integration) => !DROPPED_INTEGRATIONS.has(integration.name)),
   });
-  started = true;
-  return true;
 }
