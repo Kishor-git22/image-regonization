@@ -3,6 +3,13 @@
   "installCommand": "",
   "buildCommand": "node scripts/glitchtip-config.mjs",
   "outputDirectory": ".",
+  "git": {
+    "deploymentEnabled": {
+      "kpi/update": false,
+      "release-please--*": false,
+      "dependabot/**": false
+    }
+  },
   "cleanUrls": true,
   "headers": [
     {

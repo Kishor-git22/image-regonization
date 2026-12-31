@@ -106,3 +106,9 @@ To re-apply the ruleset (needs admin):
 ```bash
 gh api -X POST repos/Kishor-git22/image-regonization/rulesets --input infra/main-ruleset.json
 ```
+
+## Website deployments (Vercel)
+
+- Vercel's free plan allows 100 deployments a day. Every push to a branch with a preview counts, and so does every merge to `main`.
+- `git.deploymentEnabled` in `website/vercel.json` turns off previews for the automatic pull requests: `kpi/update`, `release-please--*` and `dependabot/**`. Merging one still updates the live site, because that deploys `main`.
+- Once the limit is reached, Vercel's check fails with "retry in 24 hours" and the live site stays on its last version. The check is not required for merging.
