@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.89.0](https://github.com/Kishor-git22/image-regonization/compare/v1.88.0...v1.89.0) (2027-01-01)
+
+
+### Features
+
+* **infra:** deploy main to the test cluster with Argo CD ([#535](https://github.com/Kishor-git22/image-regonization/issues/535)) ([48cc6ef](https://github.com/Kishor-git22/image-regonization/commit/48cc6ef54bf7066705ed80d587241bf32be85f9e))
+* **infra:** deploy main to the test cluster with Argo CD ([#535](https://github.com/Kishor-git22/image-regonization/issues/535)) ([ec8d5c6](https://github.com/Kishor-git22/image-regonization/commit/ec8d5c6cfddde2125e8131bfbd61f9bac6bd386d))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([6256900](https://github.com/Kishor-git22/image-regonization/commit/62569004116d9c922d2a80d83e8ef588d9b47129))
+
 ## [1.88.0](https://github.com/Kishor-git22/image-regonization/compare/v1.87.2...v1.88.0) (2027-01-01)
 
 
