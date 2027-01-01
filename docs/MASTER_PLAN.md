@@ -6,21 +6,21 @@ The plan from here to a working product. Tasks are tracked as issues on the [Art
 
 Point a phone at an artwork (full, angled, zoomed, partial or on a screen) and see the original image, the artist and the museum credit within about a second.
 
-- **Our own AI:** no third-party model weights and no AI services.
+- **Our own AI:** our matching code, and ArtLens-1, fine-tuned from Meta's open DINOv2-small. No paid AI services.
 - **Open-access images only:** works museums have released as public domain (CC0).
-- **Free tools, run locally,** on iPhone and Android.
+- **Free tools,** run on our own computers or a free server, for iPhone and Android.
 - **Honest answers:** `match`, `candidates` or `no_match`, never a forced guess.
 
-## Where we are (11 Nov 2026)
+## Where we are (1 Jan 2027)
 
 | | |
 |---|---|
-| Catalog | 10 088 CC0 works from The Met and AIC, all indexed |
-| Matcher | pHash fast path → visual-words shortlist → SIFT + RANSAC proof. No trained model |
-| Recall (synthetic views) | full 99%, angled 94%, screen 88%, partial 64%, zoomed 16%; 3 wrong answers in 400 |
-| Speed | p95 77 ms per scan, server side |
-| Engineering | Staged CI with security gates and 91% coverage; automatic releases (v1.0.0); 35 labels, 7 milestones, project board |
-| Not started | The phone app; ArtLens-1 |
+| Catalog | 10 046 CC0 works from The Met and AIC, all indexed |
+| Matcher | ArtLens-1 alone when very sure; else pHash for near-identical copies, or a visual-words and ArtLens-1 shortlist → SIFT + RANSAC proof |
+| Recall (synthetic views) | full 99.5%, angled 100%, screen 100%, partial 95%, zoomed 78%; 0 wrong answers in 1,600 |
+| Speed | Typical scan (p50) 99 ms, slowest 5% (p95) 1,309 ms, in the latest evaluation run |
+| Engineering | Staged CI with security gates and a 90% coverage gate; automatic releases (v1.89.0); project board |
+| Not done yet | The move to our own server (#531); the 200k+ training set (#31) |
 
 ## Mistakes so far, and the fixes
 
@@ -28,7 +28,7 @@ Point a phone at an artwork (full, angled, zoomed, partial or on a screen) and s
 |---|---|---|
 | 1 | Three phases of backend work and no app | Build the app next, before more matcher work |
 | 2 | Every accuracy number is synthetic | The evaluation covers harder views (cluttered, old camera), and every change is spot-checked on a real phone through the activity log. No labelled real-photo test set is collected (decided 13 Nov 2026) |
-| 3 | Our own model was planned as a replacement, on too little data, on a Mac | **ArtLens-1** runs as a parallel track: 200k+ images, crop-to-whole training, free Kaggle GPUs, alongside visual words |
+| 3 | Our own model was planned as a replacement, on too little data, on a Mac | **ArtLens-1** works alongside visual words. The version in use was fine-tuned on the catalog images; training on 200k+ images is still planned (#31) |
 | 4 | A signature model with no labels and 20–40 px signatures | Cut. A signature is treated as a zoomed detail |
 | 5 | Aiming for 600k works while zoomed recall halved from 2k to 10k | Cap at 50k curated works until the gates pass |
 | 6 | Targets nobody could hit (zoomed 80% from any crop) | The targets below, plus a "step back a little" hint in the app |
@@ -49,7 +49,7 @@ Point a phone at an artwork (full, angled, zoomed, partial or on a screen) and s
 | Rijksmuseum | Planned; free API key; licence to verify | Catalog and training |
 | Smithsonian Open Access | Optional | Training |
 
-The **catalog** is the up-to-50k works people can scan. The **training set** is 200k+ images ArtLens-1 learns from; they need not all be scannable. Open Art Images is excluded: no bulk API or licence terms.
+The **catalog** is the up-to-50k works people can scan. The **training set** for ArtLens-1 is the catalog images so far; 200k+ images are planned (#31), and they need not all be scannable. Open Art Images is excluded: no bulk API or licence terms.
 
 ## The plan: 12 weeks, two tracks
 
@@ -59,7 +59,7 @@ The **catalog** is the up-to-50k works people can scan. The **training set** is 
 | 2–4 | Thin phone app | Camera → scan → result (original, matched region, artist, credit); not-sure screen; small uploads, long timeouts and a wait-for-signal queue for weak networks | NGA and Rijksmuseum loaders; 200k+ training images | A real scan works on iPhone and Android |
 | 5 | Hard conditions | `oldcam` views in the evaluation; scans timed on throttled 2G, 3G and 4G | Training code; prototype on the Mac | Old-camera and network numbers recorded |
 | 6–8 | Matcher fixes | In the order the evaluation dictates: higher-res keypoints, larger vocabulary, verify top 30, robustness to blur, noise and low resolution | Full training on Kaggle; measured against visual words | Targets met, or the gap explained |
-| 9–10 | Catalog to 50k | 50k curated works | Ship ArtLens-1 if it passes its gate | Targets hold at 50k |
+| 9–10 | Catalog to 50k (not planned, #26: it stays at about 10k) | 50k curated works | Ship ArtLens-1 if it passes its gate | Targets hold at 50k |
 | 11–12 | Polish and harden | Result screen; auto-start, remote access, backups | — | Demo: 50 real artworks, 45+ right, no wrong match |
 
 ### Targets
@@ -84,10 +84,10 @@ Measured on the synthetic evaluation (full, angled, screen, partial, zoomed, clu
 Many art visitors don't like taking photos, so the app guides the framing instead of expecting a good photo.
 
 - **Portrait and Landscape frames:** buttons in the top-right corner switch the frame shape to suit the artwork.
-- **Auto:** the frame finds the artwork in the camera view and fits itself to it, then says *"The frame is perfect, please scan"*. A later step can take the photo by itself (#17, auto-capture).
+- **Auto:** the frame finds the artwork in the camera view and fits itself to it, then says *"The frame is perfect, please scan"*. Auto-capture, which takes the photo by itself, is done (#17).
 - Auto has to look at the live camera view many times a second. That needs a development build with a frame-processing camera (react-native-vision-camera), because Expo Go cannot analyse the preview. Portrait and Landscape work in Expo Go now.
 
-### Next app steps (owner's requests, 17 Nov 2026; under #27)
+### App steps (owner's requests, 17 Nov 2026; under #27; all done)
 
 1. **Steadier frame (#126):** in Auto and hands-free, the frame stays still while the phone is held still and moves only when the artwork really moves (a lasting shift, not the detector's wobble).
 2. **Zoom (#127):** pinch to zoom in Portrait and Landscape; automatic zoom in Auto and hands-free so the artwork fills the frame; the zoom level shown in every mode (0.5×, 1.0×, 1.1×, 1.5×, 2.0×).
@@ -98,8 +98,8 @@ Many art visitors don't like taking photos, so the app guides the framing instea
 Galleries across India hold shows, usually over a weekend (Friday to Sunday). ArtLens lets visitors find them, and lets galleries put their own artworks into the app.
 
 1. **Map of galleries** (done, #64): a Gallery button opens an animated map of India. Every gallery is a pin; galleries with events on now or coming up are highlighted. Each gallery lists its events as On now, Upcoming or Past. Sample galleries for now.
-2. **Gallery members upload artworks** (next): a gallery's own members log in and add events and artworks, only for their gallery. They pick up to 10 photos from the phone and fill a preview card for each (Title, Artist and Medium are required). They must confirm they own the rights before saving.
-3. **Our own recognition of uploaded artworks**: after saving, the backend extracts each artwork's colour palette and its skeleton (an edge sketch), and adds it to the matcher. Visitors can scan it from anywhere, and the result shows the gallery, the event, the palette and the skeleton.
+2. **Gallery members upload artworks** (done, #72): a gallery's own members log in and add events and artworks, only for their gallery. They pick up to 10 photos from the phone and fill a preview card for each (Title, Artist and Medium are required). They must confirm they own the rights before saving.
+3. **Our own recognition of uploaded artworks** (done, #75): after saving, the backend extracts each artwork's colour palette and its skeleton (an edge sketch), and adds it to the matcher. Visitors can scan it from anywhere, and the result shows the gallery, the event, the palette and the skeleton.
 
 Uploaded images are not CC0: the database accepts them only with the member's rights confirmation, recorded with who confirmed and when.
 
@@ -127,10 +127,11 @@ Gallery rooms may have only E, E+ or 2G/3G coverage, or a signal that comes and 
 
 ## ArtLens-1: our own model
 
-- **What:** about 20M parameters, random initial weights, trained only on CC0 museum images.
+- **What:** Meta's DINOv2-small with its last four layers fine-tuned on CC0 museum images only.
 - **Learns:** a zoomed detail or cropped half must land beside its full artwork.
-- **Role:** improves the shortlist. Geometry still decides, so a weak model costs recall, never correctness.
-- **Ship gate:** beats visual words by 5+ points on the full evaluation, including cluttered and old-camera views. Otherwise the classical matcher stays and the project continues.
+- **Role:** improves the shortlist, and answers alone when it is very sure. Otherwise geometry decides.
+- **Why it is in use:** on held-out photos it recognised as many as visual words alone (176), with 0 wrong answers instead of 1, and a "no match" came faster (median 1,071 → 660 ms).
+- **Gate for the larger training (#33):** it must beat visual words by 5+ points on real photos.
 - **Compute:** prototype on the Mac; full runs on free Kaggle GPUs.
 
 ## Decisions log
@@ -159,5 +160,5 @@ Gallery rooms may have only E, E+ or 2G/3G coverage, or a signal that comes and 
 
 - One branch and one PR per issue; PRs carry the template, labels, milestone, project, a release-ready title and `Closes #N`.
 - `make ci` passes locally before every commit.
-- No third-party model weights or AI services; CC0 images only.
+- No third-party model weights except ArtLens-1's open DINOv2 base, and no AI services; CC0 images only.
 - No matcher change is decided without evaluation numbers and a real-phone spot check.
