@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-31T10:34:52Z",
+ "generated": "2027-01-01T08:27:45Z",
  "speed": [
   {
    "date": "2026-12-03",
@@ -995,7 +995,11 @@
   },
   {
    "date": "2026-12-31",
-   "test_functions": 1442.0
+   "test_functions": 1461.0
+  },
+  {
+   "date": "2027-01-01",
+   "test_functions": 1461.0
   }
  ],
  "releases": [
@@ -1618,6 +1622,14 @@
   {
    "tag": "v1.85.0",
    "date": "2026-12-31"
+  },
+  {
+   "tag": "v1.85.1",
+   "date": "2026-12-31"
+  },
+  {
+   "tag": "v1.86.0",
+   "date": "2027-01-01"
   }
  ],
  "models": [
@@ -2206,20 +2218,20 @@
  ],
  "quality": {
   "runs": {
-   "passed": 97,
+   "passed": 96,
    "total": 100
   },
   "tests": {
-   "passed": 224,
-   "total": 225
+   "passed": 229,
+   "total": 231
   },
   "playwright": {
    "passed": 73,
    "total": 73
   },
   "security": {
-   "passed": 540,
-   "total": 540
+   "passed": 554,
+   "total": 554
   }
  }
 }
