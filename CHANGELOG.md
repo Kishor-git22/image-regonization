@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.86.1](https://github.com/Kishor-git22/image-regonization/compare/v1.86.0...v1.86.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **ci:** open an issue for real GlitchTip errors again ([#611](https://github.com/Kishor-git22/image-regonization/issues/611)) ([0190dcc](https://github.com/Kishor-git22/image-regonization/commit/0190dcc4dd2ea1e281bc21c78f5ef5f8efb893f5))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([54e81dd](https://github.com/Kishor-git22/image-regonization/commit/54e81dd3c1a8cf8687b9cf551ed658be15faf82a))
+
 ## [1.86.0](https://github.com/Kishor-git22/image-regonization/compare/v1.85.1...v1.86.0) (2026-12-31)
 
 
