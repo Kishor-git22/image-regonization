@@ -285,6 +285,11 @@ reboot_before() {
 }
 
 reboot_after() {
+  # Right after a restart the cluster does not answer yet. The times come from its own records, so waiting is fine.
+  for _ in $(seq 120); do
+    if k get deployment/artlens-api >/dev/null 2>&1; then break; fi
+    sleep "$WAIT_SECONDS"
+  done
   check_cluster
   [ -s "$RESULTS/reboot-id.txt" ] || die "run reboot-before first"
   [ "$(cat "$RESULTS/reboot-id.txt")" != "$(boot_id)" ] || die "the server has not restarted yet"

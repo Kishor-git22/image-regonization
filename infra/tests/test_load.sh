@@ -116,6 +116,7 @@ bin="$work/bin"; mkdir -p "$bin"
       "apply "*) cat > "$T/applied" ;;
       "get pod -l app=artlens-load"*) for _ in $(seq "$(sed -n "s/^  parallelism: //p" "$T/applied")"); do echo True; done ;;
       "logs "*) if [ -s "$T/log" ]; then cat "$T/log"; else while :; do line; sleep 0.1; done; fi ;;
+      "get deployment/artlens-api") echo >> "$T/looked"; [ "$(wc -l < "$T/looked")" -gt "${STARTING:-0}" ] ;;
       "get job/"*) echo "${JOB:-}" ;;
       "delete job/artlens-load networkpolicy"*) [ -z "${UNDELETED:-}" ] || exit 1 ;;
       "delete pod"*) part=${4#*component=}; [ "${STUCK:-}" = "$part" ] || echo "$part-new" > "$T/pod-$part"
@@ -241,7 +242,8 @@ run reboot-before || fail "reboot-before: $(cat "$work/out")"
 refuses "no restart yet" "not restarted" reboot-after
 echo second > "$work/t/proc/sys/kernel/random/boot_id"
 for part in api:07 postgres:00 qdrant:05 valkey:01; do echo "${part%:*} True 2001-09-09T01:47:${part#*:}Z"; done > "$work/t/after-restart"
-run reboot-after || fail "reboot-after: $(cat "$work/out")"
+rm -f "$work/t/looked"   # the cluster answers at the fourth look
+STARTING=3 run reboot-after || fail "reboot-after: $(cat "$work/out")"
 tidy "reboot-after"
 says "reboot-after" "| api ready | 27 s |"
 says "reboot-after" "API's service started | 42 s |"
