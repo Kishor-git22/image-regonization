@@ -23,11 +23,22 @@ beforeEach(() => {
   jest.mocked(errorReportsBuiltIn).mockReturnValue(true);
 });
 
-it('says what a report holds, who gets it and what is never sent', async () => {
+it('says what a report holds, who gets it and what is never added', async () => {
   await show();
-  for (const text of [/the phone's model and system/, /through GlitchTip/, /internet address/, /your photos, your key, your location or your name/, /at most 3 a day/]) {
+  for (const text of [/the phone's model and system/, /through GlitchTip/, /sees the internet address/, /Never added: your photos, your key, your location or your name\./, /at most 3 a day/]) {
     expect(screen.getByText(text)).toBeTruthy();
   }
+});
+
+it('says what anyone can see on GitHub, and nothing more is public', async () => {
+  await show();
+  expect(screen.getByText(/^Anyone can see: on GitHub, what type of error it was, that it came from the phone app, how often it happened and when\. Nothing else/)).toBeTruthy();
+});
+
+it("says that the error's own text is cleaned automatically, and does not promise that nothing can slip through", async () => {
+  await show();
+  expect(screen.getByText(/own text is cleaned automatically: keys, email addresses and IP addresses that the app recognises are taken out/)).toBeTruthy();
+  expect(screen.queryByText(/Never sent/)).toBeNull();
 });
 
 it('shows the saved choice and changes it at once, without Save', async () => {
