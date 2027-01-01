@@ -20,6 +20,7 @@ readonly LIVE=http://127.0.0.1:8000
 export KUBECONFIG=$HOME/.kube/artlens.yaml
 
 readonly STEPS="1 2 3 4 6 8 12 16"   # scans a second
+readonly WARM_UP=2                   # the first step, which is shown but not judged: files are not in memory yet
 readonly STEP_SECONDS=90             # long enough for the autoscaler to start the second copy
 readonly PODS=4                      # the API allows each address 300 scans a minute; see scan.js
 readonly KEYS=24                     # 6 for each pod
@@ -162,6 +163,13 @@ stop_scans() {
   LOGS=""
 }
 
+# The processor's time since the server started: working, waiting for the disk, all.
+cpu() { awk '/^cpu / {print $2 + $3 + $4 + $7 + $8 + $9, $6, $2 + $3 + $4 + $5 + $6 + $7 + $8 + $9}' "$PROC/stat"; }
+cpu_since() { # what cpu said before
+  { echo "$1"; cpu; } | awk 'NR == 1 {busy = $1; disk = $2; all = $3; next}
+    $3 > all {printf "**Processor during the test:** %.0f%% working, %.0f%% waiting for the disk.\n", 100 * ($1 - busy) / ($3 - all), 100 * ($2 - disk) / ($3 - all)}'
+}
+
 heading() { printf '### %s\n\n%s, commit %s.\n\n' "$1" "$(date -u +%F)" "$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"; }
 
 load() {
@@ -169,8 +177,8 @@ load() {
   prepare
   say "sending scans: $STEPS a second, $STEP_SECONDS s each"
   rm -f -- "$RESULTS/load.md"
-  start_scans "$RESULTS/load.log" "$STEPS" "$STEP_SECONDS" "$PODS" yes
-  local state
+  local state before; before=$(cpu)
+  start_scans "$RESULTS/load.log" "$WARM_UP $STEPS" "$STEP_SECONDS" "$PODS" yes
   while :; do
     sleep "$WAIT_SECONDS"
     state=$(k get job/artlens-load -o 'jsonpath={range .status.conditions[*]}{.type} {.reason}{"\n"}{end}')
@@ -180,10 +188,12 @@ load() {
     esac
     safe || break
   done
+  local processor; processor=$(cpu_since "$before")
   stop_scans
   {
     heading "Rising load"
-    results load "$RESULTS/load.log" "$STEPS" "$STEP_SECONDS" ${STOPPED:+stopped}
+    results load "$RESULTS/load.log" "$WARM_UP $STEPS" "$STEP_SECONDS" ${STOPPED:+stopped}
+    printf '\n%s\n' "$processor"
     if [ -n "$STOPPED" ]; then printf '\n**Stopped early:** %s.\n' "$STOPPED"; fi
   } > "$RESULTS/load.md"
   cat "$RESULTS/load.md"

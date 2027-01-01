@@ -131,7 +131,7 @@ setup() {
   touch "$work/t/home/.kube/artlens.yaml" "$work/t/calls" "$work/t/sql" "$work/t/photos/0.jpg" "$work/t/photos/1.jpg"
   echo 100 > "$work/t/rows"
   echo "MemAvailable: 4000000 kB" > "$work/t/proc/meminfo"
-  echo "btime 1000000000" > "$work/t/proc/stat"   # 2001-09-09T01:46:40Z
+  printf 'cpu  100 0 0 800 100 0 0 0 0 0\nbtime 1000000000\n' > "$work/t/proc/stat"   # 2001-09-09T01:46:40Z
   echo first > "$work/t/proc/sys/kernel/random/boot_id"
 }
 run() { # NAMESPACE, KUBECONFIG and API are what someone might try to point it elsewhere with
@@ -160,6 +160,12 @@ setup; refuses "a target" "usage" load http://127.0.0.1:8000; nothing_sent "a ta
 setup; refuses "no command" "usage"
 setup; SERVER=https://192.0.2.1:6443 refuses "a cluster somewhere else" "not on this server" load; nothing_sent "a cluster somewhere else"
 setup; rm "$work/t/home/.kube/artlens.yaml"; refuses "no cluster" "no cluster" load; nothing_sent "no cluster"
+# The processor's time is only that of the test: 30 of 100 working and 20 waiting for the disk.
+sed -n '/^cpu() /p; /^cpu_since() /,/^}/p' "$here/load/run.sh" > "$work/cpu.sh"
+printf 'cpu  120 0 10 850 120 0 0 0 0 0\n' > "$work/stat"
+# shellcheck source=/dev/null
+( export PROC=$work; . "$work/cpu.sh"; cpu_since "100 100 1000" ) > "$work/out"
+says "the processor" "30% working, 20% waiting for the disk."
 setup; LIVE=503 refuses "live is not well" "nothing was started" load; nothing_sent "live is not well"
 setup; echo "MemAvailable: 500000 kB" > "$work/t/proc/meminfo"; refuses "little memory" "memory" load; nothing_sent "little memory"
 setup; OTHER_TEST=secret/artlens-load refuses "two tests at once" "another test" load; nothing_sent "two tests at once"
@@ -169,15 +175,16 @@ scans() { # step, how many, milliseconds, status
   for _ in $(seq "$2"); do echo "SCAN $1 1000000 $3 $4 $([ "$4" = 200 ] && echo match || echo -)"; done
 }
 setup
-{ scans 0 90 200 200; scans 1 180 210 200; scans 2 260 450 200; scans 2 10 10000 503; echo "SCAN 3 10"; echo "k6 said something"; } > "$work/t/log"
+{ scans 0 180 5000 200; scans 1 90 200 200; scans 2 180 210 200; scans 3 260 450 200; scans 3 10 10000 503; echo "SCAN 4 10"; echo "k6 said something"; } > "$work/t/log"
 JOB="Complete" run load || fail "load: $(cat "$work/out")"
 tidy "load"
+says "load" "| 2 (warm-up) | 180 of 180 | 5000 ms | 5000 ms | 0 | 100% |"
 says "load" "| 1 | 90 of 90 | 200 ms | 200 ms | 0 | 100% |"
 says "load" "| 3 | 270 of 270 | 450 ms | 450 ms | 10 (10x 503) | 100% |"
 says "load" "| 4 | not reached |"
 says "load" "**Slows down:** at 3 scans a second."
 ! grep -qE '@[A-Z_]+@' "$work/t/applied" || fail "load: a placeholder was left in"
-grep -qF "value: \"$steps\"" "$work/t/applied" || fail "load: other steps"
+grep -qF "value: \"$(number WARM_UP) $steps\"" "$work/t/applied" || fail "load: other steps"
 grep -q 'STOP_ON_ERRORS, value: "yes"' "$work/t/applied" || fail "load: it does not stop on errors"
 
 setup; scans 0 90 200 200 > "$work/t/log"
@@ -188,9 +195,9 @@ LIVE_FAILS_AFTER=12 run load || fail "live gets worse: $(cat "$work/out")"
 says "live gets worse" "**Stopped early:** the live API was not well."
 tidy "live gets worse"
 # Cut off in the second step: that is not a slowdown.
-{ scans 0 90 200 200; scans 1 40 210 200; } > "$work/cut.log"
-python3 -I "$here/load/results.py" load "$work/cut.log" "1 2 3" 90 stopped > "$work/out"; says "a test that is cut off" "not reached in this test"
-python3 -I "$here/load/results.py" load "$work/cut.log" "1 2 3" 90 > "$work/out"; says "too few scans" "at 2 scans a second"
+{ scans 0 90 200 200; scans 1 180 200 200; scans 2 100 210 200; } > "$work/cut.log"
+python3 -I "$here/load/results.py" load "$work/cut.log" "1 2 3 4" 90 stopped > "$work/out"; says "a test that is cut off" "not reached in this test"
+python3 -I "$here/load/results.py" load "$work/cut.log" "1 2 3 4" 90 > "$work/out"; says "too few scans" "at 3 scans a second"
 
 setup; scans 0 90 200 200 > "$work/t/log"
 UNDELETED=1 JOB="Complete" run load || true

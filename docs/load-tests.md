@@ -35,7 +35,7 @@ flowchart LR
 
 All commands run on the **server**, in the repository folder, after every step of [kubernetes.md](kubernetes.md).
 
-**1. Rising load**, about 15 minutes: 1, 2, 3, 4, 6, 8, 12 and 16 scans a second, 90 seconds each.
+**1. Rising load**, about 15 minutes: a warm-up, and then 1, 2, 3, 4, 6, 8, 12 and 16 scans a second, 90 seconds each. It stops earlier when too many scans fail.
 
 ```bash
 bash infra/load/run.sh load
@@ -75,7 +75,8 @@ The server has 6 cores, and its data is on a hard disk. Restarts of the database
 
 **Slows down:** not measured yet.
 
-- **Slows down** is the first step where the p95 is more than twice that of the first step, more than 1% of the scans fail, or fewer than 95% could be sent.
+- **Slows down** is the first step where the p95 is more than twice that of the first step after the warm-up, more than 1% of the scans fail, or fewer than 95% could be sent.
+- **The warm-up** is there because the first scans are slow: the server still has to read the files from its hard disk, and the second copy of the API starts.
 - **Errors** shows the HTTP status of each failed scan: 503 is a busy API or a database that is down, 429 is a limit, 0 is no answer within 15 seconds.
 
 ### Deleted pods

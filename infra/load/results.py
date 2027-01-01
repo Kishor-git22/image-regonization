@@ -1,7 +1,8 @@
 """Turn what infra/load/run.sh saved into the tables of docs/load-tests.md (#536). Standard library only,
 and no newer Python than 3.9.
 
-    results.py load LOG "1 2 4" SECONDS [stopped]   scan times and errors for each step
+    results.py load LOG "1 2 4" SECONDS [stopped]   scan times and errors for each step;
+                                            the first one is the warm-up
     results.py quiet LOG SINCE SECONDS      exit 0 if scans went well for so long, up to now
     results.py failures FOLDER              recovery and lost data for each deleted part
     results.py lost BEFORE AFTER            what is missing in the second count
@@ -63,17 +64,23 @@ def load(log: Path, rates: list[float], seconds: int, stopped: bool = False) -> 
             lines.append(f"| {rate:g} | not reached | | | | |")
             continue
         good = [scan for scan in step if scan.status == 200]
+        name = f"{rate:g}" if number else f"{rate:g} (warm-up)"
         p50, p95 = (percentile([scan.ms for scan in good], share) for share in (0.5, 0.95))
-        first = first or p95
+        if number:
+            first = first or p95
         planned = round(rate * seconds)
         bad = [scan for scan in step if scan.status != 200]
         # A step that was cut off has too few scans for that reason, and not because it was slow.
         too_few = len(step) < SENT * planned and not (stopped and number == last)
-        if slow is None and (p95 is None or p95 > SLOWER * first or len(bad) > FAILED * len(step) or too_few):
+        if (
+            number
+            and slow is None
+            and (p95 is None or p95 > SLOWER * first or len(bad) > FAILED * len(step) or too_few)
+        ):
             slow = rate
         matched = f"{sum(scan.result == 'match' for scan in good) / len(good):.0%}" if good else "-"
         times = f"{p50} ms | {p95} ms" if good else "- | -"
-        lines.append(f"| {rate:g} | {len(step)} of {planned} | {times} | {errors(bad)} | {matched} |")
+        lines.append(f"| {name} | {len(step)} of {planned} | {times} | {errors(bad)} | {matched} |")
     found = f"at {slow:g} scans a second" if slow else "not reached in this test"
     return "\n".join([*lines, "", f"**Slows down:** {found}."])
 
