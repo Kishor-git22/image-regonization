@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.87.0](https://github.com/Kishor-git22/image-regonization/compare/v1.86.1...v1.87.0) (2027-01-01)
+
+
+### Features
+
+* **app:** report Android native crashes through the error filter ([#404](https://github.com/Kishor-git22/image-regonization/issues/404)) ([d788374](https://github.com/Kishor-git22/image-regonization/commit/d7883746cc5ddf84b53527390949f0233a1acc62))
+* **dashboard:** show check and test results before they are merged ([#434](https://github.com/Kishor-git22/image-regonization/issues/434)) ([d0fc33e](https://github.com/Kishor-git22/image-regonization/commit/d0fc33ed8b69e40f4c7c7bfdc5979be1576bc5b1))
+* **infra:** set up our own server behind a Cloudflare Tunnel ([#531](https://github.com/Kishor-git22/image-regonization/issues/531)) ([49fd17b](https://github.com/Kishor-git22/image-regonization/commit/49fd17b2109733479bfbc5d8b768b6b3fb9d1b46))
+
+
+### Bug Fixes
+
+* **website:** keep the pages working in browsers from before 2022 ([#614](https://github.com/Kishor-git22/image-regonization/issues/614), [#615](https://github.com/Kishor-git22/image-regonization/issues/615)) ([da2a744](https://github.com/Kishor-git22/image-regonization/commit/da2a7444c43f9fcbc3351538bcbaba4947447e8f))
+* **website:** say so when an artwork can't be shown large ([#614](https://github.com/Kishor-git22/image-regonization/issues/614), [#615](https://github.com/Kishor-git22/image-regonization/issues/615)) ([e16821c](https://github.com/Kishor-git22/image-regonization/commit/e16821cc514cab40f4e56557a3c1647e98df42a1))
+
+
+### Documentation
+
+* **infra:** compare the container with the API before it goes live ([#531](https://github.com/Kishor-git22/image-regonization/issues/531)) ([9e9123c](https://github.com/Kishor-git22/image-regonization/commit/9e9123ce8b33b5238c7dffb09a7cecf0bd006d62))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([a551277](https://github.com/Kishor-git22/image-regonization/commit/a5512776a130deaf5119fe4c53aeed17083f3d50))
+
 ## [1.86.1](https://github.com/Kishor-git22/image-regonization/compare/v1.86.0...v1.86.1) (2027-01-01)
 
 
