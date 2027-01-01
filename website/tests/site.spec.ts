@@ -1,4 +1,4 @@
-import { API } from './api.mjs';
+import { API, callable } from './api.mjs';
 import { mockLive } from './live';
 import { openMenu } from './menu';
 import { expect, type Page, test } from '@playwright/test';
@@ -33,7 +33,7 @@ async function mockGitHub(page: Page, answer?: unknown, status = 200) {
   );
 }
 
-/** The scanner and the dashboard ask our server: a test never reaches the real one. */
+/** The dashboard and the team page ask our server: a test never reaches the real one. */
 async function mockApi(page: Page) {
   await page.route(`${API}/**`, (route) => route.abort());
   await mockLive(page);
@@ -590,12 +590,44 @@ test('the APK details are cached as briefly as the APK, so the checksum always m
   expect((await request.get('/data/catalogue.json')).headers()['cache-control']).toContain('max-age=3600');
 });
 
-test('iPhone opens the web scanner on this site, and nothing is left "coming soon"', async ({ page }) => {
+test('Downloads offers Android only, and says there is no iPhone version', async ({ page }) => {
   await openSite(page, '#download');
-  await expect(page.getByRole('link', { name: 'Open on iPhone' })).toHaveAttribute('href', '/scan');
+  await expect(page.locator('.download h2')).toHaveText(['Android']);
+  await expect(page.locator('.download ol > li')).toHaveCount(5);
+  await expect(page.getByText('ArtLens has no iPhone version yet.')).toBeInViewport({ ratio: 1 });
   await expect(page.getByText('Coming soon')).toHaveCount(0);
-  await expect(page.locator('.download h2')).toHaveText(['Android', 'iPhone (not recommended)']);
-  for (const card of await page.locator('.download').all()) await expect(card.locator('ol > li')).toHaveCount(5);
+  await expect(page.locator('a[href*="/scan"]')).toHaveCount(0);
+});
+
+// The web scanner is gone, but old links and Home Screen icons still open its address.
+for (const path of ['/scan', '/scan.html']) {
+  test(`${path} leads to Downloads, for now only (307)`, async ({ page, request }) => {
+    const answer = await request.get(path, { maxRedirects: 0 });
+    expect([answer.status(), answer.headers().location]).toEqual([307, '/#download']);
+    await mockGitHub(page);
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/#download$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Downloads');
+  });
+}
+
+test('every page has the strict headers: only the servers it needs, and no camera', async ({ request }) => {
+  for (const path of ['/', '/dashboard', '/models', '/team', '/no-such-page']) {
+    const headers = (await request.get(path)).headers();
+    const csp = headers['content-security-policy'];
+    expect(callable(csp), path).toEqual([
+      "'self'",
+      API,
+      'https://app.glitchtip.com',
+      'https://api.github.com/repos/Kishor-git22/image-regonization/releases',
+      'https://api.github.com/repos/Kishor-git22/image-regonization/issues',
+      'https://artlens.betteruptime.com/index.json',
+    ]);
+    expect(csp, path).toContain("default-src 'none'; script-src 'self';");
+    expect(csp, path).not.toContain('manifest-src'); // no page has a manifest
+    expect(headers['permissions-policy'], path).toBe('camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  }
+  expect((await request.get('/icon.png')).status()).toBe(200); // the picture a shared link shows
 });
 
 test('every control has a name and every picture is described by its button', async ({ page }) => {
@@ -636,7 +668,7 @@ test('the header links to the public status page, opened safely', async ({ page 
   for (const link of await page.getByRole('banner').getByRole('link').all()) await expect(link).toBeInViewport({ ratio: 1 });
 });
 
-for (const path of ['/#catalogue', '/dashboard', '/models', '/scan', '/team']) {
+for (const path of ['/#catalogue', '/dashboard', '/models', '/team']) {
   test(`${path} has no footer and no scan button in a header`, async ({ page }) => {
     await page.route(PICTURES, (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }));
     await mockGitHub(page);
@@ -974,13 +1006,13 @@ const SCREENS: [string, number, number][] = [
   ['4K screen', 3840, 2160],
 ];
 for (const [name, width, height] of SCREENS) {
-  test(`every page fits a ${name} (${width} by ${height}), and the start screen needs no scrolling`, async ({ page }) => {
+  test(`every page fits a ${name} (${width} by ${height}), and the start screen and Downloads need no scrolling`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.route('**/data/kpi.json', (route) => route.fulfill({ contentType: 'application/json', body: KPI }));
     await page.route(PICTURES, (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900"/>' }));
     await mockGitHub(page);
     await mockApi(page);
-    for (const path of ['/', '/#download', '/#catalogue', '/#updates', '/dashboard', '/models', '/team', '/scan']) {
+    for (const path of ['/', '/#download', '/#catalogue', '/#updates', '/dashboard', '/models', '/team']) {
       await page.goto('about:blank');
       await page.goto(path);
       if (path === '/') await expect(page.locator('.seen img')).toHaveAttribute('src', /^https/);
@@ -989,8 +1021,7 @@ for (const [name, width, height] of SCREENS) {
       if (path === '/models') await expect(page.locator('#models-status')).toHaveText(/^Updated/);
       const [over, tall] = await page.evaluate(() => [document.documentElement.scrollWidth - window.innerWidth, document.documentElement.scrollHeight - window.innerHeight]);
       expect(over, `${path} sideways`).toBeLessThanOrEqual(0);
-      // Downloads, too, except on the two smallest screens, where its steps would be too small to read.
-      if (path === '/' || (path === '/#download' && !(width <= 360 && height < 600))) expect(tall, `${path} down`).toBeLessThanOrEqual(0);
+      if (path === '/' || path === '/#download') expect(tall, `${path} down`).toBeLessThanOrEqual(0);
     }
   });
 }
@@ -1124,15 +1155,15 @@ test('it says so when no recent release changed the app', async ({ page }) => {
   await expect(page.locator('#releases')).toHaveText('The newest releases changed nothing in the app.');
 });
 
-test('Downloads shows two cards of the same width that fill the row, and why iPhone is not recommended', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+test('the Downloads card fills the row, with its steps beside the button on a computer and below it on a phone', async ({ page }) => {
   await openSite(page, '#download');
-  const row = (await page.locator('#download .downloads').boundingBox())!;
-  const [android, iphone] = [(await page.locator('.download').first().boundingBox())!, (await page.locator('.download').last().boundingBox())!];
-  await expect(page.locator('#download .downloads > *')).toHaveCount(2);
-  expect(Math.abs(android.width - iphone.width)).toBeLessThan(1);
-  expect(Math.abs(row.x + row.width - iphone.x - iphone.width)).toBeLessThan(1);
-  await expect(page.locator('#iphone-why')).toHaveText(/no Auto mode and no torch/);
+  for (const [width, height, beside] of [[1440, 900, true], [1000, 800, true], [820, 1180, false], [390, 844, false]] as const) {
+    await page.setViewportSize({ width, height });
+    const [row, card, button, steps] = await Promise.all(['.downloads', '.download', '#android-download', '.steps'].map(async (part) => (await page.locator(`#download ${part}`).boundingBox())!));
+    expect(Math.abs(row.width - card.width), `${width}`).toBeLessThan(1);
+    expect(steps.x >= button.x + button.width, `${width} beside`).toBe(beside);
+    expect(steps.y >= button.y + button.height, `${width} below`).toBe(!beside);
+  }
 });
 
 test('an address that does not exist gets our own page, with the way back', async ({ page }) => {
@@ -1162,7 +1193,7 @@ test('the phone menu opens, goes to another part of the page and closes; Escape 
   await expect(menu).toBeHidden();
 });
 
-for (const path of ['/', '/dashboard', '/scan', '/team']) {
+for (const path of ['/', '/dashboard', '/team']) {
   test(`${path} uses the site's own letters, allowed by the security rules`, async ({ page }) => {
     await page.route(PICTURES, (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }));
     await mockGitHub(page);

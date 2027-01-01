@@ -307,7 +307,7 @@ git grep -lI 'instabox\.tech' -- ':!mobile/src/settings.ts'
 - `website/vercel.json` lists the addresses a browser may call: add the new one and keep the old one until InstaBox is switched off.
 - In the `Makefile`, change the address, then run `make api-docs`.
 - In `docs/crypto.md`, measure the connection again with the new host.
-- **Check:** CI passes. Tests compare the website, its security policy and the API docs, and fail if one was forgotten. After the merge, scan on the website and open the dashboard.
+- **Check:** CI passes. Tests compare the website, its security policy and the API docs, and fail if one was forgotten. After the merge, open the dashboard and sign in on the team page.
 - **Way back:** revert the pull request. The old address still works, through InstaBox.
 
 **5. Release the phone app.** Set `EXPO_PUBLIC_API_URL` in `mobile/.env` and make a new app release. Phones keep the address they signed up with, so the app itself moves them: an updated app finds InstaBox's address in `FORMER_SERVERS` and goes to the new server with the same key.

@@ -1,4 +1,4 @@
-// The ArtLens API's address for every website test, read from scan.js, so a move (#531) changes no test.
+// The ArtLens API's address for every website test, read from team.js, so a move (#531) changes no test.
 import { readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -10,7 +10,7 @@ export function addressIn(script, name = 'API') {
   return found[1];
 }
 
-export const API = addressIn('scan.js');
+export const API = addressIn('team.js');
 
 /** The addresses the API has moved away from, from the phone app: the only other ones a page may still call. */
 const FORMER = read('../../mobile/src/settings.ts').match(/FORMER_SERVERS: readonly string\[\] = \[([^\]]*)\]/)[1].match(/https:[^']+/g) ?? [];

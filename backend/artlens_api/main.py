@@ -369,11 +369,11 @@ app.add_middleware(RequestCeiling)
 
 
 class BrowserAccess:
-    """CORS for the websites in CORS_ORIGINS only (the iPhone web scanner, #273). Off when empty.
+    """CORS for the websites in CORS_ORIGINS only (the dashboard and team pages). Off when empty.
 
     Outermost, so refusals (413, 429) carry the header too and the page can show them. Exact
     origins, no credentials (the key travels in X-API-Key, never a cookie), only the methods and
-    headers the scanner uses. Built from the settings on first use, so tests can override them.
+    headers listed below. Built from the settings on first use, so tests can override them.
     """
 
     def __init__(self, app):

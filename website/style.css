@@ -356,7 +356,6 @@ dialog::backdrop {
   }
 }
 
-/* The web scanner (/scan) */
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -365,456 +364,8 @@ dialog::backdrop {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
-#result {
-  margin-top: 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 16px 20px;
-}
-#result-image {
-  display: block;
-  width: 100%;
-  max-height: 60vh;
-  object-fit: contain;
-  background: var(--paper);
-  border-radius: 8px;
-  margin-bottom: 12px;
-}
-.choices {
-  padding-left: 20px;
-}
-
 [hidden] {
   display: none !important;
-}
-
-/* The live camera on /scan, like the app's camera screen */
-.viewfinder {
-  position: relative;
-  overflow: hidden;
-  width: 100%;
-  aspect-ratio: 3 / 4;
-  max-height: 70vh;
-  border-radius: var(--radius);
-  background: #000;
-}
-#camera {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 0.2s ease;
-}
-#camera.zoomed {
-  transform: scale(2);
-}
-.frame {
-  position: absolute;
-  border: 3px solid #fff;
-  border-radius: 8px;
-  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45);
-  pointer-events: none;
-}
-.toggles {
-  display: flex;
-  gap: 8px;
-}
-.toggle {
-  font: inherit;
-  font-weight: 600;
-  border: 1px solid var(--ink);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--ink);
-  padding: 8px 14px;
-  min-height: 44px;
-  cursor: pointer;
-}
-.toggle[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--paper);
-}
-.button.secondary {
-  background: var(--surface);
-  color: var(--ink);
-}
-.choice {
-  font: inherit;
-  text-align: left;
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 0;
-  border: 0;
-  background: none;
-  color: var(--ink);
-  cursor: pointer;
-}
-.choices li + li {
-  border-top: 1px solid var(--line);
-}
-.about {
-  white-space: pre-line;
-}
-.result-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.result-actions .button {
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-.history {
-  padding-left: 20px;
-}
-
-/* /scan as an app (Home Screen): one screen at a time, in the app's colours (mobile/src/theme.ts) */
-body.app {
-  --wall: #f4f0e8;
-  --chrome: #161513;
-  --on-chrome: #f4f0e8;
-  --on-chrome-muted: #a9a397;
-  --app-accent: #7b2d26;
-  margin: 0;
-  min-height: 100dvh;
-  background: var(--wall);
-  color: #1d1b18;
-  -webkit-tap-highlight-color: transparent;
-}
-body.app .screen {
-  min-height: 100dvh;
-}
-body.app .serif {
-  font-family: var(--display);
-  font-weight: 400;
-}
-body.app .eyebrow {
-  font-size: 12px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #6e685f;
-  font-weight: 600;
-  margin: 0 0 6px;
-}
-body.app .muted {
-  color: #6e685f;
-}
-
-/* Camera */
-body.app .camera-screen {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-  background: var(--chrome);
-  color: var(--on-chrome);
-  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
-  overflow: hidden;
-}
-body.app .topbar,
-body.app .bottombar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 12px;
-}
-body.app .bottombar {
-  padding-bottom: 18px;
-}
-body.app .chrome-button,
-body.app .camera-screen .toggle {
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  min-height: 44px;
-  padding: 8px 12px;
-  border: 1px solid #3a3733;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--on-chrome);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-}
-body.app .camera-screen .toggle[aria-pressed='true'] {
-  background: var(--on-chrome);
-  color: var(--chrome);
-}
-body.app .viewfinder {
-  flex: 1;
-  max-height: none;
-  aspect-ratio: auto;
-  border-radius: 0;
-}
-body.app .no-camera {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  text-align: center;
-  color: var(--on-chrome-muted);
-}
-body.app .hint-pill {
-  position: absolute;
-  left: 50%;
-  top: 12px;
-  transform: translateX(-50%);
-  margin: 0;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: rgba(22, 21, 19, 0.7);
-  color: var(--on-chrome);
-  font-size: 14px;
-  white-space: nowrap;
-}
-body.app .state {
-  position: fixed;
-  left: 50%;
-  bottom: calc(108px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  z-index: 5;
-  max-width: calc(100% - 32px);
-  margin: 0;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: rgba(22, 21, 19, 0.85);
-  color: #f4f0e8;
-  font-size: 14px;
-  text-align: center;
-  pointer-events: none;
-}
-body.app .state:empty {
-  display: none;
-}
-body.app .shutter-button {
-  width: 76px;
-  height: 76px;
-  border-radius: 50%;
-  border: 5px solid var(--on-chrome);
-  background: var(--app-accent);
-  cursor: pointer;
-  flex: none;
-}
-body.app .shutter-button:disabled {
-  opacity: 0.4;
-  cursor: progress;
-}
-body.app .pick:has(+ #photo:disabled) {
-  opacity: 0.5;
-}
-body.app .pick:has(+ #photo:focus-visible),
-body.app .chrome-button:focus-visible,
-body.app .shutter-button:focus-visible {
-  outline: 3px solid #e8c9a6;
-  outline-offset: 2px;
-}
-body.app .install-card {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: calc(120px + env(safe-area-inset-bottom));
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: #2a2723;
-  color: var(--on-chrome);
-  font-size: 14px;
-}
-body.app:has(#screen-camera:not([hidden]) #install:not([hidden])) .state {
-  top: calc(120px + env(safe-area-inset-top));
-  bottom: auto;
-}
-body.app .install-card p {
-  margin: 0;
-  flex: 1;
-}
-
-/* Pages: result, galleries, gallery, settings */
-body.app .page {
-  background: var(--wall);
-  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
-}
-body.app .pagebar {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 8px 12px;
-  background: var(--wall);
-  border-bottom: 1px solid #e3dcd0;
-}
-body.app .back {
-  font: inherit;
-  font-weight: 600;
-  min-height: 44px;
-  padding: 8px 4px;
-  border: 0;
-  background: none;
-  color: var(--app-accent);
-  cursor: pointer;
-}
-body.app .back::before {
-  content: '‹ ';
-}
-body.app .page-body {
-  max-width: 640px;
-  margin: 0 auto;
-  padding: 16px 20px 32px;
-}
-body.app #result {
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
-  background: var(--wall);
-}
-body.app .button {
-  background: var(--app-accent);
-  border-color: var(--app-accent);
-}
-body.app .button.secondary {
-  background: #fff;
-  color: #1d1b18;
-  border-color: #1d1b18;
-}
-body.app .map {
-  display: block;
-  width: 100%;
-  max-width: 420px;
-  margin: 8px auto 16px;
-}
-body.app .map .outline {
-  fill: #ebe4d7;
-  stroke: #6e685f;
-  stroke-width: 3;
-}
-body.app .map .pin {
-  fill: #6e685f;
-  stroke: #fff;
-  stroke-width: 4;
-  cursor: pointer;
-}
-body.app .map .pin.live {
-  fill: var(--app-accent);
-}
-body.app .cards {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 16px;
-  display: grid;
-  gap: 10px;
-}
-body.app .card {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 100%;
-  padding: 12px 14px;
-  border: 1px solid #e3dcd0;
-  border-radius: 12px;
-  background: #fff;
-  color: #1d1b18;
-  font: inherit;
-  text-align: left;
-}
-body.app button.card {
-  cursor: pointer;
-  min-height: 44px;
-}
-body.app .card p {
-  margin: 6px 0 0;
-}
-body.app .tag {
-  align-self: flex-start;
-  margin-top: 4px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--app-accent);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 600;
-}
-body.app .recent,
-body.app .about-app {
-  margin-top: 24px;
-}
-
-/* Help improve ArtLens (#494): sending one photo, and deleting it with its code */
-body.app .help {
-  margin: 16px 0;
-}
-body.app .help h3 {
-  margin: 0 0 10px;
-  font-size: 22px;
-}
-body.app .help .steps {
-  margin-bottom: 16px;
-  color: #1d1b18;
-}
-body.app .help .steps li + li {
-  margin-top: 6px;
-}
-body.app #help-picture {
-  display: block;
-  max-width: 100%;
-  max-height: 220px;
-  border-radius: 8px;
-}
-body.app .help input[type='text'] {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 44px;
-  margin: 4px 0 10px;
-  padding: 10px 12px;
-  border: 1px solid #6e685f;
-  border-radius: 8px;
-  background: #fff;
-  color: #1d1b18;
-  font: inherit;
-}
-body.app .help .check {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  min-height: 44px;
-}
-body.app .help .check input {
-  width: 20px;
-  height: 20px;
-}
-body.app .help .button {
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-body.app .help .button:disabled {
-  background: #e3dcd0;
-  border-color: #e3dcd0;
-  color: #5c564e;
-  cursor: not-allowed;
-}
-body.app .help .code {
-  padding: 12px;
-  border: 1px solid #e3dcd0;
-  border-radius: 8px;
-  background: #fff;
-  font-family: ui-monospace, monospace;
-  font-size: 18px;
-  overflow-wrap: anywhere;
-  user-select: all;
-}
-
-/* The scan status belongs to the camera and its result, not to galleries or settings. */
-body.app:has(#screen-galleries:not([hidden])) .state,
-body.app:has(#screen-gallery:not([hidden])) .state,
-body.app:has(#screen-settings:not([hidden])) .state {
-  display: none;
 }
 
 /* Public dashboard (#300) */
@@ -913,7 +464,7 @@ body.app:has(#screen-settings:not([hidden])) .state {
 .board-bar {
   position: sticky;
   top: 0;
-  padding-top: env(safe-area-inset-top); /* opened from the Home Screen app, the page runs under the clock */
+  padding-top: env(safe-area-inset-top); /* opened from an old Home Screen icon, the page runs under the clock */
   z-index: 5;
   background: var(--paper);
   border-bottom: 1px solid var(--line);
@@ -2320,10 +1871,6 @@ main:focus {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-#download .aside {
-  color: var(--muted);
-  font-weight: 500;
-}
 @media (min-width: 601px) and (max-width: 999px) {
   .scan-badge {
     gap: 4px;
@@ -2903,7 +2450,7 @@ body.board > main:has(#sign-in:not([hidden])) {
   }
 }
 
-/* Downloads: the cards take the room, and their steps spread out in it. */
+/* Downloads: the card takes the room, and its steps spread out in it. */
 #download:target {
   display: flex;
   flex-direction: column;
@@ -2917,10 +2464,54 @@ body.board > main:has(#sign-in:not([hidden])) {
 }
 #download .download .button {
   align-self: flex-start;
+  justify-self: start;
 }
 #download .steps {
   flex: 1;
   align-content: space-evenly;
+}
+.no-iphone {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+/* On a wide screen the steps stand beside the download button. */
+@media (min-width: 1000px) {
+  #download .download {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: repeat(3, auto) 1fr;
+    column-gap: 24px;
+    align-items: start;
+  }
+  #download .steps {
+    grid-area: 1 / 2 / -1 / 3;
+    align-self: stretch;
+    margin-top: 0;
+    padding-left: 48px;
+    border-left: 1px solid var(--line);
+  }
+}
+/* An upright phone with room for larger steps. */
+@media (max-width: 600px) and (min-height: 781px) {
+  #download .download {
+    padding: 18px;
+  }
+  #download .download .soon {
+    font-size: 14px;
+  }
+  #download .steps {
+    font-size: 16px;
+  }
+  #download .steps li {
+    grid-template-columns: 28px 1fr;
+    gap: 12px;
+  }
+  #download .steps li::before {
+    width: 28px;
+    height: 28px;
+    font-size: 14px;
+  }
 }
 .try {
   display: none;

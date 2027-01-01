@@ -25,15 +25,16 @@ async function scrollTo(page: Page, y: number) {
   await expect.poll(() => page.evaluate(() => history.state?.place?.y)).toBe(y);
 }
 
-for (const path of ['/#download', '/dashboard', '/models']) {
+// Downloads is short, so only a very low window scrolls it.
+for (const [path, height, least, y] of [['/#download', 200, 350, 100], ['/dashboard', 340, 600, 250], ['/models', 340, 600, 250]] as const) {
   test(`a refresh on ${path} stays where the reader was`, async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 340 });
+    await page.setViewportSize({ width: 320, height });
     await page.goto(path);
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThanOrEqual(600);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThanOrEqual(least);
     await page.waitForLoadState('networkidle');
-    await scrollTo(page, 250);
+    await scrollTo(page, y);
     await page.reload();
-    await expect.poll(() => scrollY(page)).toBe(250);
+    await expect.poll(() => scrollY(page)).toBe(y);
     await expect(page).toHaveURL(new RegExp(`${path.replace('/', '')}$`));
   });
 }

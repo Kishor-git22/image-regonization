@@ -1,4 +1,4 @@
-"""Browser access (CORS) for the iPhone web scanner (#273): only the listed sites, no credentials."""
+"""Browser access (CORS) for the website's dashboard and team pages: only the listed sites, no credentials."""
 
 import pytest
 from artlens_api.config import Settings, get_settings
@@ -44,7 +44,7 @@ def test_another_site_gets_no_access(client, allow_site):
         assert "access-control-allow-origin" not in client.get("/status", headers={"Origin": origin}).headers
 
 
-def test_only_the_scanners_headers_are_allowed(client, allow_site):
+def test_only_the_listed_headers_are_allowed(client, allow_site):
     """A preflight asking for anything else fails (400), so the browser never sends the request.
     Each case has exactly one thing wrong."""
     wrong_header = client.options(

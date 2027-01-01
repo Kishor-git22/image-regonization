@@ -5,7 +5,7 @@ Errors from the API, the website and the phone app can go to [GlitchTip](https:/
 | Part | Issue | Switch | Where it is set | Limit |
 |---|---|---|---|---|
 | API (FastAPI) | #386 | `GLITCHTIP_DSN` | `.env` on the box, then restart the API | 30 a day, shared by `API_WORKERS` |
-| Website (scanner, dashboard, team pages) | #387 | `GLITCHTIP_DSN_WEBSITE` | Vercel → Project → Environment Variables, then redeploy | 10 a day and 3 per page load, per browser |
+| Website (home, dashboard, models, team pages) | #387 | `GLITCHTIP_DSN_WEBSITE` | Vercel → Project → Environment Variables, then redeploy | 10 a day and 3 per page load, per browser |
 | Phone app (Expo) | #388 | `EXPO_PUBLIC_GLITCHTIP_DSN` | `mobile/.env` when the app is built, then a new APK / IPA | 3 a day per phone |
 
 The free plan allows **1,000 events a month** across all projects. Budget: the API at most about 900 a month, leaving about 100 for the website and the app. The limits per browser and per phone do not guarantee that: many visitors with errors at the same time could still use up the 1,000 events. GlitchTip then starts dropping events, the API's too: about 10% at first, and all of them at twice the limit ([its pricing page](https://glitchtip.com/pricing), checked 31 Dec 2026). A monthly limit per project can't be set: in GlitchTip's source code, rate limiting for project keys is "not implemented".
