@@ -14,7 +14,8 @@ trap 'docker rm -f "$box" >/dev/null 2>&1 || true; rm -rf -- "$work"' EXIT
 failures=0
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 
-sed 's#@HOST@#0.0.0.0#g; s#@NEW_HOST@#api.example.org#g' "$forward" > "$work/Caddyfile"
+# Docker's own network is the InstaBox proxy here: only what comes from it may name the visitor.
+sed 's#@HOST@#0.0.0.0#g; s#@TRUSTED@#172.16.0.0/12 192.168.0.0/16 10.0.0.0/8#g; s#@NEW_HOST@#api.example.org#g' "$forward" > "$work/Caddyfile"
 cat > "$work/new" <<'NEW'
 {
 	admin off
@@ -25,6 +26,9 @@ https://api.example.org {
 	tls internal
 	header Server cloudflare
 	respond /echo "{http.request.body}"
+	handle /cut {
+		reverse_proxy 127.0.0.1:9000
+	}
 	respond /v1/refused `{"detail":"Invalid or missing API key"}` 401
 	header /v1/busy Retry-After 60
 	respond /v1/busy 429
@@ -33,6 +37,7 @@ https://api.example.org {
 		key={http.request.header.X-API-Key} team={http.request.header.X-Team-Key} results={http.request.header.X-Results-Key} install={http.request.header.X-Install-Id}
 		origin={http.request.header.Origin} agent={http.request.header.User-Agent} type={http.request.header.Content-Type}
 		sent=[{http.request.header.X-Forwarded-For}{http.request.header.X-Forwarded-Host}{http.request.header.X-Forwarded-Proto}{http.request.header.Forwarded}{http.request.header.X-Real-IP}{http.request.header.True-Client-IP}{http.request.header.CF-Connecting-IP}{http.request.header.CF-IPCountry}]
+		visitor={http.request.header.X-ArtLens-Visitor} secret={http.request.header.X-ArtLens-Forwarder}
 		body={http.request.body}
 		TEXT
 }
@@ -45,6 +50,7 @@ NEW
 docker run -d --name "$box" --add-host api.example.org:127.0.0.1 --add-host other.example.org:127.0.0.1 \
   -p 127.0.0.1::8000 --entrypoint sleep "$CADDY" 600 >/dev/null
 tar -cf - -C "$work" Caddyfile new | docker exec -i "$box" tar -xf - -C /tmp
+docker exec "$box" sh -c 'echo the-secret > /etc/caddy/forward-secret'
 docker exec "$box" caddy validate --config /tmp/Caddyfile --adapter caddyfile >/dev/null 2>&1 || fail "Caddy refuses the config"
 at=http://$(docker port "$box" 8000/tcp | head -1)
 ca=/data/caddy/pki/authorities/local/root.crt
@@ -53,7 +59,7 @@ ask() { curl -s --max-time 30 "$@" || true; }
 code() { ask -o /dev/null -w '%{http_code}' "$@"; }
 start_forwarder() { # the certificates it trusts
   docker exec "$box" sh -c 'while pkill -f "[/]tmp/Caddyfile"; do sleep 0.1; done'   # [/]: not this command itself
-  docker exec -d -e SSL_CERT_FILE="$1" "$box" caddy run --config /tmp/Caddyfile --adapter caddyfile
+  docker exec -d -e SSL_CERT_FILE="$1" "$box" sh -c 'exec caddy run --config /tmp/Caddyfile --adapter caddyfile 2>>/tmp/log'
 }
 wait_for() { # wanted status
   for _ in $(seq 1 75); do [ "$(code "$at/status")" = "$1" ] && return 0; sleep 0.2; done
@@ -114,6 +120,25 @@ got=$(ask "$at/v1/scan" -H 'X-Forwarded-For: 198.51.100.9' -H 'X-Forwarded-Host:
   -H 'Forwarded: for=198.51.100.9' -H 'X-Real-IP: 198.51.100.9' -H 'True-Client-IP: 198.51.100.9' \
   -H 'CF-Connecting-IP: 198.51.100.9' -H 'CF-IPCountry: XX')
 has "made-up addresses" "$got" "sent=[]"
+
+# The visitor's own address goes in a header of its own, with the secret. A caller's are replaced.
+for visitor in 198.51.100.9 203.0.113.7; do
+  has "the visitor" "$(ask "$at/v1/scan" -H "X-Forwarded-For: $visitor" -H 'X-ArtLens-Visitor: 127.0.0.1' -H 'X-ArtLens-Forwarder: guess')" "visitor=$visitor secret=the-secret"
+done
+has "a made-up address before the real one" "$(ask "$at/v1/scan" -H 'X-Forwarded-For: 127.0.0.1, 203.0.113.7')" "visitor=203.0.113.7 secret=the-secret"
+
+# The scans are counted in the log, and it holds no address and no key.
+docker exec "$box" sh -c ': > /tmp/log'
+ask "$at/v1/scan?a=1" -X POST -H 'X-Forwarded-For: 203.0.113.7' -H 'X-API-Key: scan-key' >/dev/null
+ask "$at/v1/contributions/a-code" -X DELETE >/dev/null
+# The new server hangs up in the middle of an answer: Caddy warns about it.
+docker exec -d "$box" sh -c "(printf 'HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nhalf'; sleep 1) | nc -l -p 9000"
+sleep 1
+ask "$at/cut?q=a-code" -H 'X-Forwarded-For: 203.0.113.7' -H 'X-API-Key: scan-key' >/dev/null
+log=$(docker exec "$box" cat /tmp/log)
+grep -q 'incomplete response' <<<"$log" || fail "the cut answer is not in the log: $log"
+[ "$(grep -c '/v1/scan' <<<"$log")" = 1 ] || fail "a scan is not one line in the log: $log"
+! grep -qE '203\.0\.113\.7|scan-key|the-secret|a-code|_ip"' <<<"$log" || fail "the log says too much: $log"
 
 # 7. No open proxy: whatever server a caller names, only the new one is asked.
 has "another Host" "$(ask -H 'Host: other.example.org' "$at/v1/x")" "GET api.example.org /v1/x"

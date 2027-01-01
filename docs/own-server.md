@@ -177,15 +177,7 @@ All of these must be true. Nothing live changes yet, so there is nothing to undo
 - **The same time zone.** The activity log is written in local time, so "today" and "the last 24 hours" would be wrong after a move between zones. On both, `timedatectl show -p Timezone --value` must print the same. If not, **server:** `sudo timedatectl set-timezone <InstaBox's zone>`, then `sudo systemctl restart artlens-api`.
 - **Cloudflare lets the app through.** In the domain's Security Settings, turn **Browser Integrity Check** off, like Bot Fight Mode (step 7). It is [on by default](https://developers.cloudflare.com/waf/tools/browser-integrity-check/) and challenges callers that are not a usual browser, such as the app and InstaBox.
 - **A large upload fits.** Cloudflare waits [125 seconds](https://developers.cloudflare.com/fundamentals/reference/connection-limits/) for an answer, then shows error 524, and only its Enterprise plan can change that. Over the phone's hotspot, send 10 large photos of your own to a test event on the new server, with the command in [galleries.mdx](../api-docs/galleries.mdx) ("Add artworks to an event") and `-w '%{http_code} %{time_total}\n'` added. It must end with `201` in under 100 seconds. That time includes sending the photos, so it is stricter than Cloudflare's limit. If it takes longer, don't move: make the upload quicker first. The last restore (below) takes these test artworks out of the catalogue again.
-- **Old apps fit the shared limits.** After the move, all phones on the old app count as one visitor ([why](#what-forwarding-means-for-the-limits)). On InstaBox, take the busiest hour's sign-ups and the busiest minute's scans of the last two weeks:
-  ```bash
-  log() { sudo journalctl -u artlens-api --since "14 days ago" -o short-iso --no-pager; }
-  log | grep 'POST /v1/register' | cut -c1-13 | sort | uniq -c | sort -rn | head -1     # at most 10 (limit: 20 an hour)
-  log | grep 'POST /v1/scan' | cut -c1-16 | sort | uniq -c | sort -rn | head -1         # at most 150 (limit: 300 a minute)
-  log | head -1                                                                         # must be about two weeks old
-  ```
-  Write both numbers on the issue. They also count the website's visitors, who leave InstaBox with step 4, so the real load will be lower. If one is over half its limit, don't move yet: first make InstaBox send each visitor's address with a secret that only the two servers know.
-- **InstaBox has the forwarding rules:** deploy there once more, then `ls infra/instabox/forward.Caddyfile`.
+- **InstaBox has the forwarding rules:** deploy there once more, then `ls infra/instabox/forward.Caddyfile`. The new server needs the same version: deploy there too, then `bash infra/own-server/install.sh api`.
 - **The privacy text names Cloudflare** (step 7).
 
 ### On the day
@@ -202,9 +194,11 @@ uv run python -m artlens_ai.api_keys list | wc -l        # note this number
 umask 077
 tar -cf ~/only-here.tar $(ls -d data/vocabulary data/gallery data/images/gallery data/keypoints/gallery data/keypoints-lowres/gallery \
   data/contributions data/logs/api.log* data/results.json 2>/dev/null)
+[ -s ~/forward-secret ] || openssl rand -hex 32 > ~/forward-secret      # for step 3
+tar -rf ~/only-here.tar -C ~ forward-secret
 ```
 
-The last three are in no backup: photos visitors chose to send, the activity log that the team dashboard reads, and the test results. The photos move only now, so one that was deleted on InstaBox before can't come back.
+The last three of `data` are in no backup: photos visitors chose to send, the activity log that the team dashboard reads, and the test results. The photos move only now, so one that was deleted on InstaBox before can't come back.
 
 - **Check:** `sudo journalctl -u artlens-backup@backup -n 5 --no-pager` shows a finished backup, and `tar -tf ~/only-here.tar` lists the files.
 - **Way back:** `sudo systemctl enable --now artlens-api`.
@@ -221,8 +215,8 @@ When the file is unpacked, do step 4 again (one restore can use up Backblaze's d
 
 ```bash
 uv run python -m artlens_ai.api_keys list | wc -l        # server: the same number as on InstaBox
-sudo systemctl start artlens-api
-until curl -fs -o /dev/null http://127.0.0.1:8000/status; do sleep 2; done     # nothing after 2 minutes: Ctrl+C, see the API's log
+sudo install -m 640 -g caddy forward-secret /etc/caddy/forward-secret && shred -u forward-secret
+bash infra/own-server/install.sh api                     # starts the API and waits until it answers
 bash infra/own-server/install.sh check https://api.<domain>
 ```
 
@@ -238,28 +232,24 @@ cd /data/home/artlens                                    # InstaBox
 NEW=api.<domain>
 sudo cp -n /etc/caddy/Caddyfile /etc/caddy/Caddyfile.before-move   # -n: a second try keeps the first copy
 HOST=$(sed -n 's/^[[:space:]]*bind //p' /etc/caddy/Caddyfile.before-move)
-sed "s#@HOST@#$HOST#g; s#@NEW_HOST@#$NEW#g" infra/instabox/forward.Caddyfile > ~/forward.Caddyfile
+TRUSTED=$(sed -n 's/^[[:space:]]*trusted_proxies static *//p' /etc/caddy/Caddyfile.before-move)
+sudo install -m 640 -g caddy ~/forward-secret /etc/caddy/forward-secret
+sed "s#@HOST@#$HOST#g; s#@TRUSTED@#$TRUSTED#g; s#@NEW_HOST@#$NEW#g" infra/instabox/forward.Caddyfile > ~/forward.Caddyfile
 [ -n "$HOST" ] && caddy validate --config ~/forward.Caddyfile --adapter caddyfile &&
   sudo cp ~/forward.Caddyfile /etc/caddy/Caddyfile && sudo systemctl restart caddy
 ```
 
-- **Check,** from the Mac, with InstaBox's address: `/status` answers 200, `/health` 404 and `curl -X POST <address>/v1/scan` 401. Then scan with the published app: the scan must appear on the **server**, in `sudo journalctl -u artlens-api -n 20`.
+- **Check,** from the Mac, with InstaBox's address: `/status` answers 200, `/health` 404 and `curl -X POST <address>/v1/scan` 401. Then scan with the published app: the scan must appear on the **server**, in `sudo journalctl -u artlens-api -n 20`, with the phone's own public address. If it shows InstaBox's public address instead, the two secrets differ. If it shows a private address, InstaBox's `TRUSTED` is empty, and that is expected (see below).
 - **Way back:** stop the server's API, copy its `data/contributions` back in place of InstaBox's and delete it on the server. Then on InstaBox, `sudo cp /etc/caddy/Caddyfile.before-move /etc/caddy/Caddyfile`, `sudo systemctl enable --now artlens-api` and `sudo systemctl restart caddy`. What else changed on the new server since (new phones' keys, gallery uploads) is not on InstaBox.
-- **The same day,** once the check passes, delete what must not stay behind, on InstaBox: `cd /data/home/artlens && rm -rf data/contributions data/logs/api.log* ~/only-here.tar`. A visitor who deletes a photo now deletes it on the new server only. After this, the way back starts with copying these folders back from the new server.
+- **The same day,** once the check passes, delete what must not stay behind, on InstaBox: `cd /data/home/artlens && rm -rf data/contributions data/logs/api.log* ~/only-here.tar && shred -u ~/forward-secret`. A visitor who deletes a photo now deletes it on the new server only. After this, the way back starts with copying these folders back from the new server.
 
 Don't run the deploy script on InstaBox any more: its health check would ask the new server.
 
 #### What forwarding means for the limits
 
-The new server sees every forwarded phone at one address, InstaBox's. So all of them **together** get 20 sign-ups an hour, 300 scans a minute, 30 first uses of a key a minute, 5 gallery uploads a minute and 100 sent photos a day. Over that they are told to try again later. The limits per key stay as they are, and phones and browsers that use the new address are counted one by one. InstaBox sends no visitor's address along, because the new server could not tell it from one that anybody made up: it believes only Cloudflare. Never make it trust a forwarded address without a secret that proves InstaBox sent it.
+Every visitor keeps limits of their own, old app or new. Cloudflare names InstaBox as the caller of a forwarded request, so InstaBox sends the visitor's address along, with a secret that only the two servers hold (`/etc/caddy/forward-secret`). The new server believes the address only with that secret. Without it, or with a wrong one, the request counts as InstaBox's own. Like all traffic, the secret passes through Cloudflare. If it ever leaks, its holder can only dodge the limits per address: write a new one on both servers.
 
-Phones update by hand, from the Downloads page, so plan for old apps to stay in use for about eight weeks after step 5. Once a week until InstaBox goes, count the refused requests on the **server**, with InstaBox's address found as in [When InstaBox can go](#when-instabox-can-go):
-
-```bash
-sudo journalctl -u artlens-api --since "7 days ago" --no-pager | grep -F ' <address>:' | grep -c '" 429 '
-```
-
-It should be 0. If not, old apps are reaching a limit: tell their users to update, or go back (3, above) and add the secret first.
+InstaBox can name only the visitors it can tell apart itself. If its `TRUSTED` is empty ([instabox.md](instabox.md) step 7), old apps share one limit, exactly as they do today.
 
 **4. Change the address, in one pull request.** **Mac:** list every place that has the old one:
 
@@ -276,7 +266,7 @@ git grep -lI 'instabox\.tech' -- ':!mobile/src/settings.ts'
 
 **5. Release the phone app.** Set `EXPO_PUBLIC_API_URL` in `mobile/.env` and make a new app release. Phones keep the address they signed up with, so the app itself moves them: an updated app finds InstaBox's address in `FORMER_SERVERS` and goes to the new server with the same key.
 
-- **Check:** update a phone that had the old app and scan. On the server, the scan's line shows the phone's own address, not InstaBox's.
+- **Check:** update a phone that had the old app and scan. The scan is on the server, and InstaBox's log (below) has no new line.
 - **Way back:** see [Roll back](#roll-back-or-go-back-to-instabox).
 
 **6. Better Stack:** change the address of both monitors (`/status` and `/status/scans`), and use the extra one from before the move to watch InstaBox's address while phones still use it.
@@ -286,13 +276,13 @@ git grep -lI 'instabox\.tech' -- ':!mobile/src/settings.ts'
 
 ### When InstaBox can go
 
-Leave InstaBox running until nobody scans through it any more. Find the address it calls from, then count the last week's scans from it. Its address can change, so look it up on several days of that week and count the scans of every address you found:
+Phones update by hand, from the Downloads page, so plan for about eight weeks after step 5. Leave InstaBox running until nobody scans through it any more. It writes one line for each scan it passes on, without the visitor's address or key. Count the last week's:
 
 ```bash
-curl -s "https://api.<domain>/status?from=instabox"      # InstaBox
-sudo journalctl -u artlens-api --since "10 min ago" | grep 'from=instabox'                                # server: shows <address>:0
-sudo journalctl -u artlens-api --since "7 days ago" | grep -F ' <address>:' | grep -c 'POST /v1/scan'     # server
+sudo journalctl -u caddy --since "7 days ago" --no-pager | grep -c '"uri":"/v1/scan'      # InstaBox
 ```
+
+When InstaBox is off, delete the secret on the server: `sudo shred -u /etc/caddy/forward-secret`. Then no forwarded address is believed any more.
 
 An app that was never updated stops working when InstaBox is switched off.
 
