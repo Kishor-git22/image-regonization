@@ -1,3 +1,4 @@
+import { API } from './api.mjs';
 import { mockLive } from './live';
 import { openMenu } from './menu';
 import { expect, type Page, test } from '@playwright/test';
@@ -34,7 +35,7 @@ async function mockGitHub(page: Page, answer?: unknown, status = 200) {
 
 /** The scanner and the dashboard ask our server: a test never reaches the real one. */
 async function mockApi(page: Page) {
-  await page.route('https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech/**', (route) => route.abort());
+  await page.route(`${API}/**`, (route) => route.abort());
   await mockLive(page);
 }
 

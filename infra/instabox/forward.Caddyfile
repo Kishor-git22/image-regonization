@@ -1,0 +1,70 @@
+# Caddy on InstaBox after the API has moved to our own server (#531): it passes every request on to
+# the new address, for phones whose app knows only this one. docs/own-server.md step 10 installs it,
+# filling in the two placeholders: the address Caddy listens on (as in ./Caddyfile) and the new host.
+# The limits, headers and errors are those of ./Caddyfile. Tested by infra/tests/test_forward.sh.
+{
+	admin off
+	auto_https off
+	servers {
+		timeouts {
+			read_header 10s
+			idle 2m
+		}
+	}
+}
+
+http://:8000 {
+	bind @HOST@
+
+	@too_big expression int({http.request.header.Content-Length}.size() > 0 ? {http.request.header.Content-Length} : "0") > 84934656
+	respond @too_big `{"detail":"The request is too large"}` 413 {
+		close
+	}
+	request_body {
+		max_size 81MiB
+	}
+
+	# The new server hides it too. Here it never even leaves this machine.
+	@health path /health /health/*
+	respond @health `{"detail":"Not Found"}` 404
+
+	header {
+		defer
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		-Server
+		-Via
+	}
+
+	handle_errors 413 {
+		header {
+			Strict-Transport-Security "max-age=31536000"
+			X-Content-Type-Options "nosniff"
+			Cache-Control "no-store"
+			-Server
+		}
+		respond `{"detail":"The request is too large"}` 413
+	}
+	handle_errors {
+		header {
+			Strict-Transport-Security "max-age=31536000"
+			X-Content-Type-Options "nosniff"
+			Cache-Control "no-store"
+			-Server
+		}
+		respond `{"detail":"Service unavailable. Try again shortly."}` {err.status_code}
+	}
+
+	# One fixed address, whatever the caller asks for, so this is no open proxy. Caddy checks its certificate.
+	reverse_proxy https://@NEW_HOST@ {
+		# Caddy before 2.11 would pass on InstaBox's own host name.
+		header_up Host @NEW_HOST@
+		# The new server counts these requests as InstaBox's own. It believes no address sent
+		# along, so none is: not the visitor's, and not one a caller made up.
+		header_up -X-Forwarded-*
+		header_up -Forwarded
+		header_up -X-Real-IP
+		header_up -True-Client-IP
+		header_up -CF-*
+	}
+}

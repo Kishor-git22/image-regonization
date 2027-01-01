@@ -1,11 +1,11 @@
 import { expect, type Page, type Request, type Route, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { API, callable } from './api.mjs';
 import { recordCoverage } from './record-coverage';
 
 recordCoverage('/scan.js', '/india-map.js', '/contribute.js');
 
 // The iPhone web scanner (#273). The ArtLens API is never called: every request to it is answered here.
-const API = 'https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech';
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 const CORS = { 'Access-Control-Allow-Origin': '*' };
 // The picture widths the server makes, read from its source (the only copy): the stand-in API
@@ -233,7 +233,14 @@ test('the scanner page has the strict headers, allows only the ArtLens server, a
   await mockApi(page);
   const { response } = await openScanner(page);
   const csp = response!.headers()['content-security-policy'];
-  expect(csp).toContain(`connect-src 'self' ${API} https://app.glitchtip.com https://api.github.com/repos/Kishor-git22/image-regonization/releases https://api.github.com/repos/Kishor-git22/image-regonization/issues https://artlens.betteruptime.com/index.json;`);
+  expect(callable(csp!)).toEqual([
+    "'self'",
+    API,
+    'https://app.glitchtip.com',
+    'https://api.github.com/repos/Kishor-git22/image-regonization/releases',
+    'https://api.github.com/repos/Kishor-git22/image-regonization/issues',
+    'https://artlens.betteruptime.com/index.json',
+  ]);
   expect(csp).toContain("img-src 'self' blob: https://images.metmuseum.org https://images2.metmuseum.org https://kishor-git22.github.io/artlens-pictures/;");
   expect(csp).toContain("script-src 'self';");
   expect(response!.headers()['permissions-policy']).toContain('camera=(self)');
@@ -283,15 +290,6 @@ test('after a failed sign-up the button still works, and a photo signs up again'
   await takePhoto(page);
   await expect(page.getByRole('status')).toHaveText('Found it.');
   expect(api.registers).toHaveLength(2);
-});
-
-test('the server the scanner calls is the one the security policy allows', () => {
-  const script = readFileSync(new URL('../scan.js', import.meta.url), 'utf8');
-  const server = script.match(/const API = '([^']+)';/)![1];
-  expect(API).toBe(server);
-  const config = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
-  const csp: string = config.headers[0].headers.find((h: { key: string }) => h.key === 'Content-Security-Policy').value;
-  expect(csp.split('; ').find((d) => d.startsWith('connect-src'))!.split(' ')).toContain(server);
 });
 
 for (const [name, reply] of [

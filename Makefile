@@ -77,6 +77,7 @@ ci: ## Reproduce CI exactly. Run before every commit (needs `make up` and Docker
 	bash infra/tests/test_runner_keepalive.sh
 	bash infra/tests/test_instabox.sh
 	bash infra/tests/test_own_server.sh
+	bash infra/tests/test_forward.sh
 	bash infra/tests/test_backup.sh
 	bash infra/tests/test_android_apk.sh
 	bash infra/tests/test_small_opencv.sh
