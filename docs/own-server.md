@@ -177,6 +177,14 @@ All of these must be true. Nothing live changes yet, so there is nothing to undo
 - **The same time zone.** The activity log is written in local time, so "today" and "the last 24 hours" would be wrong after a move between zones. On both, `timedatectl show -p Timezone --value` must print the same. If not, **server:** `sudo timedatectl set-timezone <InstaBox's zone>`, then `sudo systemctl restart artlens-api`.
 - **Cloudflare lets the app through.** In the domain's Security Settings, turn **Browser Integrity Check** off, like Bot Fight Mode (step 7). It is [on by default](https://developers.cloudflare.com/waf/tools/browser-integrity-check/) and challenges callers that are not a usual browser, such as the app and InstaBox.
 - **A large upload fits.** Cloudflare waits [125 seconds](https://developers.cloudflare.com/fundamentals/reference/connection-limits/) for an answer, then shows error 524, and only its Enterprise plan can change that. Over the phone's hotspot, send 10 large photos of your own to a test event on the new server, with the command in [galleries.mdx](../api-docs/galleries.mdx) ("Add artworks to an event") and `-w '%{http_code} %{time_total}\n'` added. It must end with `201` in under 100 seconds. That time includes sending the photos, so it is stricter than Cloudflare's limit. If it takes longer, don't move: make the upload quicker first. The last restore (below) takes these test artworks out of the catalogue again.
+- **Old apps fit the shared limits.** After the move, all phones on the old app count as one visitor ([why](#what-forwarding-means-for-the-limits)). On InstaBox, take the busiest hour's sign-ups and the busiest minute's scans of the last two weeks:
+  ```bash
+  log() { sudo journalctl -u artlens-api --since "14 days ago" -o short-iso --no-pager; }
+  log | grep 'POST /v1/register' | cut -c1-13 | sort | uniq -c | sort -rn | head -1     # at most 10 (limit: 20 an hour)
+  log | grep 'POST /v1/scan' | cut -c1-16 | sort | uniq -c | sort -rn | head -1         # at most 150 (limit: 300 a minute)
+  log | head -1                                                                         # must be about two weeks old
+  ```
+  Write both numbers on the issue. They also count the website's visitors, who leave InstaBox with step 4, so the real load will be lower. If one is over half its limit, don't move yet: first make InstaBox send each visitor's address with a secret that only the two servers know.
 - **InstaBox has the forwarding rules:** deploy there once more, then `ls infra/instabox/forward.Caddyfile`.
 - **The privacy text names Cloudflare** (step 7).
 
@@ -241,7 +249,17 @@ sed "s#@HOST@#$HOST#g; s#@NEW_HOST@#$NEW#g" infra/instabox/forward.Caddyfile > ~
 
 Don't run the deploy script on InstaBox any more: its health check would ask the new server.
 
-**What forwarding means for the limits.** The new server sees every forwarded phone at one address, InstaBox's. So all of them **together** get 20 sign-ups an hour, 300 scans a minute, 30 first uses of a key a minute, 5 gallery uploads a minute and 100 sent photos a day. Over that they are told to try again later. The limits per key stay as they are, and phones and browsers that use the new address are counted one by one. InstaBox sends no visitor's address along, because the new server could not tell it from one that anybody made up: it believes only Cloudflare. If old apps often reach a limit, move them on with an update; don't make the server trust a forwarded address.
+#### What forwarding means for the limits
+
+The new server sees every forwarded phone at one address, InstaBox's. So all of them **together** get 20 sign-ups an hour, 300 scans a minute, 30 first uses of a key a minute, 5 gallery uploads a minute and 100 sent photos a day. Over that they are told to try again later. The limits per key stay as they are, and phones and browsers that use the new address are counted one by one. InstaBox sends no visitor's address along, because the new server could not tell it from one that anybody made up: it believes only Cloudflare. Never make it trust a forwarded address without a secret that proves InstaBox sent it.
+
+Phones update by hand, from the Downloads page, so plan for old apps to stay in use for about eight weeks after step 5. Once a week until InstaBox goes, count the refused requests on the **server**, with InstaBox's address found as in [When InstaBox can go](#when-instabox-can-go):
+
+```bash
+sudo journalctl -u artlens-api --since "7 days ago" --no-pager | grep -F ' <address>:' | grep -c '" 429 '
+```
+
+It should be 0. If not, old apps are reaching a limit: tell their users to update, or go back (3, above) and add the secret first.
 
 **4. Change the address, in one pull request.** **Mac:** list every place that has the old one:
 
