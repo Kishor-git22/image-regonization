@@ -297,6 +297,7 @@ jobs:
           bash infra/tests/test_metrics.sh
           bash infra/tests/test_helm_chart.sh
           bash infra/tests/test_k3s.sh
+          bash infra/tests/test_load.sh
           bash infra/tests/test_argocd.sh
 
       - name: Upload coverage
