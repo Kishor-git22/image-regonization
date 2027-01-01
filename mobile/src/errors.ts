@@ -20,6 +20,7 @@ import * as Sentry from '@sentry/react-native';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 
 import { reportsAllowed, saveReportsAllowed } from './errorReports';
 import { clearNativeCrashes, startNativeCrashes } from './nativeCrashes';
@@ -215,9 +216,11 @@ export function beforeSend(store: Store = secureStore, clock: () => number = Dat
 
 /** The phone's model and system, and the app's version. The SDK reads these natively, which is off here. */
 function phoneContexts(): Json {
+  // Some Android phones give the system's full build ID as its name.
+  const system = Platform.OS === 'android' ? 'Android' : (Device.osName ?? undefined);
   return {
     device: { model: Device.modelName ?? undefined },
-    os: { name: Device.osName ?? undefined, version: Device.osVersion ?? undefined },
+    os: { name: system, version: Device.osVersion ?? undefined },
     app: { app_version: Constants.expoConfig?.version },
   };
 }

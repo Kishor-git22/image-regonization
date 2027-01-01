@@ -54,9 +54,9 @@ The disclosure and the off switch are in the app (Settings → **Send error repo
 
 1. Read GlitchTip's terms and its [data processing agreement](https://glitchtip.com/legal/data-processing-agreement). The agreement is part of the terms and applies automatically: there is nothing to sign or accept separately.
 2. Check that the plan still keeps events for 30 days; if not, change the table above.
-3. Do the check with the real DSN: set `EXPO_PUBLIC_GLITCHTIP_DSN` in `mobile/.env` for a **development build** only, send one test error, and follow the [one-time check](error-tracking.md#one-time-check-with-the-real-dsn-owner). The report must hold only what [the app is meant to send](error-tracking.md#phone-app-388), including the phone's model, its system's name and version, and the app version, and nothing from the "never sent" list. If it holds anything else, empty the DSN, open an issue and stop here.
+3. Do the check with the real DSN: set `EXPO_PUBLIC_GLITCHTIP_DSN` in `mobile/.env` for a **development build** only, send one test error, and follow the [one-time check](error-tracking.md#one-time-check-with-the-real-dsn-owner). Its step 2 compares the fields for you: the run must say **pass**. The report must hold only what [the app is meant to send](error-tracking.md#phone-app-388), including the phone's model, its system's name and version, and the app version, and nothing from the "never sent" list. If it holds anything else, empty the DSN, open an issue and stop here.
 4. Only then build the app that is given out, with the DSN set and `ARTLENS_PRIVACY_READY=1`.
 
-Step 3 is still open: a test error from an Android emulator reached GlitchTip on 31 December 2026, but nobody has checked its fields yet.
+Step 3 is still open: a test error from an Android emulator reached GlitchTip on 31 December 2026, but its fields have not been checked yet.
 
 There is nothing to set in GlitchTip itself: IP scrubbing is on by default, and it has no monthly limit per project ([what that means](error-tracking.md#phone-app-388)).
