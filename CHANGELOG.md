@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.86.0](https://github.com/Kishor-git22/image-regonization/compare/v1.85.1...v1.86.0) (2026-12-31)
+
+
+### Features
+
+* **app:** check that error reports hold only the allowed fields ([#405](https://github.com/Kishor-git22/image-regonization/issues/405)) ([577f06b](https://github.com/Kishor-git22/image-regonization/commit/577f06bb49ddc7a487f013b9024c2fe62231a25a))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([b579605](https://github.com/Kishor-git22/image-regonization/commit/b57960514532415abe0cf935fdd4327101a7243b))
+
 ## [1.85.1](https://github.com/Kishor-git22/image-regonization/compare/v1.85.0...v1.85.1) (2026-12-31)
 
 
