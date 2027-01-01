@@ -307,8 +307,9 @@ def test_marking_resolved_sends_the_status(monkeypatch):
     assert asked[0].full_url.endswith("/issues/7/")
 
 
-def test_event_times_are_newest_first(monkeypatch):
-    tips, _ = glitchtip(monkeypatch, [{"dateCreated": "2026-12-31T01:00:00Z"}, {"dateCreated": "2026-12-31T02:00:00Z"}])
+@pytest.mark.parametrize("name", ["date_created", "dateCreated"])  # what 7.0.3 answers, and its usual spelling
+def test_event_times_are_newest_first(monkeypatch, name):
+    tips, _ = glitchtip(monkeypatch, [{name: "2026-12-31T01:00:00Z"}, {name: "2026-12-31T02:00:00Z"}])
     assert [moment.hour for moment in tips.event_times("7")] == [2, 1]
 
 
