@@ -133,6 +133,19 @@ The **Error issues** workflow (`.github/workflows/error-issues.yml`, script `.gi
 | It comes back more than an hour after closing, or a person opens the issue again | The issue is tracked again. The fix-by time stays if it is still ahead; otherwise there is a new one |
 | It is resolved or ignored in GlitchTip | The GitHub issue closes |
 
+```mermaid
+stateDiagram-v2
+    state "Issue open, with a fix-by time" as Open
+    state "Overdue: label and one comment" as Overdue
+    state "Issue closed" as Closed
+    [*] --> Open: new error in GlitchTip
+    Open --> Overdue: the fix-by time passes
+    Open --> Closed: closed, or resolved or ignored in GlitchTip
+    Overdue --> Closed: closed, or resolved or ignored in GlitchTip
+    Closed --> Open: fixed, but back more than an hour later
+    Closed --> Open: a person opens it again
+```
+
 **Fix-by times**, counted from when the issue opens: server **24 hours**, website and phone app **72 hours** (`PARTS` in the script).
 
 - **Server fixes:** deploy within an hour of merging. A merged fix that isn't deployed doesn't stop the error, so the issue opens again with the same fix-by time.

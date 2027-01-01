@@ -649,6 +649,9 @@ def check_flow(body: str) -> subprocess.CompletedProcess:
         DRAWN.replace("A[Open app]", 'A["Open\n**the app**"]'),
         "We hide `<!--` comments.\n\n" + DRAWN,
         DRAWN.replace("flowchart LR\n    A[Open app] --> B[Scan]", "mindmap\n  App\n    Scan"),
+        DRAWN.replace("flowchart LR\n    A[Open app] --> B[Scan]", "erDiagram\n    artists |o--o{ artworks : made"),
+        DRAWN.replace("flowchart LR\n    A[Open app] --> B[Scan]", "stateDiagram-v2\n    [*] --> Open: new"),
+        DRAWN.replace("flowchart LR\n    A[Open app] --> B[Scan]", "architecture-beta\n    service api(server)[API]"),
         DRAWN.replace("flowchart LR\n    A[Open app] --> B[Scan]", "---\ntitle: Scan\n---\ngraph LR; A --> B"),
     ],
     ids=[
@@ -662,6 +665,9 @@ def check_flow(body: str) -> subprocess.CompletedProcess:
         "bold line in the diagram",
         "comment sign as code",
         "no arrows",
+        "tables",
+        "stages",
+        "architecture",
         "title and one line",
     ],
 )
@@ -726,3 +732,9 @@ def test_the_flow_check_has_no_access_and_skips_bots():
     assert workflow["permissions"] == {} and job["permissions"] == {}
     assert "user.type == 'User'" in job["if"] and not checkouts(job)
     assert "edited" in triggers(workflow)["pull_request"]["types"]
+
+
+def test_the_issue_template_starts_with_the_two_diagrams():
+    text = (ROOT / ".github" / "ISSUE_TEMPLATE" / "change.md").read_text()
+    assert yaml.safe_load(text.split("---")[1]).keys() >= {"name", "about"}
+    assert text.count("```mermaid\n") == 2 and text.count("```") == 4

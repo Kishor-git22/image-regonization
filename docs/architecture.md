@@ -18,19 +18,70 @@ One repository and one backend process. `backend/` (the API) imports `ai/` (reco
 
 ## Ingest
 
-```
-Museum data file (Met CSV, AIC bulk file)
-   ─► keep only flat CC0 works with an image
-   ─► download the image (museum hosts only, size-capped, decode-checked)
-   ─► PostgreSQL record (with licence, credit line and source link)
-   ─► build_index: fingerprint + keypoints ─► vocabulary ─► visual words in Qdrant
+```mermaid
+flowchart TD
+    A["Museum data file<br>(Met CSV, AIC bulk file)"] --> B["Keep only flat CC0 works<br>with an image"]
+    B --> C[("PostgreSQL record<br>(licence, credit line, source link)")]
+    C --> D["Download the image<br>(museum hosts only, size-capped, decode-checked)"]
+    D --> E["build_index:<br>fingerprint and keypoints"]
+    E --> F[Vocabulary]
+    F --> G[("Visual words and ArtLens-1<br>vectors in Qdrant")]
 ```
 
 ## Scan
 
 See [ai/README.md](../ai/README.md#how-a-scan-is-decided): ArtLens-1 and pHash fast paths, a shortlist from visual words and ArtLens-1, SIFT + RANSAC proof, then `match`, `candidates` or `no_match`.
 
+Who talks to whom during one scan:
+
+```mermaid
+sequenceDiagram
+    participant App as App or website
+    participant API as API, with recognition
+    participant Valkey
+    participant Qdrant
+    participant Postgres as PostgreSQL
+    App->>API: photo and scan key
+    API->>Postgres: is the key valid?
+    API->>Valkey: under the scan limit?
+    API->>Qdrant: ArtLens-1: closest artworks
+    opt ArtLens-1 is not very sure
+        API->>Valkey: an exact copy (pHash)?
+        opt no exact copy
+            API->>Qdrant: shortlist from visual words and ArtLens-1
+            API->>API: count the points that agree
+        end
+    end
+    API->>Postgres: title, artist and credit line
+    API-->>App: match, candidates or no_match
+```
+
 ## Data model
+
+The tables in PostgreSQL and how they are linked. An artwork without an artist or an event is normal: events are only for artworks that a gallery uploads.
+
+```mermaid
+erDiagram
+    artists |o--o{ artworks : made
+    galleries ||--o{ events : holds
+    events |o--o{ artworks : shows
+    galleries |o--o{ api_keys : "may upload with"
+    artworks {
+        text id PK
+        bigint artist_id FK
+        bigint event_id FK
+        text title
+        text licence
+    }
+    team_keys {
+        bigint id PK
+        text key_hash
+    }
+    result_keys {
+        bigint id PK
+        text key_hash
+    }
+```
 
 **PostgreSQL**
 - `artworks`: id, source, source_id, title, artist_id, date_display, medium, dimensions, classification, description, description_licence, credit_line, source_url, image_url, image_path, licence, ingested_at, duplicate_group, part_of. `licence` must be `CC0`, enforced by the database. `duplicate_group` links records of the same artwork. `part_of` links a record that shows only a part of a work to the whole.
