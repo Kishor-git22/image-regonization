@@ -33,6 +33,7 @@ cat > android/gradlew <<'G'
 #!/usr/bin/env bash
 mkdir -p app/build/outputs/apk/release
 printf 'PK\003\004fake-apk' > app/build/outputs/apk/release/app-release.apk
+[[ -n "${FAKE_NO_MAP:-}" ]] || { mkdir -p app/build/outputs/mapping/release; echo 'a.b -> c' > app/build/outputs/mapping/release/mapping.txt; }
 [[ -z "${FAKE_APK_BYTES:-}" ]] || head -c "$FAKE_APK_BYTES" /dev/zero > app/build/outputs/apk/release/app-release.apk
 G
 chmod +x android/gradlew
@@ -80,9 +81,20 @@ if build; then
   [[ "$json" == "{\"version\":\"1.2.3\",\"size\":$size,\"sha256\":\"$sha\",\"date\":\"$(date -u +%F)\"}" ]] \
     || fail "matching key: android.json is $json"
   grep -q "test-password" "$work/out" && fail "matching key: the password was printed"
+  [[ "$(cat "$work/home/.artlens/android-maps/ArtLens-1.2.3-${sha:0:12}.txt")" == 'a.b -> c' ]] || fail "matching key: the name map was not kept (#404)"
 else
   fail "matching key: build refused: $(cat "$work/out")"
 fi
+
+# Building the same version again keeps the name map of the APK already given out (#404).
+FAKE_APK_BYTES=2000 build || fail "same version again: refused: $(tail -n 1 "$work/out")"
+maps=("$work/home/.artlens/android-maps/"ArtLens-1.2.3-*.txt)
+[[ ${#maps[@]} == 2 ]] || fail "same version again: ${#maps[@]} name map(s) kept, not 2"
+
+# A build without a name map is still published, and says so (#404).
+setup
+FAKE_NO_MAP=1 build || fail "no name map: refused: $(tail -n 1 "$work/out")"
+grep -q "No name map" "$work/out" || fail "no name map: no warning"
 
 # 2. Signed by another key.
 setup; echo "$OTHER" > "$work/signer"
