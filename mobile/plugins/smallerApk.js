@@ -8,6 +8,7 @@ const { withGradleProperties } = require('expo/config-plugins');
 const SETTINGS = {
   'expo.useLegacyPackaging': 'true', // compress the native libraries
   'android.enableShrinkResourcesInReleaseBuilds': 'true', // leave out resources nothing uses
+  'expo.gif.enabled': 'false', // leave out the GIF animation library: artwork images are JPEG or PNG
 };
 
 module.exports = (config) =>

@@ -2,6 +2,7 @@
 # Test scripts/build-android-apk.sh (#273), the release gate: it must refuse to publish unless the
 # APK is signed by the pinned key. npx, gradlew, zipalign, apksigner and security are stubbed,
 # and the script runs in a throwaway copy of the repo layout.
+# Also checks the APK that is really published, website/downloads/ArtLens.apk (#490).
 # Run: bash infra/tests/test_android_apk.sh
 set -euo pipefail
 
@@ -155,6 +156,49 @@ grep -qF "before #405" "$work/out" || fail "DSN in the environment: wrong reason
 grep -qF "abcdef0123456789abcd" "$work/out" && fail "DSN in the environment: the value was printed"
 setup; echo 'EXPO_PUBLIC_GLITCHTIP_DSN=""  # off' | tee "$work/repo/mobile/.env.production" >> "$work/repo/mobile/.env"
 build || fail "empty DSN: refused: $(tail -n 1 "$work/out")"
+
+# The published APK (#490): not over the build script's own limit, and with the native libraries the
+# app can't do without. Without OpenCV nothing crashes: the app just uses its slower JavaScript finder.
+LIMIT="$(sed -nE 's/^MAX_BYTES=([0-9]+).*/\1/p' "$here/scripts/build-android-apk.sh")"
+[[ "$LIMIT" =~ ^[0-9]+$ ]] || { echo "FAIL: no MAX_BYTES in scripts/build-android-apk.sh"; exit 1; }
+LIBRARIES=(opencv_java4 ArtLensFrameFinder VisionCamera VisionCameraWorklets worklets NitroModules
+  reactnative hermesvm appmodules c++_shared)
+
+apk_problems() { # file: prints one line per problem, nothing if the APK is fine
+  local size files library
+  size="$(wc -c < "$1" | tr -d ' ')"
+  ((size <= LIMIT)) || echo "$size bytes, over the limit of $LIMIT"
+  files="$(unzip -Z1 "$1" 2>/dev/null)" || { echo "not a readable APK"; return; }
+  for library in "${LIBRARIES[@]}"; do
+    grep -qxF "lib/arm64-v8a/lib$library.so" <<< "$files" || echo "lib$library.so is missing"
+  done
+}
+
+expect_problems() { # name, file, expected output
+  local found
+  found="$(apk_problems "$2")"
+  [[ "$found" == "$3" ]] || fail "$1: expected '$3', got '$found'"
+}
+
+expect_problems "published APK" "$here/website/downloads/ArtLens.apk" ""
+
+# The check itself, on small made-up APKs: each missing library, the size limit to the byte, a broken file.
+fake="$top/fake"
+mkdir -p "$fake/lib/arm64-v8a"
+for library in "${LIBRARIES[@]}"; do echo x > "$fake/lib/arm64-v8a/lib$library.so"; done
+pack() { (cd "$fake" && rm -f "$top/fake.apk" && zip -qrX0 "$top/fake.apk" . "$@"); }
+for library in "${LIBRARIES[@]}"; do
+  pack -x "lib/arm64-v8a/lib$library.so"
+  expect_problems "without $library" "$top/fake.apk" "lib$library.so is missing"
+done
+echo > "$fake/padding" && pack
+padding=$((LIMIT - $(wc -c < "$top/fake.apk") + 1))
+head -c "$padding" /dev/zero > "$fake/padding" && pack
+expect_problems "exactly at the limit" "$top/fake.apk" ""
+head -c "$((padding + 1))" /dev/zero > "$fake/padding" && pack
+expect_problems "one byte over the limit" "$top/fake.apk" "$((LIMIT + 1)) bytes, over the limit of $LIMIT"
+echo "not an APK" > "$top/broken.apk"
+expect_problems "broken file" "$top/broken.apk" "not a readable APK"
 
 if ((failures)); then
   echo "$failures failure(s)"

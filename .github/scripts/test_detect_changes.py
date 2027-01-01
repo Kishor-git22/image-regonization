@@ -140,6 +140,14 @@ def test_a_website_change_tests_the_website_only():
     assert run_script("website/app.js\n") == {"run_full": "false", "targets": '["website"]', "has_tests": "false"}
 
 
+def test_a_new_android_app_also_runs_the_script_test_that_checks_it():
+    assert run_script("website/downloads/ArtLens.apk\nwebsite/data/android.json\n") == {
+        "run_full": "false",
+        "targets": '["ci","website"]',
+        "has_tests": "true",
+    }
+
+
 def test_the_website_export_tool_tests_the_ai_package():
     assert decide(["ai/artlens_ai/export_website.py"]) == (False, ["ai", "api"])
 
