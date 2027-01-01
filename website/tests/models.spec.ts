@@ -213,6 +213,7 @@ test('fits a phone screen without sideways scrolling', async ({ page }, info) =>
 test('the real figures draw without errors', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await mockLive(page);
   await page.goto('/models');
   await expect(page.locator('#model-tiles .tile').first()).toContainText('In use');
   expect(errors).toEqual([]);

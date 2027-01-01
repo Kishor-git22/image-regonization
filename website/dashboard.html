@@ -14,6 +14,7 @@
     <script src="/info.js" defer></script>
     <script src="/charts.js" defer></script>
     <script src="/averages.js" defer></script>
+    <script src="/updates.js" defer></script>
     <script src="/dashboard.js" defer></script>
     <script src="/live.js" defer></script>
     <script src="/uptime.js" defer></script>
@@ -49,6 +50,7 @@
 
       <nav class="jump" aria-label="On this page">
         <a href="#latest">Results</a>
+        <a href="#new" id="new-jump" hidden>New</a>
         <a href="#live">Live</a>
         <a href="#status">Status</a>
         <a href="#accuracy">Accuracy</a>
@@ -63,6 +65,12 @@
         <h2 class="row-title" id="latest-title">Latest results</h2>
         <p class="hint">The newest figure of each kind. The small line is its history.</p>
         <div class="tiles" id="tiles"></div>
+      </section>
+
+      <section id="new" aria-labelledby="new-title" hidden>
+        <h2 class="row-title" id="new-title">New results</h2>
+        <p class="hint">Tests from the last 30 days. "Not merged yet" means the other figures on this page do not include them.</p>
+        <div class="chart-card" id="new-results"></div>
       </section>
 
       <section id="live" aria-labelledby="live-title">
@@ -153,7 +161,10 @@
       </div>
 
       <section id="quality" aria-labelledby="quality-title" hidden>
-        <h2 class="row-title" id="quality-title">Quality checks</h2>
+        <div class="row-head">
+          <h2 class="row-title" id="quality-title">Quality checks</h2>
+          <p class="hint" id="checks-now" hidden></p>
+        </div>
         <p class="hint">Results of the last 100 rounds of automated checks, or fewer when there are not that many.</p>
         <div class="tiles" id="quality-tiles"></div>
       </section>

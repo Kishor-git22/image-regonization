@@ -760,6 +760,34 @@ def test_without_kpi_neither_row_is_written(monkeypatch, tmp_path):
     assert speeds == []
 
 
+@pytest.mark.parametrize(
+    ("argv", "sent"),
+    [
+        (["--synthetic", "1", "--kpi", "A name", "--kpi-note", "a note"], 1),
+        (["--synthetic", "1"], 0),  # not a run for the history
+        (["--synthetic", "1", "--hard", "--kpi", "x"], 0),  # hard photos never mix with the others
+    ],
+)
+def test_only_a_run_for_the_kpi_history_is_sent_to_the_dashboard(monkeypatch, tmp_path, argv, sent):
+    bodies = []
+    monkeypatch.setattr(evaluation.send_result, "send", lambda build: bodies.append(build()))
+    rows = _run_main(monkeypatch, tmp_path, argv)
+    assert len(bodies) == sent
+    if sent:
+        assert (bodies[0]["at"], bodies[0]["artworks"]) == (rows[0]["at"], 10088)
+        assert "name" not in str(bodies) and "note" not in str(bodies)
+
+
+def test_a_run_with_failed_photos_is_recorded_but_not_sent(monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("ARTLENS_RESULTS_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("ARTLENS_RESULTS_KEY", "k" * 43)
+    monkeypatch.setattr(evaluation.send_result, "_post", lambda *_: pytest.fail("sent"))
+    result = _result()
+    result["queries"].append({"expected": "met:3", "view": "full", "outcome": "error"})
+    assert _run_main(monkeypatch, tmp_path, ["--synthetic", "10", "--kpi", "x"], result)
+    assert "result not sent: 1 of 4 test photos failed with an error" in capsys.readouterr().out
+
+
 def test_the_artlens_stages_are_reported_in_the_order_a_scan_runs_them():
     assert evaluation.STAGES[:4] == ("decode", "embed", "fast", "fingerprint")
 

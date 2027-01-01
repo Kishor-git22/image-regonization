@@ -14,6 +14,7 @@
     <script src="/info.js" defer></script>
     <script src="/charts.js" defer></script>
     <script src="/averages.js" defer></script>
+    <script src="/updates.js" defer></script>
     <script src="/models.js" defer></script>
   </head>
   <body class="board">
@@ -46,6 +47,12 @@
       </div>
 
       <p id="answer" class="answer" hidden></p>
+
+      <section id="new" aria-labelledby="new-title" hidden>
+        <h2 class="row-title" id="new-title">New results</h2>
+        <p class="hint">Tests from the last 30 days. "Not merged yet" means the other figures on this page do not include them.</p>
+        <div class="chart-card" id="new-results"></div>
+      </section>
 
       <h2 class="row-title">Results</h2>
       <p class="hint">Every one gets the same generated test photos. "Recognised" means the right artwork, as a firm match or offered as "is it this one?".</p>

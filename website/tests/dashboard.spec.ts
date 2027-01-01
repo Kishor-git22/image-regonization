@@ -320,7 +320,7 @@ test('a release made after the figures were saved shows too; drafts and older on
       json: [github('v9.1.0', '2026-12-12', { draft: true }), github('v9.0.0', '2026-12-12'), github('v1.43.0', '2026-12-10'), github('v0.0.1', '2026-01-01'), null, { tag_name: 7 }],
     }),
   );
-  await page.route('**/live', (route) => route.abort());
+  await page.route(/\/(live|updates)$/, (route) => route.abort());
   await page.route('https://artlens.betteruptime.com/**', (route) => route.abort());
   await page.route('**/data/kpi.json', (route) => route.fulfill({ json: { generated: '2026-12-10T06:00:00Z', speed: [], recognition: [], tests: [], models: [], releases: [{ tag: 'v1.43.0', date: '2026-12-10' }] } }));
   await page.goto('/dashboard');
@@ -337,7 +337,7 @@ test('a release made after the figures were saved shows too; drafts and older on
 
 for (const [name, body, status] of [['refuses', '{"message":"rate limit"}', 403], ['answers something else', '{"a":1}', 200]] as const) {
   test(`the saved latest release stays when GitHub ${name}`, async ({ page }) => {
-    await page.route('**/live', (route) => route.abort());
+    await page.route(/\/(live|updates)$/, (route) => route.abort());
     await page.route('https://artlens.betteruptime.com/**', (route) => route.abort());
     await page.route('https://api.github.com/**', (route) => route.fulfill({ status, headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'application/json', body }));
     await page.route('**/data/kpi.json', (route) => route.fulfill({ json: { generated: '2026-12-10T06:00:00Z', speed: [], recognition: [], tests: [], models: [], releases: [{ tag: 'v1.43.0', date: '2026-12-10' }] } }));

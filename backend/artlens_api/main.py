@@ -9,14 +9,16 @@ import time
 from collections import Counter
 from collections.abc import Iterator
 from contextlib import asynccontextmanager, contextmanager
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 
 import psycopg
 from artlens_ai import build_index, embedding, index, photo, search, timing
+from artlens_ai.api_keys import hash_key
 from artlens_ai.fingerprint import ImageError
 from artlens_ai.settings import Settings as AiSettings
 from fastapi import (
+    Body,
     Depends,
     FastAPI,
     File,
@@ -29,6 +31,8 @@ from fastapi import (
     Response,
     UploadFile,
 )
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.security import APIKeyHeader
@@ -43,9 +47,11 @@ from artlens_api import (
     contributions,
     errors,
     galleries,
+    github,
     keys,
     live,
     metrics,
+    results,
     team,
     thumbnails,
     uploads,
@@ -61,6 +67,9 @@ MULTIPART_OVERHEAD_BYTES = 64 * 1024
 # An upload batch to a gallery event: up to 10 photos plus their details.
 UPLOAD_BATCH_PATH = re.compile(r"^/v1/events/[^/]+/artworks$")
 MAX_BATCH_BYTES = uploads.MAX_PHOTOS * MAX_UPLOAD_BYTES + 256 * 1024
+# One test result (#434) is a few numbers.
+RESULTS_PATH = "/v1/results"
+MAX_RESULT_BYTES = 8 * 1024
 MIN_SIDE_PX = 64
 MAX_SIDE_PX = 8000
 # Checked from the header before the full decode: an 8000 x 8000 PNG would otherwise take
@@ -159,6 +168,13 @@ TeamKeyHeader = APIKeyHeader(
     auto_error=False,
 )
 
+ResultsKeyHeader = APIKeyHeader(
+    name="X-Results-Key",
+    scheme_name="ResultsKey",
+    description="A results key, for the ArtLens test scripts. Every other key is refused.",
+    auto_error=False,
+)
+
 ARTIST_EXAMPLE = {"name": "Vincent van Gogh", "life": "1853–1890", "nationality": "Dutch", "bio": None}
 ARTWORK_EXAMPLE = {
     "id": "met:436535",
@@ -189,6 +205,14 @@ def documented(refusals: dict[int, str], example: dict | None = None, status: in
     if image:
         responses[status] = {"content": {image: {"schema": {"type": "string", "format": "binary"}}}}
     return responses
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request: Request, exc: RequestValidationError) -> Response:
+    """The framework's 422, except for a test result (#434): repeating a NaN from it back would be a 500."""
+    if request.url.path == RESULTS_PATH:
+        return JSONResponse({"detail": "The result has a missing, unknown or impossible value"}, status_code=422)
+    return await request_validation_exception_handler(request, exc)
 
 
 def require_docs(settings: SettingsDep) -> None:
@@ -234,6 +258,8 @@ class BodyLimitAndHeaders:
         batch = scope["method"] == "POST" and UPLOAD_BATCH_PATH.match(scope["path"])
         limit = MAX_BATCH_BYTES if batch else MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES
         detail = "The photos are larger than 80 MB in total" if batch else "Image is larger than 8 MB"
+        if scope["path"].rstrip("/") == RESULTS_PATH:
+            limit, detail = MAX_RESULT_BYTES, "The result is larger than 8 kB"
         started = False
 
         async def send_with_headers(message):
@@ -880,6 +906,121 @@ def live_totals(clients: ClientsDep, response: Response) -> dict:
     if body is None:
         raise HTTPException(status_code=503, detail="Live numbers are not available. Try again shortly.")
     return body
+
+
+# ---------- what is new on the dashboard before a merge (#434) ----------
+
+# Results sent per results key an hour: a test run takes minutes, so this is plenty.
+RESULTS_PER_HOUR = 30
+RESULTS_WINDOW_SECONDS = 3600
+RESULTS_LOOKUP = "SELECT id FROM result_keys WHERE key_hash = %s AND revoked_at IS NULL"
+TEST_RESULT_EXAMPLE = {
+    "kind": "test",
+    "source": "eval",
+    "at": "2026-12-31T05:49:36Z",
+    "scans": 1600,
+    "p50_ms": 98.7,
+    "p95_ms": 1309.3,
+    "recall": 0.937,
+    "wrong": 0,
+    "artworks": 10046,
+}
+
+
+def find_results_key(ai_settings: AiSettings, digest: str) -> int | None:
+    with catalog_connection(ai_settings) as connection:
+        row = connection.execute(RESULTS_LOOKUP, (digest,)).fetchone()
+    return row[0] if row else None
+
+
+def require_results_key(
+    request: Request, clients: ClientsDep, x_results_key: Annotated[str | None, Depends(ResultsKeyHeader)] = None
+) -> int:
+    """The request's X-Results-Key must be an active results key. With none made, nobody gets in. Results
+    are rare, so the key is looked up every time and a revoked one stops at once."""
+    if x_results_key and len(x_results_key) <= keys.MAX_KEY_LENGTH:
+        if not allow(clients["valkey"], f"key-lookup-ip:{lookup_bucket(request)}", KEY_LOOKUPS_PER_MINUTE):
+            raise HTTPException(status_code=429, detail="Too many requests. Try again shortly.")
+        try:
+            found = find_results_key(clients["ai"], hash_key(x_results_key))
+        except psycopg.Error as exc:
+            # Fail closed, also while the table or the right to read it is missing.
+            logger.warning("key store unavailable: %s", type(exc).__name__)
+            raise HTTPException(status_code=503, detail="Service unavailable. Try again shortly.") from exc
+        if found is not None:
+            return found
+    raise HTTPException(status_code=401, detail="Invalid or missing results key")
+
+
+@app.get(
+    "/updates",
+    tags=["Service"],
+    summary="Get what is new before a merge",
+    responses=documented(
+        {},
+        {
+            "checks": {"state": "passed", "at": "2026-12-31T09:56:39Z"},
+            "release": {"tag": "v1.85.0", "date": "2026-12-31"},
+            "results": [TEST_RESULT_EXAMPLE],
+        },
+    ),
+)
+def updates(settings: SettingsDep, clients: ClientsDep, response: Response) -> dict:
+    """The last automated checks on main, the latest release, and test results of the last 30 days. Needs no key.
+
+    `checks` and `release` come from GitHub, at most every 5 minutes, and are `null` until GitHub answered.
+    Checks only say `passed` or `failed`. A result may not be merged yet: it is merged once docs/kpi has one
+    with the same `at`."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        stored = results.shown(clients["ai"].data_dir, datetime.now(UTC))
+    except OSError as exc:
+        logger.error("test results can't be read: %s", type(exc).__name__)
+        stored = []
+    return github.latest(settings.api_workers) | {"results": stored}
+
+
+@app.post(
+    RESULTS_PATH,
+    status_code=201,
+    tags=["Service"],
+    summary="Send a test result",
+    responses=documented(
+        {
+            401: "The key is missing, wrong or revoked, or is another kind of key.",
+            409: "Not stored: newer results are already shown.",
+            413: "The result is larger than 8 kB.",
+            422: "The result has a missing, unknown or impossible value.",
+            429: "Too many requests. Wait and try again.",
+            503: BUSY,
+        },
+        {"status": "stored"},
+        status=201,
+    ),
+)
+def add_result(
+    results_key: Annotated[int, Depends(require_results_key)],
+    clients: ClientsDep,
+    result: Annotated[results.Result, Body(examples=[TEST_RESULT_EXAMPLE])],
+) -> dict:
+    """Show a finished test on the public dashboard before it is merged. For the ArtLens test scripts.
+
+    Needs a results key. Only numbers, times and known model names are accepted, never free text. Sending
+    the same result again replaces it."""
+    if not allow(clients["valkey"], f"results:{results_key}", RESULTS_PER_HOUR, window=RESULTS_WINDOW_SECONDS):
+        raise HTTPException(status_code=429, detail="Too many results. Try again later.")
+    now = datetime.now(UTC)
+    if not results.is_recent(result, now):
+        raise HTTPException(status_code=422, detail="The time must be within the last 30 days")
+    try:
+        stored = results.save(clients["ai"].data_dir, result, now)
+    except OSError as exc:
+        logger.error("a test result could not be stored: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Service unavailable. Try again shortly.") from exc
+    if not stored:
+        raise HTTPException(status_code=409, detail="Not stored: newer results are already shown")
+    logger.info("test result stored: kind=%s at=%s results_key=%s", result.kind, result.at, results_key)
+    return {"status": "stored"}
 
 
 # ---------- self-registration: a new install gets its own scan key (#272) ----------

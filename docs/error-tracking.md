@@ -46,19 +46,46 @@ The website uses a small built-in reporter, `website/errors.js`, not `@sentry/br
 
 ## Phone app (#388)
 
-The app uses `@sentry/react-native` (8.28, the version Expo SDK 58 supports; checked for known vulnerabilities). It runs in **JS-only mode** (`enableNative: false`): the native SDK's crash events would skip the scrubber and the limits below, so **native crashes (in iOS/Android code, such as the camera module) are not reported**; JS errors are. Turning native reporting on needs a native-side filter first. Tracked in #404. The package still adds a native module, so setting it up needs new Android and iPhone builds.
+The app uses `@sentry/react-native` (8.28, the version Expo SDK 58 supports; checked for known vulnerabilities). The SDK runs in **JS-only mode** (`enableNative: false`). Its native side stays off, because it can't keep the promises below (#404, [why](#why-the-sdks-native-side-stays-off)). Crashes in Android code are reported by [our own small module](#crashes-in-android-code-404) instead. The package still adds a native module, so setting it up needs new Android and iPhone builds.
 
 1. In GlitchTip, create a **React Native** project and copy its DSN.
 2. Put it in `mobile/.env` yourself as `EXPO_PUBLIC_GLITCHTIP_DSN=…` (not a secret, but kept out of git and set per build). **Set it only for a development build first**, and send the test error in step 3. A build that is given out has to wait until [the checklist](store-privacy.md#before-a-build-that-is-given-out-sends-error-reports) is done (#405). The build script asks for this: with a DSN set, `make android-apk` refuses to build unless `ARTLENS_PRIVACY_READY=1` is set for the build. Only `https://<key>@app.glitchtip.com/<project>` is accepted; anything else leaves error tracking off. The build script sets `SENTRY_DISABLE_AUTO_UPLOAD=true`, so no source maps or debug files are uploaded and no Sentry token is needed.
 3. Send one test error: in a development build, run `throw new Error('ArtLens app test')` from a button or the debugger. Then do the [one-time check](#one-time-check-with-the-real-dsn-owner).
 
-- **Sent:** crashes and unhandled JS errors and rejections. Each JS event holds the error type and redacted message, each stack frame's file name (no folders or query), function, line and column, the phone's model, its system's name and version, the app version, and a `fingerprint` (type, file, function) so repeats group into one issue.
-- **Never sent:** the API key, team key, install id, user details, IP addresses in the payload (`sendDefaultPii` off; GlitchTip still sees the phone's connection IP and [adds it shortened](#before-setting-any-dsn-privacy-328)), transactions or logs (their hooks drop them; spans never start with tracing at 0), headers, URL query strings, request bodies or photos, breadcrumbs, screenshots, the view hierarchy, local variables, source lines, tags, the device name, timezone or locale. URL credentials, query strings, email addresses, tokens of 20+ characters, `name=value` pairs and IP addresses in messages are replaced with `[redacted]`. Messages are filtered by pattern, not allowlist: free text such as a name inside an error message is not caught, so never put personal data in error messages.
+- **Sent:** unhandled JS errors and rejections, and [crashes in Android code](#crashes-in-android-code-404). Each event holds the error type and redacted message, each stack frame's file name (no folders or query), function, line and column, the phone's model, its system's name and version, the app version, and a `fingerprint` (type, file, function) so repeats group into one issue.
+- **Never sent:** the API key, team key, install id, user details, a crashed app's memory, registers, logs, other threads or file paths, IP addresses in the payload (`sendDefaultPii` off; GlitchTip still sees the phone's connection IP and [adds it shortened](#before-setting-any-dsn-privacy-328)), transactions or logs (their hooks drop them; spans never start with tracing at 0), headers, URL query strings, request bodies or photos, breadcrumbs, screenshots, the view hierarchy, local variables, source lines, tags, the device name, timezone or locale. URL credentials, query strings, email addresses, tokens of 20+ characters, `name=value` pairs and IP addresses in messages are replaced with `[redacted]`. Messages are filtered by pattern, not allowlist: free text such as a name inside an error message is not caught, so never put personal data in error messages.
 - **Repeats and limits:** the same error at most once an hour, and at most 3 a day per phone. The counts are kept in the phone's secure store; broken or changed counts start a fresh day. The hook never reports its own failures.
 - **No limit for all phones together:** many phones with errors at once could use up the free plan's 1,000 events a month, which the API and the website share. GlitchTip has no monthly limit per project, so it would then start dropping the API's events too. Its API can drop a share of one project's events, or all of them (the project's event throttle rate, 0 to 100; read in its source code on 31 Dec 2026, not tried). That would stop the app's reports without a new build.
 - **Known limits:** release builds have no uploaded source maps, so release stack frames point at the bundled file and are hard to read. The daily counts live in the Keychain on iPhone, so they survive a reinstall. The grouping key is type, file and function, so in release builds two errors of one type from unnamed functions can merge into one issue and share the hourly limit.
 - **The visitor's switch (#405):** Settings says what a report holds, who gets it and what is never sent, with **Send error reports** to turn it off. It is on until the visitor turns it off, and hidden in a build without a DSN. The choice is read before the reporter starts, so with it off nothing is sent, not even an error during start-up. Turning it off works at once: an error waiting to be sent is dropped. If the choice can't be read, nothing is sent. On Android the choice is not part of the phone's backup, so on a new phone reports are on again.
 - **Off for everyone:** empty `EXPO_PUBLIC_GLITCHTIP_DSN` and build the apps again. Apps already installed keep their built-in DSN until updated.
+
+### Crashes in Android code (#404)
+
+A crash in Kotlin, Java or C++ code (the camera, the frame finder) closes the app before a report can be sent. So the report goes out **at the next start**, as a normal error: same filter, same limits (shared with JS errors) and same switch. The code is `mobile/modules/native-crashes` and `mobile/src/nativeCrashes.ts`.
+
+| Crash | Where it comes from | What the report holds |
+|---|---|---|
+| Kotlin or Java | The module saves the crash in the app's private folder, outside the phone's backup | Error type, first line of the message, and each stack frame's class, function, file name and line. The same for up to 4 causes |
+| C++ (Android 12 and newer) | Android's own crash record, read at the next start. Nothing of ours runs at the crash | Signal name (such as `SIGSEGV`), its code and Android's abort message, and the crashed thread's functions and library names |
+
+- From the first file path or address in the message on (`/…`, `file://`, `content://`), the rest of the message is taken out, because a file's name can hold anything. Then the same `[redacted]` rules as for JS errors apply. Until the next start, the saved Kotlin or Java crash holds the first 2,000 characters of the message as it was, on the phone only.
+- Android's record also holds memory, registers, logs and all threads. The app reads the record into memory, takes the fields above and drops the rest. It never saves the record.
+- **With the switch off**, or when the choice can't be read, nothing is watched, saved or read, and a crash saved earlier is deleted. Turning it on again never sends a crash from before.
+- **A crash that can't be read for certain is dropped.** Each is tried once, so without internet at that start it is lost.
+- **Not reported:** crashes in iPhone code; C++ crashes on Android 11 and older; a Kotlin or Java crash before the app's JavaScript has started; any crash that happens at every start before a report can go out; a crash from before an app update (the version would be wrong); an app that hangs ("not responding") or is closed by Android to free memory.
+- **iPhone: out of scope**, by the owner's decision (31 Dec 2026). Crash reports there need a real iPhone to test, and the iPhone app is not given out. JS errors on iPhone are still reported.
+- **Reading a Kotlin or Java crash:** release builds shorten names. `make android-apk` keeps the name map of each APK it builds in `~/.artlens/android-maps`, named after the version and the start of the APK's SHA-256 (the full one is in `website/data/android.json`); Android's `retrace` tool turns the names back. A C++ frame without a name shows its address in the library, such as `0x1a2b`.
+- **Try it** with the [check below](#one-time-check-crashes-in-android-code-404-owner).
+
+#### Why the SDK's native side stays off
+
+Read in the source of `sentry-android` 8.57.0 and `sentry-cocoa` 9.29.3, which `@sentry/react-native` 8.28 uses:
+
+- `beforeSend` does see each crash event, but for C++ and iPhone crashes only at the next start. Until then the uncleaned crash data is on the phone.
+- Reports waiting for internet are saved and sent later without asking `beforeSend` again, so one saved before the visitor turned reports off could still go out.
+- Attachments and other parts of a saved C++ report are passed on without `beforeSend`.
+- It creates its own install ID file and has its own limits, not ours.
 
 ## One-time check with the real DSN (owner)
 
@@ -77,6 +104,20 @@ The automated tests use a stubbed GlitchTip endpoint, so do this once per part w
    - These are expected too: the event's ID, time, level, platform, environment and release, how the error was caught, whether each stack frame is the app's own code (`in_app`), the module of each stack frame, the name and version of the reporter and the names of its parts, and what GlitchTip adds itself: tags and details made from those fields, and the sender's internet address with the end set to zero.
 4. Send the same test error again after an hour, from the website after a reload: GlitchTip should show it as **one issue with 2 events**, not two issues.
 5. If any of these fails, empty the DSN (that turns it off) and open an issue.
+
+### One-time check: crashes in Android code (#404, owner)
+
+Do this after the check above, with a test build of the Android app that has the real DSN, on an emulator with Android 12 or newer and no Google Play (its image name has `google_apis`, not `google_apis_playstore`). #404 stays open until it passes.
+
+1. **Kotlin or Java:** open the app, wait for the camera page, and run `adb shell am crash io.github.kishorgit22.artlens`. Open the app again: the report is sent at this start.
+2. **C++:** with the app open, run `adb root`, then `adb shell 'kill -SEGV $(pidof io.github.kishorgit22.artlens)'`. Open the app again.
+3. Open both events in GlitchTip. The workflow's `check_fields` reads only the JavaScript test error, so compare these yourself with the [table for Android crashes](#crashes-in-android-code-404) and the "Never sent" list:
+   - They hold only the error's type, its first message line, the crashed thread's frames, the phone's model, the system's and the app's version, and what GlitchTip adds itself.
+   - They hold no memory, registers, logs, other threads, file paths, keys, install ID or full IP address.
+4. Turn **Send error reports** off in Settings, repeat step 1, and check that nothing arrives, also after turning it on again.
+5. Write the result on #404. If anything fails, empty the DSN and open an issue.
+
+Each phone sends at most 3 reports a day, and the same one at most once an hour, so this uses 2 of the 3.
 
 ## Every error becomes a GitHub issue with a fix-by time
 

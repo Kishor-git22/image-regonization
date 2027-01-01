@@ -1,0 +1,19 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'io.github.kishorgit22.artlens'
+version = '1.0.0'
+
+android {
+  namespace "io.github.kishorgit22.artlens.crashes"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  implementation 'com.facebook.react:react-android' // to recognise a JavaScript error, which src/errors.ts reports itself
+}
