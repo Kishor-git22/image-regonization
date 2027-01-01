@@ -3,19 +3,28 @@
 ArtLens can run on [k3s](https://docs.k3s.io/), a small Kubernetes, on [our own server](own-server.md). It is a **test area next to the live API**: no visitor reaches it, and the live API and its databases stay as they are. Whether live moves there is decided after the load and failure tests (#536).
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "Figtree, Helvetica, Arial", "fontSize": "15px", "primaryColor": "#ffffff", "primaryTextColor": "#111111", "primaryBorderColor": "#111111", "lineColor": "#4b5563", "clusterBkg": "#ffffff", "clusterBorder": "#111111", "titleColor": "#111111", "edgeLabelBackground": "#ffffff"}}}%%
 flowchart LR
-    V["Visitors"] --> L["Live API, run directly"]
-    L --> LD[("Live databases")]
-    subgraph cluster ["k3s, namespace artlens-test"]
-        A["API, 1 to 2 copies"] --> P[("Postgres")]
-        A --> Q[("Qdrant")]
-        A --> K[("Valkey")]
-        S["Setup job"] --> P
+    subgraph home["Our own server"]
+        direction LR
+        O["Owner"] -->|"kubectl port-forward"| A
+        F["Pictures, keypoints and model"] -->|"read only"| A
+        F --> L["API, run directly"]
+        L --> LD[("Its databases")]
+        LD -.->|"copied once, by hand"| cluster
+        subgraph cluster["k3s, namespace artlens-test"]
+            A["API, 1 to 2 copies"] --> P[("Postgres")]
+            A --> Q[("Qdrant")]
+            A --> K[("Valkey")]
+            S["Setup job"] --> P
+        end
     end
-    F["Pictures, keypoints and model on the disk"] -->|"read only"| A
-    F --> L
-    LD -.->|"copied once, by hand"| cluster
-    O["Owner, on the server"] -->|"kubectl port-forward"| A
+    classDef main fill:#111111,stroke:#111111,color:#ffffff
+    classDef store fill:#ffffff,stroke:#111111,color:#111111
+    class A,L main
+    class O,F,S,LD,P,Q,K store
+    style home fill:#ffffff,stroke:#111111
+    style cluster fill:#f3f4f6,stroke:#6b7280
 ```
 
 | Part | What it does |

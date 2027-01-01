@@ -153,7 +153,7 @@ delete_live_snapshot() {
 
 copy_data() {
   workdir
-  local key collection collections name new=http://127.0.0.1:16333 port free
+  local key collection collections name new=http://127.0.0.1:26333 port free
   port=$(env_value QDRANT_PORT); LIVE=http://127.0.0.1:${port:-6333}
   # The keys go to curl in files, never as arguments.
   key=$(env_value QDRANT_API_KEY); [[ $key =~ ^[[:graph:]]+$ ]] || die "QDRANT_API_KEY in $ENV_FILE is missing"
@@ -179,7 +179,8 @@ copy_data() {
     < "$WORK/catalogue.dump"
   rm -f -- "$WORK/catalogue.dump"
 
-  forward qdrant 16333 6333
+  # Not 16333: the Qdrant of the CI tests uses that one (infra/ci-slot.sh).
+  forward qdrant 26333 6333
   while read -r collection; do
     valid_name "$collection"
     say "copying the search collection $collection"

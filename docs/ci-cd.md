@@ -80,14 +80,32 @@ A picture shows a change faster than text. GitHub draws [Mermaid](https://mermai
 | Who talks to whom, in order | `sequenceDiagram` | [One scan](architecture.md#scan) |
 | Database tables and their links | `erDiagram` | [Data model](architecture.md#data-model) |
 | The stages something goes through | `stateDiagram-v2` | [An error's issue](error-tracking.md#every-error-becomes-a-github-issue-with-a-fix-by-time) |
-| Servers and services and how they connect | `architecture-beta`, or a `flowchart` with `subgraph` | – |
+| Servers and services and how they connect | `flowchart` with `subgraph` | [The test cluster](kubernetes.md) |
 
 - Any other type is fine where it fits better: `classDiagram` for code, `gantt` or `timeline` for a plan, `mindmap` for ideas, `gitGraph` for branches, `xychart-beta` or `pie` for a few numbers. mermaid.live lists them all under **Sample Diagrams**. GitHub can run an older Mermaid than mermaid.live, so look at the **Preview** tab before you save.
 - Keep it to about 8 boxes, in plain words. Put a label with a comma, a bracket or another sign in quotes: `A["Our server, at home"]`. Never put a key, a private address or a visitor's data in one.
 
+**The ArtLens look.** Diagrams use the website's black, white and grey, not Mermaid's blue and purple. Start with one of these lines; the PR and issue templates already have the first.
+
+For a `flowchart`, and most other types:
+
+```text
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "Figtree, Helvetica, Arial", "fontSize": "15px", "primaryColor": "#ffffff", "primaryTextColor": "#111111", "primaryBorderColor": "#111111", "lineColor": "#4b5563", "clusterBkg": "#ffffff", "clusterBorder": "#111111", "titleColor": "#111111", "edgeLabelBackground": "#ffffff"}}}%%
+```
+
+For a `sequenceDiagram`, with all participants between `box rgb(255, 255, 255)` and `end`:
+
+```text
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "Figtree, Helvetica, Arial", "actorBkg": "#111111", "actorBorder": "#111111", "actorTextColor": "#ffffff", "actorLineColor": "#9ca3af", "signalColor": "#111111", "signalTextColor": "#111111", "textColor": "#111111"}}}%%
+```
+
+- In a `flowchart` with groups, the running parts are black and the databases white. Put everything in one white `subgraph`, or the text outside the boxes is hard to read in GitHub's dark mode. [kubernetes.md](kubernetes.md) has an example to copy.
+- Don't use `architecture-beta`: its icons stay blue.
+
 What happens to a pull request:
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "Figtree, Helvetica, Arial", "fontSize": "15px", "primaryColor": "#ffffff", "primaryTextColor": "#111111", "primaryBorderColor": "#111111", "lineColor": "#4b5563", "clusterBkg": "#ffffff", "clusterBorder": "#111111", "titleColor": "#111111", "edgeLabelBackground": "#ffffff"}}}%%
 flowchart LR
     A[Pull request] --> B[CI, security scans and SonarCloud]
     A --> C["Description checks:<br>who can see it, flow diagrams"]

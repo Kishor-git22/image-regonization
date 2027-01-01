@@ -6,9 +6,10 @@ Closes #
 -
 
 **Flow: Before**
-<!-- A small Mermaid picture of how it worked, and below of how it works now. GitHub draws it; try one at https://mermaid.live. Any type will do; which fits: docs/ci-cd.md, "Diagrams". If no flow changes, replace both parts with one line: **Flow:** No change: <reason> -->
+<!-- A small Mermaid picture of how it worked, and below of how it works now. GitHub draws it; try one at https://mermaid.live. Keep the %%{init…}%% line: it gives the ArtLens look. Any type will do; which fits, and its look: docs/ci-cd.md, "Diagrams". If no flow changes, replace both parts with one line: **Flow:** No change: <reason> -->
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "Figtree, Helvetica, Arial", "fontSize": "15px", "primaryColor": "#ffffff", "primaryTextColor": "#111111", "primaryBorderColor": "#111111", "lineColor": "#4b5563", "clusterBkg": "#ffffff", "clusterBorder": "#111111", "titleColor": "#111111", "edgeLabelBackground": "#ffffff"}}}%%
 flowchart LR
     A[ ] --> B[ ]
 ```
@@ -16,6 +17,7 @@ flowchart LR
 **Flow: After**
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "Figtree, Helvetica, Arial", "fontSize": "15px", "primaryColor": "#ffffff", "primaryTextColor": "#111111", "primaryBorderColor": "#111111", "lineColor": "#4b5563", "clusterBkg": "#ffffff", "clusterBorder": "#111111", "titleColor": "#111111", "edgeLabelBackground": "#ffffff"}}}%%
 flowchart LR
     A[ ] --> B[ ]
 ```

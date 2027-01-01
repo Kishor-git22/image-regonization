@@ -147,7 +147,7 @@ stub() { # name, body
     *"nc -z"*) echo "${ACROSS:-no}" ;;
     *import\ socket*) echo "${REACH:-yes yes yes}" ;;
     *port-forward*) echo "$$" > "$STUBS/forward"
-      exec python3 -I -c "import socket, time; s = socket.create_server((\"127.0.0.1\", 16333)); time.sleep(60)" ;;
+      exec python3 -I -c "import socket, time; s = socket.create_server((\"127.0.0.1\", 26333)); time.sleep(60)" ;;
     esac'
   # Writes a line for each request: method, address and the key that it was given in a file.
   stub curl 'method=GET out=/dev/stdout key="" url=""
@@ -182,7 +182,7 @@ changed() { grep -qE '^helm|^kubectl .*(create|apply|label|delete)' "$work/calls
 called() { grep -q -- "$1" "$work/calls"; }
 line() { grep -n -m 1 -- "$1" "$work/calls" | cut -d: -f1; }
 closed() { # the port-forward is gone; a stopped process may need a moment
-  for _ in $(seq 20); do (: < /dev/tcp/127.0.0.1/16333) 2>/dev/null || return 0; sleep 0.1; done
+  for _ in $(seq 20); do (: < /dev/tcp/127.0.0.1/26333) 2>/dev/null || return 0; sleep 0.1; done
   return 1
 }
 tidy() { # what: no password in a command or in the output, and nothing left behind
@@ -282,7 +282,7 @@ ready; works copy-data copy-data
 live_only_read copy-data; deleted copy-data
 [ "$(cat "$work/restored")" = dump ] || fail "copy-data: the catalogue was not copied"
 for name in art words; do
-  grep -q "^POST http://127.0.0.1:16333/collections/$name/snapshots/upload?wait=true&priority=snapshot topsecret-new$" "$work/requests" || fail "copy-data: $name was not copied"
+  grep -q "^POST http://127.0.0.1:26333/collections/$name/snapshots/upload?wait=true&priority=snapshot topsecret-new$" "$work/requests" || fail "copy-data: $name was not copied"
 done
 called 'build_index --refill-cache' || fail "copy-data: the cache was not filled"
 
@@ -305,18 +305,18 @@ ready; DUMP_EXIT=1 stops "pg_dump fails" "pg_dump"; [ ! -e "$work/restored" ] ||
 ready; RESTORE_EXIT=1 stops "pg_restore fails" "pg_restore"
 ready; FAILS='POST *:6333/*' stops "making a snapshot fails" "^POST .*:6333/"
 ready; FAILS='GET *:6333/*/one.snapshot' stops "downloading a snapshot fails" "^GET .*one.snapshot"; deleted "downloading a snapshot fails"
-ready; FAILS='POST *:16333/*' stops "uploading a snapshot fails" "^POST .*:16333/"; deleted "uploading a snapshot fails"
+ready; FAILS='POST *:26333/*' stops "uploading a snapshot fails" "^POST .*:26333/"; deleted "uploading a snapshot fails"
 ! grep -q words "$work/requests" || fail "uploading a snapshot fails: it went on with the next collection"
 ready; FAILS='DELETE *' refuses "a live snapshot that can't be deleted" "by hand: art one.snapshot" copy-data
 ready; INDEX_EXIT=1 stops "filling the cache fails" "build_index"; deleted "filling the cache fails"
 setup; refuses "no Secret yet" "install.sh artlens" copy-data
 ! called docker && [ ! -s "$work/requests" ] || fail "no Secret yet: something ran"
 ready; echo 'QDRANT_PORT=6333' > "$work/settings"; refuses "no live key" "QDRANT_API_KEY" copy-data
-ready; python3 -I -c 'import socket, time; s = socket.create_server(("127.0.0.1", 16333)); time.sleep(60)' & taken=$!
-for _ in $(seq 50); do (: < /dev/tcp/127.0.0.1/16333) 2>/dev/null && break; sleep 0.1; done
+ready; python3 -I -c 'import socket, time; s = socket.create_server(("127.0.0.1", 26333)); time.sleep(60)' & taken=$!
+for _ in $(seq 50); do (: < /dev/tcp/127.0.0.1/26333) 2>/dev/null && break; sleep 0.1; done
 refuses "a port that something else uses" "already in use" copy-data
 kill "$taken"; wait "$taken" 2>/dev/null || true
-! grep -q ':16333/' "$work/requests" || fail "a port that something else uses: it got the key"
+! grep -q ':26333/' "$work/requests" || fail "a port that something else uses: it got the key"
 
 # check
 setup; works check check
