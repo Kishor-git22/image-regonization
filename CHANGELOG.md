@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.90.1](https://github.com/Kishor-git22/image-regonization/compare/v1.90.0...v1.90.1) (2027-01-01)
+
+
+### Documentation
+
+* **infra:** correct the own-server guide and allow a private Grafana address ([#531](https://github.com/Kishor-git22/image-regonization/issues/531)) ([0c28b27](https://github.com/Kishor-git22/image-regonization/commit/0c28b274f8718f0cbf09b4a51a463f58c09d2bba))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([8d37427](https://github.com/Kishor-git22/image-regonization/commit/8d374279f94f281b06587f2728ce54b4f9700442))
+* **kpi:** update the KPI report ([23fd945](https://github.com/Kishor-git22/image-regonization/commit/23fd945e72416766a51e757832062cf52f9c915c))
+
 ## [1.90.0](https://github.com/Kishor-git22/image-regonization/compare/v1.89.5...v1.90.0) (2027-01-01)
 
 
