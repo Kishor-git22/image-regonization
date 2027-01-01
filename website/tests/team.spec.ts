@@ -1,4 +1,5 @@
 import { expect, type Page, type Request, type Route, test } from '@playwright/test';
+import { API } from './api.mjs';
 import { mockLive } from './live';
 import { readFileSync } from 'node:fs';
 import { recordCoverage } from './record-coverage';
@@ -10,7 +11,6 @@ test.beforeEach(({ page }) => page.route('https://api.github.com/**', (route) =>
 
 // The team dashboard (#307). The team API is mocked: no real key or server is used.
 // Tests that need an answer to arrive late hold it on a gate the test opens itself, never a sleep.
-const API = 'https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech';
 const SITE = 'http://127.0.0.1:4173';
 const KEY = 'team-key-for-tests-0123456789abcdefghij';
 const STORE = 'artlens-team-key';

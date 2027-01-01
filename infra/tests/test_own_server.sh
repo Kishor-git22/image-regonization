@@ -24,7 +24,7 @@ cat > "$work/api" <<'API'
 }
 http://:8001 {
 	bind 127.0.0.1
-	respond "for={http.request.header.X-Forwarded-For} real={http.request.header.X-Real-IP} forwarded={http.request.header.Forwarded}"
+	respond "for={http.request.header.X-Forwarded-For} real={http.request.header.X-Real-IP} forwarded={http.request.header.Forwarded}{http.request.header.X-ArtLens-Forwarder}{http.request.header.X-ArtLens-Visitor}"
 }
 API
 docker run -d --name "$box" --network none --entrypoint sleep "$CADDY" 300 >/dev/null
@@ -48,6 +48,33 @@ expect "a visitor who makes up other addresses" 203.0.113.7 --header "CF-Connect
   --header "X-Forwarded-For: 127.0.0.1" --header "X-Real-IP: 127.0.0.1" --header "Forwarded: for=127.0.0.1"
 expect "this machine itself" 127.0.0.1
 expect "X-Forwarded-For alone is not believed" 127.0.0.1 --header "X-Forwarded-For: 198.51.100.9"
+
+# After the move InstaBox passes old apps' requests on: each visitor keeps an address of their own,
+# but only with the secret. Without the file, or with an empty one, no secret is right.
+secret=$(printf 'ab%.0s' {1..32})
+instabox() { # what, wanted address, secret sent, visitor sent
+  expect "$1" "$2" --header "CF-Connecting-IP: 192.0.2.50" --header "X-ArtLens-Forwarder: $3" --header "X-ArtLens-Visitor: $4"
+}
+twice() { # what: the header sent twice, a made-up secret and an empty one. wget can't, so by hand.
+  local got
+  got=$(docker exec "$box" sh -c "(printf 'GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\nCF-Connecting-IP: 192.0.2.50\r\nX-ArtLens-Forwarder: $secret\r\nX-ArtLens-Forwarder: \r\nX-ArtLens-Visitor: 127.0.0.1\r\n\r\n'; sleep 1) | nc -w 5 127.0.0.1 8000" | tail -1)
+  [[ "$got" == "for=192.0.2.50 real= forwarded="* ]] || fail "$1: the API saw '$got'"
+}
+twice "no secret on this server, two sent"
+instabox "no secret on this server" 192.0.2.50 "$secret" 203.0.113.7
+instabox "no secret on this server, none sent" 192.0.2.50 "" 203.0.113.7
+docker exec "$box" sh -c ': > /etc/caddy/forward-secret'
+instabox "an empty secret" 192.0.2.50 "" 203.0.113.7
+twice "an empty secret, two sent"
+docker exec "$box" sh -c "echo $secret > /etc/caddy/forward-secret"
+instabox "an old app's visitor" 203.0.113.7 "$secret" 203.0.113.7
+instabox "another old app's visitor" 198.51.100.9 "$secret" 198.51.100.9
+instabox "an old app's IPv6 visitor" 2001:db8::1 "$secret" 2001:db8::1
+instabox "a wrong secret" 192.0.2.50 "${secret%b}c" 203.0.113.7
+instabox "a pattern instead of the secret" 192.0.2.50 "*" 203.0.113.7
+instabox "the right secret without an address" 192.0.2.50 "$secret" ""
+instabox "the right secret with no address but a text" 192.0.2.50 "$secret" "203.0.113.7, 127.0.0.1"
+expect "a visitor who makes up an address" 203.0.113.7 --header "CF-Connecting-IP: 203.0.113.7" --header "X-ArtLens-Visitor: 127.0.0.1"
 
 grep -q '^	bind 127.0.0.1$' "$work/Caddyfile" || fail "Caddy listens beyond this machine"
 grep -q '^		trusted_proxies static 127.0.0.1/32$' "$work/Caddyfile" || fail "Caddy trusts more than the tunnel's side"

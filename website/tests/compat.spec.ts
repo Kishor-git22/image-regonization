@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
+import { API } from './api.mjs';
 import { mockLive } from './live';
 import { recordCoverage } from './record-coverage';
 
@@ -12,7 +13,7 @@ const KPI = readFileSync(new URL('./kpi-fixture.json', import.meta.url), 'utf8')
 async function olderBrowser(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.route('https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech/**', (route) => route.abort());
+  await page.route(`${API}/**`, (route) => route.abort());
   await mockLive(page);
   await page.route('**/data/kpi.json', (route) => route.fulfill({ contentType: 'application/json', body: KPI }));
   await page.addInitScript(() => {
