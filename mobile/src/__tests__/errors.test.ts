@@ -129,6 +129,16 @@ describe('scrub', () => {
     expect(out).not.toContain(API_KEY.slice(0, 5));
   });
 
+  it('takes file paths and photo names out of JavaScript errors, and keeps web addresses', () => {
+    const exception = { values: [{ type: 'Error', value: 'Could not copy file: My Photos/Asha Rao.jpg' }] };
+    const clean = scrub({ platform: 'javascript', message: 'copy /storage/emulated/0/Asha Rao', exception });
+    expect(clean.message).toBe('copy [redacted]');
+    expect((clean.exception as { values: { value: string }[] }).values[0].value).toBe('Could not copy file: [redacted]');
+    // The long class name goes as a possible key, but what went wrong stays.
+    expect(redact('java.util.zip.ZipException: invalid stored block lengths')).toBe('[redacted]: invalid stored block lengths');
+    expect(redact('GET https://api.test/v1?key=abc failed')).toBe('GET https://api.test/v1[redacted] failed');
+  });
+
   it('redacts query pairs outside URLs', () => {
     expect(redact('bad request key=abc&team=7')).toBe('bad request [redacted]&[redacted]');
     expect(redact('expected x === y')).toBe('expected x === y');

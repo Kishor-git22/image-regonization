@@ -16,11 +16,11 @@ Point a phone at an artwork (full, angled, zoomed, partial or on a screen) and s
 <!-- KPI:START -->
 ## KPIs
 
-Updated after each merge to main · last run 01 Jan 2027, 15:52 UTC · [full report](docs/kpi/README.md) · [live numbers](https://image-regonization.vercel.app/dashboard)
+Updated after each merge to main · last run 01 Jan 2027, 17:21 UTC · [full report](docs/kpi/README.md) · [live numbers](https://image-regonization.vercel.app/dashboard)
 
 | Recognition (overall) | Wrong matches shown | Scan time, p50 (recognised) | Scan time, p95 | Artworks indexed | Automated tests | Test suites, summed time | CI failure rate | Flaky CI runs | PR lead time, median | Releases |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **94%** 🟢 | **0** 🟢 | **274 ms** 🔴 | **1,309 ms** 🟢 | **10,046** | **1,546** | **8.7 min** 🟢 | **5%** 🟢 | **1%** 🟢 | **26 min** 🟢 | **162** |
+| **94%** 🟢 | **0** 🟢 | **274 ms** 🔴 | **1,309 ms** 🟢 | **10,046** | **1,551** | **9.1 min** 🟢 | **5%** 🟢 | **1%** 🟢 | **25 min** 🟢 | **164** |
 
 ![Recognition by view](docs/kpi/recall.svg)
 
@@ -74,12 +74,12 @@ The details are in [ai/README.md](ai/README.md#how-a-scan-is-decided) and [docs/
 
 | | |
 |---|---|
-| Indexed | 10 088 artworks |
-| Recall (synthetic views) | full 99% · angled 96% · cluttered 94% · screen 87% · partial 64% · zoomed 23% · **0 wrong answers** |
+| Indexed | 10 046 artworks |
+| Recall (synthetic views) | full 99.5% · angled 100% · cluttered 99.5% · screen 100% · partial 95% · zoomed 78% · old camera 84% · **0 wrong answers** |
 | Real phone | First iPhone scan recognised end to end (iPhone 14 Pro Max, 0.2–0.7 s) |
-| Speed | p95 661 ms per scan, server side, under load |
+| Speed | Typical scan (p50) 99 ms, slowest 5% (p95) 1,309 ms, in the latest evaluation run (recognition only) |
 | After a match | The artwork's detail page opens. With the optional Sticky Lens (#376, off by default), the app instead stays on the camera and a label follows the artwork: no upload or matching until it is lost. Each finder reading then only moves the label: ~0.75 µs (Jest on the Mac, 200,000 readings; target 1 ms per frame). Phone figure to follow |
-| Next | Gallery member uploads, then palette and skeleton recognition; old-camera views; a larger catalog ([plan](docs/MASTER_PLAN.md)) |
+| Next | Move the API to our own server (#531); real Argo CD results (#535) and load tests (#536) on the test cluster ([plan](docs/MASTER_PLAN.md), [status](https://github.com/Kishor-git22/image-regonization/issues/274)) |
 
 ## Quick start
 
@@ -119,6 +119,7 @@ API, website and phone app errors can go to GlitchTip (#328). Each part is off u
 | Error tracking (GlitchTip): setup, limits, what is never sent | [docs/error-tracking.md](docs/error-tracking.md) |
 | The API as a container image | [docs/container.md](docs/container.md) |
 | Running it on Kubernetes (k3s) in a test area of our own server | [docs/kubernetes.md](docs/kubernetes.md) |
+| Load and failure tests for the test cluster | [docs/load-tests.md](docs/load-tests.md) |
 | Scan metrics and alerts (Prometheus, Grafana) | [docs/metrics.md](docs/metrics.md) |
 | Deploying to the test cluster from `main` (Argo CD), and going back | [docs/argocd.md](docs/argocd.md) |
 | Architecture, data model, image sources | [docs/architecture.md](docs/architecture.md) |

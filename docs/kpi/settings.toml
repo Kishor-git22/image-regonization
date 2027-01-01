@@ -48,8 +48,7 @@ test_time_s = 600       # all test suites, summed
 monthly_cost_usd = 0
 risks = [
   "Recognition is measured on synthetic photos; real phone photos may score lower.",
-  "Zoomed-in views are recognised only 16% of the time (target 60%).",
-  "The phone app is not built yet.",
+  "The live server's free plan pauses after some hours of running, so a scan can fail until it starts again (#531).",
 ]
 
 # Internal API targets (SLOs). Live ones show "not measured yet" until the API is deployed.
