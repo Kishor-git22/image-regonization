@@ -83,7 +83,7 @@ A picture shows a change faster than text. GitHub draws [Mermaid](https://mermai
 | Servers and services and how they connect | `architecture-beta`, or a `flowchart` with `subgraph` | – |
 
 - Any other type is fine where it fits better: `classDiagram` for code, `gantt` or `timeline` for a plan, `mindmap` for ideas, `gitGraph` for branches, `xychart-beta` or `pie` for a few numbers. mermaid.live lists them all under **Sample Diagrams**. GitHub can run an older Mermaid than mermaid.live, so look at the **Preview** tab before you save.
-- Keep it to about 8 boxes, in plain words. Never put a key, a private address or a visitor's data in one.
+- Keep it to about 8 boxes, in plain words. Put a label with a comma, a bracket or another sign in quotes: `A["Our server, at home"]`. Never put a key, a private address or a visitor's data in one.
 
 What happens to a pull request:
 
