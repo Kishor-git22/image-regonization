@@ -119,6 +119,7 @@ API, website and phone app errors can go to GlitchTip (#328). Each part is off u
 | Error tracking (GlitchTip): setup, limits, what is never sent | [docs/error-tracking.md](docs/error-tracking.md) |
 | The API as a container image | [docs/container.md](docs/container.md) |
 | Running it on Kubernetes (k3s) in a test area of our own server | [docs/kubernetes.md](docs/kubernetes.md) |
+| Load and failure tests for the test cluster | [docs/load-tests.md](docs/load-tests.md) |
 | Scan metrics and alerts (Prometheus, Grafana) | [docs/metrics.md](docs/metrics.md) |
 | Architecture, data model, image sources | [docs/architecture.md](docs/architecture.md) |
 | The plan and roadmap | [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) |

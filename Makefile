@@ -83,6 +83,7 @@ ci: ## Reproduce CI exactly. Run before every commit (needs `make up` and Docker
 	bash infra/tests/test_metrics.sh
 	bash infra/tests/test_helm_chart.sh
 	bash infra/tests/test_k3s.sh
+	bash infra/tests/test_load.sh
 	uv run coverage combine -q
 	uv run coverage report
 	$(MAKE) image

@@ -1,0 +1,81 @@
+# The load test's pods and their network rules (#536). run.sh fills in the @...@ parts and deletes all of
+# it at the end.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: artlens-load, namespace: artlens-test}
+spec:
+  # The load pods reach the test API and nothing else, so they could not load the live API even by mistake.
+  podSelector: {matchLabels: {app: artlens-load}}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - to:
+        - podSelector: {matchLabels: {app.kubernetes.io/instance: artlens, app.kubernetes.io/component: api}}
+      ports: [{port: 8001}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: artlens-load-to-api, namespace: artlens-test}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/instance: artlens, app.kubernetes.io/component: api}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app: artlens-load}}}]
+      ports: [{port: 8001}]
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: artlens-load, namespace: artlens-test}
+spec:
+  completions: @PODS@
+  parallelism: @PODS@
+  # Each pod gets a number, and so its own keys.
+  completionMode: Indexed
+  # One pod that stops because of errors stops them all.
+  backoffLimit: 0
+  # The load ends by itself, even if run.sh was killed.
+  activeDeadlineSeconds: @DEADLINE@
+  template:
+    metadata:
+      labels: {app: artlens-load}
+    spec:
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 5
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 12345
+        runAsGroup: 12345
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: k6
+          image: grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
+          args: @ARGS@
+          env:
+            - {name: STEPS, value: "@STEPS@"}
+            - {name: STEP_SECONDS, value: "@STEP_SECONDS@"}
+            - {name: PODS, value: "@PODS@"}
+            - {name: PHOTOS, value: "@PHOTOS@"}
+            - {name: START_AT, value: "@START_AT@"}
+            - {name: STOP_ON_ERRORS, value: "@STOP_ON_ERRORS@"}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 300m, memory: 384Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: files, mountPath: /test, readOnly: true}
+            - {name: photos, mountPath: /photos, readOnly: true}
+            - {name: keys, mountPath: /keys, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: files, configMap: {name: artlens-load}}
+        - {name: photos, configMap: {name: artlens-load-photos}}
+        - {name: keys, secret: {secretName: artlens-load}}
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
