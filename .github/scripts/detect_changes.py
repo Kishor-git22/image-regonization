@@ -28,8 +28,8 @@ MODEL_DATA = "docs/kpi/models/"
 PR_TEMPLATE = ".github/pull_request_template.md"
 # kpi_report.py imports these with the runner's own Python (#448).
 KPI_IMPORTS = {"ai/artlens_ai/__init__.py", "ai/artlens_ai/release_notes.py"}
-# The website's tests read these: the API's former addresses (#531) and the map of India.
-WEBSITE_READS = {"mobile/src/settings.ts", "mobile/src/indiaMap.ts"}
+# The website's tests read this: the API's former addresses (#531).
+WEBSITE_READS = {"mobile/src/settings.ts"}
 # infra/tests/test_android_apk.sh checks this file (#490).
 PUBLISHED_APK = "website/downloads/ArtLens.apk"
 ALL_TARGETS = ("ai", "api", "ci", "mobile", "website")

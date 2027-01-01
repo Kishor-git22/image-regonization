@@ -69,3 +69,11 @@ test('like Vercel, a wrong address gets 404.html with the same security headers'
   assert.equal(font.headers.get('content-type'), 'font/woff2');
   assert.match(font.headers.get('cache-control'), /immutable/);
 });
+
+test('like Vercel, the old scanner address leads to Downloads with a temporary redirect', async (t) => {
+  const at = await preview(t, 4198, {});
+  for (const path of ['/scan', '/scan.html', '/scan?from=home']) {
+    const answer = await fetch(at + path, { redirect: 'manual' });
+    assert.deepEqual([answer.status, answer.headers.get('location')], [307, '/#download'], path);
+  }
+});

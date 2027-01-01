@@ -37,9 +37,9 @@ def test_a_change_to_the_pull_request_template_runs_the_script_tests():
     assert decide([".github/pull_request_template.md", "README.md"]) == (False, ["ci"])
 
 
-@pytest.mark.parametrize("path", ["mobile/src/settings.ts", "mobile/src/indiaMap.ts"])
-def test_an_app_file_that_the_website_tests_read_tests_both(path):
-    assert decide([path]) == (False, ["mobile", "website"])
+def test_an_app_file_that_the_website_tests_read_tests_both():
+    assert decide(["mobile/src/settings.ts"]) == (False, ["mobile", "website"])
+    assert decide(["mobile/src/indiaMap.ts"]) == (False, ["mobile"])
 
 
 def test_a_backend_change_tests_the_api_only():

@@ -8,7 +8,7 @@ recordCoverage('/errors.js');
 
 const SAMPLE = ['abcdef01', '23456789'].join('').repeat(2); // made up, built at runtime
 const TEAM_KEY = ['team', 'secret', 'value', 'x'.repeat(30)].join('-');
-const PAGES = ['/', '/scan', '/dashboard', '/models', '/team'];
+const PAGES = ['/', '/dashboard', '/models', '/team'];
 
 async function glitchtip(page: Page, config: object | null) {
   const sent: Request[] = [];
@@ -181,7 +181,7 @@ test('stack lines from Chrome, Firefox and Safari become path-only frames', asyn
       [
         'TypeError: boom',
         '    at load (https://site.example/app.js?v=1:12:5)',
-        '    at https://site.example/scan.js:3:9',
+        '    at https://site.example/charts.js:3:9',
         '    at async run (https://site.example/team.js:40:2)',
         'render@https://site.example/dashboard.js#x:7:11',
         'global code@https://site.example/index.html:1:1',
@@ -194,7 +194,7 @@ test('stack lines from Chrome, Firefox and Safari become path-only frames', asyn
     { function: 'global code', filename: '/index.html', lineno: 1, colno: 1 },
     { function: 'render', filename: '/dashboard.js', lineno: 7, colno: 11 },
     { function: 'async run', filename: '/team.js', lineno: 40, colno: 2 },
-    { function: '?', filename: '/scan.js', lineno: 3, colno: 9 },
+    { function: '?', filename: '/charts.js', lineno: 3, colno: 9 },
     { function: 'load', filename: '/app.js', lineno: 12, colno: 5 },
   ]);
 });

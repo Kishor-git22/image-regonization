@@ -8,8 +8,8 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 test('the address is a plain https origin', () => assert.equal(new URL(API).origin, API));
 
-for (const [script, name, path] of [['team.js', 'API', ''], ['live.js', 'LIVE_API', '/live'], ['updates.js', 'API', '/updates']])
-  test(`${script} calls the same API as the scanner`, () => assert.equal(addressIn(script, name), `${API}${path}`));
+for (const [script, name, path] of [['live.js', 'LIVE_API', '/live'], ['updates.js', 'API', '/updates']])
+  test(`${script} calls the same API as the team page`, () => assert.equal(addressIn(script, name), `${API}${path}`));
 
 test('the security policy lets the pages call it', () => {
   const policy = JSON.parse(read('../vercel.json')).headers.flatMap((rule) => rule.headers).find((header) => header.key === 'Content-Security-Policy');
