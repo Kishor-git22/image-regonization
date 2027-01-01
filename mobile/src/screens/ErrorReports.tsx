@@ -6,11 +6,13 @@ import { DAILY_LIMIT, errorReportsBuiltIn, errorReportsOn, setErrorReports } fro
 import { colors, radius, space, styles as shared } from '../theme';
 import { Problem } from './HelpImprove';
 
-/** Keep these the same as "Sent" and "Never sent" in docs/error-tracking.md. */
+/** Keep these the same as "Sent" and "Never sent" in docs/error-tracking.md, and "Anyone can see" the same
+ * as the public issue that .github/scripts/error_issues.py writes. */
 const POINTS = [
   { head: 'What it holds:', text: "the error and its time, where in the app's code it happened, the phone's model and system, and the app's version." },
   { head: 'Who gets it:', text: 'the owner of ArtLens, through GlitchTip, a service that collects error reports. GlitchTip sees the internet address the report comes from.' },
-  { head: 'Never sent:', text: 'your photos, your key, your location or your name.' },
+  { head: 'Anyone can see:', text: 'on GitHub, what type of error it was, that it came from the phone app, how often it happened and when. Nothing else from the report is copied there.' },
+  { head: 'Never added:', text: "your photos, your key, your location or your name. The error's own text is cleaned automatically: keys, email addresses and IP addresses that the app recognises are taken out." },
   { head: 'How many:', text: `at most ${DAILY_LIMIT} a day.` },
 ];
 
