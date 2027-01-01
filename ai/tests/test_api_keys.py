@@ -259,3 +259,61 @@ def test_the_cli_says_why_no_team_key_was_made(cli, monkeypatch):
     monkeypatch.setattr(api_keys, "create_team_key", refuse)
     with pytest.raises(SystemExit, match=r"Not created: the label is 1 to 100 characters\."):
         cli("team", "create", "--label", "x")
+
+
+# ---------- results keys (#434) ----------
+
+
+def test_a_bad_results_label_is_refused_before_anything_is_stored():
+    class NoDatabase:
+        def execute(self, *_):
+            pytest.fail("stored")
+
+    with pytest.raises(ValueError):
+        api_keys.create_result_key(NoDatabase(), "Mac\nforged")
+
+
+def test_a_results_key_is_stored_only_as_a_hash_in_its_own_table():
+    class Recorder:
+        def execute(self, statement, params):
+            self.asked = (statement, params)
+            return self
+
+        def fetchone(self):
+            return (7,)
+
+        def commit(self):
+            self.committed = True
+
+    connection = Recorder()
+    key_id, key = api_keys.create_result_key(connection, " Test Mac ")
+    statement, params = connection.asked
+    assert (key_id, connection.committed) == (7, True)
+    assert statement.startswith("INSERT INTO result_keys ")
+    assert params == ("Test Mac", api_keys.hash_key(key))
+
+
+def test_the_cli_makes_lists_and_revokes_results_keys(cli, monkeypatch, capsys):
+    from datetime import datetime
+
+    monkeypatch.setattr(api_keys, "create_result_key", lambda _c, label: (3, "secret"))
+    cli("results", "create", "--label", "Test Mac")
+    assert "Results key 3 (Test Mac). Copy it now" in capsys.readouterr().out
+    made = datetime(2026, 12, 31)
+    rows = [{"id": 3, "label": "Test Mac", "created_at": made, "revoked_at": None}]
+    rows.append({"id": 4, "label": "Old", "created_at": made, "revoked_at": made})
+    monkeypatch.setattr(api_keys, "list_result_keys", lambda _c: rows)
+    cli("results", "list")
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].split() == ["3", "Test", "Mac", "created", "2026-12-31", "active"]
+    assert lines[1].split() == ["4", "Old", "created", "2026-12-31", "revoked", "2026-12-31", "00:00"]
+    monkeypatch.setattr(api_keys, "revoke_result_key", lambda _c, key_id: key_id == 3)
+    cli("results", "revoke", "3")
+    assert capsys.readouterr().out.strip() == "Revoked."
+    cli("results", "revoke", "9")
+    assert capsys.readouterr().out.strip() == "No active results key with that id."
+
+
+def test_the_cli_says_why_no_results_key_was_made(cli):
+    with pytest.raises(SystemExit, match=r"Not created: the label is 1 to 100 characters\."):
+        cli("results", "create", "--label", " ")

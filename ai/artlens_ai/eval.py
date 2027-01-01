@@ -28,7 +28,7 @@ from pathlib import Path
 import cv2
 import httpx
 
-from artlens_ai import duplicates, index, search, speed, timing, views
+from artlens_ai import duplicates, index, search, send_result, speed, timing, views
 from artlens_ai.db import connect
 from artlens_ai.images import DownloadError, download_image
 from artlens_ai.ingest import IMAGE_DELAY_SECONDS, LOADERS
@@ -609,6 +609,26 @@ def speed_row(result: dict, stage: str, what_changed: str = "") -> dict | None:
     return new
 
 
+def dashboard_result(row: dict, queries: list[dict]) -> dict:
+    """What the dashboard shows of a run before it is merged (#434), from its recognition.csv row: figures
+    only, never the run's name or notes. The same `at` is how the page knows the run was merged. A run in
+    which photos failed says more about the test computer than about ArtLens, so it is not shown."""
+    failed = sum(query.get("outcome") == "error" for query in queries)
+    if failed:
+        raise send_result.NotSent(f"{failed} of {len(queries)} test photos failed with an error")
+    return {
+        "kind": "test",
+        "source": "eval",
+        "at": row["at"],
+        "scans": row["queries"],
+        "p50_ms": row["p50_ms"],
+        "p95_ms": row["p95_ms"],
+        "recall": row["recall_overall"],
+        "wrong": row["false_matches"],
+        "artworks": row["indexed_artworks"],
+    }
+
+
 def append_kpi(row: dict, path: Path = KPI_FILE, fields: list[str] = KPI_FIELDS) -> None:
     """Add a row to the KPI recognition history; the daily KPI job charts it once it reaches main."""
     new = not path.exists()
@@ -687,12 +707,14 @@ def main() -> None:
             append_kpi(row, HARD_KPI_FILE, HARD_KPI_FIELDS)
             print(f"added to {HARD_KPI_FILE}")
             return
-        append_kpi(kpi_row(result, arguments.kpi, arguments.kpi_note, indexed))
+        row = kpi_row(result, arguments.kpi, arguments.kpi_note, indexed)
+        append_kpi(row)
         print(f"added to {KPI_FILE}")
         timed = speed_row(result, arguments.kpi, arguments.kpi_note)
         if timed is not None:
             speed.append(timed)
             print(f"added to {speed.SPEED_FILE}")
+        send_result.send(lambda: dashboard_result(row, result["queries"]))
 
 
 if __name__ == "__main__":

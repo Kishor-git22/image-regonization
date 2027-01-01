@@ -38,7 +38,7 @@ The website's "Download for Android" button serves a signed APK from `website/do
 2. For each release: raise `expo.version` and `expo.android.versionCode` in `app.json` (versionCode must go up every time), run `npx expo prebuild --platform android` so the generated `android/` folder picks them up, then `make android-apk` and commit `website/downloads/ArtLens.apk` and `website/data/android.json`.
 3. Before committing, run `make android-scan`. It scans the APK with [VirusTotal](https://www.virustotal.com) and saves the result in `android.json`, which the Downloads page shows with a link to the report. It fails if any scanner flags the file or fewer than 40 answer, and CI refuses an APK without a clean result. Once, before the first scan: create a free VirusTotal account and store its API key with `security add-generic-password -U -a "$USER" -s artlens-virustotal -w`, which asks for the key. The free API isn't allowed in commercial products or services, and VirusTotal shares what is uploaded, so scan only the public APK.
 
-The build needs Java 17 (`brew install openjdk@17`), the Android SDK and `mobile/.env` with `EXPO_PUBLIC_API_URL=https://…`. It refuses to publish an APK not signed with the pinned key.
+The build needs Java 17 (`brew install openjdk@17`), the Android SDK and `mobile/.env` with `EXPO_PUBLIC_API_URL=https://…`. It refuses to publish an APK not signed with the pinned key. It also keeps each APK's name map in `~/.artlens/android-maps`: without it, a [crash report](../docs/error-tracking.md#crashes-in-android-code-404) from Kotlin code can't be read.
 
 **Size (#490).** The build refuses an APK over 30 MB and lists its largest files. `plugins/smallerApk.js` compresses the native libraries and leaves out unused resources. Android unpacks the libraries when it installs the app, so the download is smaller but the installed app takes more space. Turn `expo.useLegacyPackaging` off for a Google Play build, because Play compresses downloads itself. Import icons as `@expo/vector-icons/Ionicons`: the package's main entry adds all 19 icon fonts.
 
@@ -85,7 +85,7 @@ The API has its own switch for the small images, `SMALL_IMAGES_ENABLED` in the r
 - Everything the API returns is checked before use. Images are loaded only from this API's `/v1/artworks/<id>/image` paths, so the key is never sent anywhere else. Museum links open only if they are `https://`.
 - Photos are not stored by the app, and the API does not store them either, unless the visitor chooses to send one.
 - **Help improve ArtLens** (#494): after no match, the visitor can send that one photo. It is offered only while the server takes photos (`PHOTO_CONTRIBUTIONS_ENABLED`, off by default). The page says what is kept, why and for how long, and nothing is sent before the visitor agrees, every time. These requests carry the key, but not the phone's model or install ID. The visitor gets a code that deletes the photo, at once or later in Settings; the app does not keep it, so the page can't be left while the photo is being sent. A scan that waited for signal can't be sent: its photo is already deleted.
-- **Error reports** (#405): a build with a GlitchTip DSN reports errors, with nothing personal in them ([what is sent](../docs/error-tracking.md#phone-app-388)). Settings explains this and has a switch that turns them off at once. The choice is a file in the app's private folder, read before the reporter starts; if it can't be read, nothing is sent. A build without a DSN sends nothing and hides the switch.
+- **Error reports** (#405): a build with a GlitchTip DSN reports errors, with nothing personal in them ([what is sent](../docs/error-tracking.md#phone-app-388)). Settings explains this and has a switch that turns them off at once. The choice is a file in the app's private folder, read before the reporter starts; if it can't be read, nothing is sent. A build without a DSN sends nothing and hides the switch. On Android, a crash in Kotlin or C++ code is reported at the next start, through the same filter, limits and switch ([details](../docs/error-tracking.md#crashes-in-android-code-404)).
 - For the API's [activity log](../backend/README.md#activity-log), each request carries the phone model, the app version and a random ID made once per install. The phone's own name is never sent.
 
 ## Checks
@@ -110,6 +110,7 @@ npm test            # Jest + React Native Testing Library, with coverage (90% li
 | `src/device.ts` | Phone model, app version and install ID for the API log |
 | `src/features.ts` | Feature switches |
 | `src/errors.ts`, `src/errorReports.ts`, `src/screens/ErrorReports.tsx` | Error reports to GlitchTip, the visitor's choice, and its place in Settings |
+| `src/nativeCrashes.ts`, `modules/native-crashes` | Crashes in Android code, for the error reports |
 | `src/queue.ts`, `src/useScanQueue.ts`, `src/screens/QueueBanner.tsx` | Wait-for-signal queue |
 | `src/images.ts` | Small result images |
 | `src/frameModes.ts`, `src/screens/FrameModePicker.tsx` | Portrait, Landscape and Auto frame choice |

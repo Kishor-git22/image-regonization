@@ -135,6 +135,8 @@ def test_no_key_install_ip_or_device_reaches_the_record(tmp_path, log):
 def test_the_command_prints_and_records_a_phone_session(tmp_path, log, monkeypatch, capsys):
     written = []
     monkeypatch.setattr(speed, "append", written.append)
+    sent = []
+    monkeypatch.setattr(speed.send_result, "send", lambda build: sent.append(build()))
     assert (
         speed.main(
             ["phone", "--since", "2026-12-07 11:14", "--until", "2026-12-07 11:16", "--label", "Tap", "--log", str(log)]
@@ -143,10 +145,12 @@ def test_the_command_prints_and_records_a_phone_session(tmp_path, log, monkeypat
     )
     assert [(r["source"], r["what_changed"], r["scans"]) for r in written] == [("phone", "Tap", "2")]
     assert "matched  p50 270 ms  p95 378 ms" in capsys.readouterr().out
+    assert [(body["source"], body["scans"], body["at"]) for body in sent] == [("phone", 2, written[0]["at"])]
 
 
 def test_a_dry_run_records_nothing(log, monkeypatch, capsys):
     monkeypatch.setattr(speed, "append", lambda row: pytest.fail("recorded a dry run"))
+    monkeypatch.setattr(speed.send_result, "send", lambda build: pytest.fail("sent a dry run"))
     speed.main(["phone", "--since", "2026-12-07", "--label", "x", "--log", str(log), "--dry-run"])
     out = capsys.readouterr().out
     assert "(5 scans, 3 matched)" in out and "added to" not in out

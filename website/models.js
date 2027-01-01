@@ -130,6 +130,7 @@ async function start() {
   const status = $('models-status');
   const data = await loadKpi(status, 'The model figures could not be loaded. Please try again later.');
   if (!data) return;
+  void updates.show(data);
   const models = data.models || [];
   if (!models.length) {
     status.textContent = 'No models to compare yet.';

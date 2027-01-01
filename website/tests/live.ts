@@ -19,12 +19,15 @@ export function uptimeAnswer(api: Record<string, unknown> = {}) {
   return { data: { attributes: { aggregate_state: 'operational' } }, included: [{ type: 'status_page_section', attributes: {} }, { type: 'status_page_resource', attributes }] };
 }
 
+export const NOTHING_NEW = { checks: null, release: null, results: [] };
+
 /** Answers the dashboard's /live calls, so no test reaches the real API. Returns a counter. */
 export async function mockLive(page: Page, answer: () => { status?: number; body?: unknown } = () => ({})) {
   const calls = { count: 0 };
   // The dashboard also asks GitHub for releases the saved figures do not have yet: none here.
   await page.route('https://api.github.com/**', (route) => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: [] }));
   await page.route('https://artlens.betteruptime.com/**', (route) => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: uptimeAnswer() }));
+  await page.route('**/updates', (route) => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: NOTHING_NEW }));
   await page.route('**/live', (route) => {
     calls.count += 1;
     const { status = 200, body = LIVE } = answer();

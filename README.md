@@ -16,11 +16,11 @@ Point a phone at an artwork (full, angled, zoomed, partial or on a screen) and s
 <!-- KPI:START -->
 ## KPIs
 
-Updated after each merge to main · last run 31 Dec 2026, 12:08 UTC · [full report](docs/kpi/README.md) · [live numbers](https://image-regonization.vercel.app/dashboard)
+Updated after each merge to main · last run 01 Jan 2027, 08:27 UTC · [full report](docs/kpi/README.md) · [live numbers](https://image-regonization.vercel.app/dashboard)
 
 | Recognition (overall) | Wrong matches shown | Scan time, p50 (recognised) | Scan time, p95 | Artworks indexed | Automated tests | Test suites, summed time | CI failure rate | Flaky CI runs | PR lead time, median | Releases |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **94%** 🟢 | **0** 🟢 | **274 ms** 🔴 | **1,309 ms** 🟢 | **10,046** | **1,461** | **7.8 min** 🟢 | **5%** 🟢 | **1%** 🟢 | **25 min** 🟢 | **157** |
+| **94%** 🟢 | **0** 🟢 | **274 ms** 🔴 | **1,309 ms** 🟢 | **10,046** | **1,461** | **8.0 min** 🟢 | **5%** 🟢 | **1%** 🟢 | **25 min** 🟢 | **158** |
 
 ![Recognition by view](docs/kpi/recall.svg)
 
@@ -131,7 +131,7 @@ This repository is public. Never put a key, a visitor's data, an error message o
 |---|---|
 | This repository: code, issues, pull requests, releases and workflow runs. The runs' logs need any GitHub account | Repository settings, secrets and security alerts, and the [project board](https://github.com/users/Kishor-git22/projects/4) (owner) |
 | [Website](https://image-regonization.vercel.app/): artworks, scanner, Android app download, models, [dashboard](https://image-regonization.vercel.app/dashboard) | [Team page](https://image-regonization.vercel.app/team) data: scans, API calls and phones (team key). The page itself opens, but shows nothing without a key. Its list of next steps and risks comes from the public issues |
-| The API with a free scan key, which any app or person can get: scanning, artwork images, galleries and their events. Without a key: `/status`, `/status/scans` (whether recent scans go well: yes or no) and `/live`. Everything is in the [API docs](https://bm-6f6fbf1e.mintlify.site/) | Uploading artworks (gallery upload key), team figures (team key) and `/health` (only on the server) |
+| The API with a free scan key, which any app or person can get: scanning, artwork images, galleries and their events. Without a key: `/status`, `/status/scans` (whether recent scans go well: yes or no), `/live` and `/updates` (whether the last automated checks passed, the latest release, and test results not merged yet). Everything is in the [API docs](https://bm-6f6fbf1e.mintlify.site/) | Uploading artworks (gallery upload key), team figures (team key), sending test results (results key) and `/health` (only on the server) |
 | [Uptime page](https://artlens.betteruptime.com/), also shown on the dashboard, and [SonarCloud](https://sonarcloud.io/project/overview?id=Kishor-git22_image-regonization) results | [GlitchTip](docs/error-tracking.md): error messages, pages and stack traces (members only). The GitHub issue for an error is public, and shows only its type, part and times |
 | The API's [container image](docs/container.md): the same code as here, with no settings, keys, model or pictures | The server, its logs, databases and backups (owner) |
 

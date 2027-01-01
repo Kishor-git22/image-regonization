@@ -8,6 +8,9 @@
     uv run python -m artlens_ai.api_keys team create --label "Owner" --reviews-photos
     uv run python -m artlens_ai.api_keys team list
     uv run python -m artlens_ai.api_keys team revoke 2
+    uv run python -m artlens_ai.api_keys results create --label "Test Mac"
+    uv run python -m artlens_ai.api_keys results list
+    uv run python -m artlens_ai.api_keys results revoke 1
 
 A key made with --gallery belongs to that gallery and is the only kind that can upload
 artworks, and only to that gallery's events. Every other key can scan but never upload.
@@ -15,6 +18,9 @@ artworks, and only to that gallery's events. Every other key can scan but never 
 A team key (#304) is for one team member and opens only the /v1/team/* endpoints. It lives in its
 own table, so it can never scan or upload, and no install key can open the team endpoints. Only a
 key made with --reviews-photos can see, sort and delete the photos visitors chose to send (#494).
+
+A results key (#434) is for the computer that runs the tests. It can only send test results to the
+dashboard (POST /v1/results). It has its own table too, so no other key can send results.
 
 A new key is printed once and never stored: only its SHA-256 hash is. That is enough here
 because each key is 256 random bits, not a password a person chose.
@@ -124,6 +130,49 @@ def revoke_team_key(connection: psycopg.Connection, key_id: int) -> bool:
     return row is not None
 
 
+def create_result_key(connection: psycopg.Connection, label: str) -> tuple[int, str]:
+    """Store a new results key's hash under `label`; return its id and the key, which is shown only now."""
+    label = _clean_label(label)
+    key = secrets.token_urlsafe(KEY_BYTES)
+    row = connection.execute(
+        "INSERT INTO result_keys (label, key_hash) VALUES (%s, %s) RETURNING id", (label, hash_key(key))
+    ).fetchone()
+    connection.commit()
+    logger.info("results access created: id=%s label=%r", row[0], label)
+    return row[0], key
+
+
+def list_result_keys(connection: psycopg.Connection) -> list[dict]:
+    rows = connection.execute("SELECT id, label, created_at, revoked_at FROM result_keys ORDER BY id").fetchall()
+    return [{"id": i, "label": label, "created_at": made, "revoked_at": gone} for i, label, made, gone in rows]
+
+
+def revoke_result_key(connection: psycopg.Connection, key_id: int) -> bool:
+    """Revoke one results key. False if there is no such key or it was already revoked."""
+    row = connection.execute(
+        "UPDATE result_keys SET revoked_at = now() WHERE id = %s AND revoked_at IS NULL RETURNING id", (key_id,)
+    ).fetchone()
+    connection.commit()
+    if row is not None:
+        logger.info("results access revoked: id=%s", key_id)
+    return row is not None
+
+
+def _results(connection: psycopg.Connection, arguments: argparse.Namespace) -> None:
+    if arguments.results_command == "create":
+        try:
+            key_id, key = create_result_key(connection, arguments.label)
+        except ValueError as exc:
+            raise SystemExit(f"Not created: {exc}.") from exc
+        print(f"Results key {key_id} ({arguments.label.strip()}). Copy it now; it is not shown again:\n{key}")
+    elif arguments.results_command == "list":
+        for row in list_result_keys(connection):
+            state = f"revoked {row['revoked_at']:%Y-%m-%d %H:%M}" if row["revoked_at"] else "active"
+            print(f"{row['id']:>4}  {row['label']:<40}  created {row['created_at']:%Y-%m-%d}  {state}")
+    else:
+        print("Revoked." if revoke_result_key(connection, arguments.id) else "No active results key with that id.")
+
+
 def _team(connection: psycopg.Connection, arguments: argparse.Namespace) -> None:
     if arguments.team_command == "create":
         try:
@@ -157,12 +206,21 @@ def main() -> None:
     )
     team_commands.add_parser("list", help="show every team key's id, label and dates (never the key)")
     team_commands.add_parser("revoke", help="stop one team key working").add_argument("id", type=int)
+    results = commands.add_parser("results", help="keys for sending test results to the dashboard")
+    results_commands = results.add_subparsers(dest="results_command", required=True)
+    results_commands.add_parser("create", help="make a key for one test computer").add_argument(
+        "--label", required=True
+    )
+    results_commands.add_parser("list", help="show every results key's id, label and dates (never the key)")
+    results_commands.add_parser("revoke", help="stop one results key working").add_argument("id", type=int)
     arguments = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
     with connect(Settings()) as connection:
         if arguments.command == "team":
             _team(connection, arguments)
+        elif arguments.command == "results":
+            _results(connection, arguments)
         elif arguments.command == "create":
             try:
                 key_id, key = create(connection, arguments.label, arguments.gallery)

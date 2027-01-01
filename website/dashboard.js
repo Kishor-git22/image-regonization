@@ -56,8 +56,17 @@ function last(rows, key) {
   return rows.filter((row) => finite(row[key])).at(-1);
 }
 
-/** Releases GitHub already has and the saved figures do not, oldest first; none if it cannot be reached. */
+/** Releases GitHub already has and the saved figures do not, oldest first. The API knows the latest one too (#434),
+ *  for when GitHub refuses this reader; none if neither can be reached. */
 async function newerReleases(saved) {
+  const known = new Set(saved.map((release) => release.tag));
+  const since = saved.at(-1)?.date || '';
+  const unsaved = (releases) => releases.filter((release) => !known.has(release.tag) && release.date >= since);
+  const newer = unsaved(await githubReleases());
+  return newer.length ? newer : unsaved(await updates.releases());
+}
+
+async function githubReleases() {
   try {
     const response = await fetch('https://api.github.com/repos/Kishor-git22/image-regonization/releases?per_page=10', {
       headers: { Accept: 'application/vnd.github+json' },
@@ -66,12 +75,9 @@ async function newerReleases(saved) {
       signal: AbortSignal.timeout(8000),
     });
     const answer = response.ok ? await response.json() : [];
-    const known = new Set(saved.map((release) => release.tag));
-    const since = saved.at(-1)?.date || '';
     return answer
       .filter((release) => release && !release.draft && !release.prerelease && /^v\d+\.\d+\.\d+$/.test(release.tag_name) && /^\d{4}-\d{2}-\d{2}T/.test(release.published_at))
       .map((release) => ({ tag: release.tag_name, date: release.published_at.slice(0, 10) }))
-      .filter((release) => !known.has(release.tag) && release.date >= since)
       .reverse();
   } catch {
     return [];
@@ -184,6 +190,8 @@ async function start() {
   drawModels(data.models || []);
   drawAverages(data.models || []);
   status.textContent = updated(data);
+  void updates.show(data, { runs: true });
+  void updates.showChecks();
 
   const newer = await newerReleases(data.releases || []);
   if (!newer.length) return;

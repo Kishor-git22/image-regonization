@@ -1,6 +1,6 @@
 ---
 title: "Authorization"
-description: "The three kinds of key, how to get one and how to send it."
+description: "The kinds of key, how to get one and how to send it."
 ---
 
 The API uses keys, sent in a request header. There is no login, cookie or token to refresh.
@@ -9,7 +9,7 @@ The API uses keys, sent in a request header. There is no login, cookie or token 
 
 | To do this | You need |
 | --- | --- |
-| Check the API: `/status`, `/status/scans`, `/live` | No key |
+| Check the API: `/status`, `/status/scans`, `/live`, `/updates` | No key |
 | Get a scan key: `/v1/register` | No key |
 | Scan a photo: `/v1/scan` | Scan key or upload key |
 | Send a photo that found no match, or delete it: `/v1/contributions` | Scan key or upload key |
@@ -18,6 +18,7 @@ The API uses keys, sent in a request header. There is no login, cookie or token 
 | Add artworks: `/v1/events` | That gallery's upload key |
 | Read the team's figures: `/v1/team` | Team key |
 | See, sort and delete visitors' photos: `/v1/team/photos` | The owner's team key |
+| Send a test result: `/v1/results` | Results key |
 
 `GET /health` answers only on the server itself. Everyone else gets `404`, with or without a key.
 
@@ -55,12 +56,17 @@ Only the owner's team key can also open the photos that visitors sent. Any other
 
 The ArtLens team makes these keys too.
 
+## Results key
+
+A results key is for the computer that runs the ArtLens tests. It can only send test results to the public dashboard, and no other key can do that. The ArtLens team makes these keys too.
+
 ## Send a key
 
 | Key | Header |
 | --- | --- |
 | Scan key or upload key | `X-API-Key` |
 | Team key | `X-Team-Key` |
+| Results key | `X-Results-Key` |
 
 ```bash
 export ARTLENS_KEY="your-scan-key"
@@ -79,7 +85,7 @@ A missing, wrong or revoked key answers `401`:
 { "detail": "Invalid or missing API key" }
 ```
 
-On the team endpoints, the text is `Invalid or missing team key`.
+On the team endpoints, the text is `Invalid or missing team key`. For a results key it is `Invalid or missing results key`.
 
 A good key that isn't allowed to do something answers `403`. For example, a scan key can't add artworks:
 
@@ -96,7 +102,7 @@ Trying many wrong keys in a short time answers `429`.
 </Warning>
 
 - Keep keys in your app's secure storage or in an environment variable.
-- If a key leaks, tell the ArtLens team so they can revoke it. A revoked scan or upload key stops working within about a minute, and a team key within about 10 seconds.
+- If a key leaks, tell the ArtLens team so they can revoke it. A revoked scan or upload key stops working within about a minute, a team key within about 10 seconds, and a results key at once.
 - The server stores only a hash of each key, so nobody can look up a lost one.
 
 ## Calls from a web page

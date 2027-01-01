@@ -13,6 +13,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
+from artlens_ai import send_result
 from artlens_ai.settings import Settings
 
 SPEED_FILE = Path(__file__).resolve().parents[2] / "docs" / "kpi" / "speed.csv"
@@ -158,6 +159,18 @@ def append(new: dict, path: Path = SPEED_FILE) -> None:
         writer.writerow(new)
 
 
+def dashboard_result(new: dict) -> dict:
+    """What the dashboard shows of a phone session before it is merged (#434): figures only, no names."""
+    return {
+        "kind": "test",
+        "source": "phone",
+        "at": new["at"],
+        "scans": int(new["scans"]),
+        "p50_ms": float(new["all_p50_ms"]),
+        "p95_ms": float(new["all_p95_ms"]),
+    }
+
+
 def report(new: dict) -> str:
     def cell(name: str) -> str:
         return f"{new[name]} ms" if new[name] else "—"
@@ -208,6 +221,7 @@ def main(argv: list[str] | None = None) -> int:
     if not arguments.dry_run:
         append(new)
         print(f"added to {SPEED_FILE}")
+        send_result.send(lambda: dashboard_result(new))
     return 0
 
 

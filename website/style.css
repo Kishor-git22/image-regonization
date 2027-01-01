@@ -2677,6 +2677,21 @@ button.info::after {
 .keep {
   white-space: nowrap;
 }
+#new-results > * + * {
+  margin-top: 24px;
+}
+/* A result that is not merged yet (#434): under its name, which stays in view on a phone. */
+.unmerged {
+  display: block;
+  width: max-content;
+  margin-top: 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
 button.info:hover,
 button.info:focus-visible {
   color: var(--accent);
