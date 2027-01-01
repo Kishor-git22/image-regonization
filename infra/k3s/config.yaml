@@ -1,5 +1,5 @@
 # k3s, a small Kubernetes, on our own server (#534). infra/k3s/install.sh copies this to
-# /etc/rancher/k3s/config.yaml.
+# /etc/rancher/k3s/config.yaml. Every user of the server can read it: never put a password or token here.
 
 # Passwords are stored encrypted on the disk.
 secrets-encryption: true

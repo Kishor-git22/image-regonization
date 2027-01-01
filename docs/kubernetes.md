@@ -102,9 +102,17 @@ It needs the key in `ARTLENS_API_KEY` and sends the same 70 photos to both, taki
 
 | | Live setup | Cluster |
 |---|--:|--:|
-| Matches | not measured yet | not measured yet |
-| Median scan | not measured yet | not measured yet |
-| Slowest 5% | not measured yet | not measured yet |
+| Matches | 64 | 64 |
+| Median scan | 233 ms | 255 ms |
+| Slowest 5% | 2,300 ms | 2,940 ms |
+
+Measured on 1 January 2027 on our own server, with 6 cores and its data on a hard disk.
+
+- **Scans are about 9% slower in the cluster,** and the slowest ones 28%. Only a few of the 70 photos are that slow, so the second number is rough.
+- **One answer names another artwork.** The photo shows a pair of Japanese screens (`aic:127643`). One screen of that pair is also an artwork of its own (`aic:127644`). The live setup names the single screen, the cluster the pair. A scan stops at the first artwork it is sure about, so the likely cause is a slightly different order of the search results after the copy. The script ends with "A MATCH DIFFERS" because of it.
+- **The API may use all 6 cores.** In an earlier run with a limit of 4, the median was 303 ms against 226 ms for the live setup, and Kubernetes had paused one copy in 274 of 1,987 time slices since its start. That is the likely reason, as the two runs also differ by chance.
+- **The search database** was allowed 6 cores too in the run above. The chart keeps its limit of 2, because with 2 it was never paused in the earlier run.
+- **The control API** did not answer from another computer on the home network, and no router port is open.
 
 ## Everyday use
 

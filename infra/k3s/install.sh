@@ -75,7 +75,8 @@ cluster() {
   $SUDO systemctl enable artlens-k3s-firewall
   $SUDO systemctl restart artlens-k3s-firewall || die "the firewall did not start; k3s was not installed"
 
-  $SUDO install -D -m 600 infra/k3s/config.yaml "$ROOT/etc/rancher/k3s/config.yaml"
+  # Readable, with no secret in it: kubectl reads it too and warns on every call if it can't.
+  $SUDO install -D -m 644 infra/k3s/config.yaml "$ROOT/etc/rancher/k3s/config.yaml"
   $SUDO install -D -m 755 "$WORK/linux-amd64/helm" "$ROOT/usr/local/bin/helm"
   $SUDO install -D -m 755 "$WORK/k3s" "$ROOT/usr/local/bin/k3s"
   # Started here and not by k3s's setup, which would not notice a changed config.yaml.

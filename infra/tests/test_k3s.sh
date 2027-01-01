@@ -215,7 +215,7 @@ setup; works cluster cluster
 called 'setup.sh ran with true' || fail "cluster: k3s downloads itself again, unchecked"
 called 'systemctl enable artlens-k3s-firewall' || fail "cluster: the firewall does not start at boot"
 cmp -s "$here/k3s/firewall.nft" "$work/root/etc/artlens/k3s-firewall.nft" || fail "cluster: the firewall rules are not installed"
-[ -n "$(find "$work/root/etc/rancher/k3s/config.yaml" -perm 600)" ] || fail "cluster: config.yaml is readable by others"
+[ -n "$(find "$work/root/etc/rancher/k3s/config.yaml" -perm 644)" ] || fail "cluster: kubectl can't read config.yaml and warns on every call"
 [ -n "$(find "$work/home/.kube/artlens.yaml" -perm 600)" ] || fail "cluster: the kubeconfig is readable by others"
 [ "$(cat "$work/home/.kube/artlens.yaml")" = cluster-key ] || fail "cluster: no kubeconfig"
 chmod 644 "$work/home/.kube/artlens.yaml"

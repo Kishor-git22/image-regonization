@@ -28,7 +28,8 @@ api:
   replicas: {min: 1, max: 2, cpuPercent: 80}
   resources:
     requests: {cpu: 1500m, memory: 1Gi}
-    limits: {cpu: "4", memory: 3Gi}
+    # All cores of our server. With 4 the API was paused at times (docs/kubernetes.md).
+    limits: {cpu: "6", memory: 3Gi}
 
 # The pictures, keypoints, words and model on the server's own disk. The API only reads them.
 catalogue:
