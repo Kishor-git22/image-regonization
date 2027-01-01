@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.89.3](https://github.com/Kishor-git22/image-regonization/compare/v1.89.2...v1.89.3) (2027-01-01)
+
+
+### Bug Fixes
+
+* **app:** say exactly what an error report shares, and close gaps in the build check ([#405](https://github.com/Kishor-git22/image-regonization/issues/405)) ([50879bc](https://github.com/Kishor-git22/image-regonization/commit/50879bc5b8182cb0e0309ac4b45eb8b0bf5d2b3d))
+
 ## [1.89.2](https://github.com/Kishor-git22/image-regonization/compare/v1.89.1...v1.89.2) (2027-01-01)
 
 
