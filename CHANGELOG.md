@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.88.0](https://github.com/Kishor-git22/image-regonization/compare/v1.87.2...v1.88.0) (2027-01-01)
+
+
+### Features
+
+* **infra:** add the real k3s results and let the API use all cores ([#534](https://github.com/Kishor-git22/image-regonization/issues/534)) ([fd72ea8](https://github.com/Kishor-git22/image-regonization/commit/fd72ea89ec90eff35667f465021284a890e61f97))
+* **infra:** run ArtLens on k3s with a Helm chart ([#534](https://github.com/Kishor-git22/image-regonization/issues/534)) ([53bc227](https://github.com/Kishor-git22/image-regonization/commit/53bc2275629454cf98bd40df19e3e8462f597b72))
+* **infra:** run ArtLens on k3s with a Helm chart ([#534](https://github.com/Kishor-git22/image-regonization/issues/534)) ([a30aa1e](https://github.com/Kishor-git22/image-regonization/commit/a30aa1e04e9801ec2fa5323791b14d0864aea9ee))
+
+
+### Bug Fixes
+
+* **infra:** keep the k3s copy off the CI port and restyle the diagrams ([#534](https://github.com/Kishor-git22/image-regonization/issues/534)) ([510e041](https://github.com/Kishor-git22/image-regonization/commit/510e041c7a6cf8f04615405547fc2fa1d392fba0))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([a43564d](https://github.com/Kishor-git22/image-regonization/commit/a43564da3ed9dd6ad5fc6ee55c0662fd23c454f6))
+
 ## [1.87.2](https://github.com/Kishor-git22/image-regonization/compare/v1.87.1...v1.87.2) (2027-01-01)
 
 
