@@ -76,7 +76,7 @@ A crash in Kotlin, Java or C++ code (the camera, the frame finder) closes the ap
 - **Not reported:** crashes in iPhone code; C++ crashes on Android 11 and older; a Kotlin or Java crash before the app's JavaScript has started; any crash that happens at every start before a report can go out; a crash from before an app update (the version would be wrong); an app that hangs ("not responding") or is closed by Android to free memory.
 - **iPhone: out of scope**, by the owner's decision (31 Dec 2026). Crash reports there need a real iPhone to test, and the iPhone app is not given out. JS errors on iPhone are still reported.
 - **Reading a Kotlin or Java crash:** release builds shorten names. `make android-apk` keeps the name map of each APK it builds in `~/.artlens/android-maps`, named after the version and the start of the APK's SHA-256 (the full one is in `website/data/android.json`); Android's `retrace` tool turns the names back. A C++ frame without a name shows its address in the library, such as `0x1a2b`.
-- **Try it** on an emulator, in a build with a DSN: `adb shell am crash io.github.kishorgit22.artlens`, then open the app again.
+- **Try it** with the [check below](#one-time-check-crashes-in-android-code-404-owner).
 
 #### Why the SDK's native side stays off
 
@@ -98,6 +98,20 @@ The automated tests use a stubbed GlitchTip endpoint, so do this once per part w
    - These are expected too: the event's ID, time, level, platform and environment, how the error was caught, whether each stack frame is the app's own code (`in_app`), the name and version of the reporter, and what GlitchTip adds itself: tags and details made from those fields, and the sender's internet address with the end set to zero.
 3. Send the same test error again after an hour, from the website after a reload: GlitchTip should show it as **one issue with 2 events**, not two issues.
 4. If any of these fails, empty the DSN (that turns it off) and open an issue.
+
+### One-time check: crashes in Android code (#404, owner)
+
+Do this after the check above, with a test build of the Android app that has the real DSN, on an emulator with Android 12 or newer and no Google Play (its image name has `google_apis`, not `google_apis_playstore`). #404 stays open until it passes.
+
+1. **Kotlin or Java:** open the app, wait for the camera page, and run `adb shell am crash io.github.kishorgit22.artlens`. Open the app again: the report is sent at this start.
+2. **C++:** with the app open, run `adb root`, then `adb shell 'kill -SEGV $(pidof io.github.kishorgit22.artlens)'`. Open the app again.
+3. Open both events in GlitchTip. The workflow's `check_fields` reads only the JavaScript test error, so compare these yourself with the [table for Android crashes](#crashes-in-android-code-404) and the "Never sent" list:
+   - They hold only the error's type, its first message line, the crashed thread's frames, the phone's model, the system's and the app's version, and what GlitchTip adds itself.
+   - They hold no memory, registers, logs, other threads, file paths, keys, install ID or full IP address.
+4. Turn **Send error reports** off in Settings, repeat step 1, and check that nothing arrives, also after turning it on again.
+5. Write the result on #404. If anything fails, empty the DSN and open an issue.
+
+Each phone sends at most 3 reports a day, and the same one at most once an hour, so this uses 2 of the 3.
 
 ## Every error becomes a GitHub issue with a fix-by time
 
