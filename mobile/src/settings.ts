@@ -46,6 +46,19 @@ export function validateSettings(apiUrl: string, apiKey: string): Settings | { e
   return { apiUrl: `${parsed.protocol}//${parsed.host}`, apiKey: key };
 }
 
+/**
+ * Servers ArtLens has moved away from (#531). Add the old address here in the release that changes
+ * EXPO_PUBLIC_API_URL: a phone keeps the address it signed up with, so an update alone wouldn't move it.
+ */
+export const FORMER_SERVERS: readonly string[] = ['https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech'];
+
+/** The saved settings, pointed at the built-in server if they name one ArtLens has left. The key stays:
+ * the move takes the keys along, and a key the new server refuses is renewed like any other. */
+export function followMove(saved: Settings, builtIn: string | null): Settings {
+  if (!builtIn || saved.apiUrl === builtIn || !FORMER_SERVERS.includes(saved.apiUrl)) return saved;
+  return { ...saved, apiUrl: builtIn };
+}
+
 export async function loadSettings(): Promise<Settings | null> {
   const [apiUrl, apiKey] = await Promise.all([
     SecureStore.getItemAsync(URL_KEY, STORE_OPTIONS),

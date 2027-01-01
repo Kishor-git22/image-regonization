@@ -20,7 +20,7 @@ import { GalleryScreen } from './src/screens/GalleryScreen';
 import { ResultScreen } from './src/screens/ResultScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { UploadScreen } from './src/screens/UploadScreen';
-import { type Settings, loadSettings, saveSettings } from './src/settings';
+import { type Settings, followMove, loadSettings, saveSettings } from './src/settings';
 import { styles } from './src/theme';
 import { startScanTimer } from './src/scanTiming';
 import { useAndroidBack } from './src/useAndroidBack';
@@ -72,7 +72,10 @@ export default function App() {
 
   useEffect(() => {
     loadSettings()
-      .then((saved) => {
+      .then((stored) => {
+        const saved = stored && followMove(stored, builtInApiUrl());
+        // If saving fails, the phone still uses the new address now and tries again next time.
+        if (saved && saved !== stored) saveSettings(saved).catch(() => {});
         setSettings(saved);
         if (saved) setScreen('camera');
         else if (builtInApiUrl()) void connect();

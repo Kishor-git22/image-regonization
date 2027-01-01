@@ -16,6 +16,7 @@ import asyncio
 import contextlib
 import csv
 import os
+import ssl
 import statistics
 import threading
 import time
@@ -93,11 +94,13 @@ async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, link
         await sender
 
 
-async def _serve(profile: Profile, target_host: str, target_port: int, ready: threading.Event, box: dict) -> None:
+async def _serve(
+    profile: Profile, target_host: str, target_port: int, tls: ssl.SSLContext | None, ready: threading.Event, box: dict
+) -> None:
     async def handle(client_reader, client_writer):
         # Opening a connection costs one round trip.
         await asyncio.sleep(profile.rtt_ms / 1000)
-        server_reader, server_writer = await asyncio.open_connection(target_host, target_port)
+        server_reader, server_writer = await asyncio.open_connection(target_host, target_port, ssl=tls)
         one_way = profile.rtt_ms / 2000
         await asyncio.gather(
             _pipe(client_reader, server_writer, Link(profile.up_kbps, one_way)),
@@ -117,10 +120,12 @@ async def _serve(profile: Profile, target_host: str, target_port: int, ready: th
 
 
 class ThrottledProxy:
-    """A local proxy to the API with the profile's speed and delay. Use as a context manager."""
+    """A local proxy to the API with the profile's speed and delay. Use as a context manager.
+    With `tls` it speaks HTTPS to the API and checks its certificate; the scans reach the proxy in
+    plain HTTP, which never leaves this machine."""
 
-    def __init__(self, profile: Profile, target_host: str, target_port: int):
-        self.profile, self.target = profile, (target_host, target_port)
+    def __init__(self, profile: Profile, target_host: str, target_port: int, tls: ssl.SSLContext | None = None):
+        self.profile, self.target = profile, (target_host, target_port, tls)
         self._box: dict = {}
         self._ready = threading.Event()
 
@@ -162,12 +167,13 @@ def app_photo(path: Path, seed: int = 0, grain: float = 0.0) -> bytes:
     return encoded.tobytes()
 
 
-def time_scans(base_url: str, api_key: str, photos: list[bytes], timeout: float = 120.0) -> list[dict]:
-    """Scan each photo through `base_url`, then fetch the small result image, timing both."""
+def time_scans(base_url: str, api_key: str, photos: list[bytes], timeout: float = 120.0, host: str = "") -> list[dict]:
+    """Scan each photo through `base_url`, then fetch the small result image, timing both.
+    `host` is the API's own name: a public server answers only to that, not to the proxy's address."""
     import httpx
 
     results = []
-    headers = {"X-API-Key": api_key}
+    headers = {"X-API-Key": api_key} | ({"Host": host} if host else {})
     for photo in photos:
         # A fresh client per scan: a visitor's phone opens a new connection for each scan.
         with httpx.Client(base_url=base_url, headers=headers, timeout=timeout) as client:
@@ -269,14 +275,17 @@ def main() -> None:
     import httpx
 
     target = httpx.URL(arguments.api)
+    tls = ssl.create_default_context() if target.scheme == "https" else None
+    port = target.port or (443 if tls else 80)
+    host = target.netloc.decode()
     photos = [app_photo(path, seed, arguments.grain) for seed, path in enumerate(_catalog_images(arguments.photos))]
     key = _api_key()
     now = datetime.now(UTC)
     rows = []
     for name in arguments.profiles:
         profile = PROFILES[name]
-        with ThrottledProxy(profile, target.host, target.port or 80) as proxy:
-            row = summarise(profile, photos, time_scans(proxy, key, photos), now)
+        with ThrottledProxy(profile, target.host, port, tls) as proxy:
+            row = summarise(profile, photos, time_scans(proxy, key, photos, host=host), now)
         rows.append(row)
         target_text = f" (target {row['target_s']} s: {row['met']})" if row["target_s"] != "" else ""
         print(

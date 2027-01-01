@@ -114,6 +114,7 @@ API, website and phone app errors can go to GlitchTip (#328). Each part is off u
 | Docker services, ports and settings | [infra/README.md](infra/README.md) |
 | CI, security checks, releases and deploy | [docs/ci-cd.md](docs/ci-cd.md) |
 | Running it online on a free InstaBox machine | [docs/instabox.md](docs/instabox.md) |
+| Running it on our own server, behind a Cloudflare Tunnel | [docs/own-server.md](docs/own-server.md) |
 | Cryptography and post-quantum status | [docs/crypto.md](docs/crypto.md) |
 | Error tracking (GlitchTip): setup, limits, what is never sent | [docs/error-tracking.md](docs/error-tracking.md) |
 | The API as a container image | [docs/container.md](docs/container.md) |
