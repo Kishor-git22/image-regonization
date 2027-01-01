@@ -28,7 +28,7 @@ jobs:
           BODY: ${{ github.event.pull_request.body }}
         run: |
           # Hidden comments don't count, and a comment that is never closed hides the rest.
-          shown=$(perl -0pe 's/<!--.*?(?:-->|\z)//gs; s/\r//g' <<< "$BODY")
+          shown=$(perl -0pe 's/(`[^`\n]+`)|<!--.*?(?:-->|\z)/defined $1 ? $1 : ""/gse; s/\r//g' <<< "$BODY")
           part=$(awk '/^(\*\*|#+ )Who can see it/ {on = 1; next} on && /^(\*\*|#+ )/ {exit} on' <<< "$shown")
           for who in Anyone Private; do
             if ! grep -Eq "^- \*\*$who:\*\* *[^ ]" <<< "$part"; then

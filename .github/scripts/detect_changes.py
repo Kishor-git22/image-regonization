@@ -22,7 +22,7 @@ import sys
 
 # The model comparison's data (#429): the script tests load it, so a bad file never reaches main.
 MODEL_DATA = "docs/kpi/models/"
-# The script tests check that a filled-in template passes the "Who can see it" check.
+# The script tests check that a filled-in template passes the "Who can see it" and "Flow diagrams" checks.
 PR_TEMPLATE = ".github/pull_request_template.md"
 # kpi_report.py imports these with the runner's own Python (#448).
 KPI_IMPORTS = {"ai/artlens_ai/__init__.py", "ai/artlens_ai/release_notes.py"}

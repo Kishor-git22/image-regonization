@@ -65,3 +65,23 @@ It is **manual** for now: start it from the Actions tab with "Run workflow". Aut
 ## Pull requests
 
 One branch per change: `feat/…`, `fix/…`, `chore/…`, `docs/…`. Labels for type, area, priority and status are set up on the repository.
+
+### Diagrams
+
+A picture shows a change faster than text. GitHub draws [Mermaid](https://mermaid.js.org/) itself, so there is nothing to install; try one out at [mermaid.live](https://mermaid.live).
+
+- **Every pull request** has **Flow: Before** and **Flow: After**, each with a small diagram. If no flow changes, write one line instead: `**Flow:** No change: <reason>`. The **Flow diagrams** check (`.github/workflows/pr-flow.yml`) looks for one or the other. Bot pull requests are left alone.
+- **Issues and documents** use one wherever it explains steps, a bug's cause or connected parts better than text.
+- Keep it to about 8 boxes, in plain words. Never put a key, a private address or a visitor's data in one.
+
+What happens to a pull request:
+
+```mermaid
+flowchart LR
+    A[Pull request] --> B[CI, security scans and SonarCloud]
+    A --> C["Description checks:<br>who can see it, flow diagrams"]
+    A --> D[Claude's review]
+    B -->|passed| F[Merge]
+    D -->|approved| F
+    D -->|finding| E[Fix and push] --> A
+```

@@ -566,7 +566,13 @@ def check_description(body: str) -> subprocess.CompletedProcess:
 
 @pytest.mark.parametrize(
     "body",
-    [SEEN, FILLED, SEEN.replace("\n", "\r\n"), "Text\n\n" + SEEN.replace("**Who can see it**", "## Who can see it")],
+    [
+        SEEN,
+        FILLED,
+        SEEN.replace("\n", "\r\n"),
+        "Text\n\n" + SEEN.replace("**Who can see it**", "## Who can see it"),
+        "We hide `<!--` comments.\n\n" + SEEN,
+    ],
 )
 def test_a_description_that_says_who_can_see_the_change_passes(body):
     assert check_description(body).returncode == 0
@@ -610,6 +616,112 @@ def test_a_description_is_never_run_as_a_command(tmp_path):
 
 def test_the_visibility_check_has_no_access_and_skips_bots():
     workflow = load(VISIBILITY)
+    job = workflow["jobs"]["check"]
+    assert workflow["permissions"] == {} and job["permissions"] == {}
+    assert "user.type == 'User'" in job["if"] and not checkouts(job)
+    assert "edited" in triggers(workflow)["pull_request"]["types"]
+
+
+FLOW = ROOT / ".github" / "workflows" / "pr-flow.yml"
+DIAGRAM = "```mermaid\nflowchart LR\n    A[Open app] --> B[Scan]\n```\n"
+DRAWN = f"**Flow: Before**\n\n{DIAGRAM}\n**Flow: After** (once it is live)\n\n{DIAGRAM}\n**Security Impact**\n- low\n"
+NO_CHANGE = "**Flow:** No change: only the wording of one page\n"
+
+
+def check_flow(body: str) -> subprocess.CompletedProcess:
+    run = load(FLOW)["jobs"]["check"]["steps"][0]["run"]
+    env = {"PATH": "/usr/bin:/bin", "BODY": body}
+    return subprocess.run(
+        ["/bin/bash", "-eo", "pipefail", "-c", run], env=env, capture_output=True, text=True, check=False
+    )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        DRAWN,
+        DRAWN.replace("\n", "\r\n"),
+        DRAWN.replace("**Flow: Before**", "## Flow: Before").replace("**Flow: After**", "## Flow: After"),
+        DRAWN.replace("flowchart LR\n    A[Open app] --> B[Scan]", "sequenceDiagram\n    App->>API: photo"),
+        TEMPLATE.replace("A[ ] --> B[ ]", "A[Open app] --> B[Scan]"),
+        "Text\n\n" + NO_CHANGE,
+        DRAWN.replace("**Flow: Before**\n", "**Flow: Before**\n\n**Phone**\n\n### Scan\n"),
+        DRAWN.replace("A[Open app]", 'A["Open\n**the app**"]'),
+        "We hide `<!--` comments.\n\n" + DRAWN,
+        DRAWN.replace("flowchart LR\n    A[Open app] --> B[Scan]", "mindmap\n  App\n    Scan"),
+        DRAWN.replace("flowchart LR\n    A[Open app] --> B[Scan]", "---\ntitle: Scan\n---\ngraph LR; A --> B"),
+    ],
+    ids=[
+        "drawn",
+        "windows lines",
+        "headings",
+        "sequence",
+        "template filled in",
+        "no change",
+        "bold line and heading in the part",
+        "bold line in the diagram",
+        "comment sign as code",
+        "no arrows",
+        "title and one line",
+    ],
+)
+def test_a_description_that_shows_the_flow_passes(body):
+    result = check_flow(body)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    ("body", "missing"),
+    [
+        ("", "Before"),
+        (TEMPLATE, "Before"),
+        (DRAWN.split("**Flow: After**")[0], "After"),
+        (DRAWN.replace("**Flow: Before**", "**Other**"), "Before"),
+        (DRAWN.replace("```mermaid", "```"), "Before"),
+        (DRAWN.replace("    A[Open app] --> B[Scan]\n", ""), "Before"),
+        (f"**Flow: Before**\n\n**Flow: After**\n\n{DIAGRAM}", "Before"),
+        (f"**Flow: Before**\n\n{DIAGRAM}\n**Flow: After**\n\n```mermaid\nflowchart LR\n A --> B\n", "After"),
+        (f"<!--\n{DRAWN.replace('-->', '---')}-->", "Before"),
+        (f"<!--\n{NO_CHANGE}-->", "Before"),
+        ("**Flow:** No change:\n", "Before"),
+        ("**Flow:** No change: <reason>\n", "Before"),
+        ("**Flow:** No change:\t\n", "Before"),
+        (DRAWN.replace("    A[Open app] --> B[Scan]", "    %% A --> B"), "Before"),
+        (DRAWN.replace("flowchart LR\n    A[Open app] --> B[Scan]", "---\ntitle: Scan\n---\nflowchart LR"), "Before"),
+        (f"**Flow: Before**\n\n{DIAGRAM}\n**Flow: After**\n\n**Security Impact**\n\n{DIAGRAM}", "After"),
+    ],
+    ids=[
+        "empty",
+        "template not filled in",
+        "no after",
+        "no before",
+        "not mermaid",
+        "nothing drawn",
+        "before left empty",
+        "diagram never closed",
+        "all in a comment",
+        "no change in a comment",
+        "no reason",
+        "reason not filled in",
+        "only a tab as reason",
+        "only a diagram comment",
+        "only a title",
+        "diagram in another part",
+    ],
+)
+def test_a_description_that_does_not_show_the_flow_fails(body, missing):
+    result = check_flow(body)
+    assert result.returncode == 1 and f"Flow: {missing}" in result.stdout
+
+
+def test_a_flow_description_is_never_run_as_a_command(tmp_path):
+    made = tmp_path / "made"
+    check_flow(f'"; touch {made}; $(touch {made}) `touch {made}`\n{DRAWN}')
+    assert not made.exists()
+
+
+def test_the_flow_check_has_no_access_and_skips_bots():
+    workflow = load(FLOW)
     job = workflow["jobs"]["check"]
     assert workflow["permissions"] == {} and job["permissions"] == {}
     assert "user.type == 'User'" in job["if"] and not checkouts(job)
