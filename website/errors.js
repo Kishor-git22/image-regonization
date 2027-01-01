@@ -21,14 +21,14 @@
       '\\?[^\\s"\']*', // ?query=string
       '#[^\\s"\']*', // #fragment
       '[^\\s@/]+@[^\\s@/]+\\.[a-z]{2,}', // email addresses
-      '(?<![A-Za-z0-9+/_=-])[A-Za-z0-9+/_=.-]{20,}', // keys, tokens, JWTs, hashes
+      '[A-Za-z0-9+/_=.-]{20,}', // keys, tokens, JWTs, hashes
       '\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b', // IPv4
-      '(?<![\\w:])(?=[0-9a-f:]*[0-9a-f])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\\w:])', // IPv6
+      '(^|[^\\w:])(?=[0-9a-f:]*[0-9a-f])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\\w:])', // IPv6, with the character before it as $1: Safari before 16.4 has no lookbehind
     ].join('|'),
     'gi',
   );
 
-  const redact = (text) => String(text ?? '').slice(0, 500).replace(SECRET_TEXT, '[redacted]');
+  const redact = (text) => String(text ?? '').slice(0, 500).replace(SECRET_TEXT, '$1[redacted]');
 
   // One stack line, Chrome ("at fn (https://host/app.js?x=1:12:5)", "at https://host/app.js:3:9") or
   // Firefox/Safari ("fn@https://host/app.js:12:5") → {function, filename, lineno, colno}, or null.

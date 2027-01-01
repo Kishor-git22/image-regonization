@@ -251,6 +251,10 @@ dialog {
   max-height: calc(100dvh - 24px);
   background: var(--surface);
 }
+/* For browsers that don't know <dialog>. */
+dialog:not([open]) {
+  display: none;
+}
 dialog::backdrop {
   background: rgb(0 0 0 / 0.85);
 }
@@ -1627,7 +1631,10 @@ body.board .times > :first-child dd {
   }
 }
 /* Home page: a start screen and three views, in the dashboards' look */
-.view,
+/* Two rules: a browser without :has drops the whole rule it is in. */
+.view {
+  display: none;
+}
 .home:has(.view:target) .start {
   display: none;
 }
