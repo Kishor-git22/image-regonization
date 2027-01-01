@@ -1,0 +1,107 @@
+# Argo CD itself, made smaller than its official "core" install (#535). install.sh puts the official
+# core-install.yaml, checked against a fixed checksum, next to this file and applies the result.
+# Core has no web page, no login and no notifications in the cluster: install.sh page shows the page.
+resources: [core-install.yaml]
+
+# The same versions as in core-install.yaml, fixed by digest. Change them together with install.sh.
+images:
+  - name: quay.io/argoproj/argocd
+    newTag: v3.6.7
+    digest: sha256:a7a33ec4006a976e962585ba7333777e5c065ba92e7860b4d5f8a91f6e826910
+  - name: public.ecr.aws/docker/library/redis
+    newTag: 8.10.1-alpine
+    digest: sha256:ef216d85ec44f4fdf7c0e6df2d1757a4734ed32fbb278cabd3181b5a27353b79
+
+patches:
+  # It makes many applications from one template. We have one application.
+  - target: {name: argocd-applicationset-controller.*}
+    patch: |
+      $patch: delete
+      kind: any
+      metadata: {name: any}
+
+  # Argo CD may normally change everything in the cluster. Here: only the disk entry for the pictures,
+  # and the test namespace (project.yaml).
+  - target: {kind: ClusterRole, name: argocd-application-controller}
+    patch: |
+      - op: replace
+        path: /rules
+        value:
+          - apiGroups: [""]
+            resources: [persistentvolumes]
+            verbs: [get, list, watch, create]
+          # The databases' disks are entries of the same kind, so changes are for this one name only.
+          - apiGroups: [""]
+            resources: [persistentvolumes]
+            resourceNames: [artlens-test-artlens-catalogue]
+            verbs: [update, patch, delete]
+
+  # Watch only what the chart makes, and its pods for the page. This also keeps the memory low.
+  - patch: |
+      apiVersion: v1
+      kind: ConfigMap
+      metadata: {name: argocd-cm}
+      data:
+        resource.inclusions: |
+          - apiGroups: [""]
+            kinds: [ConfigMap, Service, PersistentVolume, PersistentVolumeClaim, Pod]
+          - apiGroups: [apps]
+            kinds: [Deployment, StatefulSet, ReplicaSet]
+          - apiGroups: [batch]
+            kinds: [Job]
+          - apiGroups: [autoscaling]
+            kinds: [HorizontalPodAutoscaler]
+          - apiGroups: [networking.k8s.io]
+            kinds: [NetworkPolicy]
+
+  # This server also runs the live API, so Argo CD gets a fixed, small share of it. With the digests
+  # above, a restart needs no registry.
+  - patch: |
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata: {name: argocd-application-controller}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: argocd-application-controller
+                imagePullPolicy: IfNotPresent
+                resources:
+                  requests: {cpu: 100m, memory: 256Mi}
+                  limits: {cpu: "1", memory: 768Mi}
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: argocd-repo-server}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: argocd-repo-server
+                imagePullPolicy: IfNotPresent
+                resources:
+                  requests: {cpu: 50m, memory: 128Mi}
+                  limits: {cpu: "1", memory: 512Mi}
+            initContainers:
+              - name: copyutil
+                resources:
+                  requests: {cpu: 50m, memory: 32Mi}
+                  limits: {cpu: "1", memory: 256Mi}
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: argocd-redis}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: redis
+                imagePullPolicy: IfNotPresent
+                resources:
+                  requests: {cpu: 20m, memory: 32Mi}
+                  limits: {cpu: 500m, memory: 128Mi}
+            initContainers:
+              - name: secret-init
+                resources:
+                  requests: {cpu: 50m, memory: 64Mi}
+                  limits: {cpu: "1", memory: 256Mi}

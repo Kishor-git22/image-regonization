@@ -1,0 +1,38 @@
+# Keeps the test namespace the same as the newest commit on main that passed CI (#535).
+# install.sh fills in the SERVER_ values on the server, so nothing about it is in this public repo.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: artlens
+  namespace: argocd
+  # No finalizer: removing Argo CD leaves ArtLens running.
+spec:
+  project: artlens
+  source:
+    repoURL: https://github.com/Kishor-git22/image-regonization.git
+    # CI moves this branch to a commit of main after it has published that commit's image
+    # (ci.yml, "7 · Mark for the test cluster"). install.sh rollback puts a fixed commit here.
+    targetRevision: deploy/test
+    path: infra/helm/artlens
+    helm:
+      releaseName: artlens
+      parameters:
+        # The commit Argo CD took the chart from, so the chart and the image are always the same version.
+        - {name: api.tag, value: $ARGOCD_APP_REVISION, forceString: true}
+        - {name: catalogue.path, value: "SERVER_DATA", forceString: true}
+        - {name: api.user, value: "SERVER_USER"}
+        - {name: api.group, value: "SERVER_GROUP"}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: artlens-test
+  syncPolicy:
+    # selfHeal puts back manual changes; prune removes what is no longer in git, such as the setup Job
+    # of the version before. A finished Job stays as it is: the chart sets no time after which
+    # Kubernetes deletes it, or Argo CD would start it again and again.
+    # The number of API copies needs no exception: the chart leaves it out, so the autoscaler decides.
+    automated: {prune: true, selfHeal: true}
+    retry:
+      limit: 5
+      # A newer commit replaces one that fails, instead of waiting for it.
+      refresh: true
+      backoff: {duration: 10s, factor: 2, maxDuration: 3m}

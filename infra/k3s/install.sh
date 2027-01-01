@@ -49,6 +49,9 @@ die() { echo "k3s: $*" >&2; exit 1; }
 say() { echo "k3s: $*"; }
 workdir() { [ -n "$WORK" ] || WORK=$(mktemp -d -p "${STAGING:-/var/tmp}"); }
 k() { kubectl -n "$NAMESPACE" "$@"; }
+# Argo CD (#535) keeps the namespace the same as git, so it would undo what artlens and remove do.
+argocd_runs() { kubectl -n argocd get application artlens >/dev/null 2>&1; }
+without_argocd() { ! argocd_runs || die "Argo CD runs this namespace; first: infra/argocd/install.sh remove"; }
 
 download() { # address, checksum, file
   curl -fsSL --retry 3 -o "$3" "$1"
@@ -115,6 +118,7 @@ secrets() {
 }
 
 artlens() {
+  without_argocd
   local tag=${TAG:-}
   [ -n "$tag" ] || tag=$(git rev-parse HEAD)
   [[ $tag =~ ^[0-9a-f]{40}$ ]] || die "TAG must be a full commit, for example $(git rev-parse HEAD)"
@@ -127,7 +131,9 @@ artlens() {
   # Kubernetes refuses every pod here that asks for admin rights.
   kubectl label namespace "$NAMESPACE" --overwrite pod-security.kubernetes.io/enforce=restricted >/dev/null
   secrets
+  # After Argo CD is removed, its parts have no Helm owner: take them over.
   helm upgrade --install "$RELEASE" infra/helm/artlens --namespace "$NAMESPACE" --wait --timeout 10m \
+    --take-ownership --force-conflicts \
     --set-string "api.tag=$tag" --set-string "catalogue.path=$DATA" \
     --set "api.user=$(stat -c %u "$DATA/images")" --set "api.group=$(stat -c %g "$DATA/images")"
   say "ArtLens runs in the namespace $NAMESPACE"
@@ -197,7 +203,18 @@ copy_data() {
 
   # The copied tables have no rights for the API's user yet: run the setup job again.
   k delete job -l app.kubernetes.io/component=setup --ignore-not-found >/dev/null
-  helm upgrade "$RELEASE" infra/helm/artlens --namespace "$NAMESPACE" --reuse-values --wait --timeout 10m >/dev/null
+  if argocd_runs; then
+    # Argo CD makes the deleted job again by itself. Helm would put back the version it last installed.
+    local job
+    for _ in $(seq 60); do
+      job=$(k get job -l app.kubernetes.io/component=setup -o name || true)
+      [ -z "$job" ] || break
+      sleep 2
+    done
+    [ -n "$job" ] || die "Argo CD did not make the setup job again in 2 minutes; see infra/argocd/install.sh status, then run copy-data again"
+  else
+    helm upgrade "$RELEASE" infra/helm/artlens --namespace "$NAMESPACE" --reuse-values --wait --timeout 10m >/dev/null
+  fi
   k wait --for=condition=Complete job -l app.kubernetes.io/component=setup --timeout=300s >/dev/null
   k exec "deployment/$RELEASE-api" -- python -m artlens_ai.build_index --refill-cache
   k rollout restart "deployment/$RELEASE-api" >/dev/null
@@ -255,6 +272,7 @@ confirm() { # what to type
 }
 
 remove() {
+  without_argocd
   echo "This deletes the namespace $NAMESPACE: its databases, passwords and logs. The live API is not touched."
   confirm "remove $NAMESPACE"
   helm uninstall "$RELEASE" --namespace "$NAMESPACE" --ignore-not-found --wait
