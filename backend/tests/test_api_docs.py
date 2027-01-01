@@ -88,12 +88,15 @@ def test_the_menu_lists_every_page():
 
 def test_the_pages_use_the_same_address_as_the_spec():
     server = load("openapi.json")["servers"][0]["url"]
-    addresses = {
-        found
-        for page in API_DOCS.rglob("*.mdx")
-        for found in re.findall(r"https://[\w.-]+instabox\.tech", page.read_text("utf-8"))
-    }
-    assert addresses == {server}
+    text = "\n".join(page.read_text("utf-8") for page in API_DOCS.rglob("*.mdx"))
+    assert re.findall(r'ARTLENS_API="([^"]*)"', text) == [server]
+    assert text.count(server) == 1, "write $ARTLENS_API, not the address"
+    assert set(re.findall(r"https://[\w.-]+instabox\.tech", text)) <= {server}, "an old address"
+    # Every sample request goes to that value, so none can name another server.
+    requests = re.findall(r"^ *curl\b.*", text, re.MULTILINE)
+    assert requests
+    for request in requests:
+        assert re.search(r' "\$ARTLENS_API/', request) and "://" not in request, request
 
 
 def test_no_page_holds_a_real_key():

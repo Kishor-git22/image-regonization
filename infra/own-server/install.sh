@@ -27,10 +27,33 @@ code() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$@" || true; }
 # The InstaBox Caddyfile with this server's answers. Only cloudflared and this machine can reach
 # 127.0.0.1, so Caddy takes the visitor's address from CF-Connecting-IP. Cloudflare sets that header
 # itself, whatever the visitor sent. Without it, a request is from this machine.
+# After the move, InstaBox passes old apps' requests on (infra/instabox/forward.Caddyfile). Cloudflare
+# then names InstaBox, so the visitor's address is believed from X-ArtLens-Visitor, but only with the
+# secret both servers hold. With no file the secret is an empty text, and a caller can send the header
+# twice: so a request with an empty one is never believed, whatever else it sends.
 caddyfile() {
   sed -e 's#@HOST@#127.0.0.1#g; s#@TRUSTED@#127.0.0.1/32#g' \
     -e 's#^\([[:space:]]*\)trusted_proxies_strict$#&\
-\1client_ip_headers CF-Connecting-IP#' infra/instabox/Caddyfile
+\1client_ip_headers CF-Connecting-IP#' infra/instabox/Caddyfile |
+    while IFS= read -r line; do
+      case "$line" in
+        *'reverse_proxy 127.0.0.1:8001 {') cat <<'FORWARDED'
+	@instabox {
+		header_regexp X-ArtLens-Forwarder ^[0-9a-f]{64}$
+		header X-ArtLens-Forwarder {file./etc/caddy/forward-secret}
+		not header X-ArtLens-Forwarder ""
+		header_regexp visitor X-ArtLens-Visitor ^[0-9a-fA-F.:]+$
+	}
+	vars visitor {client_ip}
+	vars @instabox visitor {re.visitor.0}
+
+FORWARDED
+          printf '%s\n' "$line" ;;
+        *'header_up X-Forwarded-For {client_ip}')
+          printf '\t\theader_up X-Forwarded-For {vars.visitor}\n\t\theader_up -X-ArtLens-Forwarder\n\t\theader_up -X-ArtLens-Visitor\n' ;;
+        *) printf '%s\n' "$line" ;;
+      esac
+    done
 }
 
 unit() { sed "s#@USER@#$(whoami)#g; s#@DIR@#$PWD#g; s#@HOME@#$HOME#g" "$1"; }

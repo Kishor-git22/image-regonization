@@ -1,11 +1,12 @@
 import { expect, type Page, type Route, test } from '@playwright/test';
+import { API } from './api.mjs';
 import { mockLive, NOTHING_NEW } from './live';
 import { recordCoverage } from './record-coverage';
 
 recordCoverage('/updates.js');
 
 // What is new before a merge (#434), from the API's public /updates. Never the real one.
-const ADDRESS = 'https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech/updates';
+const ADDRESS = `${API}/updates`;
 const CORS = { 'Access-Control-Allow-Origin': '*' };
 const RUN = { kind: 'test', source: 'eval', at: '2026-12-31T05:49:36Z', scans: 1600, p50_ms: 98.7, p95_ms: 1309.3, recall: 0.937, wrong: 0, artworks: 10046 };
 const PHONE = { kind: 'test', source: 'phone', at: '2026-12-30T10:00:00Z', scans: 12, p50_ms: 227, p95_ms: 378, recall: null, wrong: null, artworks: null };

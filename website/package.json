@@ -4,7 +4,7 @@
   "type": "module",
   "description": "The ArtLens website (#273): a static page deployed on Vercel. Playwright is for tests only.",
   "scripts": {
-    "test": "node --test tests/glitchtip-config.test.mjs tests/coverage.test.mjs tests/serve.test.mjs tests/deployments.test.mjs && playwright test && node tests/coverage.mjs"
+    "test": "node --test tests/glitchtip-config.test.mjs tests/coverage.test.mjs tests/serve.test.mjs tests/deployments.test.mjs tests/api.test.mjs && playwright test && node tests/coverage.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2"
