@@ -786,6 +786,7 @@ for (const [width, height] of [
 }
 
 test('the team page looks like the other pages, and its card stays clear of the edges', async ({ page }) => {
+  await mockApi(page);
   await page.goto('/dashboard');
   const wall = await page.locator('html').evaluate((html) => getComputedStyle(html).backgroundColor);
   await page.goto('/team');

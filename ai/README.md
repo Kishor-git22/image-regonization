@@ -69,6 +69,20 @@ Record the scan times of **every** test and iteration, so the KPI report and the
 - a live phone session: run `artlens_ai.speed phone` with the time the session started;
 - a before/after comparison: record both runs, with the PR or issue in `--ref`.
 
+### Show a result before it is merged
+
+The three scripts that record results can also send them to the [dashboard](https://image-regonization.vercel.app/dashboard) at once, marked "Not merged yet" (#434): `eval --kpi`, `speed phone` and `.github/scripts/model_kpi.py --eval`. Runs without `--kpi`, hard photos, dry runs and evaluations in which a photo failed with an error are never sent. The mark goes away when the same result is merged and the KPI job has run.
+
+1. On the server, once: `uv run python -m artlens_ai.setup_api_user` lets the API read the new key table, and `uv run python -m artlens_ai.api_keys results create --label "Test Mac"` makes a key. It is shown once and can only send results.
+2. In the terminal that runs the test (bash or zsh), so the key is in no file and not in the history:
+
+   ```bash
+   export ARTLENS_RESULTS_URL="https://<the API's address>"
+   printf 'Results key: '; read -rs ARTLENS_RESULTS_KEY; export ARTLENS_RESULTS_KEY; echo
+   ```
+
+Without both, nothing is sent. Only figures and times are sent, never the run's name or notes. If the dashboard already has newer results, the script says so. If sending fails, the script prints one line and the test run still counts; the key is never printed.
+
 The KPI report's [Scan speed](../docs/kpi/README.md#scan-speed) section lists every row and charts recognised and
 not-recognised times. CI tool and test-suite times, failure and flaky rates are collected by the daily KPI job.
 
@@ -95,6 +109,7 @@ not-recognised times. CI tool and test-suite times, failure and flaky rates are 
 | `images.py` | Downloader: museum hosts only, HTTPS only, size cap, decode check; refuses an image stamped "Not for publication" |
 | `stamp.py`, `aic_caption.png` | Spots that caption in the top-left corner of an image |
 | `db.py`, `migrations/` | Connection helper and numbered SQL migrations |
+| `send_result.py` | Sends a finished test result to the dashboard before it is merged |
 | `settings.py` | Settings from the environment |
 
 ## Tuned values

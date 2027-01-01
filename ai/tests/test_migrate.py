@@ -49,10 +49,20 @@ def test_migrate_applies_every_pending_migration_to_a_fresh_database(fresh_datab
         "009_team_keys.sql",
         "010_part_of.sql",
         "011_photo_reviewer.sql",
+        "012_result_keys.sql",
     ]
     with connect(fresh_database) as connection:
         tables = {row[0] for row in connection.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")}
-    assert {"artworks", "artists", "galleries", "events", "api_keys", "team_keys", "schema_migrations"} <= tables
+    assert {
+        "artworks",
+        "artists",
+        "galleries",
+        "events",
+        "api_keys",
+        "team_keys",
+        "result_keys",
+        "schema_migrations",
+    } <= tables
     with connect(fresh_database) as connection:
         galleries = connection.execute("SELECT count(*) FROM galleries").fetchone()[0]
         orphans = connection.execute(
@@ -60,6 +70,30 @@ def test_migrate_applies_every_pending_migration_to_a_fresh_database(fresh_datab
         ).fetchone()[0]
     assert galleries == 9
     assert orphans == 0
+
+
+def test_the_api_looks_up_results_keys_as_its_own_role_and_can_never_make_one(fresh_database):
+    """#434: only an active key of this kind passes, and the API can't add or change one."""
+    from artlens_ai import api_keys, setup_api_user
+    from artlens_api.main import find_results_key
+
+    setup_api_user.run(fresh_database)
+    with connect(fresh_database) as connection:
+        key_id, key = api_keys.create_result_key(connection, "Test Mac")
+        _, team_key = api_keys.create_team_key(connection, "Member")
+        assert find_results_key(fresh_database, api_keys.hash_key(key)) == key_id
+        assert find_results_key(fresh_database, api_keys.hash_key(team_key)) is None
+        assert [row["label"] for row in api_keys.list_result_keys(connection)] == ["Test Mac"]
+        assert api_keys.revoke_result_key(connection, key_id) is True
+        assert api_keys.revoke_result_key(connection, key_id) is False
+    assert find_results_key(fresh_database, api_keys.hash_key(key)) is None
+    role = {"user": fresh_database.api_postgres_user, "password": fresh_database.api_postgres_password}
+    for statement in (
+        "INSERT INTO result_keys (label, key_hash) VALUES ('x', repeat('a', 64))",
+        "UPDATE result_keys SET revoked_at = NULL",
+    ):
+        with connect(fresh_database, **role) as connection, pytest.raises(Exception, match="permission denied"):
+            connection.execute(statement)
 
 
 def test_only_a_marked_team_key_may_review_photos(fresh_database):

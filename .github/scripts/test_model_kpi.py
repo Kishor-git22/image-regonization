@@ -439,3 +439,69 @@ def test_the_real_files_load_and_publish_no_per_photo_results():
     assert [row["in_use"] for row in rows].count(True) == 1
     text = json.dumps(rows)
     assert not re.search(r"photo_set|hits|sha256|[01]{50}|met:|aic:|/", text)
+
+
+# ---------- the dashboard, before the merge (#434) ----------
+
+
+def test_a_new_evaluation_is_sent_as_counts_and_a_verdict(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(models.ROOT / "ai"))
+    from artlens_ai import send_result
+
+    sent = []
+    monkeypatch.setattr(send_result, "send", lambda build: sent.append(build()))
+    assert _add(tmp_path, "current", ["hit", "hit", "missed", "hit"], "--in-use") == 0
+    assert _add(tmp_path, "next", ["hit", "hit", "candidate", "hit"]) == 0
+    assert _add(tmp_path, "waiting") == 0  # no evaluation yet, nothing to send
+    assert [(body["name"], body["verdict"]) for body in sent] == [("current", None), ("next", "same")]
+    evaluated = {row["name"]: row["evaluation"] for row in _rows(tmp_path)}
+    assert sent[1] == {
+        "kind": "model",
+        "name": "next",
+        "at": evaluated["next"]["at"],
+        "photos": 4,
+        "right": 4,
+        "sure": 3,
+        "wrong": 0,
+        "unknown_photos": 1,
+        "unknown_wrong": 0,
+        "unseen_photos": 2,
+        "unseen_right": 2,
+        "verdict": "same",
+        "baseline_at": evaluated["current"]["at"],
+    }
+    assert sent[0]["baseline_at"] is None  # the model in use is compared with nothing
+
+
+def test_the_real_models_results_are_ones_the_api_accepts():
+    results = pytest.importorskip("artlens_api.results")
+    rows = models.payload(models.load(models.MODELS_DIR))
+    names = [row["name"] for row in rows if row["evaluation"] and row["name"] in results.MODELS]
+    assert names
+    for name in names:
+        sent = models.dashboard_result(rows, name)
+        assert results.ModelResult(**sent).model_dump() == sent
+
+
+def test_a_server_that_cannot_be_reached_never_fails_the_script(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("ARTLENS_RESULTS_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("ARTLENS_RESULTS_KEY", "k" * 43)
+    assert _add(tmp_path, "next", ["hit", "missed"]) == 0
+    out = capsys.readouterr()
+    assert "next.json written" in out.out and "result not sent: URLError" in out.out
+    assert "k" * 43 not in out.out + out.err
+
+
+@pytest.fixture(scope="module")
+def terminal_that_sends():
+    """Both settings exported before the tests start, as in the terminal of a real test run."""
+    with pytest.MonkeyPatch.context() as terminal:
+        terminal.setenv("ARTLENS_RESULTS_URL", "http://127.0.0.1:1")
+        terminal.setenv("ARTLENS_RESULTS_KEY", "k" * 43)
+        yield
+
+
+def test_a_test_never_sends_even_from_a_terminal_that_does(terminal_that_sends, tmp_path, capsys):
+    """Fails without the fixture in conftest.py."""
+    assert _add(tmp_path, "next", ["hit", "missed"]) == 0
+    assert "result not sent" not in capsys.readouterr().out

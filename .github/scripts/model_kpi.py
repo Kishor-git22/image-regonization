@@ -13,6 +13,9 @@ ArtLens without any model (visual words and SIFT only) is one of the entries: `-
 kpi_report.py reads those files for the README, docs/kpi/README.md and website/data/kpi.json.
 A later run for the same model updates only the parts it is given.
 
+With the address and the key of the dashboard in the environment, a new evaluation is also sent there
+at once, marked as not merged yet (#434, see artlens_ai/send_result.py).
+
 Scan times depend on how busy the machine was, so they are kept only with `--session`, the name of
 one timing session, and are shown only when every tested model was timed in that same session.
 """
@@ -536,6 +539,37 @@ def section(rows: list[dict]) -> list[str]:
     return out
 
 
+# ---------- the dashboard, before the merge ----------
+
+
+def dashboard_result(rows: list[dict], name: str) -> dict:
+    """What the dashboard shows of a model's test before it is merged (#434), from the `payload` rows:
+    counts only. The same `at` is how the page knows the result was merged, and `baseline_at` that the
+    verdict is against the results the page shows for the model in use."""
+    row = next(r for r in rows if r["name"] == name)
+    result, change = row["evaluation"], row["against_current"]
+    counts = ("at", "photos", "right", "sure", "wrong", "unknown_photos", "unknown_wrong")
+    return {
+        "kind": "model",
+        "name": row["name"],
+        **{key: result[key] for key in counts},
+        "unseen_photos": result["unseen"]["photos"],
+        "unseen_right": result["unseen"]["right"],
+        "verdict": change["verdict"] if change else None,
+        "baseline_at": next(r for r in rows if r["in_use"])["evaluation"]["at"] if change else None,
+    }
+
+
+def send(name: str, folder: Path) -> None:
+    """Send this model's new evaluation, if the environment says where to. Never fails the run."""
+    sys.path.insert(0, str(ROOT / "ai"))  # this script also runs without the project installed
+    try:
+        from artlens_ai import send_result
+    finally:
+        sys.path.pop(0)
+    send_result.send(lambda: dashboard_result(payload(load(folder)), name))
+
+
 # ---------- main ----------
 
 
@@ -604,6 +638,8 @@ def main(argv: list[str] | None = None, folder: Path = MODELS_DIR) -> int:
                 other.write_text(json.dumps(old, indent=1) + "\n")
     path.write_text(json.dumps(model, indent=1) + "\n")
     print(f"{path.name} written")
+    if args.eval:
+        send(args.name, folder)
     return 0
 
 
