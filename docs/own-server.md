@@ -165,7 +165,7 @@ The script also adds its own 4G limits, the same for both servers, so compare th
 
 ## 10. Move
 
-Do this only after step 9 passes.
+Do this only after step 9 passes **and the owner has accepted its results on #531**. This moves the API run directly; the container has its own check, [below](#the-container-later).
 
 1. Take InstaBox's last state along. Scans stop for a few minutes:
    - **InstaBox:** turn gallery uploads and visitors' photos off for good (empty `GALLERY_POSTGRES_PASSWORD`, `PHOTO_CONTRIBUTIONS_ENABLED=false` in `.env`), so nothing new arrives that would be left behind. Then `sudo systemctl restart artlens-api` and `sudo systemctl start artlens-backup@backup`.
@@ -181,6 +181,22 @@ Do this only after step 9 passes.
    `website/vercel.json` lists the addresses a browser may call: keep both until the move is done.
 3. **Phone app:** set `EXPO_PUBLIC_API_URL` in `mobile/.env` and make a new app release. Phones keep the address they signed up with, so the app itself moves them: `FORMER_SERVERS` in `mobile/src/settings.ts` lists InstaBox's address, and an updated app goes to the new server with the same key. A phone that signed up after step 1 gets a new key by itself. Phones that don't update keep using InstaBox, so leave it running until nobody scans there any more. **InstaBox:** `sudo journalctl -u artlens-api --since "7 days ago" | grep -c 'event=scan'` counts the last week's scans.
 4. **Better Stack:** change the address of both monitors (`/status` and `/status/scans`).
+
+## The container, later
+
+This server runs the API directly, as InstaBox does. The [container](container.md) must **not** take over until every match was the same here **and the owner has seen every other difference and accepted the result on #531**.
+
+**Server,** with the API running directly (step 5), start the container of the same commit next to it:
+
+1. Use the command in [container.md, "Run it"](container.md#run-it) with four changes: the name `artlens-api-test`, the port `-p 127.0.0.1:8002:8001`, the image `ghcr.io/kishor-git22/artlens-api:$(git rev-parse HEAD)`, and `--tmpfs /data/logs` added, so the two don't write to one log file. Leave out `--restart unless-stopped`.
+2. Put a scan key in `ARTLENS_API_KEY` (`uv run python -m artlens_ai.api_keys create --label "Container check"`) and send the same 70 photos to both, which takes about three minutes:
+   ```bash
+   uv run python .github/scripts/compare_apis.py --first http://127.0.0.1:8001 --second http://127.0.0.1:8002
+   ```
+3. Post the whole output on #531: matches, both scan times on Linux x86, and every weak suggestion that differs. The script ends with `A MATCH DIFFERS` if a match is not the same; the container then doesn't go live.
+4. `docker rm -f artlens-api-test`, and revoke the key.
+
+Only after the owner writes on #531 that they accept the result: add the numbers to [container.md](container.md) and plan the switch.
 
 ## Deploy a new version
 

@@ -67,4 +67,4 @@ Measured on 31 December 2026 on an ARM Mac: 70 generated photos, sent to the con
 
 - **One of the 70 answers differs, on a weak suggestion:** the container offers the right artwork, the Mac says "no match". The image libraries are built differently for macOS and Linux, and small rounding differences can tip an answer that is close to a limit. Servers run Linux, so the container's answer is the one that counts.
 - **Not measured yet:** the scan time on a Linux x86 server. On a Mac, Docker runs in a virtual machine, so these times say little about a server.
-- **Before the container becomes the live API,** the same comparison runs on that server and the owner accepts the result (#531).
+- **Before the container becomes the live API,** the same comparison runs on that server and the owner accepts the result (#531): [own-server.md](own-server.md#the-container-later), which has the steps.
