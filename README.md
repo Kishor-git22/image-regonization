@@ -16,11 +16,11 @@ Point a phone at an artwork (full, angled, zoomed, partial or on a screen) and s
 <!-- KPI:START -->
 ## KPIs
 
-Updated after each merge to main · last run 01 Jan 2027, 17:21 UTC · [full report](docs/kpi/README.md) · [live numbers](https://image-regonization.vercel.app/dashboard)
+Updated after each merge to main · last run 01 Jan 2027, 18:06 UTC · [full report](docs/kpi/README.md) · [live numbers](https://image-regonization.vercel.app/dashboard)
 
 | Recognition (overall) | Wrong matches shown | Scan time, p50 (recognised) | Scan time, p95 | Artworks indexed | Automated tests | Test suites, summed time | CI failure rate | Flaky CI runs | PR lead time, median | Releases |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **94%** 🟢 | **0** 🟢 | **274 ms** 🔴 | **1,309 ms** 🟢 | **10,046** | **1,551** | **9.1 min** 🟢 | **5%** 🟢 | **1%** 🟢 | **25 min** 🟢 | **164** |
+| **94%** 🟢 | **0** 🟢 | **274 ms** 🔴 | **1,309 ms** 🟢 | **10,046** | **1,551** | **9.2 min** 🟢 | **5%** 🟢 | **1%** 🟢 | **25 min** 🟢 | **167** |
 
 ![Recognition by view](docs/kpi/recall.svg)
 
@@ -79,7 +79,7 @@ The details are in [ai/README.md](ai/README.md#how-a-scan-is-decided) and [docs/
 | Real phone | First iPhone scan recognised end to end (iPhone 14 Pro Max, 0.2–0.7 s) |
 | Speed | Typical scan (p50) 99 ms, slowest 5% (p95) 1,309 ms, in the latest evaluation run (recognition only) |
 | After a match | The artwork's detail page opens. With the optional Sticky Lens (#376, off by default), the app instead stays on the camera and a label follows the artwork: no upload or matching until it is lost. Each finder reading then only moves the label: ~0.75 µs (Jest on the Mac, 200,000 readings; target 1 ms per frame). Phone figure to follow |
-| Next | Move the API to our own server (#531); real Argo CD results (#535) and load tests (#536) on the test cluster ([plan](docs/MASTER_PLAN.md), [status](https://github.com/Kishor-git22/image-regonization/issues/274)) |
+| Next | Move the API to our own server (#531) ([plan](docs/MASTER_PLAN.md), [status](https://github.com/Kishor-git22/image-regonization/issues/274)) |
 
 ## Quick start
 
@@ -101,7 +101,7 @@ The mobile app and website need Node 26 LTS, the version in [.nvmrc](.nvmrc) (`f
 
 ### Error tracking (GlitchTip)
 
-API, website and phone app errors can go to GlitchTip (#328). Each part is off until the owner sets its DSN: `GLITCHTIP_DSN` on the box for the API, `GLITCHTIP_DSN_WEBSITE` in Vercel for the website, and `EXPO_PUBLIC_GLITCHTIP_DSN` in `mobile/.env` for the app. Nothing personal or secret is sent, and the free-plan limits apply. Setup, switches, limits, what is never sent and the one-time check: [docs/error-tracking.md](docs/error-tracking.md). Every error opens a GitHub issue with a fix-by time, by itself.
+API, website and phone app errors can go to GlitchTip (#328). Each part is off until the owner sets its DSN: `GLITCHTIP_DSN` on the box for the API, `GLITCHTIP_DSN_WEBSITE` in Vercel for the website, and `EXPO_PUBLIC_GLITCHTIP_DSN` in `mobile/.env` for the app. Nothing personal or secret is added to a report, the error's own text is filtered by pattern, and the free-plan limits apply. Setup, switches, limits, what is never sent and the one-time check: [docs/error-tracking.md](docs/error-tracking.md). Every error opens a GitHub issue with a fix-by time, by itself.
 
 ## Where to read more
 
@@ -135,7 +135,7 @@ This repository is public. Never put a key, a visitor's data, an error message o
 | This repository: code, issues, pull requests, releases and workflow runs. The runs' logs need any GitHub account | Repository settings, secrets and security alerts, and the [project board](https://github.com/users/Kishor-git22/projects/4) (owner) |
 | [Website](https://image-regonization.vercel.app/): artworks, scanner, Android app download, models, [dashboard](https://image-regonization.vercel.app/dashboard) | [Team page](https://image-regonization.vercel.app/team) data: scans, API calls and phones (team key). The page itself opens, but shows nothing without a key. Its list of next steps and risks comes from the public issues |
 | The API with a free scan key, which any app or person can get: scanning, artwork images, galleries and their events. Without a key: `/status`, `/status/scans` (whether recent scans go well: yes or no), `/live` and `/updates` (whether the last automated checks passed, the latest release, and test results not merged yet). Everything is in the [API docs](https://bm-6f6fbf1e.mintlify.site/) | Uploading artworks (gallery upload key), team figures (team key), sending test results (results key) and `/health` (only on the server) |
-| [Uptime page](https://artlens.betteruptime.com/), also shown on the dashboard, and [SonarCloud](https://sonarcloud.io/project/overview?id=Kishor-git22_image-regonization) results | [GlitchTip](docs/error-tracking.md): error messages, pages and stack traces (members only). The GitHub issue for an error is public, and shows only its type, part and times |
+| [Uptime page](https://artlens.betteruptime.com/), also shown on the dashboard, and [SonarCloud](https://sonarcloud.io/project/overview?id=Kishor-git22_image-regonization) results | [GlitchTip](docs/error-tracking.md): error messages, pages and stack traces (members only). The GitHub issue for an error is public, and shows only its type, part, number of events and times |
 | The API's [container image](docs/container.md): the same code as here, with no settings, keys, model or pictures | The server, its logs, databases and backups, and the [test cluster](docs/kubernetes.md) on it with its [Argo CD page](docs/argocd.md) (owner) |
 
 Photos sent for a scan are not shown to anyone. They are not stored either, unless the visitor chooses to send one to help improve ArtLens (#494, off for now); only the owner can open those.

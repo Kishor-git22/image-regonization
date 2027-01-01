@@ -125,16 +125,36 @@ setup; FAKE_APK_BYTES=30000000 build || fail "at the size limit: refused: $(tail
 setup; FAKE_APK_BYTES=30000001 expect_refused "over the size limit"
 grep -q "over the limit of 30000000" "$work/out" || fail "over the size limit: no clear message"
 
-# DSN gate (#405): a DSN in .env or the environment is refused without ARTLENS_PRIVACY_READY=1,
-# allowed with it, and an empty DSN builds as before.
-setup; echo 'EXPO_PUBLIC_GLITCHTIP_DSN=https://abcdef0123456789abcd@app.glitchtip.com/1' >> "$work/repo/mobile/.env"
-expect_refused "DSN in .env"
-grep -qF "before #405" "$work/out" || fail "DSN in .env: wrong reason"
+# DSN gate (#405): a DSN in the environment or in any file Expo loads for a release build is refused
+# without ARTLENS_PRIVACY_READY=1, allowed with it, and an empty DSN builds as before.
+for file in .env .env.local .env.production .env.production.local; do
+  setup; echo 'EXPO_PUBLIC_GLITCHTIP_DSN=https://abcdef0123456789abcd@app.glitchtip.com/1' >> "$work/repo/mobile/$file"
+  expect_refused "DSN in $file"
+  grep -qF "before #405" "$work/out" || fail "DSN in $file: wrong reason"
+  grep -qF "mobile/$file, or" "$work/out" || fail "DSN in $file: the message doesn't name the file"
+  grep -qF "abcdef0123456789abcd" "$work/out" && fail "DSN in $file: the value was printed"
+  ARTLENS_PRIVACY_READY=1 build || fail "DSN in $file with ARTLENS_PRIVACY_READY=1: refused: $(tail -n 1 "$work/out")"
+done
+# Other ways to write it that Expo accepts too.
+setup; echo '  export EXPO_PUBLIC_GLITCHTIP_DSN = "https://abcdef0123456789abcd@app.glitchtip.com/1" # app' > "$work/repo/mobile/.env.local"
+expect_refused "DSN with export and spaces"
+grep -qF "before #405" "$work/out" || fail "DSN with export and spaces: wrong reason"
+for end in '\n' '\r\n'; do
+  setup; printf '\xef\xbb\xbfEXPO_PUBLIC_GLITCHTIP_DSN=https://abcdef0123456789abcd@app.glitchtip.com/1%b' "$end" > "$work/repo/mobile/.env.local"
+  expect_refused "DSN behind a byte order mark"
+  grep -qF "before #405" "$work/out" || fail "DSN behind a byte order mark: wrong reason"
+done
+# Files Expo doesn't load for a release build don't count.
+setup; echo 'EXPO_PUBLIC_GLITCHTIP_DSN=https://abcdef0123456789abcd@app.glitchtip.com/1' > "$work/repo/mobile/.env.development.local"
+build || fail "DSN in .env.development.local: refused: $(tail -n 1 "$work/out")"
+# A file that can't be read is never taken as "no DSN".
+setup; mkdir "$work/repo/mobile/.env.local"
+expect_refused "unreadable .env.local"
+grep -qF "Could not check" "$work/out" || fail "unreadable .env.local: wrong reason"
 setup; EXPO_PUBLIC_GLITCHTIP_DSN=https://abcdef0123456789abcd@app.glitchtip.com/1 expect_refused "DSN in the environment"
 grep -qF "before #405" "$work/out" || fail "DSN in the environment: wrong reason"
-setup; echo 'EXPO_PUBLIC_GLITCHTIP_DSN=https://abcdef0123456789abcd@app.glitchtip.com/1' >> "$work/repo/mobile/.env"
-ARTLENS_PRIVACY_READY=1 build || fail "DSN with ARTLENS_PRIVACY_READY=1: refused: $(tail -n 1 "$work/out")"
-setup; echo 'EXPO_PUBLIC_GLITCHTIP_DSN=' >> "$work/repo/mobile/.env"
+grep -qF "abcdef0123456789abcd" "$work/out" && fail "DSN in the environment: the value was printed"
+setup; echo 'EXPO_PUBLIC_GLITCHTIP_DSN=""  # off' | tee "$work/repo/mobile/.env.production" >> "$work/repo/mobile/.env"
 build || fail "empty DSN: refused: $(tail -n 1 "$work/out")"
 
 # The published APK (#490): not over the build script's own limit, and with the native libraries the
