@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.90.0](https://github.com/Kishor-git22/image-regonization/compare/v1.89.5...v1.90.0) (2027-01-01)
+
+
+### Features
+
+* **infra:** prepare the move of the API to our own server ([#531](https://github.com/Kishor-git22/image-regonization/issues/531)) ([43e4a65](https://github.com/Kishor-git22/image-regonization/commit/43e4a65984b1bdb0b92b0a31e079a97fe5b7a41b))
+
 ## [1.89.5](https://github.com/Kishor-git22/image-regonization/compare/v1.89.4...v1.89.5) (2027-01-01)
 
 
