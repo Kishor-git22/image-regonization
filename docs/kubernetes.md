@@ -124,6 +124,8 @@ helm -n artlens-test history artlens                 # the installed versions
 helm -n artlens-test rollback artlens                # back to the one before
 ```
 
+Once [Argo CD](argocd.md) runs this namespace, use its own `rollback` and not the last two lines.
+
 **Remove it.** Both ask you to type a sentence first, and both leave the live API and the pictures alone:
 
 ```bash

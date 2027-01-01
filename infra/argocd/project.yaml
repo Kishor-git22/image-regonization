@@ -1,0 +1,57 @@
+# What Argo CD may do (#535): run ArtLens from this repository in the test namespace, nothing else.
+# Two locks: the Role is what Kubernetes allows it, the AppProject what it allows itself.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: argocd, namespace: artlens-test}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps, services, persistentvolumeclaims]
+    verbs: &all [get, list, watch, create, update, patch, delete]
+  - {apiGroups: [apps], resources: [deployments, statefulsets], verbs: *all}
+  - {apiGroups: [batch], resources: [jobs], verbs: *all}
+  - {apiGroups: [autoscaling], resources: [horizontalpodautoscalers], verbs: *all}
+  - {apiGroups: [networking.k8s.io], resources: [networkpolicies], verbs: *all}
+  # Made by Kubernetes itself; Argo CD only shows them. No Secrets: the passwords are not its business.
+  - {apiGroups: [""], resources: [pods], verbs: &look [get, list, watch]}
+  - {apiGroups: [apps], resources: [replicasets], verbs: *look}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: argocd, namespace: artlens-test}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: argocd}
+subjects: [{kind: ServiceAccount, name: argocd-application-controller, namespace: argocd}]
+---
+# Tells Argo CD to look at the test namespace only. It is a Secret because Argo CD reads it from one;
+# nothing in it is secret.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: this-cluster
+  namespace: argocd
+  labels: {argocd.argoproj.io/secret-type: cluster}
+stringData:
+  name: in-cluster
+  server: https://kubernetes.default.svc
+  namespaces: artlens-test
+  # For the disk entry of the pictures, which belongs to no namespace.
+  clusterResources: "true"
+  config: '{"tlsClientConfig": {"insecure": false}}'
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: {name: artlens, namespace: argocd}
+spec:
+  description: ArtLens in the test namespace
+  sourceRepos: [https://github.com/Kishor-git22/image-regonization.git]
+  destinations: [{server: https://kubernetes.default.svc, namespace: artlens-test}]
+  clusterResourceWhitelist:
+    - {group: "", kind: PersistentVolume, name: artlens-test-artlens-catalogue}
+  namespaceResourceWhitelist:
+    - {group: "", kind: ConfigMap}
+    - {group: "", kind: Service}
+    - {group: "", kind: PersistentVolumeClaim}
+    - {group: apps, kind: Deployment}
+    - {group: apps, kind: StatefulSet}
+    - {group: batch, kind: Job}
+    - {group: autoscaling, kind: HorizontalPodAutoscaler}
+    - {group: networking.k8s.io, kind: NetworkPolicy}

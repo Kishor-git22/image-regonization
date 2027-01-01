@@ -135,6 +135,9 @@ stub() { # name, body
     cp "$STUBS/mounts" "$STUBS/root/proc/self/mounts"'
   stub kubectl 'case "$*" in
     *"get nodes"*) echo node/artlens ;;
+    *"get application artlens"*) [ -n "${ARGOCD:-}" ] ;;
+    # With Argo CD the setup job is back at the third look, unless NO_JOB is set.
+    *"get job"*) [ -n "${NO_JOB:-}" ] || [ "$(grep -c "get job" "$STUBS/calls")" -lt 3 ] || echo job.batch/artlens-setup ;;
     *"get service"*) [ -z "${NO_CLUSTER:-}" ] || exit 1; printf "%b" "${SERVICES:-ClusterIP\nClusterIP\n}" ;;
     *"get secret"*jsonpath*) [ -s "$STUBS/secret" ] && printf topsecret-new | base64 ;;
     *"get secret"*) [ -s "$STUBS/secret" ] ;;
@@ -244,6 +247,7 @@ setup; DIRTY=' M Dockerfile' refuses "changes that are not committed" "not commi
 setup; works artlens artlens
 called "helm upgrade --install artlens .*--set-string api.tag=$commit --set-string catalogue.path=$work/data --set api.user=1234 --set api.group=5678" \
   || fail "artlens: the chart got $(grep '^helm' "$work/calls")"
+called 'helm upgrade --install .*--take-ownership --force-conflicts' || fail "artlens: Helm can't take over what Argo CD made"
 called "stat -c %u $work/data/images" || fail "artlens: the owner of another folder"
 called 'pod-security.kubernetes.io/enforce=restricted' || fail "artlens: pods may ask for admin rights"
 [ "$(grep -cE '^[A-Z_]+=topsecret[0-9]+$' "$work/secret")" = 6 ] && [ "$(cut -d= -f2 "$work/secret" | sort -u | wc -l | tr -d ' ')" = 6 ] \
@@ -263,6 +267,9 @@ for folder in images keypoints keypoints-lowres vocabulary models; do
   setup; rmdir "$work/data/$folder"; refuses "a data folder without $folder" "has no folder $folder" artlens
   ! changed || fail "a data folder without $folder: something was changed"
 done
+
+setup; ARGOCD=1 refuses "artlens while Argo CD runs" "infra/argocd/install.sh remove" artlens
+! changed || fail "artlens while Argo CD runs: something was changed"
 
 # copy-data
 ready() { setup; echo passwords > "$work/secret"; }
@@ -287,6 +294,12 @@ done
 called 'build_index --refill-cache' || fail "copy-data: the cache was not filled"
 
 called 'helm upgrade artlens .*--reuse-values' || fail "copy-data: the setup job was not made again"
+ready; ARGOCD=1 works "copy-data with Argo CD" copy-data
+! called '^helm' || fail "copy-data with Argo CD: Helm put back an old version"
+[ "$(line 'delete job')" -lt "$(line 'get job')" ] && [ "$(grep -c 'get job' "$work/calls")" = 3 ] && [ "$(line 'get job')" -lt "$(line 'wait --for=condition=Complete job')" ] \
+  || fail "copy-data with Argo CD: did not wait for the setup job"
+ready; ARGOCD=1 NO_JOB=1 refuses "Argo CD that makes no job" "did not make the setup job" copy-data
+! called 'rollout restart' && ! called '^helm' || fail "Argo CD that makes no job: it went on"
 
 stops() { # what, the step that fails: copy-data gets that far, tidies up, and does not go on
   run copy-data && fail "$1: accepted" || true
@@ -338,6 +351,8 @@ done
 setup; works remove remove <<< "remove artlens-test"
 called 'helm uninstall artlens --namespace artlens-test' && called 'kubectl delete namespace artlens-test' || fail "remove: nothing was removed"
 [ -d "$work/data/images" ] || fail "remove: the pictures are gone"
+setup; ARGOCD=1 refuses "remove while Argo CD runs" "infra/argocd/install.sh remove" remove <<< "remove artlens-test"
+! changed || fail "remove while Argo CD runs: something was removed"
 setup; HELM_EXIT=1 run remove <<< "remove artlens-test" && fail "a helm uninstall that fails: reported as removed" || true
 
 # remove-cluster. k3s's own scripts delete /var/lib/kubelet with rm -rf, and the real pictures are
@@ -362,7 +377,7 @@ for answer in "" yes "remove artlens-test" "remove the cluster now"; do
   with_cluster; refuses "remove-cluster, answered '$answer'" "nothing changed" remove-cluster <<< "$answer"
   [ ! -s "$work/calls" ] || fail "remove-cluster, answered '$answer': ran $(cat "$work/calls")"
 done
-with_cluster; works remove-cluster remove-cluster <<< "remove the cluster"
+with_cluster; ARGOCD=1 works remove-cluster remove-cluster <<< "remove the cluster"
 called 'k3s-killall with 0 mounts' && called 'k3s-uninstall with 0 mounts' || fail "remove-cluster: k3s's scripts ran with the pictures mounted: $(grep '^k3s-' "$work/calls")"
 [ "$(line 'systemctl stop k3s')" -lt "$(line umount)" ] || fail "remove-cluster: k3s could mount the pictures again"
 [ "$(line 'k3s-uninstall')" -lt "$(line 'nft delete table inet artlens_k3s')" ] || fail "remove-cluster: the ports were opened before k3s was gone"
