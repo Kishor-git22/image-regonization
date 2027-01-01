@@ -79,7 +79,7 @@ The details are in [ai/README.md](ai/README.md#how-a-scan-is-decided) and [docs/
 | Real phone | First iPhone scan recognised end to end (iPhone 14 Pro Max, 0.2–0.7 s) |
 | Speed | Typical scan (p50) 99 ms, slowest 5% (p95) 1,309 ms, in the latest evaluation run (recognition only) |
 | After a match | The artwork's detail page opens. With the optional Sticky Lens (#376, off by default), the app instead stays on the camera and a label follows the artwork: no upload or matching until it is lost. Each finder reading then only moves the label: ~0.75 µs (Jest on the Mac, 200,000 readings; target 1 ms per frame). Phone figure to follow |
-| Next | Move the API to our own server (#531); real Argo CD results (#535) and load tests (#536) on the test cluster ([plan](docs/MASTER_PLAN.md), [status](https://github.com/Kishor-git22/image-regonization/issues/274)) |
+| Next | Move the API to our own server (#531) ([plan](docs/MASTER_PLAN.md), [status](https://github.com/Kishor-git22/image-regonization/issues/274)) |
 
 ## Quick start
 
