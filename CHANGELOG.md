@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.89.5](https://github.com/Kishor-git22/image-regonization/compare/v1.89.4...v1.89.5) (2027-01-01)
+
+
+### Performance
+
+* **app:** check the published Android app in CI and leave out GIF support ([#490](https://github.com/Kishor-git22/image-regonization/issues/490)) ([ba69422](https://github.com/Kishor-git22/image-regonization/commit/ba69422d03bcc780ade0b0db029887c1eed9097e))
+
 ## [1.89.4](https://github.com/Kishor-git22/image-regonization/compare/v1.89.3...v1.89.4) (2027-01-01)
 
 
