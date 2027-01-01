@@ -1,0 +1,87 @@
+# Nothing may talk to anything in this namespace, except what the rules below allow.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-deny-all
+  labels: {{- include "artlens.labels" (list . "network") | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+{{- range $part, $callers := dict "postgres" (list "api" "setup") "qdrant" (list "api") "valkey" (list "api") }}
+---
+# {{ $part }} answers only these parts of ArtLens, and can't reach anything itself.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $.Release.Name }}-{{ $part }}
+  labels: {{- include "artlens.labels" (list $ "network") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "artlens.labels" (list $ $part) | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- range $callers }}
+        - podSelector:
+            matchLabels: {{- include "artlens.labels" (list $ .) | nindent 14 }}
+        {{- end }}
+      ports: [{port: db}]
+{{- end }}
+---
+# The API and the setup job may ask for names and reach the databases, and nothing else.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-to-databases
+  labels: {{- include "artlens.labels" (list . "network") | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/instance, operator: In, values: [{{ .Release.Name }}]}
+      - {key: app.kubernetes.io/component, operator: In, values: [api, setup]}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - to:
+        - podSelector:
+            matchExpressions:
+              - {key: app.kubernetes.io/instance, operator: In, values: [{{ .Release.Name }}]}
+              - {key: app.kubernetes.io/component, operator: In, values: [postgres, qdrant, valkey]}
+      ports: [{port: 5432}, {port: 6333}, {port: 6379}]
+{{- if .Values.api.allowWeb }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-web
+  labels: {{- include "artlens.labels" (list . "network") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "artlens.labels" (list . "api") | nindent 6 }}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: {cidr: 0.0.0.0/0, except: [10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16]}
+      ports: [{port: 443}]
+{{- end }}
+{{- if .Values.api.allowNamespaces }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-api
+  labels: {{- include "artlens.labels" (list . "network") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "artlens.labels" (list . "api") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- range .Values.api.allowNamespaces }}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: {{ . }}}}
+        {{- end }}
+      ports: [{port: http}]
+{{- end }}

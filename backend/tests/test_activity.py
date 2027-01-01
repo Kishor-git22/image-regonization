@@ -3,6 +3,8 @@
 import asyncio
 import logging
 import re
+import subprocess
+import sys
 import time
 from types import SimpleNamespace
 
@@ -323,6 +325,77 @@ def test_the_log_file_is_written_only_where_a_data_folder_exists(tmp_path, monke
     assert len(activity.logger.handlers) == 2
     for handler in activity.logger.handlers:
         handler.close()
+
+
+def _handler(path, max_bytes=0, backups=3):
+    handler = activity.SharedLogHandler(path, maxBytes=max_bytes, backupCount=backups, encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    return handler
+
+
+def _write(handler, text):
+    handler.emit(logging.LogRecord("t", logging.INFO, "", 0, text, None, None))
+
+
+def test_a_copy_of_the_api_follows_a_log_that_another_copy_rotated(tmp_path):
+    path = tmp_path / "api.log"
+    first, second = _handler(path), _handler(path)
+    _write(first, "one")
+    first.doRollover()
+    _write(second, "two")
+    path.unlink()  # gone altogether: the next line makes it again
+    _write(second, "three")
+    first.close(), second.close()
+    _write(second, "four")  # a closed log opens again, as Python's own does
+    second.close()
+    assert (tmp_path / "api.log.1").read_text() == "one\n"
+    assert path.read_text() == "three\nfour\n"
+
+
+WRITER = """
+import logging, sys
+from artlens_api import activity
+handler = activity.SharedLogHandler(sys.argv[1], maxBytes=2000, backupCount=500, encoding="utf-8")
+handler.setFormatter(logging.Formatter("%(message)s"))
+for n in range(400):
+    handler.emit(logging.LogRecord("t", logging.INFO, "", 0, f"{sys.argv[2]}-{n:04d} " + "x" * 30, None, None))
+"""
+
+
+def test_no_line_is_lost_when_several_copies_rotate_one_log(tmp_path):
+    path = tmp_path / "api.log"
+    command = [sys.executable, "-c", WRITER, str(path)]
+    copies = [subprocess.Popen([*command, str(n)]) for n in range(4)]  # noqa: S603  # this test's own code
+    assert [copy.wait(timeout=60) for copy in copies] == [0, 0, 0, 0]
+    files = [file for file in tmp_path.iterdir() if file.suffix != ".lock"]
+    found = sorted(line.split()[0] for file in files for line in file.read_text().splitlines())
+    assert found == sorted(f"{copy}-{n:04d}" for copy in range(4) for n in range(400))
+    assert max(file.stat().st_size for file in files) < 2000
+
+
+def test_a_log_that_could_not_be_opened_again_recovers(tmp_path, monkeypatch):
+    path = tmp_path / "api.log"
+    handler, failed, really_open = _handler(path), [], activity.SharedLogHandler._open
+    monkeypatch.setattr(handler, "handleError", failed.append)
+    _write(handler, "one")
+    path.rename(tmp_path / "api.log.1")  # another copy rotated it, and now no more files can be opened
+    monkeypatch.setattr(handler, "_open", lambda: (_ for _ in ()).throw(OSError("too many open files")))
+    _write(handler, "lost")
+    _write(handler, "lost too")
+    monkeypatch.setattr(handler, "_open", lambda: really_open(handler))
+    _write(handler, "two")
+    handler.close()
+    assert len(failed) == 2
+    assert path.read_text() == "two\n"
+
+
+def test_a_log_that_cannot_be_written_does_not_stop_a_scan(tmp_path, monkeypatch):
+    handler, failed = _handler(tmp_path / "api.log"), []
+    monkeypatch.setattr(handler, "handleError", failed.append)
+    monkeypatch.setattr(activity.fcntl, "flock", lambda *_: (_ for _ in ()).throw(OSError("no locks here")))
+    _write(handler, "one")
+    handler.close()
+    assert len(failed) == 1
 
 
 @pytest.mark.parametrize(

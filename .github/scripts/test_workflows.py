@@ -623,6 +623,17 @@ def test_the_visibility_check_has_no_access_and_skips_bots():
 
 
 FLOW = ROOT / ".github" / "workflows" / "pr-flow.yml"
+
+
+def test_diagram_templates_have_the_artlens_look():
+    """The PR and issue templates start every diagram with the style line of docs/ci-cd.md."""
+    guide = (ROOT / "docs" / "ci-cd.md").read_text()
+    style = re.search(r"^%%\{init: .*\}%%$", guide, re.MULTILINE).group()
+    for template in ("pull_request_template.md", "ISSUE_TEMPLATE/change.md"):
+        text = (ROOT / ".github" / template).read_text()
+        assert text.count(f"```mermaid\n{style}\n") == text.count("```mermaid\n") == 2
+
+
 DIAGRAM = "```mermaid\nflowchart LR\n    A[Open app] --> B[Scan]\n```\n"
 DRAWN = f"**Flow: Before**\n\n{DIAGRAM}\n**Flow: After** (once it is live)\n\n{DIAGRAM}\n**Security Impact**\n- low\n"
 NO_CHANGE = "**Flow:** No change: only the wording of one page\n"

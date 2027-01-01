@@ -1,0 +1,37 @@
+{{- $name := printf "%s-%s-catalogue" .Release.Namespace .Release.Name }}
+# The server's own data folder, for reading only. Removing the chart never deletes it.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: {{ $name }}
+  labels: {{- include "artlens.labels" (list . "catalogue") | nindent 4 }}
+spec:
+  capacity: {storage: 20Gi}
+  accessModes: [ReadOnlyMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: {namespace: {{ .Release.Namespace }}, name: {{ .Release.Name }}-catalogue}
+  hostPath:
+    path: {{ required "catalogue.path is required: the full path of the data folder" .Values.catalogue.path | quote }}
+    type: Directory
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Release.Name }}-catalogue
+  labels: {{- include "artlens.labels" (list . "catalogue") | nindent 4 }}
+spec:
+  accessModes: [ReadOnlyMany]
+  storageClassName: ""
+  volumeName: {{ $name }}
+  resources: {requests: {storage: 20Gi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Release.Name }}-state
+  labels: {{- include "artlens.labels" (list . "api") | nindent 4 }}
+  annotations: {helm.sh/resource-policy: keep}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: {{ .Values.state.size }}}}

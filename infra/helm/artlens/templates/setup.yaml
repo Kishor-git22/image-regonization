@@ -1,0 +1,37 @@
+{{- define "artlens.setup-pod" -}}
+metadata:
+  labels: {{- include "artlens.labels" (list . "setup") | nindent 4 }}
+spec:
+  {{- include "artlens.pod" . | nindent 2 }}
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: {{ .Values.api.user }}
+    runAsGroup: {{ .Values.api.group }}
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: setup
+      image: {{ include "artlens.image" . }}
+      command: [python, -m, artlens_ai.setup_api_user]
+      env:
+        {{- include "artlens.connections" . | nindent 8 }}
+        - {name: POSTGRES_USER, value: {{ .Values.postgres.owner | quote }}}
+        {{- include "artlens.secret" (list . "POSTGRES_PASSWORD") | nindent 8 }}
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits: {cpu: "1", memory: 512Mi}
+      securityContext: {{- include "artlens.locked" . | nindent 8 }}
+{{- end }}
+{{- /* A Job can't be changed, so anything new in it makes a new one. */}}
+{{- $pod := include "artlens.setup-pod" . }}
+# Creates the tables and the API's limited database user. Safe to run again. Until it has finished, the
+# API is not ready and gets no visitors. Only this job and Postgres get the database owner's password.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-setup-{{ printf "%s %s" .Chart.Version $pod | sha256sum | trunc 8 }}
+  labels: {{- include "artlens.labels" (list . "setup") | nindent 4 }}
+spec:
+  # Postgres may still be starting.
+  backoffLimit: 10
+  template: {{- $pod | nindent 4 }}

@@ -1,0 +1,115 @@
+{{- $ports := dict "postgres" 5432 "qdrant" 6333 "valkey" 6379 }}
+{{- /* The user each image brings for itself. */}}
+{{- $users := dict "postgres" (list 70 70) "qdrant" (list 1000 1000) "valkey" (list 999 1000) }}
+{{- range $part := list "postgres" "qdrant" "valkey" }}
+{{- $name := printf "%s-%s" $.Release.Name $part }}
+{{- $values := index $.Values $part }}
+{{- $user := index $users $part }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "artlens.labels" (list $ $part) | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector: {{- include "artlens.labels" (list $ $part) | nindent 4 }}
+  ports: [{name: db, port: {{ index $ports $part }}, targetPort: db}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels: {{- include "artlens.labels" (list $ $part) | nindent 4 }}
+spec:
+  serviceName: {{ $name }}
+  # Never more than one: the copies would not share their data.
+  replicas: 1
+  # The data stays when the chart is removed. Deleting it is a step of its own.
+  persistentVolumeClaimRetentionPolicy: {whenDeleted: Retain, whenScaled: Retain}
+  selector:
+    matchLabels: {{- include "artlens.labels" (list $ $part) | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "artlens.labels" (list $ $part) | nindent 8 }}
+      {{- if eq $part "valkey" }}
+      # A changed start script starts Valkey again.
+      annotations: {checksum/start: {{ $.Files.Get "files/valkey-start.sh" | sha256sum }}}
+      {{- end }}
+    spec:
+      {{- include "artlens.pod" $ | nindent 6 }}
+      # Time to write everything to disk before it is stopped.
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ index $user 0 }}
+        runAsGroup: {{ index $user 1 }}
+        fsGroup: {{ index $user 1 }}
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: {{ $part }}
+          image: {{ $values.image }}
+          ports: [{name: db, containerPort: {{ index $ports $part }}}]
+          {{- if eq $part "postgres" }}
+          env:
+            - {name: POSTGRES_USER, value: {{ $values.owner | quote }}}
+            - {name: POSTGRES_DB, value: {{ $values.database | quote }}}
+            # A folder inside the disk, which Postgres makes itself with the rights it wants.
+            - {name: PGDATA, value: /storage/pgdata}
+            {{- include "artlens.secret" (list $ "POSTGRES_PASSWORD") | nindent 12 }}
+          {{- $check := printf "pg_isready -h 127.0.0.1 -U %s -d %s" $values.owner $values.database }}
+          {{- include "artlens.probes" $check | nindent 10 }}
+          {{- else if eq $part "qdrant" }}
+          env:
+            - {name: QDRANT_INIT_FILE_PATH, value: /tmp/.qdrant-initialized}
+            - {name: QDRANT__STORAGE__STORAGE_PATH, value: /storage/storage}
+            - {name: QDRANT__STORAGE__SNAPSHOTS_PATH, value: /storage/snapshots}
+            - {name: QDRANT__TELEMETRY_DISABLED, value: "true"}
+            - name: QDRANT__SERVICE__API_KEY
+              valueFrom: {secretKeyRef: {name: {{ $.Values.secretName }}, key: QDRANT_API_KEY}}
+          # /readyz needs no key. It answers once the collections are loaded.
+          startupProbe: {httpGet: {path: /readyz, port: db}, periodSeconds: 5, failureThreshold: 60}
+          livenessProbe: {httpGet: {path: /livez, port: db}, periodSeconds: 15, timeoutSeconds: 5, failureThreshold: 4}
+          readinessProbe: {httpGet: {path: /readyz, port: db}, periodSeconds: 10, timeoutSeconds: 5}
+          {{- else }}
+          command: [tini, "--", /bin/sh, /config/start.sh]
+          env:
+            {{- include "artlens.secret" (list $ "VALKEY_PASSWORD") | nindent 12 }}
+            {{- include "artlens.secret" (list $ "VALKEY_API_PASSWORD") | nindent 12 }}
+            # valkey-cli reads this, so the check needs no password on its command line.
+            - name: REDISCLI_AUTH
+              valueFrom: {secretKeyRef: {name: {{ $.Values.secretName }}, key: VALKEY_PASSWORD}}
+          {{- include "artlens.probes" "valkey-cli ping | grep -q PONG" | nindent 10 }}
+          {{- end }}
+          resources: {{- toYaml $values.resources | nindent 12 }}
+          securityContext: {{- include "artlens.locked" $ | nindent 12 }}
+          volumeMounts:
+            - {name: storage, mountPath: /storage}
+            - {name: tmp, mountPath: /tmp}
+            {{- if eq $part "postgres" }}
+            - {name: tmp, mountPath: /var/run/postgresql, subPath: run}
+            {{- end }}
+            {{- if eq $part "valkey" }}
+            - {name: config, mountPath: /config, readOnly: true}
+            {{- end }}
+      volumes:
+        # In memory: Valkey's password file is written here.
+        - {name: tmp, emptyDir: {medium: Memory, sizeLimit: 64Mi}}
+        {{- if eq $part "valkey" }}
+        - {name: config, configMap: {name: {{ $name }}}}
+        {{- end }}
+  volumeClaimTemplates:
+    - metadata: {name: storage}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: {{ $values.size }}}}
+{{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-valkey
+  labels: {{- include "artlens.labels" (list . "valkey") | nindent 4 }}
+data:
+  start.sh: {{- .Files.Get "files/valkey-start.sh" | toYaml | nindent 4 }}

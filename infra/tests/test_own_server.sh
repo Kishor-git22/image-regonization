@@ -72,7 +72,7 @@ stub uv; stub restic
   stub docker 'case "$*" in *" exec -T postgres sh -c "*)
     POSTGRES_USER=artlens POSTGRES_DB=artlens POSTGRES_PASSWORD="${DB_PASSWORD:-abc123}" sh -c "${@: -1}" ;; esac'
   stub psql 'cat > "$SQL_FILE"'
-  stub systemctl 'case "$1" in is-enabled) echo "${ENABLED:-enabled}" ;; is-active) echo active ;; esac'
+  stub systemctl 'case "$1" in is-enabled) echo "${ENABLED:-enabled}" ;; is-active) [ "$2" = "${STOPPED:-}" ] && echo inactive || echo active ;; esac'
   stub caddy 'exit "${CADDY_EXIT:-0}"'
   stub ss 'cat "$SS_LINES"'
   stub curl 'case "$*" in
@@ -135,6 +135,10 @@ refuses "a wrong hostname" "hostname" tunnel "$id" 'api.example.org/x'
 
 setup
 run check https://api.example.org || fail "check: $(cat "$work/out")"
+# The test cluster's ports (#534) are fine only while its firewall runs.
+printf 'LISTEN 0 5 *:6443 *:*\nLISTEN 0 5 *:10250 *:*\n' >> "$work/ss"
+run check || fail "check: the cluster's closed ports count as open: $(cat "$work/out")"
+STOPPED=artlens-k3s-firewall run check && fail "check: the cluster's ports are open and it says nothing"
 printf 'LISTEN 0 5 0.0.0.0:5433 0.0.0.0:*\n' >> "$work/ss"
 refuses "a database open to the network" "0.0.0.0:5433" check
 setup; HEALTH_CODE=200 refuses "service details in public" "WRONG.*health" check https://api.example.org
