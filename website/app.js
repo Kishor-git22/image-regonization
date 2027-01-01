@@ -168,6 +168,11 @@ let large = null; // the artwork in the large view
 /** Shows an artwork large. The arrows step through the list as it is filtered now. */
 function open(artwork) {
   const viewer = $('viewer');
+  if (!viewer.showModal) { // Safari before 15.4, Firefox before 98: the museum's own page instead
+    const page = safeUrl(artwork.page, PAGE_HOSTS);
+    if (page) location.assign(page);
+    return;
+  }
   large = artwork;
   const source = safeUrl(artwork.image, IMAGE_HOSTS);
   const image = $('viewer-image');
@@ -301,7 +306,7 @@ function showView(moved) {
   if (id === 'updates') void openReleases();
   if (!id && !asked && !navigator.connection?.saveData) showPainting();
   if (!moved) return;
-  $('viewer').close();
+  $('viewer').close?.();
   if (id === 'catalogue') place.keep('open', null); // closed by leaving: a refresh must not open it again
   if (id === 'updates') place.keepFields(); // which changes to show
   // The filters stay as they are when the artworks are opened again: keep them for this address too.
