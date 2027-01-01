@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.89.4](https://github.com/Kishor-git22/image-regonization/compare/v1.89.3...v1.89.4) (2027-01-01)
+
+
+### Documentation
+
+* **infra:** record the Argo CD results from our own server ([#535](https://github.com/Kishor-git22/image-regonization/issues/535)) ([767dfe6](https://github.com/Kishor-git22/image-regonization/commit/767dfe6c6815679572d8296adaa96156516de27e))
+
 ## [1.89.3](https://github.com/Kishor-git22/image-regonization/compare/v1.89.2...v1.89.3) (2027-01-01)
 
 
