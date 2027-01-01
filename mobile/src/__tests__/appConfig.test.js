@@ -45,10 +45,14 @@ describe('the Android build', () => {
     expect(application.$['android:usesCleartextTraffic'] ?? 'false').toBe('false');
   });
 
-  it.each(['expo.useLegacyPackaging', 'android.enableShrinkResourcesInReleaseBuilds'])('keeps the download small with %s (#490)', (key) => {
+  it.each([
+    ['expo.useLegacyPackaging', 'true'],
+    ['android.enableShrinkResourcesInReleaseBuilds', 'true'],
+    ['expo.gif.enabled', 'false'],
+  ])('keeps the download small with %s=%s (#490)', (key, value) => {
     // Expo starts from an android/ folder left by an earlier build, so check the plugin is listed too.
     expect(require('../../app.json').expo.plugins).toContain('./plugins/smallerApk');
-    expect(gradle.filter((item) => item.key === key).map((item) => item.value)).toEqual(['true']);
+    expect(gradle.filter((item) => item.key === key).map((item) => item.value)).toEqual([value]);
   });
 
   it('ships only the icon font it uses (#490)', () => {
