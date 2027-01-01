@@ -149,9 +149,14 @@ describe('crashEvent', () => {
     ['file:///sdcard/Asha: the wedding.jpg', 'file:[redacted]'],
     ['content://media/external/Asha Rao is gone', 'content:[redacted]'],
     ['path=/sdcard/a\rAsha.jpg', 'path=[redacted]'],
+    ['open failed: DCIM/Camera/Asha Rao.jpg', 'open failed: [redacted]'],
+    ['open failed: Asha Rao (1).jpg: ENOENT', 'open failed: [redacted]'],
+    ['/Asha (old)/x and DCIM/Asha.jpg', '[redacted]'],
+    ['open My (Asha)/x.jpg', '[redacted]'], // "(Asha)/" is no start of a path
+    ['no answer from https://host/Asha Rao', 'no answer from https:[redacted]'],
     ['no camera and/or light, 1/2 tries', 'no camera and/or light, 1/2 tries'],
     ['SIGSEGV / SEGV_MAPERR', 'SIGSEGV / SEGV_MAPERR'],
-  ])('takes everything from a path on out of %p', (value, expected) => {
+  ])('takes everything from a path or photo name on out of %p', (value, expected) => {
     expect(valuesOf(crashEvent({ time: NOW, java: java({ value }) }))[1].value).toBe(expected);
     expect(valuesOf(crashEvent({ time: NOW, record: record({ abort: value }) }))[0].value).toBe(`SI_TKILL: ${expected}`);
   });
@@ -262,6 +267,16 @@ describe('sending native crashes', () => {
     expect(kotlin.contexts).toEqual(contexts);
     expect(valuesOf(kotlin)[1].type).toBe('java.lang.IllegalStateException'); // long, but a class name and not a key
     expect(JSON.stringify([cpp, kotlin])).not.toMatch(new RegExp(`secret|Photos|Asha|${KEY}`));
+  });
+
+  it('sends no relative path and no photo name from a Java or C++ message', async () => {
+    const value = 'open failed: DCIM/Camera/Asha Rao.jpg';
+    const events = await start([
+      { time: NOW, java: java({ value }) },
+      { time: NOW, record: record({ abort: value }) },
+    ]);
+    expect(events.map((event) => valuesOf(event).at(-1)?.value)).toEqual(['open failed: [redacted]', 'SI_TKILL: open failed: [redacted]']);
+    expect(JSON.stringify(events)).not.toMatch(/DCIM|Asha|Rao/);
   });
 
   it("groups by the class too in Android code, and leaves a JS error's group as it was", async () => {
