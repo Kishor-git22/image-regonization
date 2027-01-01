@@ -21,26 +21,26 @@
 <text x="459.4" y="236" text-anchor="middle" fill="#555">14 Dec</text>
 <text x="541.7" y="236" text-anchor="middle" fill="#555">21 Dec</text>
 <text x="624.0" y="236" text-anchor="end" fill="#555">28 Dec</text>
-<path d="M48.0,151.5 L130.3,220.0 L212.6,127.6 L294.9,155.8 L377.1,153.3 L459.4,220.0 L541.7,50.9 L624.0,167.8" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+<path d="M48.0,151.5 L130.3,220.0 L212.6,127.6 L294.9,155.8 L377.1,152.8 L459.4,220.0 L541.7,50.9 L624.0,164.8" fill="none" stroke="#2f6fdf" stroke-width="2"/>
 <circle cx="48.0" cy="151.5" r="3" fill="#2f6fdf"/>
 <circle cx="130.3" cy="220.0" r="3" fill="#2f6fdf"/>
 <circle cx="212.6" cy="127.6" r="3" fill="#2f6fdf"/>
 <circle cx="294.9" cy="155.8" r="3" fill="#2f6fdf"/>
-<circle cx="377.1" cy="153.3" r="3" fill="#2f6fdf"/>
+<circle cx="377.1" cy="152.8" r="3" fill="#2f6fdf"/>
 <circle cx="459.4" cy="220.0" r="3" fill="#2f6fdf"/>
 <circle cx="541.7" cy="50.9" r="3" fill="#2f6fdf"/>
-<circle cx="624.0" cy="167.8" r="3" fill="#2f6fdf"/>
+<circle cx="624.0" cy="164.8" r="3" fill="#2f6fdf"/>
 <rect x="48" y="246" width="10" height="10" fill="#2f6fdf"/>
 <text x="62" y="255" fill="#333">CI failure rate</text>
-<path d="M48.0,220.0 L130.3,220.0 L212.6,220.0 L294.9,177.2 L377.1,210.5 L459.4,220.0 L541.7,207.9 L624.0,215.3" fill="none" stroke="#c2410c" stroke-width="2"/>
+<path d="M48.0,220.0 L130.3,220.0 L212.6,220.0 L294.9,177.2 L377.1,210.4 L459.4,220.0 L541.7,207.9 L624.0,215.4" fill="none" stroke="#c2410c" stroke-width="2"/>
 <circle cx="48.0" cy="220.0" r="3" fill="#c2410c"/>
 <circle cx="130.3" cy="220.0" r="3" fill="#c2410c"/>
 <circle cx="212.6" cy="220.0" r="3" fill="#c2410c"/>
 <circle cx="294.9" cy="177.2" r="3" fill="#c2410c"/>
-<circle cx="377.1" cy="210.5" r="3" fill="#c2410c"/>
+<circle cx="377.1" cy="210.4" r="3" fill="#c2410c"/>
 <circle cx="459.4" cy="220.0" r="3" fill="#c2410c"/>
 <circle cx="541.7" cy="207.9" r="3" fill="#c2410c"/>
-<circle cx="624.0" cy="215.3" r="3" fill="#c2410c"/>
+<circle cx="624.0" cy="215.4" r="3" fill="#c2410c"/>
 <rect x="183" y="246" width="10" height="10" fill="#c2410c"/>
 <text x="197" y="255" fill="#333">Flaky runs</text>
 </svg>
