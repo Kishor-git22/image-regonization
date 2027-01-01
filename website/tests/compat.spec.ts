@@ -3,7 +3,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { mockLive } from './live';
 import { recordCoverage } from './record-coverage';
 
-recordCoverage('/compat.js');
+recordCoverage('/compat.js', '/app.js');
 
 // Browsers from before 2022 (two errors in GlitchTip). These tests take features out of a current browser;
 // they can't show what else a real older one does differently.
@@ -52,7 +52,7 @@ for (const path of ['/', '/scan', '/team', '/no-such-page']) {
   });
 }
 
-test('without <dialog>, an artwork opens its museum page and the views still change', async ({ page }) => {
+test('without <dialog>, an artwork opens its museum page or says why not, and the views still change', async ({ page }) => {
   const errors = await olderBrowser(page);
   await page.addInitScript(() => {
     delete (HTMLDialogElement.prototype as Partial<HTMLDialogElement>).showModal;
@@ -67,10 +67,16 @@ test('without <dialog>, an artwork opens its museum page and the views still cha
   await page.goto('/#download');
   await page.evaluate(() => { location.hash = '#catalogue'; });
   await expect(page.locator('#main')).toBeFocused(); // the last step of changing the view
-  await page.locator('#grid .card').first().click();
+  const [without, withPage] = [page.locator('#grid .card').first(), page.locator('#grid .card').nth(1)];
+  const note = "Can't be shown large in this browser";
+  await expect(without.getByText(note)).toBeVisible();
+  await expect(without).toBeDisabled();
+  await expect(without).toHaveAccessibleName(`No page, X. ${note}`);
+  await expect(withPage).toHaveAccessibleName("With a page, Y. See it on the museum's website");
+  await expect(withPage.getByText(note)).toHaveCount(0);
   await expect(page.locator('#viewer')).toBeHidden();
   expect(errors).toEqual([]);
-  await page.locator('#grid .card').nth(1).click();
+  await withPage.click();
   await expect(page).toHaveURL('https://www.metmuseum.org/art/collection/search/2');
 });
 

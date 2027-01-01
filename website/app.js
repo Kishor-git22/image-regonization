@@ -61,7 +61,11 @@ function card(artwork) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'card';
-  button.setAttribute('aria-label', `${artwork.title}, ${describe(artwork)}. Show it large`);
+  // An older browser has no large view: the card opens the museum's page, or says that it opens nothing.
+  const opens = $('viewer').showModal ? 'Show it large' : safeUrl(artwork.page, PAGE_HOSTS) && "See it on the museum's website";
+  const cannot = "Can't be shown large in this browser";
+  button.disabled = !opens;
+  button.setAttribute('aria-label', `${artwork.title}, ${describe(artwork)}. ${opens || cannot}`);
   const image = document.createElement('img');
   const source = safeUrl(artwork.image, IMAGE_HOSTS);
   if (source) image.src = source;
@@ -71,6 +75,7 @@ function card(artwork) {
   image.referrerPolicy = 'no-referrer';
   button.append(image, text('span', artwork.title, 'title'), text('span', describe(artwork), 'meta'));
   if (typeof artwork.kind === 'string' && artwork.kind) button.append(text('span', artwork.kind, 'label'));
+  if (!opens) button.append(text('span', cannot, 'meta'));
   button.addEventListener('click', () => open(artwork));
   item.append(button);
   return item;
