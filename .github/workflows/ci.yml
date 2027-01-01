@@ -10,6 +10,8 @@ name: CI
 #               job because it needs Node, not the data services.
 #   4 Image:    builds the API's container image, tests it and scans it with Trivy, when the API or the
 #               matcher changed. Pushes to main publish that same image after CI status passes.
+#   7 Mark:     after an image is published, the branch deploy/test moves to its commit. Argo CD on our
+#               server reads that branch (docs/argocd.md), so GitHub needs no login to the server.
 #   5 Coverage: every run with api or ai tests. Merges the modules' coverage for SonarCloud; the
 #               threshold in pyproject.toml is checked on full runs only.
 #   CI status:  the single required check for branch protection.
@@ -31,7 +33,7 @@ on:
     branches: [main]
   pull_request:
 
-# Read-only by default. No job here needs to write to the repository.
+# Read-only by default. Only "7 · Mark for the test cluster" may write to the repository.
 permissions:
   contents: read
 
@@ -296,6 +298,7 @@ jobs:
           bash infra/tests/test_helm_chart.sh
           bash infra/tests/test_k3s.sh
           bash infra/tests/test_load.sh
+          bash infra/tests/test_argocd.sh
 
       - name: Upload coverage
         if: ${{ !cancelled() && (contains(fromJson(env.TARGETS), 'api') || contains(fromJson(env.TARGETS), 'ai')) }}
@@ -612,6 +615,45 @@ jobs:
           trap 'docker logout ghcr.io' EXIT
           docker push "$PUBLISHED"
           echo "Published \`$PUBLISHED\`" >> "$GITHUB_STEP_SUMMARY"
+
+  # Moves the branch deploy/test to this commit, which Argo CD then runs in the test cluster (#535).
+  # It runs no code from the repository. The branch never holds a commit of its own and never goes back,
+  # also when an older run finishes last. The rules for main don't change: this token can't pass them,
+  # and a push with it starts no other workflow.
+  deploy-test:
+    name: "7 · Mark for the test cluster"
+    needs: publish-image
+    if: ${{ !cancelled() && needs.publish-image.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Only the history, not the files: git needs it to see which commit is newer.
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: .github
+          persist-credentials: false
+      - name: Move deploy/test to this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The token goes in a header for this one command, never into the repository config.
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$auth"
+          # Twice, for when another run moves the branch at the same moment.
+          for _ in 1 2; do
+            git fetch --quiet origin '+refs/heads/deploy/*:refs/remotes/origin/deploy/*'
+            if git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/deploy/test 2>/dev/null; then
+              echo "deploy/test already has this commit or a newer one."; exit 0
+            fi
+            # Without --force, GitHub refuses anything but a step forward.
+            if git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+              push origin "$GITHUB_SHA:refs/heads/deploy/test"; then exit 0; fi
+          done
+          echo "deploy/test did not move to $GITHUB_SHA."; exit 1
 
   # Advisory: runs only after CI status passed, and is not one of its needs. Secretless: the job
   # trades GitHub's OIDC token for a 30-minute token scoped to this project, so no token is stored.

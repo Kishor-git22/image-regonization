@@ -25,8 +25,9 @@ Runs on every pull request and every push to `main`, as a chain. Each stage star
 | 4 · Container image | When the API or the matcher changed: builds the image, tests it, and scans it with Trivy (fails on high and critical findings that have a fix). On `main`, the same image is then published as `ghcr.io/kishor-git22/artlens-api:<commit>` ([container.md](container.md)) |
 | 5 · Coverage | Merges the api and ai tests' coverage; skipped when neither ran. Full runs fail below 90% (`fail_under` in `pyproject.toml`) |
 | CI status | One summary check for the whole chain |
+| 7 · Mark for the test cluster | On `main` only, after the image is published: moves the branch `deploy/test` to that commit. Argo CD runs it in the test cluster ([argocd.md](argocd.md)) |
 
-Actions are pinned to commit SHAs, Gitleaks is checksum-verified, Semgrep and Trivy are pinned by image digest, the token is read-only (only the job that publishes the image may write packages), and CI generates its own throwaway secrets. Nothing fails silently.
+Actions are pinned to commit SHAs, Gitleaks is checksum-verified, Semgrep and Trivy are pinned by image digest, the token is read-only (only the job that publishes the image may write packages, and only the job that moves `deploy/test` may write to the repository), and CI generates its own throwaway secrets. Nothing fails silently.
 
 Branch protection (requiring CI status before merge) isn't available for private repositories on GitHub's free plan.
 
