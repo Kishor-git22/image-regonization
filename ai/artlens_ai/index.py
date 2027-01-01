@@ -132,14 +132,35 @@ def store(
         ],
         wait=True,
     )
-    pipeline = cache.pipeline()
-    for key in bands(print_.phash):
-        pipeline.sadd(key, artwork_id)
-    pipeline.hset(phash_values_key(), artwork_id, str(print_.phash))
-    pipeline.execute()
+    _store_phashes(cache, {artwork_id: print_.phash})
     path = keypoint_path(settings, artwork_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     save_keypoints(path, print_.keypoints, print_.descriptors, print_.size)
+
+
+def _store_phashes(cache: redis.Redis, phashes: dict[str, int]) -> None:
+    pipeline = cache.pipeline()
+    for artwork_id, phash in phashes.items():
+        for key in bands(phash):
+            pipeline.sadd(key, artwork_id)
+        pipeline.hset(phash_values_key(), artwork_id, str(phash))
+    pipeline.execute()
+
+
+def refill_phashes(client: QdrantClient, cache: redis.Redis) -> int:
+    """Put every indexed artwork's pHash back into Valkey from Qdrant, which holds a copy.
+
+    Backups hold Postgres and Qdrant, not Valkey, and `build_index` skips artworks already indexed,
+    so after a restore on a new machine the fast lookup would stay empty. Safe to repeat.
+    """
+    refilled = 0
+    offset = None
+    while True:
+        points, offset = client.scroll(COLLECTION, limit=1000, offset=offset, with_payload=True, with_vectors=False)
+        _store_phashes(cache, {point.payload["artwork_id"]: int(point.payload["phash"]) for point in points})
+        refilled += len(points)
+        if offset is None:
+            return refilled
 
 
 def remove(client: QdrantClient, cache: redis.Redis, settings: Settings, artwork_id: str) -> None:

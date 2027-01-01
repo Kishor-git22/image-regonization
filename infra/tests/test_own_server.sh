@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# Check the setup for our own server (#531): behind the Cloudflare Tunnel the API counts each visitor
+# by their own address and nobody can choose it, nothing else is published, and the install refuses
+# unsafe settings. The address checks run the real Caddy. Needs Docker.
+# Run: bash infra/tests/test_own_server.sh
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")/.." && pwd)"
+install="$here/own-server/install.sh"
+CADDY=caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+work=$(mktemp -d)
+box=artlens-own-server-test-$$
+trap 'docker rm -f "$box" >/dev/null 2>&1 || true; rm -rf -- "$work"' EXIT
+failures=0
+fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
+
+# 1. The real Caddy with this server's config, and a stand-in API that answers with the address it was
+#    given. Everything is in one container without a network, where 127.0.0.1 is the tunnel's side.
+bash "$install" caddyfile > "$work/Caddyfile"
+cat > "$work/api" <<'API'
+{
+	admin off
+	auto_https off
+}
+http://:8001 {
+	bind 127.0.0.1
+	respond "for={http.request.header.X-Forwarded-For} real={http.request.header.X-Real-IP} forwarded={http.request.header.Forwarded}"
+}
+API
+docker run -d --name "$box" --network none --entrypoint sleep "$CADDY" 300 >/dev/null
+tar -cf - -C "$work" Caddyfile api | docker exec -i "$box" tar -xf - -C /tmp
+docker exec "$box" caddy validate --config /tmp/Caddyfile --adapter caddyfile >/dev/null 2>&1 || fail "Caddy refuses the config"
+docker exec -d "$box" caddy run --config /tmp/api --adapter caddyfile
+docker exec -d "$box" caddy run --config /tmp/Caddyfile --adapter caddyfile
+
+ask() { docker exec "$box" wget -qO- "$@" http://127.0.0.1:8000/ 2>/dev/null || true; }
+for _ in $(seq 1 50); do [ -n "$(ask)" ] && break; sleep 0.2; done
+
+expect() { # what, wanted address, headers...
+  local what=$1 want="for=$2 real= forwarded=" got; shift 2
+  got=$(ask "$@")
+  [ "$got" = "$want" ] || fail "$what: the API saw '$got', expected '$want'"
+}
+expect "a visitor" 203.0.113.7 --header "CF-Connecting-IP: 203.0.113.7"
+expect "another visitor" 198.51.100.9 --header "CF-Connecting-IP: 198.51.100.9"
+expect "an IPv6 visitor" 2001:db8::1 --header "CF-Connecting-IP: 2001:db8::1"
+expect "a visitor who makes up other addresses" 203.0.113.7 --header "CF-Connecting-IP: 203.0.113.7" \
+  --header "X-Forwarded-For: 127.0.0.1" --header "X-Real-IP: 127.0.0.1" --header "Forwarded: for=127.0.0.1"
+expect "this machine itself" 127.0.0.1
+expect "X-Forwarded-For alone is not believed" 127.0.0.1 --header "X-Forwarded-For: 198.51.100.9"
+
+grep -q '^	bind 127.0.0.1$' "$work/Caddyfile" || fail "Caddy listens beyond this machine"
+grep -q '^		trusted_proxies static 127.0.0.1/32$' "$work/Caddyfile" || fail "Caddy trusts more than the tunnel's side"
+
+# 2. The tunnel publishes Caddy and nothing else.
+tunnel="$here/own-server/cloudflared.yml"
+[ "$(grep -c 'service: http://' "$tunnel")" = 1 ] && grep -q 'service: http://127.0.0.1:8000$' "$tunnel" || fail "tunnel: publishes more than Caddy"
+[[ "$(tail -1 "$tunnel")" == *'service: http_status:404' ]] || fail "tunnel: other hostnames are not refused"
+unit="$here/own-server/artlens-tunnel.service"
+grep -q '^Restart=always' "$unit" && grep -q '^WantedBy=multi-user.target' "$unit" || fail "tunnel: does not come back by itself"
+! grep -qi -- '--token' "$unit" || fail "tunnel: a secret on the command line"
+
+# 3. The install, with every outside command stubbed.
+bin="$work/bin"; mkdir -p "$bin"
+stub() { # name, body
+  printf '#!/usr/bin/env bash\necho "%s $*" >> "%s/calls"\n%s\n' "$1" "$work" "${2:-}" > "$bin/$1"; chmod +x "$bin/$1"
+}
+stub uv; stub restic
+# shellcheck disable=SC2016 # the stubs expand these when they run
+{
+  # What the Postgres container does with the command it is given.
+  stub docker 'case "$*" in *" exec -T postgres sh -c "*)
+    POSTGRES_USER=artlens POSTGRES_DB=artlens POSTGRES_PASSWORD="${DB_PASSWORD:-abc123}" sh -c "${@: -1}" ;; esac'
+  stub psql 'cat > "$SQL_FILE"'
+  stub systemctl 'case "$1" in is-enabled) echo "${ENABLED:-enabled}" ;; is-active) echo active ;; esac'
+  stub caddy 'exit "${CADDY_EXIT:-0}"'
+  stub ss 'cat "$SS_LINES"'
+  stub curl 'case "$*" in
+    *"-w"*"http://api.example.org"*) printf 301 ;;
+    *"-w"*CF-Connecting-IP*/health*) printf "%s" "${VISITOR_HEALTH:-404}" ;;
+    *"-w"*http://127.0.0.1*/health*) printf 200 ;;
+    *"-w"*/health*) printf "%s" "${HEALTH_CODE:-404}" ;;
+    *"-w"*/docs*) printf 404 ;; *"-w"*/v1/scan*) printf 401 ;; *"-w"*) printf 200 ;;
+    *) echo "{\"status\":\"ok\"}" ;; esac'
+}
+setup() {
+  rm -rf "${work:?}/app" "${work:?}/root" "${work:?}/home"; : > "$work/calls"
+  mkdir -p "$work/app/.venv/bin" "$work/home/.config" "$work/home/.cloudflared" "$work/root"
+  cp -R "$here" "$work/app/infra"
+  touch "$work/app/.venv/bin/uvicorn" "$work/home/.config/artlens-backup.env"; chmod +x "$work/app/.venv/bin/uvicorn"
+  echo "HEALTH_TOKEN=$(printf 'a%.0s' {1..32})" > "$work/app/.env"; chmod 600 "$work/app/.env"
+  printf 'LISTEN 0 5 127.0.0.1:8000 0.0.0.0:*\nLISTEN 0 5 127.0.0.53%%lo:53 0.0.0.0:*\nLISTEN 0 5 [::1]:5433 [::]:*\nLISTEN 0 5 0.0.0.0:22 0.0.0.0:*\n' > "$work/ss"
+}
+run() {
+  env PATH="$bin:$PATH" HOME="$work/home" ARTLENS_DIR="$work/app" SUDO="" SYSTEMD_DIR="$work/root/systemd" \
+    CADDYFILE="$work/root/Caddyfile" CLOUDFLARED_DIR="$work/root/cloudflared" SS_LINES="$work/ss" SQL_FILE="$work/sql" ATTEMPTS=2 WAIT_SECONDS=0 \
+    bash "$install" "$@" > "$work/out" 2>&1
+}
+
+setup
+run api || fail "api: $(cat "$work/out")"
+for name in artlens-api.service artlens-backup@.service artlens-backup.timer artlens-backup-verify.timer; do
+  [ -s "$work/root/systemd/$name" ] || fail "api: $name not installed"
+done
+! grep -rqE '@(USER|DIR|HOME|HOST|TRUSTED)@' "$work/root" || fail "api: a placeholder was left in"
+grep -q -- '--host 127.0.0.1 --port 8001' "$work/root/systemd/artlens-api.service" || fail "api: listens beyond this machine"
+grep -q 'systemctl enable docker artlens-api caddy' "$work/calls" || fail "api: not started at boot"
+grep -q 'systemctl enable --now artlens-backup.timer artlens-backup-verify.timer' "$work/calls" || fail "api: backups not on"
+
+refuses() { # what, text it must say, command...
+  local what=$1 text=$2; shift 2
+  run "$@" && fail "$what: accepted" || true
+  grep -q -- "$text" "$work/out" || fail "$what: said $(cat "$work/out")"
+}
+setup; echo "HEALTH_TOKEN=short" > "$work/app/.env"
+refuses "a short health token" "HEALTH_TOKEN" api
+[ -z "$(ls "$work/root")" ] || fail "a short health token: something was installed"
+setup; chmod 644 "$work/app/.env"
+refuses "a readable .env" "chmod 600" api
+setup; CADDY_EXIT=1 refuses "a Caddy config that does not load" "nothing was installed" api
+[ -z "$(ls "$work/root")" ] || fail "a bad Caddy config: something was installed"
+setup; rm "$work/home/.config/artlens-backup.env"
+run api || fail "api without backup settings: $(cat "$work/out")"
+grep -q "backups are NOT on" "$work/out" || fail "api: silent about missing backups"
+
+id=01234567-89ab-cdef-0123-456789abcdef
+setup; echo '{}' > "$work/home/.cloudflared/$id.json"
+(umask 077; run tunnel "$id" api.example.org) || fail "tunnel: $(cat "$work/out")"
+[ -n "$(find "$work/root/cloudflared/artlens.yml" -perm 644)" ] && [ -n "$(find "$work/root/cloudflared" -maxdepth 0 -perm 755)" ] || fail "tunnel: the service can't read its rules"
+grep -q "^tunnel: $id$" "$work/root/cloudflared/artlens.yml" && grep -q 'hostname: api.example.org$' "$work/root/cloudflared/artlens.yml" || fail "tunnel: config not filled in"
+[ -n "$(find "$work/root/cloudflared/artlens.json" -perm 600)" ] || fail "tunnel: its secret is readable by others"
+setup; refuses "a tunnel without its secret" "cloudflared tunnel create" tunnel "$id" api.example.org
+refuses "a wrong tunnel id" "usage" tunnel nope api.example.org
+refuses "a wrong hostname" "hostname" tunnel "$id" 'api.example.org/x'
+
+setup
+run check https://api.example.org || fail "check: $(cat "$work/out")"
+printf 'LISTEN 0 5 0.0.0.0:5433 0.0.0.0:*\n' >> "$work/ss"
+refuses "a database open to the network" "0.0.0.0:5433" check
+setup; HEALTH_CODE=200 refuses "service details in public" "WRONG.*health" check https://api.example.org
+setup; VISITOR_HEALTH=200 refuses "a visitor taken for this machine" "WRONG.*hidden from visitors" check
+! grep -q 'aaaaaaaa' "$work/calls" || fail "check: the health token is on a command line"
+setup; ENABLED=disabled refuses "a service that does not start at boot" "WRONG.*boot" check
+
+setup
+run passwords || fail "passwords: $(cat "$work/out")"
+[ "$(cat "$work/sql")" = "ALTER ROLE \"artlens\" PASSWORD 'abc123';" ] || fail "passwords: sent $(cat "$work/sql")"
+! grep -q abc123 "$work/calls" || fail "passwords: a password on a command line"
+grep -q 'uv run python -m artlens_ai.setup_api_user' "$work/calls" || fail "passwords: the API's roles were left alone"
+
+setup; rm -f "$work/sql"
+DB_PASSWORD="x'; DROP" refuses "a password that could end the SQL text" "letters and digits" passwords
+[ ! -e "$work/sql" ] || fail "passwords: an unsafe password reached the database"
+
+((failures == 0)) && echo "all own-server checks passed" || exit 1
