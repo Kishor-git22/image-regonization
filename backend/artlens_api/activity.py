@@ -26,7 +26,9 @@ Never logged: the photo itself, the API key, or the phone's own name (personal d
 the phone are cut to a short allow-listed form, so a header cannot forge or split log lines.
 """
 
+import fcntl
 import logging
+import os
 import re
 import time
 from logging.handlers import RotatingFileHandler
@@ -66,6 +68,37 @@ class HideUnnamed(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         return not (isinstance(record.args, tuple) and any(str(arg).startswith(UNNAMED) for arg in record.args))
+
+
+class SharedLogHandler(RotatingFileHandler):
+    """Rotates a log that several API processes write, for example the copies in a cluster (#534).
+
+    Each line is written under a lock. Without it, two copies could rotate at once and push out a
+    backup, or a copy could go on writing to a file that another had already moved away.
+    """
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            with Path(f"{self.baseFilename}.lock").open("w") as lock:  # closing it unlocks it
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                self._follow()
+                super().emit(record)
+        except OSError:
+            self.handleError(record)
+
+    def _follow(self) -> None:
+        """Open the log again when another process has rotated the one open here."""
+        if self.stream is None:
+            return
+        try:
+            same = os.path.samestat(os.fstat(self.stream.fileno()), Path(self.baseFilename).stat())
+        except FileNotFoundError:
+            same = False
+        if not same:
+            self.stream.close()
+            self.stream = None  # if opening fails now, the next line tries again
+            self.stream = self._open()
+        self.stream.seek(0, os.SEEK_END)  # the size check counts what the other copies wrote too
 
 
 def clean(value: str | None) -> str:
@@ -187,7 +220,7 @@ def configure(data_dir: Path) -> None:
     if data_dir.is_dir():
         path = data_dir / LOG_FILE
         path.parent.mkdir(exist_ok=True)
-        file_handler = RotatingFileHandler(path, maxBytes=LOG_MAX_BYTES, backupCount=LOG_BACKUPS, encoding="utf-8")
+        file_handler = SharedLogHandler(path, maxBytes=LOG_MAX_BYTES, backupCount=LOG_BACKUPS, encoding="utf-8")
         file_handler.setFormatter(formatter)
         logger.addHandler(file_handler)
     configure.done = True  # type: ignore[attr-defined]

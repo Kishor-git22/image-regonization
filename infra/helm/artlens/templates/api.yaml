@@ -1,0 +1,80 @@
+{{- $name := printf "%s-api" .Release.Name }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "artlens.labels" (list . "api") | nindent 4 }}
+spec:
+  # No replicas here: the autoscaler below sets them.
+  strategy: {rollingUpdate: {maxUnavailable: 0, maxSurge: 1}}
+  selector:
+    matchLabels: {{- include "artlens.labels" (list . "api") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "artlens.labels" (list . "api") | nindent 8 }}
+    spec:
+      {{- include "artlens.pod" . | nindent 6 }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.api.user }}
+        runAsGroup: {{ .Values.api.group }}
+        fsGroup: {{ .Values.api.group }}
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          image: {{ include "artlens.image" . }}
+          ports: [{name: http, containerPort: 8001}]
+          env:
+            {{- include "artlens.connections" . | nindent 12 }}
+            {{- include "artlens.secret" (list . "HEALTH_TOKEN") | nindent 12 }}
+            - {name: DATA_DIR, value: /data}
+            - {name: FORWARDED_ALLOW_IPS, value: {{ .Values.api.forwardedAllowIps | quote }}}
+            # The copies share one daily limit for error reports.
+            - {name: API_WORKERS, value: {{ .Values.api.replicas.max | quote }}}
+            {{- range $key, $value := .Values.api.settings }}
+            - {name: {{ $key }}, value: {{ $value | quote }}}
+            {{- end }}
+          # Alive and ready are different questions. /status also fails while a database is down: then
+          # the API gets no visitors, but restarting it would not help.
+          startupProbe: {tcpSocket: {port: http}, periodSeconds: 3, failureThreshold: 40}
+          livenessProbe: {tcpSocket: {port: http}, periodSeconds: 15, timeoutSeconds: 5, failureThreshold: 4}
+          readinessProbe: {httpGet: {path: /status, port: http}, periodSeconds: 10, timeoutSeconds: 8}
+          # Time for the scans that are running to finish after the copy stops getting new ones.
+          lifecycle: {preStop: {sleep: {seconds: 5}}}
+          resources: {{- toYaml .Values.api.resources | nindent 12 }}
+          securityContext: {{- include "artlens.locked" . | nindent 12 }}
+          volumeMounts:
+            - {name: state, mountPath: /data}
+            {{- range .Values.catalogue.folders }}
+            - {name: catalogue, mountPath: /data/{{ . }}, subPath: {{ . }}, readOnly: true}
+            {{- end }}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: state, persistentVolumeClaim: {claimName: {{ .Release.Name }}-state}}
+        - {name: catalogue, persistentVolumeClaim: {claimName: {{ .Release.Name }}-catalogue, readOnly: true}}
+        - {name: tmp, emptyDir: {sizeLimit: 512Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "artlens.labels" (list . "api") | nindent 4 }}
+spec:
+  # Only inside the cluster. Nothing here opens a port on the server.
+  type: ClusterIP
+  selector: {{- include "artlens.labels" (list . "api") | nindent 4 }}
+  ports: [{name: http, port: 8001, targetPort: http}]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+  labels: {{- include "artlens.labels" (list . "api") | nindent 4 }}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: {{ $name }}}
+  minReplicas: {{ .Values.api.replicas.min }}
+  maxReplicas: {{ .Values.api.replicas.max }}
+  metrics:
+    - type: Resource
+      resource: {name: cpu, target: {type: Utilization, averageUtilization: {{ .Values.api.replicas.cpuPercent }}}}

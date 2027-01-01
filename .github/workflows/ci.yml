@@ -293,6 +293,8 @@ jobs:
           bash infra/tests/test_android_apk.sh
           bash infra/tests/test_small_opencv.sh
           bash infra/tests/test_metrics.sh
+          bash infra/tests/test_helm_chart.sh
+          bash infra/tests/test_k3s.sh
 
       - name: Upload coverage
         if: ${{ !cancelled() && (contains(fromJson(env.TARGETS), 'api') || contains(fromJson(env.TARGETS), 'ai')) }}

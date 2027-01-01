@@ -1,0 +1,17 @@
+# The cluster's own ports answer this server and its pods, and nobody on the network (#534).
+# A table of its own: it changes no other rule, and SSH is not in it. k3s needs these ports open to
+# its pods, so it can't listen on 127.0.0.1 alone.
+#   6443, 6444   the control API        10248-10259  the node and its controllers
+#   2379, 2380   the cluster's store    8472         pod traffic between servers
+#   30000-32767  ports that a Service could open on the server. ArtLens opens none.
+table inet artlens_k3s
+delete table inet artlens_k3s
+table inet artlens_k3s {
+	chain input {
+		# Before the cluster's own rules, also for a port that they would send on to a pod.
+		type filter hook prerouting priority -150; policy accept;
+		iifname { "lo", "cni0", "flannel.1" } accept
+		tcp dport { 2379, 2380, 6443, 6444, 10248-10259, 30000-32767 } fib daddr type local ct state new drop
+		udp dport { 8472, 30000-32767 } fib daddr type local ct state new drop
+	}
+}

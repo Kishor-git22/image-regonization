@@ -1,0 +1,5 @@
+apiVersion: v2
+name: artlens
+description: The ArtLens API with Postgres, Qdrant and Valkey. How to install it - docs/kubernetes.md
+type: application
+version: 0.1.0

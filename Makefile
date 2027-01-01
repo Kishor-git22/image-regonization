@@ -81,6 +81,8 @@ ci: ## Reproduce CI exactly. Run before every commit (needs `make up` and Docker
 	bash infra/tests/test_android_apk.sh
 	bash infra/tests/test_small_opencv.sh
 	bash infra/tests/test_metrics.sh
+	bash infra/tests/test_helm_chart.sh
+	bash infra/tests/test_k3s.sh
 	uv run coverage combine -q
 	uv run coverage report
 	$(MAKE) image

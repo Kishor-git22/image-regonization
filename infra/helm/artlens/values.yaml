@@ -1,0 +1,64 @@
+# The settings of the ArtLens chart (#534). docs/kubernetes.md says how to install it.
+# No passwords here: they are in a Kubernetes Secret that infra/k3s/install.sh makes on the server.
+
+# The Secret with the passwords. The chart uses it and never makes it.
+secretName: artlens-secrets
+
+api:
+  image: ghcr.io/kishor-git22/artlens-api
+  # The commit to run. Required: CI publishes one image for every commit on main.
+  tag: ""
+  # The user and group that own the files in catalogue.path, so the API can read them.
+  user: 1000
+  group: 1000
+  # Addresses that may say who the visitor is (X-Forwarded-For). Never "*": visitors could then pretend.
+  forwardedAllowIps: 127.0.0.1
+  # Namespaces whose pods may call the API. None: only this server itself, through kubectl port-forward.
+  allowNamespaces: []
+  # true: the API may also reach websites over HTTPS, for the numbers from GitHub on the
+  # team page. Never this server's own network.
+  allowWeb: false
+  # Features, as in .env.example. The same names and values.
+  settings:
+    SMALL_IMAGES_ENABLED: "true"
+    REGISTRATION_ENABLED: "false"
+    PHOTO_CONTRIBUTIONS_ENABLED: "false"
+    CORS_ORIGINS: ""
+  # More copies when the scans need more than this share of the CPU that one copy asks for.
+  replicas: {min: 1, max: 2, cpuPercent: 80}
+  resources:
+    requests: {cpu: 1500m, memory: 1Gi}
+    limits: {cpu: "4", memory: 3Gi}
+
+# The pictures, keypoints, words and model on the server's own disk. The API only reads them.
+catalogue:
+  # The full path of the data folder. Required, for example /home/me/artlens/data
+  path: ""
+  folders: [images, keypoints, keypoints-lowres, vocabulary, models]
+
+# What the API itself writes: its activity log and test results.
+state:
+  size: 1Gi
+
+postgres:
+  image: postgres:16-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
+  owner: artlens
+  database: artlens
+  size: 2Gi
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: "1", memory: 512Mi}
+
+qdrant:
+  image: qdrant/qdrant:v1.20.0@sha256:9bfc89f9914fc14876a88c05270685921a55b8877b254a98bcc1cc2f0a424cd2
+  size: 8Gi
+  resources:
+    requests: {cpu: 250m, memory: 1Gi}
+    limits: {cpu: "2", memory: 3Gi}
+
+valkey:
+  image: valkey/valkey:8-alpine@sha256:2602ace2be6569bc2bbb06f873776516ab9089821525be34f4305c67eb9db02a
+  size: 1Gi
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 256Mi}

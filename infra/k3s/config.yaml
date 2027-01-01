@@ -1,0 +1,9 @@
+# k3s, a small Kubernetes, on our own server (#534). infra/k3s/install.sh copies this to
+# /etc/rancher/k3s/config.yaml.
+
+# Passwords are stored encrypted on the disk.
+secrets-encryption: true
+# Only root may read the file that controls the cluster. install.sh gives the login user a copy.
+write-kubeconfig-mode: "0600"
+# Nothing in the cluster opens a port on this server: no web proxy and no load balancer.
+disable: [traefik, servicelb]

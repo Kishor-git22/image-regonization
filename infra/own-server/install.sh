@@ -110,14 +110,17 @@ report() { # what, got, wanted
 }
 
 check() { # optional public address
-  local url=${1:-} name open
+  local url=${1:-} name open cluster
   for name in docker artlens-api caddy artlens-backup.timer artlens-backup-verify.timer ${url:+artlens-tunnel}; do
     report "$name starts at boot" "$(systemctl is-enabled "$name" 2>/dev/null || true)" enabled
     report "$name runs" "$(systemctl is-active "$name" 2>/dev/null || true)" active
   done
   # Anything but SSH that listens beyond this machine, whatever its port. 172.17.0.1 is Docker's own
   # address, where docs/metrics.md lets its containers read the metrics; the network can't reach it.
-  open=$(ss -Hltn | awk '{print $4}' | grep -vE '^(127\.[0-9.]+(%[a-z0-9]+)?|\[::1\]|\[::ffff:127\.[0-9.]+\]|172\.17\.0\.1):[0-9]+$' | grep -vE ':22$' | sort -u | tr '\n' ' ' || true)
+  # The cluster's own ports (docs/kubernetes.md) listen everywhere, and its firewall closes them to the network.
+  cluster='^$'
+  if [ "$(systemctl is-active artlens-k3s-firewall 2>/dev/null || true)" = active ]; then cluster=':(2379|2380|6443|6444|102[45][0-9])$'; fi
+  open=$(ss -Hltn | awk '{print $4}' | grep -vE "$cluster" | grep -vE '^(127\.[0-9.]+(%[a-z0-9]+)?|\[::1\]|\[::ffff:127\.[0-9.]+\]|172\.17\.0\.1):[0-9]+$' | grep -vE ':22$' | sort -u | tr '\n' ' ' || true)
   report "nothing but SSH listens on the network" "${open:-none}" none
   report "/status answers" "$(code "$LOCAL/status")" 200
   # With the real token, so only the address decides. It goes to curl in a file, never as an argument.
