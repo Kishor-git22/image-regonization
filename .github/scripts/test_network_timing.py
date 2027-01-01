@@ -2,6 +2,10 @@
 
 import csv
 import http.server
+import json
+import shutil
+import ssl
+import subprocess
 import sys
 import threading
 import time
@@ -117,6 +121,55 @@ def test_the_proxy_really_slows_a_transfer_to_the_profiles_speed():
     assert response.content == payload
     # Connect (one round trip) + upload + download + two one-way delays: at least 0.8 s.
     assert 0.8 <= took < 3.0
+
+
+class _Api(http.server.BaseHTTPRequestHandler):
+    """A public API: it answers only requests that name it, as Cloudflare does."""
+
+    def _answer(self, body: bytes):
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        named = self.headers["Host"] == f"localhost:{self.server.server_address[1]}"
+        self.send_response(200 if named else 403)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        self._answer(json.dumps({"status": "match", "artwork": {"image_url": "/v1/image"}}).encode())
+
+    def do_GET(self):
+        self._answer(b"picture")
+
+    def log_message(self, *_):
+        pass
+
+
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_scans_reach_an_api_by_its_own_name_with_and_without_https(scheme, monkeypatch, tmp_path, capsys):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Api)
+    if scheme == "https":
+        cert, key = tmp_path / "cert.pem", tmp_path / "key.pem"
+        subprocess.run(
+            [shutil.which("openssl"), "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+             "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-keyout", key, "-out", cert],
+            check=True, capture_output=True,
+        )  # fmt: skip
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cert, key)
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        trusting = ssl.create_default_context(cafile=cert)
+        monkeypatch.setattr(nt.ssl, "create_default_context", lambda **_: trusting)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("ARTLENS_API_KEY", "issued-key")
+    monkeypatch.setattr(nt, "_catalog_images", lambda count: [Path("art.jpg")] * count)
+    monkeypatch.setattr(nt, "app_photo", lambda path, seed, grain: b"photo")
+    url = f"{scheme}://localhost:{server.server_address[1]}"
+    monkeypatch.setattr(sys, "argv", ["network_timing.py", "--api", url, "--photos", "2", "--profiles", "4G"])
+    try:
+        nt.main()
+    finally:
+        server.shutdown()
+    assert "failed 0" in capsys.readouterr().out
 
 
 def test_the_key_comes_from_artlens_api_key(monkeypatch, tmp_path):

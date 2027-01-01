@@ -51,6 +51,12 @@ uv run python .github/scripts/network_timing.py --api http://<mac>.local:8000 --
 
 Unlike the scripts above, it needs the project's packages (OpenCV and httpx), so run it with `uv run`.
 
+## `compare_apis.py`
+
+Sends the same 70 generated photos to two running APIs, such as the API run directly and its container on one server, and compares the answers and the scan times (#531). Not run by CI: it needs both APIs and the catalogue. The steps are in [docs/own-server.md](../../docs/own-server.md#the-container-later).
+
+It lists every answer that differs, and ends with an error if a match differs or a scan fails. The two APIs take turns going first, and it waits between photos to stay under the scan limit.
+
 ## `error_issues.py`
 
 Turns every unresolved GlitchTip error into a GitHub issue with its times and a fix-by time, and marks it resolved when the issue closes. Run every hour by `.github/workflows/error-issues.yml`; rules, limits and setup are in [docs/error-tracking.md](../../docs/error-tracking.md).

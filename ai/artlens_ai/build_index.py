@@ -406,12 +406,23 @@ def main() -> None:
         metavar="BACKUP_DIR",
         help="re-fingerprint only artworks with too few keypoints, backing their files up here first, then stop",
     )
+    parser.add_argument(
+        "--refill-cache",
+        action="store_true",
+        help="after a restore: fill Valkey's fast lookup again from Qdrant, then stop",
+    )
     arguments = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     settings = Settings()
     if arguments.uncompress_keypoints:
         logger.info("rewrote %d keypoint files uncompressed", index.uncompress_keypoints(settings))
+        return
+    if arguments.refill_cache:
+        logger.info(
+            "refilled the fast lookup of %d artworks",
+            index.refill_phashes(index.qdrant(settings), index.valkey(settings)),
+        )
         return
     if arguments.refresh_faint:
         counts = refresh_faint(settings, index.qdrant(settings), index.valkey(settings), arguments.refresh_faint)
