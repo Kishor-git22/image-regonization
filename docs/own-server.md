@@ -6,7 +6,7 @@ How to run the API, the matcher, ArtLens-1, Postgres, Qdrant and Valkey on a Lin
 flowchart LR
     V[Phone or website] -->|HTTPS| C[Cloudflare]
     C -->|tunnel, opened from our side| D[cloudflared]
-    subgraph Our server, 127.0.0.1 only
+    subgraph server ["Our server, 127.0.0.1 only"]
         D --> K[Caddy :8000]
         K --> A[API :8001]
         A --> P[(Postgres, Qdrant, Valkey)]
