@@ -1,0 +1,34 @@
+# The Cloudflare Tunnel as a systemd service (#531), installed by infra/own-server/install.sh.
+# The tunnel's secret stays in /etc/cloudflared/artlens.json (root, mode 600): systemd hands the
+# service a copy, so it is never on a command line and the service needs no user of its own.
+
+[Unit]
+Description=ArtLens Cloudflare Tunnel
+After=network-online.target caddy.service
+Wants=network-online.target
+# Keep trying however long the internet is away.
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+TimeoutStartSec=0
+DynamicUser=yes
+LoadCredential=tunnel.json:/etc/cloudflared/artlens.json
+ExecStart=/usr/bin/cloudflared --no-autoupdate --config /etc/cloudflared/artlens.yml tunnel run --credentials-file ${CREDENTIALS_DIRECTORY}/tunnel.json
+Restart=always
+RestartSec=5
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

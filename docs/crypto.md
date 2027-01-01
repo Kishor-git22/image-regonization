@@ -67,6 +67,7 @@ Caddy 2.10.2 on a Mac with `tls internal` and no TLS settings, 15 Dec 2026. Cadd
 - **Keep TLS 1.2 on (expected, not measured).** The app supports Android 7 and up (`minSdk` 24), and Android turns on TLS 1.3 only from Android 10. Turning TLS 1.2 off needs a minimum of Android 10 first. The TLS 1.2 criterion in #233 stays open until the app is tested on one iPhone and one Android 7–9 device (or emulator) against this setup.
 - **P-384 (expected, not measured on phones):** none of the clients in the table offers P-384 alone, and the iOS and Android TLS stacks also offer X25519 or P-256. If a client ever offers only P-384, add it with `tls { curves x25519mlkem768 x25519 secp256r1 secp384r1 }`.
 - **Rate limits:** once Caddy terminates TLS itself, it sees each phone's own address. Update the trusted-proxy setting from [instabox.md](instabox.md) step 7 on that host.
+- **Our own server (#531)** uses a Cloudflare Tunnel, so Cloudflare terminates TLS there, not Caddy: [own-server.md](own-server.md). Measure its key exchange with the command above once it has its address.
 
 ## Phones
 

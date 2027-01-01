@@ -10,7 +10,7 @@ import { features } from '../features';
 import { uploadArtworks } from '../uploads';
 import { prepareForUpload } from '../photo';
 import { builtInApiUrl, register } from '../register';
-import { loadSettings, saveSettings } from '../settings';
+import { FORMER_SERVERS, loadSettings, saveSettings } from '../settings';
 
 jest.mock('../settings', () => ({
   ...jest.requireActual('../settings'),
@@ -529,6 +529,18 @@ describe('with a built-in server (#272)', () => {
     jest.mocked(loadSettings).mockResolvedValue(own);
     await render(<App />);
     expect(await screen.findByLabelText('Scan')).toBeTruthy();
+    expect(register).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['saves the new address', null],
+    ['still works when it cannot be saved', new Error('keychain locked')],
+  ])('follows the move to a new server with the same key, and %s (#531)', async (_, failure) => {
+    jest.mocked(loadSettings).mockResolvedValue({ ...own, apiUrl: FORMER_SERVERS[0] });
+    if (failure) jest.mocked(saveSettings).mockRejectedValueOnce(failure);
+    await render(<App />);
+    expect(await screen.findByLabelText('Scan')).toBeTruthy();
+    expect(saveSettings).toHaveBeenCalledWith(own);
     expect(register).not.toHaveBeenCalled();
   });
 

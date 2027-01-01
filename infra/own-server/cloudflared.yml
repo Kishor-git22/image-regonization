@@ -1,0 +1,8 @@
+# The Cloudflare Tunnel in front of the API on our own server (#531). infra/own-server/install.sh
+# fills in the two placeholders. cloudflared dials out to Cloudflare, so the router opens no port.
+# Only Caddy is behind it: the databases, the API's own port and the metrics are never listed here.
+tunnel: @TUNNEL@
+ingress:
+  - hostname: @HOSTNAME@
+    service: http://127.0.0.1:8000
+  - service: http_status:404
