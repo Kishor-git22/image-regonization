@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.89.2](https://github.com/Kishor-git22/image-regonization/compare/v1.89.1...v1.89.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* **app:** keep file paths and photo names out of error reports ([#404](https://github.com/Kishor-git22/image-regonization/issues/404)) ([3958f19](https://github.com/Kishor-git22/image-regonization/commit/3958f194259b09c6dee2fec715fdfba87f85e961))
+
 ## [1.89.1](https://github.com/Kishor-git22/image-regonization/compare/v1.89.0...v1.89.1) (2027-01-01)
 
 

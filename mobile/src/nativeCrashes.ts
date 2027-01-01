@@ -10,6 +10,8 @@
  */
 import { requireOptionalNativeModule } from 'expo';
 
+import { withoutPaths } from './filePaths';
+
 type Json = Record<string, unknown>;
 type Crash = { time: number; java?: string; record?: Uint8Array };
 type NativeCrashes = { start: () => Crash[]; clear: () => void };
@@ -17,8 +19,8 @@ type NativeCrashes = { start: () => Crash[]; clear: () => void };
 const MAX_FRAMES = 30;
 const MAX_EXCEPTIONS = 5;
 const MAX_TEXT = 2000;
-/** From an absolute path or an address (file://, content://) to the end: a file's name can hold any mark, so nothing ends it. */
-const PATH = /(^|\W)\/\S[^]*/;
+/** From an address (file://, content://, https://) to the end: Android code's addresses can name a file, so none is kept. */
+const ADDRESS = /:\/\/[^]*/;
 /** Parts of the system every abort and many crashes end in; the frame that called them says more. */
 const SYSTEM = /^(?:libc|libc\+\+(?:_shared)?|libart|libbase|liblog)\.so$/;
 
@@ -27,9 +29,9 @@ const NOT_JS = { platform: 'java' };
 
 const nativeCrashes = () => requireOptionalNativeModule<NativeCrashes>('ArtLensNativeCrashes');
 
-/** The first line only, without file paths. `scrub` in errors.ts takes the other secrets out. */
+/** The first line only, without file paths and addresses. `scrub` in errors.ts takes the other secrets out. */
 function message(text: unknown): string | undefined {
-  return typeof text === 'string' ? text.split('\n')[0].slice(0, MAX_TEXT).replace(PATH, '$1[redacted]') : undefined;
+  return typeof text === 'string' ? withoutPaths(text.split('\n')[0].slice(0, MAX_TEXT).replace(ADDRESS, ':[redacted]')) : undefined;
 }
 
 function javaExceptions(text: string): Json[] {

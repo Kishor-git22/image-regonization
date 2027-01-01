@@ -53,7 +53,17 @@ The app uses `@sentry/react-native` (8.28, the version Expo SDK 58 supports; che
 3. Send one test error: in a development build, run `throw new Error('ArtLens app test')` from a button or the debugger. Then do the [one-time check](#one-time-check-with-the-real-dsn-owner).
 
 - **Sent:** unhandled JS errors and rejections, and [crashes in Android code](#crashes-in-android-code-404). Each event holds the error type and redacted message, each stack frame's file name (no folders or query), function, line and column, the phone's model, its system's name and version, the app version, and a `fingerprint` (type, file, function) so repeats group into one issue.
-- **Never sent:** the API key, team key, install id, user details, a crashed app's memory, registers, logs, other threads or file paths, IP addresses in the payload (`sendDefaultPii` off; GlitchTip still sees the phone's connection IP and [adds it shortened](#before-setting-any-dsn-privacy-328)), transactions or logs (their hooks drop them; spans never start with tracing at 0), headers, URL query strings, request bodies or photos, breadcrumbs, screenshots, the view hierarchy, local variables, source lines, tags, the device name, timezone or locale. URL credentials, query strings, email addresses, tokens of 20+ characters, `name=value` pairs and IP addresses in messages are replaced with `[redacted]`. Messages are filtered by pattern, not allowlist: free text such as a name inside an error message is not caught, so never put personal data in error messages.
+- **Never sent:** the API key, team key, install id, user details, a crashed app's memory, registers, logs or other threads, file paths and photo names (how they are found is below), IP addresses in the payload (`sendDefaultPii` off; GlitchTip still sees the phone's connection IP and [adds it shortened](#before-setting-any-dsn-privacy-328)), transactions or logs (their hooks drop them; spans never start with tracing at 0), headers, URL query strings, request bodies or photos, breadcrumbs, screenshots, the view hierarchy, local variables, source lines, tags, the device name, timezone or locale. URL credentials, query strings, email addresses, tokens of 20+ characters, `name=value` pairs and IP addresses in messages are replaced with `[redacted]`. Messages are filtered by pattern, not allowlist: free text such as a name inside an error message is not caught, so never put personal data in error messages.
+- **File paths and photo names** in messages, from JS errors and Android crashes alike (`mobile/src/filePaths.ts`): from the first one on, the rest of the message is replaced with `[redacted]`, because a file's name can hold spaces and almost any mark.
+  - **What counts:** a path from the root (`/sdcard/…`), a folder and a name (`DCIM/Camera/Asha Rao.jpg`, `My Photos/Asha`), also with the `/` written as `%2F` or `%252F`, and a name without a folder that ends like a photo, video, sound or document (such as `.jpg`, `.heic`, `.raw`, `.mp4`, `.pdf`; the full list is `USER_FILE` in the code).
+  - **Where the cut starts:** a path from the root is cut at its first `/`. For the others the start of the name is not certain, so the cut starts after the last `:`, `"`, `<`, `>`, `|` or line break before it, or at the start of the message: `open failed: My Photos/Asha Rao.jpg` becomes `open failed: [redacted]`.
+  - **What stays:** only these. The rules above, such as the one for tokens of 20+ characters, still apply to them.
+    - A short list of words with a `/`, such as `a/b`, `1/2`, `and/or`, `km/h` and `image/jpeg` (`HARMLESS` in the code).
+    - Java class names with dots, such as `java.util.zip.ZipException`, when they start with a known first part (`java`, `android`, `com`, `org` and a few more), the packages are in lowercase, the class has a capital and doesn't look like a file's ending.
+    - Java class names with `/`, such as `java/lang/String`, only from `java`, `javax`, `kotlin`, `kotlinx`, `android`, `androidx`, `dalvik`, `okhttp3`, `org/json`, `com/facebook`, `com/google`, `com/margelo`, `com/mrousavy`, `expo/modules` and `io/github/kishorgit22`.
+    - In JS errors, web addresses (`http://`, `https://`) without a file's ending in them. `GET https://api.test/logo.png failed` becomes `GET https:[redacted]`, because the last part can be a photo's name.
+    - Words without a `/` and without one of those endings, such as `libc.so`.
+  - **Not caught:** a name without a folder and with another ending or none, a folder that looks like a word that stays (`1/2`), and the part of a folder's name before a `:`.
 - **Repeats and limits:** the same error at most once an hour, and at most 3 a day per phone. The counts are kept in the phone's secure store; broken or changed counts start a fresh day. The hook never reports its own failures.
 - **No limit for all phones together:** many phones with errors at once could use up the free plan's 1,000 events a month, which the API and the website share. GlitchTip has no monthly limit per project, so it would then start dropping the API's events too. Its API can drop a share of one project's events, or all of them (the project's event throttle rate, 0 to 100; read in its source code on 31 Dec 2026, not tried). That would stop the app's reports without a new build.
 - **Known limits:** release builds have no uploaded source maps, so release stack frames point at the bundled file and are hard to read. The daily counts live in the Keychain on iPhone, so they survive a reinstall. The grouping key is type, file and function, so in release builds two errors of one type from unnamed functions can merge into one issue and share the hourly limit.
@@ -69,7 +79,7 @@ A crash in Kotlin, Java or C++ code (the camera, the frame finder) closes the ap
 | Kotlin or Java | The module saves the crash in the app's private folder, outside the phone's backup | Error type, first line of the message, and each stack frame's class, function, file name and line. The same for up to 4 causes |
 | C++ (Android 12 and newer) | Android's own crash record, read at the next start. Nothing of ours runs at the crash | Signal name (such as `SIGSEGV`), its code and Android's abort message, and the crashed thread's functions and library names |
 
-- From the first file path or address in the message on (`/…`, `file://`, `content://`), the rest of the message is taken out, because a file's name can hold anything. Then the same `[redacted]` rules as for JS errors apply. Until the next start, the saved Kotlin or Java crash holds the first 2,000 characters of the message as it was, on the phone only.
+- The message goes through the same `[redacted]` rules as a JS error's, [file paths and photo names](#phone-app-388) included. Any address (`file://`, `content://`, `https://`) is taken out too, with the rest of the message after it. Until the next start, the saved Kotlin or Java crash holds the first 2,000 characters of the message as it was, on the phone only.
 - Android's record also holds memory, registers, logs and all threads. The app reads the record into memory, takes the fields above and drops the rest. It never saves the record.
 - **With the switch off**, or when the choice can't be read, nothing is watched, saved or read, and a crash saved earlier is deleted. Turning it on again never sends a crash from before.
 - **A crash that can't be read for certain is dropped.** Each is tried once, so without internet at that start it is lost.
@@ -107,17 +117,31 @@ The automated tests use a stubbed GlitchTip endpoint, so do this once per part w
 
 ### One-time check: crashes in Android code (#404, owner)
 
-Do this after the check above, with a test build of the Android app that has the real DSN, on an emulator with Android 12 or newer and no Google Play (its image name has `google_apis`, not `google_apis_playstore`). #404 stays open until it passes.
+Do this after the check above, with a test build of the Android app that has the real DSN. An emulator is enough, no real phone is needed: Android 12 or newer, without Google Play (its image name has `google_apis`, not `google_apis_playstore`), because `adb root` in step 2 doesn't work with Google Play. It needs internet. #404 stays open until this check passes.
 
-1. **Kotlin or Java:** open the app, wait for the camera page, and run `adb shell am crash io.github.kishorgit22.artlens`. Open the app again: the report is sent at this start.
-2. **C++:** with the app open, run `adb root`, then `adb shell 'kill -SEGV $(pidof io.github.kishorgit22.artlens)'`. Open the app again.
+Each phone sends at most 3 reports a day and the same one at most once an hour, and a report over a limit is dropped without a word. So both parts start with cleared app data, which sets these counts to zero. Otherwise a report could be missing because of a limit, and not because of what the step checks. Clearing also signs the app up again and asks for the camera again. Without a sign-up the check still works, because reports don't need one.
+
+In GlitchTip, compare the **number of events** and the time of the last one, not the number of issues: the same crash again is added to the issue that is already there, which can be among the resolved ones. Wait two minutes before you decide that nothing arrived.
+
+**Part A: both kinds of crash arrive, with nothing that is never sent**
+
+1. **Kotlin or Java:** run `adb shell pm clear io.github.kishorgit22.artlens`. Open the app, wait for its first page, and run `adb shell am crash io.github.kishorgit22.artlens`. Open the app again: the report is sent at this start. One `CrashedByAdbException` event arrives.
+2. **C++:** run `adb root`. With the app open, run `adb shell 'kill -SEGV $(pidof io.github.kishorgit22.artlens)'`. Open the app again. One `SIGSEGV` event arrives. This is the second of the 3 reports, so the limit can't hold it back.
 3. Open both events in GlitchTip. The workflow's `check_fields` reads only the JavaScript test error, so compare these yourself with the [table for Android crashes](#crashes-in-android-code-404) and the "Never sent" list:
    - They hold only the error's type, its first message line, the crashed thread's frames, the phone's model, the system's and the app's version, and what GlitchTip adds itself.
    - They hold no memory, registers, logs, other threads, file paths, keys, install ID or full IP address.
-4. Turn **Send error reports** off in Settings, repeat step 1, and check that nothing arrives, also after turning it on again.
-5. Write the result on #404. If anything fails, empty the DSN and open an issue.
 
-Each phone sends at most 3 reports a day, and the same one at most once an hour, so this uses 2 of the 3.
+**Part B: the switch stops them, and only the switch**
+
+4. Run `adb shell pm clear io.github.kishorgit22.artlens` again. Open the app, go to Settings and turn **Send error reports** off. Write down the number of events of both crashes.
+5. Crash the app as in step 1, without clearing, and open it again. Then crash it as in step 2, and open it again. **Nothing arrives.** No limit can be the reason, because nothing was sent since the data was cleared.
+6. Turn **Send error reports** on, close the app and open it again. Still nothing arrives: crashes from while it was off are never sent.
+7. With the switch on, crash the app as in step 1, without clearing, and open it again. **Exactly one** `CrashedByAdbException` event arrives, and no `SIGSEGV`. This proves that reports could arrive all along, so step 5 was the switch. If nothing arrives here, steps 5 and 6 prove nothing: the check has failed.
+
+**Afterwards**
+
+8. Write the result of each step on #404. If anything fails, empty the DSN and open an issue.
+9. The hourly workflow below can open GitHub issues for these crashes, because it knows only the JavaScript test errors. Close them as **completed**, not as "not planned": that would ignore the same crash in GlitchTip from then on.
 
 ## Every error becomes a GitHub issue with a fix-by time
 
