@@ -7,7 +7,7 @@
  * Every JS event is rebuilt from an allowlist by `scrub`: the error's type, its redacted message,
  * each stack frame's file, function, line and column, the phone's model and system, the app version,
  * and a grouping fingerprint. Never sent: the API key, team key, install id, IP addresses, headers,
- * URL query strings, request bodies or photos.
+ * URL query strings, request bodies, photos, or file paths and photo names in messages (filePaths.ts).
  * The same error goes at most once an hour, and at most DAILY_LIMIT a day per phone (free plan).
  * The SDK's native side is off (`enableNative: false`): it stores uncleaned crash data and can send
  * reports past `scrub`, the limits and the visitor's choice. Crashes in Android code come from our own
@@ -23,6 +23,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
 import { reportsAllowed, saveReportsAllowed } from './errorReports';
+import { withoutPaths } from './filePaths';
 import { clearNativeCrashes, startNativeCrashes } from './nativeCrashes';
 
 export const DSN = /^https:\/\/[A-Za-z0-9]{16,64}@app\.glitchtip\.com\/[0-9]{1,10}$/;
@@ -58,11 +59,11 @@ export const DROPPED_INTEGRATIONS = new Set(['MobileReplay', 'HermesProfiling', 
 type Json = Record<string, unknown>;
 export type Limits = { day: number; sent: number; last: Record<string, number> };
 
-/** Text with secrets replaced; redacted first, then cut, so a cut can't leave part of a key. */
+/** Text with file paths and secrets replaced; redacted first, then cut, so a cut can't leave part of a key. */
 export function redact(text: unknown): string | undefined {
   if (typeof text !== 'string') return undefined;
   try {
-    return text.slice(0, 2000).replace(secretPattern(), REDACTED).slice(0, 500);
+    return withoutPaths(text.slice(0, 2000)).replace(secretPattern(), REDACTED).slice(0, 500);
   } catch {
     return REDACTED;
   }
