@@ -152,6 +152,9 @@ tailscale_on; owned 100.64.0.1%tailscale0:50123 tailscaled; owned 100.127.255.25
 owned '[fd7a:115c:a1e0::1]:443' tailscaled; owned '[fd7a:115c:a1e0:ab12::1]%tailscale0:50123' tailscaled
 run check || fail "check: Tailscale's own ports count as open: $(cat "$work/out")"
 grep -q "^ok .*$public" "$work/out" || fail "check: silent about Tailscale Funnel"
+# Userspace networking: its port is bound to the loopback device, which the network can't reach.
+setup; owned 0.0.0.0%lo:46590 tailscaled; owned '[::]%lo:46590' tailscaled
+run check || fail "check: a port on the loopback device counts as open: $(cat "$work/out")"
 while read -r address program; do
   tailscale_on; owned "$address" "$program"
   refuses "$program on $address next to Tailscale" "WRONG nothing but SSH.*: ${address//\[/\\[} ," check
@@ -160,6 +163,8 @@ done <<'OPEN'
 192.0.2.10:3000 docker-proxy
 100.101.102.103:3000 docker-proxy
 0.0.0.0:443 tailscaled
+0.0.0.0%eth0:46590 tailscaled
+0.0.0.0%lo1:46590 tailscaled
 [::]:443 tailscaled
 192.0.2.10:443 tailscaled
 100.63.255.255:443 tailscaled

@@ -117,6 +117,8 @@ check() { # optional public address
   done
   # Anything but SSH that listens beyond this machine, whatever its port. 172.17.0.1 is Docker's own
   # address, where docs/metrics.md lets its containers read the metrics; the network can't reach it.
+  # A port bound to the loopback device (%lo) is this machine's only, whatever its address: Tailscale's
+  # userspace networking has one.
   # The cluster's own ports (docs/kubernetes.md) listen everywhere, and its firewall closes them to the network.
   cluster='^$'
   if [ "$(systemctl is-active artlens-k3s-firewall 2>/dev/null || true)" = active ]; then cluster=':(2379|2380|6443|6444|102[45][0-9])$'; fi
@@ -124,7 +126,7 @@ check() { # optional public address
   # program, alone, on its own address ranges. Root, or ss does not say which program listens.
   tailscale='^LISTEN +[0-9]+ +[0-9]+ +(100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+|\[fd7a:115c:a1e0:[0-9a-f:]+\])(%tailscale0)?:[0-9]+ +[^ ]+ +users:\(\("tailscaled",pid=[0-9]+,fd=[0-9]+\)\) *$'
   listing=$($SUDO ss -Hltnp) || die "ss can't list the open ports"
-  open=$(grep -vE "$tailscale" <<<"$listing" | awk '{print $4}' | grep -vE "$cluster" | grep -vE '^(127\.[0-9.]+(%[a-z0-9]+)?|\[::1\]|\[::ffff:127\.[0-9.]+\]|172\.17\.0\.1):[0-9]+$' | grep -vE ':22$' | sort -u | tr '\n' ' ' || true)
+  open=$(grep -vE "$tailscale" <<<"$listing" | awk '{print $4}' | grep -vE "$cluster" | grep -vE '^([^ ]+%lo|127\.[0-9.]+(%[a-z0-9]+)?|\[::1\]|\[::ffff:127\.[0-9.]+\]|172\.17\.0\.1):[0-9]+$' | grep -vE ':22$' | sort -u | tr '\n' ' ' || true)
   report "nothing but SSH listens on the network" "${open:-none}" none
   # Funnel puts a port on the public internet, and without a listener in the list above when Tailscale
   # uses userspace networking. Logged out, it answers {}. Stopped, it can't answer and publishes nothing.
