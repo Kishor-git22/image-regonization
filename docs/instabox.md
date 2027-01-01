@@ -32,22 +32,19 @@ docker compose version; uv --version
 
 ## 2. Get the code
 
-The repo is private, so the box needs a GitHub login. Don't use a full `gh auth login`: the box is on the internet, and that token could reach all your repos. Make a token that can only read this one repo.
+The repo is public, so the clone and every `git fetch` need no login. The model download (`make model`) and the deploy script, which asks GitHub whether a commit passed CI, do: they use `gh`, which needs a token. Don't use a full `gh auth login`: the box is on the internet, and that token could reach all your repos. Make one that can only read what is public anyway.
 
 **GitHub, in the browser:** Settings → Developer settings → Fine-grained tokens → Generate new token:
-- Repository access: only `Kishor-git22/image-regonization`;
-- Permissions: Contents **read-only** and Checks **read-only** (Metadata read-only comes with them); nothing else;
-- an expiry date (90 days, for example); make a new token when it runs out.
-
-That covers the clone, every `git fetch`, the model download (`make model` reads a release) and the deploy script's CI check (it reads check runs). It can't push, open pull requests or touch your other repos.
+- Repository access: **Public repositories**;
+- Permissions: none;
+- an expiry date (90 days, for example). When it runs out, the model download and deploys stop working until you make a new one.
 
 **box:**
 ```bash
-read -rs GH_TOKEN_IN && printf '%s' "$GH_TOKEN_IN" | gh auth login --with-token && unset GH_TOKEN_IN
-gh auth setup-git                       # git fetch uses the same read-only token
 cd /data/home
-gh repo clone Kishor-git22/image-regonization artlens
+git clone https://github.com/Kishor-git22/image-regonization.git artlens
 cd artlens
+read -rs GH_TOKEN_IN && printf '%s' "$GH_TOKEN_IN" | gh auth login --with-token && unset GH_TOKEN_IN
 ```
 
 Paste the token at the silent prompt, so it stays out of the shell history.
@@ -340,6 +337,7 @@ Disk: the work folder is `/var/tmp/artlens-backup` (on the root disk, with Docke
 
 **Box:** write the settings into a file only you can read. Type the values in the editor, never on the command line, where they'd stay in the shell history:
 ```bash
+mkdir -p ~/.config
 install -m 600 /dev/null ~/.config/artlens-backup.env
 nano ~/.config/artlens-backup.env
 ```
