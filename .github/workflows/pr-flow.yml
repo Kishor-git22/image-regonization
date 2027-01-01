@@ -1,0 +1,57 @@
+name: Flow diagrams
+
+# Every pull request a person opens shows its change as a picture: "Flow: Before" and "Flow: After",
+# each with a Mermaid diagram, which GitHub draws. If no flow changes, one line says why instead:
+# "**Flow:** No change: <reason>". Bot pull requests are left alone. It checks out no code, and the
+# description reaches the shell only as an environment variable.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+# Only the newest description counts.
+concurrency:
+  group: pr-flow-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Flow diagrams
+    if: ${{ github.event.pull_request.user.type == 'User' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Check the description
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # Hidden comments don't count, and a comment that is never closed hides the rest.
+          # A "<!--" written as `code` is text, not a comment.
+          shown=$(perl -0pe 's/(`[^`\n]+`)|<!--.*?(?:-->|\z)/defined $1 ? $1 : ""/gse; s/\r//g' <<< "$BODY")
+          if grep -Eq '^\*\*Flow:\*\* *No change:[[:space:]]*[^[:space:]<]' <<< "$shown"; then
+            echo "The description says that no flow changes."
+            exit 0
+          fi
+          for when in Before After; do
+            # Counts what the part's closed Mermaid blocks draw: lines after the diagram's type, without
+            # front matter, Mermaid comments and the template's empty example. The part ends at the next
+            # part of the template, so other headings and bold lines may stand in it.
+            drawn=$(awk -v when="$when" '
+              !code && /^(\*\*|#+ )Flow: / {on = ($0 ~ ("^[*# ]+Flow: " when)); next}
+              !code && /^(\*\*|#+ )(Issue|Why|Changes|Who can see it|Security|Tests|Deployment)/ {on = 0}
+              !code && /^ *```/ {code = 1; mermaid = ($0 ~ /^ *```mermaid *$/); type = front = lines = 0; next}
+              code && /^ *``` *$/ {code = 0; if (on && mermaid) total += lines; next}
+              !code || !mermaid || /^ *(%%.*)?$/ || /A\[ \] --> B\[ \]/ {next}
+              /^ *--- *$/ && (!type || front) {front = !front; next}
+              front {next}
+              !type {type = 1; if ($0 ~ /; *[^ ]/) lines++; next}
+              {lines++}
+              END {print total + 0}' <<< "$shown")
+            if [ "$drawn" -eq 0 ]; then
+              echo "::error::Add a 'Flow: $when' part with a Mermaid diagram to the description, or one line '**Flow:** No change: <reason>'. See docs/ci-cd.md, 'Diagrams'."
+              exit 1
+            fi
+          done
+          echo "The description shows the flow before and after."

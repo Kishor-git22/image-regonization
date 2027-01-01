@@ -65,3 +65,34 @@ It is **manual** for now: start it from the Actions tab with "Run workflow". Aut
 ## Pull requests
 
 One branch per change: `feat/…`, `fix/…`, `chore/…`, `docs/…`. Labels for type, area, priority and status are set up on the repository.
+
+### Diagrams
+
+A picture shows a change faster than text. GitHub draws [Mermaid](https://mermaid.js.org/) itself, so there is nothing to install; try one out at [mermaid.live](https://mermaid.live).
+
+- **Every pull request** has **Flow: Before** and **Flow: After**, each with a small diagram of any type. If no flow changes, write one line instead: `**Flow:** No change: <reason>`. The **Flow diagrams** check (`.github/workflows/pr-flow.yml`) looks for one or the other. Bot pull requests are left alone.
+- **Issues and documents** use one wherever it explains steps, a bug's cause or connected parts better than text.
+- **Pick the type that fits.** These five cover most of ArtLens:
+
+| To show | Mermaid type | Example |
+|---|---|---|
+| Steps and decisions, before and after | `flowchart` | The picture below |
+| Who talks to whom, in order | `sequenceDiagram` | [One scan](architecture.md#scan) |
+| Database tables and their links | `erDiagram` | [Data model](architecture.md#data-model) |
+| The stages something goes through | `stateDiagram-v2` | [An error's issue](error-tracking.md#every-error-becomes-a-github-issue-with-a-fix-by-time) |
+| Servers and services and how they connect | `architecture-beta`, or a `flowchart` with `subgraph` | – |
+
+- Any other type is fine where it fits better: `classDiagram` for code, `gantt` or `timeline` for a plan, `mindmap` for ideas, `gitGraph` for branches, `xychart-beta` or `pie` for a few numbers. mermaid.live lists them all under **Sample Diagrams**. GitHub can run an older Mermaid than mermaid.live, so look at the **Preview** tab before you save.
+- Keep it to about 8 boxes, in plain words. Never put a key, a private address or a visitor's data in one.
+
+What happens to a pull request:
+
+```mermaid
+flowchart LR
+    A[Pull request] --> B[CI, security scans and SonarCloud]
+    A --> C["Description checks:<br>who can see it, flow diagrams"]
+    A --> D[Claude's review]
+    B -->|passed| F[Merge]
+    D -->|approved| F
+    D -->|finding| E[Fix and push] --> A
+```
