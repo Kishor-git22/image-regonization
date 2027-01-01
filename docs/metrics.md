@@ -30,7 +30,7 @@ chmod -R a+rX infra/metrics
 docker compose --env-file .env -f infra/metrics/docker-compose.yml up -d
 ```
 
-4. Open the dashboard on that machine at <http://127.0.0.1:3000> (user `admin`). For a server, open a tunnel first and use the same address: `ssh -L 3000:127.0.0.1:3000 <server>`.
+4. Open the dashboard on that machine at <http://127.0.0.1:3000> (user `admin`). For a server, open a tunnel first and use the same address: `ssh -L 3000:127.0.0.1:3000 <server>`. For a private address that always works, see [own-server.md](own-server.md#grafana-from-your-own-devices-optional).
 
 Prometheus keeps 30 days, at most 1 GB. To stop: the same command with `down`. To turn the API's numbers off: `METRICS_PORT=0` and restart it.
 

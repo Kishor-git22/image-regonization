@@ -75,6 +75,9 @@ stub uv; stub restic
   stub systemctl 'case "$1" in is-enabled) echo "${ENABLED:-enabled}" ;; is-active) [ "$2" = "${STOPPED:-}" ] && echo inactive || echo active ;; esac'
   stub caddy 'exit "${CADDY_EXIT:-0}"'
   stub ss 'cat "$SS_LINES"'
+  stub tailscale 'echo "{${FUNNEL:-}}"; exit "${TAILSCALE_EXIT:-0}"'
+  stub pgrep 'exit "${PGREP_EXIT:-0}"'
+  stub sudo '"$@"'
   stub curl 'case "$*" in
     *"-w"*"http://api.example.org"*) printf 301 ;;
     *"-w"*CF-Connecting-IP*/health*) printf "%s" "${VISITOR_HEALTH:-404}" ;;
@@ -92,7 +95,7 @@ setup() {
   printf 'LISTEN 0 5 127.0.0.1:8000 0.0.0.0:*\nLISTEN 0 5 127.0.0.53%%lo:53 0.0.0.0:*\nLISTEN 0 5 [::1]:5433 [::]:*\nLISTEN 0 5 0.0.0.0:22 0.0.0.0:*\n' > "$work/ss"
 }
 run() {
-  env PATH="$bin:$PATH" HOME="$work/home" ARTLENS_DIR="$work/app" SUDO="" SYSTEMD_DIR="$work/root/systemd" \
+  env PATH="$bin:$PATH" HOME="$work/home" ARTLENS_DIR="$work/app" SUDO="${WITH_SUDO:-}" SYSTEMD_DIR="$work/root/systemd" \
     CADDYFILE="$work/root/Caddyfile" CLOUDFLARED_DIR="$work/root/cloudflared" SS_LINES="$work/ss" SQL_FILE="$work/sql" ATTEMPTS=2 WAIT_SECONDS=0 \
     bash "$install" "$@" > "$work/out" 2>&1
 }
@@ -141,6 +144,52 @@ run check || fail "check: the cluster's closed ports count as open: $(cat "$work
 STOPPED=artlens-k3s-firewall run check && fail "check: the cluster's ports are open and it says nothing"
 printf 'LISTEN 0 5 0.0.0.0:5433 0.0.0.0:*\n' >> "$work/ss"
 refuses "a database open to the network" "0.0.0.0:5433" check
+public='Tailscale puts nothing on the public internet'
+# Tailscale's own listeners (the private way to Grafana) are fine; nothing else is, on any address.
+owned() { printf 'LISTEN 0 5 %s 0.0.0.0:* users:(("%s",pid=7,fd=9))\n' "$1" "$2" >> "$work/ss"; }
+tailscale_on() { setup; owned 100.101.102.103:443 tailscaled; }
+tailscale_on; owned 100.64.0.1%tailscale0:50123 tailscaled; owned 100.127.255.254:443 tailscaled
+owned '[fd7a:115c:a1e0::1]:443' tailscaled; owned '[fd7a:115c:a1e0:ab12::1]%tailscale0:50123' tailscaled
+run check || fail "check: Tailscale's own ports count as open: $(cat "$work/out")"
+grep -q "^ok .*$public" "$work/out" || fail "check: silent about Tailscale Funnel"
+while read -r address program; do
+  tailscale_on; owned "$address" "$program"
+  refuses "$program on $address next to Tailscale" "WRONG nothing but SSH.*: ${address//\[/\\[} ," check
+done <<'OPEN'
+0.0.0.0:3000 docker-proxy
+192.0.2.10:3000 docker-proxy
+100.101.102.103:3000 docker-proxy
+0.0.0.0:443 tailscaled
+[::]:443 tailscaled
+192.0.2.10:443 tailscaled
+100.63.255.255:443 tailscaled
+100.128.0.1:443 tailscaled
+100.101.102.103%eth0:443 tailscaled
+[fd7a:115c:a1e1::1]:443 tailscaled
+100.101.102.103:3000 tailscaled-other
+OPEN
+tailscale_on; printf 'LISTEN 0 5 100.101.102.103:3000 0.0.0.0:* users:(("tailscaled",pid=7,fd=9),("other",pid=8,fd=9))\n' >> "$work/ss"
+refuses "a port Tailscale shares with another program" "100.101.102.103:3000" check
+tailscale_on; printf 'LISTEN 0 5 100.101.102.103:3000 0.0.0.0:*\n' >> "$work/ss"
+refuses "a Tailscale address without a known program" "100.101.102.103:3000" check
+tailscale_on; FUNNEL='"AllowFunnel": {"server.example.ts.net:443": true}' refuses "Tailscale Funnel" "WRONG $public: Funnel is on" check
+# Userspace networking: no listener to see, and Funnel can still be on.
+setup; FUNNEL='"AllowFunnel": {"server.example.ts.net:443": true}' refuses "Funnel without a listener" "WRONG $public: Funnel is on" check
+setup; TAILSCALE_EXIT=1 refuses "a Tailscale that does not answer" "WRONG $public: Tailscale runs but does not answer" check
+setup; TAILSCALE_EXIT=1 PGREP_EXIT=127 refuses "a Tailscale nobody can look for" "WRONG $public" check
+setup; TAILSCALE_EXIT=1 PGREP_EXIT=1 run check || fail "check: a stopped Tailscale is a failure: $(cat "$work/out")"
+grep -q "^ok .*$public" "$work/out" || fail "check: silent about a stopped Tailscale"
+# Logged out, the real program answers {} with exit 0: the stub's default.
+setup; run check || fail "check: a logged-out Tailscale is a failure: $(cat "$work/out")"
+# Without Tailscale: not called, no line, still ok. Only the system's own folders, in case this machine has it.
+setup; mv "$bin/tailscale" "$work/tailscale.stub"
+PATH=/usr/bin:/bin:/usr/sbin:/sbin run check || fail "check: needs Tailscale: $(cat "$work/out")"
+! grep -qi tailscale "$work/out" "$work/calls" || fail "check: talks about a Tailscale that is not there"
+mv "$work/tailscale.stub" "$bin/tailscale"
+# Without root, ss does not name the programs.
+setup; WITH_SUDO=sudo run check || fail "check with sudo: $(cat "$work/out")"
+grep -qx 'sudo ss -Hltnp' "$work/calls" || fail "check: ss does not run as root with the programs' names"
+setup; rm "$work/ss"; refuses "a list of ports that can't be read" "ss can't list" check
 setup; HEALTH_CODE=200 refuses "service details in public" "WRONG.*health" check https://api.example.org
 setup; VISITOR_HEALTH=200 refuses "a visitor taken for this machine" "WRONG.*hidden from visitors" check
 ! grep -q 'aaaaaaaa' "$work/calls" || fail "check: the health token is on a command line"

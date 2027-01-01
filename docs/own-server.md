@@ -13,11 +13,13 @@ flowchart LR
     end
 ```
 
-- **No router port is opened.** `cloudflared` dials out to Cloudflare, and visitors come back through that connection.
+- **No router port is opened.** `cloudflared` dials out to Cloudflare, and visitors come back through that connection. (Only the [optional Tailscale](#grafana-from-your-own-devices-optional) may ask your router for a port.)
 - **Only the API is published.** Everything listens on `127.0.0.1`.
 - **Same files as InstaBox:** the API service, Caddy's rules, the deploy and the backups. The one difference is where Caddy reads the visitor's address: from `CF-Connecting-IP`, which Cloudflare sets itself whatever the visitor sends. The API's per-network limits count by that address, and `infra/tests/test_own_server.sh` checks it with the real Caddy.
 
 **You need:** Ubuntu 24.04 with 4 cores, 8 GB of memory and 40 GB free; a domain managed by Cloudflare's free plan; the Mac with the catalogue. If Ubuntu runs in a virtual machine, set the virtual machine to start with its host.
+
+Stay on Ubuntu 24.04: never run `do-release-upgrade` on the server. These steps are only tested on 24.04, and it gets its security updates from the normal `sudo apt-get update && sudo apt-get upgrade`.
 
 Never write the server's home address, its hardware or any key in an issue, a pull request or this file.
 
@@ -25,23 +27,61 @@ Commands marked **server** run on the new server as your login user, **Mac** on 
 
 ## 1. Programs
 
-**Server:** install Docker with Compose from [Docker's Ubuntu guide](https://docs.docker.com/engine/install/ubuntu/), Caddy 2.10 or newer from [Caddy's guide](https://caddyserver.com/docs/install#debian-ubuntu-raspbian), `cloudflared` from [Cloudflare's package repository](https://pkg.cloudflare.com/) and `uv` from [its guide](https://docs.astral.sh/uv/getting-started/installation/). Then:
+**Server:** install Docker with Compose from [Docker's Ubuntu guide](https://docs.docker.com/engine/install/ubuntu/), `cloudflared` from [Cloudflare's package repository](https://pkg.cloudflare.com/) and `uv` from [its guide](https://docs.astral.sh/uv/getting-started/installation/).
+
+Caddy must be 2.10 or newer. Ubuntu's own package is too old for our settings, so add [Caddy's package repository](https://caddyserver.com/docs/install#debian-ubuntu-raspbian) first:
+
+```bash
+sudo apt-get install -y debian-keyring debian-archive-keyring apt-transport-https curl
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
+sudo chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg /etc/apt/sources.list.d/caddy-stable.list
+sudo apt-get update && sudo apt-get install -y caddy
+```
+
+Then the rest:
 
 ```bash
 sudo apt-get install -y restic gh git make
-sudo usermod -aG docker "$USER"         # sign out and in again afterwards
+sudo usermod -aG docker "$USER"
+```
+
+Sign out and in again, so that you may use Docker. Inside `tmux` that is not enough, because a running `tmux` keeps the old rights: end it with `tmux kill-server` and start it again, or reboot. Then check:
+
+```bash
+docker ps                               # must not say "permission denied"
 caddy version && cloudflared --version && uv --version && docker compose version
 ```
 
 ## 2. The code and its secrets
 
-**Server:** follow [instabox.md](instabox.md) steps 2 and 3 for the read-only GitHub token and `.env`, with the folder `~/artlens`. Make every password and key new. Also set:
+The repository is public, so the clone and every `git fetch` need no GitHub login. The model download (`make model`) and the deploy script, which asks GitHub whether a commit passed CI, do: they use `gh`, which needs a token. Give it one that can only read what is public anyway, never one for your whole account.
 
-- `CORS_ORIGINS`, `REGISTRATION_ENABLED` and the other switches as on InstaBox;
-- `HEALTH_TOKEN`: required, the install refuses to go on without it.
+**GitHub, in the browser:** Settings → Developer settings → Fine-grained tokens → Generate new token:
+
+- Repository access: **Public repositories**;
+- Permissions: none;
+- an expiry date (90 days, for example). When it runs out, the model download and deploys stop working until you make a new one.
+
+**Server:** paste the token at the silent prompt, so it stays out of the shell history:
 
 ```bash
+git clone https://github.com/Kishor-git22/image-regonization.git ~/artlens
 cd ~/artlens
+read -rs GH_TOKEN_IN && printf '%s' "$GH_TOKEN_IN" | gh auth login --with-token && unset GH_TOKEN_IN
+cp .env.example .env && chmod 600 .env
+nano .env
+```
+
+In `.env`, write every value without quotes:
+
+- **Passwords and keys:** make each one new with `openssl rand -hex 32`. Never copy the Mac's or InstaBox's.
+- **`HEALTH_TOKEN`:** required, made the same way. The install refuses to go on without it.
+- **`DATA_DIR=data`** and **`API_DOCS=false`**.
+- **`CORS_ORIGINS`, `REGISTRATION_ENABLED`** and the other switches: as on InstaBox.
+- **`GLITCHTIP_DSN`:** leave it empty, or paste the whole address GlitchTip gives ([error-tracking.md](error-tracking.md)). With any other value, `off` for example, the API does not start.
+
+```bash
 make up
 uv sync --all-packages --locked
 make model
@@ -81,6 +121,7 @@ This brings over the catalogue, the search index and the phones' keys, so phones
 **Server:** write **InstaBox's** backup values ([instabox.md](instabox.md) step 13) into a file of their own, `~/.config/instabox-backup.env`. Never put them in `artlens-backup.env`: the nightly backup reads that one (step 6).
 
 ```bash
+mkdir -p ~/.config                      # a new server doesn't have this folder yet
 install -m 600 /dev/null ~/.config/instabox-backup.env && nano ~/.config/instabox-backup.env
 cd ~/artlens
 BACKUP_ENV_FILE=~/.config/instabox-backup.env bash infra/instabox/backup.sh restore   # type: restore artlens
@@ -89,7 +130,7 @@ uv run python -m artlens_ai.build_index --refill-cache         # Valkey is not i
 shred -u /var/tmp/artlens-backup/pre-restore-*.dump
 ```
 
-Without a card, Backblaze allows about 1 GB of downloads a day: one restore, and no restore drill on the same day.
+Without a card, Backblaze allows about 1 GB of downloads a day, and one full restore can use it up. After that every backup, restore and restore drill **of that Backblaze account** fails with `download_cap_exceeded` until the limit resets at 00:00 UTC. So do one restore a day, and no restore drill on the same day.
 
 ## 5. Start everything
 
@@ -105,15 +146,18 @@ It checks the settings first and installs nothing if one is unsafe. It then star
 
 Two servers must **never** share one backup folder: each would delete the other's old backups, and a restore could pick the wrong server's.
 
-Write `~/.config/artlens-backup.env` ([instabox.md](instabox.md) step 13) with a new bucket, a key for that bucket only and a new `RESTIC_PASSWORD`, all kept in your password manager. Then:
+In Backblaze, make a new bucket and a key for that bucket only, as in [instabox.md](instabox.md) step 13, "Backblaze (browser)", with the region closest to this server. Then write the settings listed there into `~/.config/artlens-backup.env`, with a new `RESTIC_PASSWORD`. Keep them all in your password manager:
 
 ```bash
+mkdir -p ~/.config
+install -m 600 /dev/null ~/.config/artlens-backup.env && nano ~/.config/artlens-backup.env
+cd ~/artlens
 bash infra/instabox/backup.sh init
 sudo systemctl start artlens-backup@backup      # the first backup
 bash infra/own-server/install.sh api            # turns the nightly and monthly timers on
 ```
 
-The next day, so that Backblaze's daily download limit is free again after step 4, run the restore drill once. It restores the backup into throwaway databases and must end with `verify passed`:
+The next day, after 00:00 UTC, when Backblaze's daily download limit is free again after step 4, run the restore drill once. It restores the backup into throwaway databases and must end with `verify passed`:
 
 ```bash
 sudo systemctl start artlens-backup@verify
@@ -145,11 +189,13 @@ Cloudflare can read the traffic it passes on, scan photos included, as InstaBox'
 ```bash
 bash infra/own-server/install.sh check https://api.<domain>
 sudo reboot
-# sign in again, wait two minutes:
+# sign in again and wait about a minute:
 cd ~/artlens && bash infra/own-server/install.sh check https://api.<domain>
 ```
 
-Every line must say `ok`: each service starts at boot and runs, nothing but SSH listens on the network, `/health` is hidden and a scan needs a key.
+After a boot it takes about a minute until everything runs. If a line says `WRONG` before that, wait and run the check again. It may ask for your `sudo` password, to see which program holds each open port.
+
+Then every line must say `ok`: each service starts at boot and runs, nothing but SSH listens on the network over TCP (Tailscale's own ports are fine, if you [use it](#grafana-from-your-own-devices-optional)), `/health` is hidden and a scan needs a key.
 
 Then, from a phone on **mobile data**, confirm that the limits see your own address: **server**, `sudo journalctl -u artlens-api -n 20` shows the phone's public address on its scan, not `127.0.0.1`.
 
@@ -198,6 +244,23 @@ This server runs the API directly, as InstaBox does. The [container](container.m
 
 Only after the owner writes on #531 that they accept the result: add the numbers to [container.md](container.md) and plan the switch.
 
+## Grafana from your own devices (optional)
+
+[Grafana](metrics.md) listens on `127.0.0.1:3000` only. An SSH tunnel is enough for a look now and then. For an address that always works, use [Tailscale](https://tailscale.com/) (free for personal use): a private network between your own devices. Nobody else can open the address, as long as you invite nobody to your Tailscale network and share the server with nobody.
+
+You open no router port for it yourself, but Tailscale may ask the router for a UDP port (through UPnP, NAT-PMP or PCP), to connect your devices directly. That port carries only Tailscale's own encrypted traffic, never Grafana in the open. If you don't want it, turn those functions off in the router; Tailscale then goes through its own relay servers when it can't connect directly.
+
+1. **Tailscale, in the browser:** make an account. On the admin console's DNS page, turn on MagicDNS and **HTTPS Certificates**. The server's name in Tailscale then appears in a [public list of certificates](https://tailscale.com/kb/1153/enabling-https), so give it a name that says nothing about you, the place or the machine, before step 3.
+2. **Server:** install Tailscale from [its guide](https://tailscale.com/kb/1031/install-linux), then run `sudo tailscale up` and open the link it prints. Rename the server on the admin console's Machines page. There, also choose **Disable key expiry** for it, or it drops out of the network after some months.
+3. **Server:**
+   ```bash
+   sudo tailscale serve --bg 3000          # prints the private address; still on after a reboot
+   bash infra/own-server/install.sh check  # must still say ok everywhere
+   ```
+4. Install Tailscale on your phone or computer, sign in to the same account and open that address.
+
+**Never use `tailscale funnel`:** it puts Grafana on the public internet. `check` says `WRONG` if Funnel is on. It accepts only the ports that Tailscale itself holds on its own private addresses, and still names every other open TCP port. It does not list UDP ports. To stop sharing: `sudo tailscale serve reset`.
+
 ## Deploy a new version
 
 **Server:** the same script as on InstaBox. It takes the newest commit that passed CI, and goes back by itself if the API doesn't come up healthy.
@@ -221,6 +284,10 @@ If a release changes Caddy's rules, a service file or the tunnel, run `install.s
 | The address gives a Cloudflare error 1033 or 530 | The tunnel is down: `systemctl status artlens-tunnel`, `journalctl -u artlens-tunnel -n 50` |
 | `{"detail":"Service unavailable. Try again shortly."}` | Caddy runs, the API doesn't: `journalctl -u artlens-api -n 50` |
 | Scans say the key is refused, or the API can't sign in to Postgres | `install.sh passwords` was not run after a restore |
+| `check` says `WRONG` just after a boot | Wait about a minute and run it again |
+| The API stops at once and its log names `GLITCHTIP_DSN` | Empty it in `.env` or paste the whole address, then `sudo systemctl restart artlens-api` |
+| `docker` says "permission denied" | Your session is older than the `docker` group: step 1 |
+| A backup or restore fails with `download_cap_exceeded` | Backblaze's daily limit is used up: wait until 00:00 UTC, then run it again |
 | `check` names an address that listens on the network | Stop that program, or make it listen on `127.0.0.1` |
 
 When the server is off, the API is off: the app keeps the photo and tries again later, and Better Stack sends an email. Nothing switches to InstaBox by itself.
