@@ -1,5 +1,5 @@
 {
- "generated": "2027-01-01T10:06:05Z",
+ "generated": "2027-01-01T10:51:15Z",
  "speed": [
   {
    "date": "2026-12-03",
@@ -1638,6 +1638,10 @@
   {
    "tag": "v1.87.0",
    "date": "2027-01-01"
+  },
+  {
+   "tag": "v1.87.1",
+   "date": "2027-01-01"
   }
  ],
  "models": [
@@ -2226,20 +2230,20 @@
  ],
  "quality": {
   "runs": {
-   "passed": 97,
+   "passed": 98,
    "total": 100
   },
   "tests": {
-   "passed": 214,
-   "total": 215
+   "passed": 202,
+   "total": 203
   },
   "playwright": {
-   "passed": 70,
-   "total": 70
+   "passed": 69,
+   "total": 69
   },
   "security": {
-   "passed": 532,
-   "total": 532
+   "passed": 528,
+   "total": 528
   }
  }
 }
