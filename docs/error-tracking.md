@@ -65,12 +65,18 @@ The app uses `@sentry/react-native` (8.28, the version Expo SDK 58 supports; che
 The automated tests use a stubbed GlitchTip endpoint, so do this once per part with its real DSN. For the phone app, do it in a development build, before any build with a DSN is given out, and again when a report gets a new field.
 
 1. Send the test error (step 3 of its part above). It should appear in the GlitchTip project within a minute. The hourly workflow below marks test errors as resolved, so look among the resolved ones if it is gone.
-2. Open the event and compare it with the part's lists above:
+2. For the phone app and the website, let GitHub compare the fields, right after sending the test error: Actions → Error issues → Run workflow, and choose the part under `check_fields`. Or run `gh workflow run error-issues.yml -R Kishor-git22/image-regonization -f check_fields=app` (or `website`). The run's log and summary say one of these:
+   - **pass**: the part's newest test error, resolved or not, holds only the fields listed here.
+   - **fail**: it holds something else. The run names the field, never its value, because the log is public.
+   - **not checked**: there is no test error, or it could not be read. This is never a pass.
+
+   The run gives GlitchTip's number for the error it checked. Open that error in GlitchTip and check that its time is your test's, because anyone could send a made-up test error to a public DSN. GlitchTip's API doesn't return two things it can store: other threads, and fields it could not read. The run can't see them.
+3. For the API, open the event and compare it yourself. These are the rules for every part:
    - It holds only what "Sent" names. For the phone app that includes the phone's model, its system's name and version, and the app version, but not the phone's own name, install ID, timezone or locale.
    - It holds none of the "never sent" items: no keys, no full IP addresses, no query strings, no cookies and no photos.
-   - These are expected too: the event's ID, time, level, platform and environment, how the error was caught, whether each stack frame is the app's own code (`in_app`), the name and version of the reporter, and what GlitchTip adds itself: tags and details made from those fields, and the sender's internet address with the end set to zero.
-3. Send the same test error again after an hour, from the website after a reload: GlitchTip should show it as **one issue with 2 events**, not two issues.
-4. If any of these fails, empty the DSN (that turns it off) and open an issue.
+   - These are expected too: the event's ID, time, level, platform, environment and release, how the error was caught, whether each stack frame is the app's own code (`in_app`), the module of each stack frame, the name and version of the reporter and the names of its parts, and what GlitchTip adds itself: tags and details made from those fields, and the sender's internet address with the end set to zero.
+4. Send the same test error again after an hour, from the website after a reload: GlitchTip should show it as **one issue with 2 events**, not two issues.
+5. If any of these fails, empty the DSN (that turns it off) and open an issue.
 
 ## Every error becomes a GitHub issue with a fix-by time
 
@@ -92,7 +98,7 @@ The **Error issues** workflow (`.github/workflows/error-issues.yml`, script `.gi
 - **Public repository:** an issue holds only the error's type, its part and times. The message, page and stack trace stay in GlitchTip, behind its login.
 - **Limits:** for each part (server, website, app), at most 5 new issues a run and 20 open, because the website's DSN is public and anyone could send made-up errors. They never hold up a server error. The rest wait, oldest first, and the run shows a warning; it fails if a server error has to wait. At most 1,000 errors are read a run.
 - **Failures:** an error that can't be handled is tried again in the next run, the others go on, and the run fails so GitHub reports it.
-- **Test errors** from the one-time check are marked resolved without an issue.
+- **Test errors** from the one-time check are marked resolved without an issue. Run by hand with a part under `check_fields`, the workflow only [checks that part's test error](#one-time-check-with-the-real-dsn-owner).
 - GitHub can start a scheduled run late, and pauses schedules after 60 days without a commit. Run it by hand: Actions → Error issues → Run workflow.
 
 **Setup (owner, once):** in GlitchTip, open Profile → Auth Tokens and create a token with only `event:read` and `event:write`. Then run this and paste the token when asked, so it is not shown or saved in the shell's history:

@@ -7,6 +7,12 @@ on:
   schedule:
     - cron: "23 * * * *" # hourly, away from the full hour, when GitHub is busiest
   workflow_dispatch:
+    inputs:
+      check_fields:
+        description: "Only check the fields of this part's newest test error (docs/error-tracking.md, One-time check)"
+        type: choice
+        options: [none, app, website]
+        default: none
 
 permissions: {}
 
@@ -34,4 +40,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GLITCHTIP_TOKEN: ${{ secrets.GLITCHTIP_TOKEN }}
+          CHECK_FIELDS: ${{ inputs.check_fields }} # empty on the hourly run
         run: python3 .github/scripts/error_issues.py
