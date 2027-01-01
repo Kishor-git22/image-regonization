@@ -138,8 +138,10 @@ class GlitchTip:
         return self._call(f"{API}{int(number)}/events/latest/")
 
     def event_times(self, number: str) -> list[datetime]:
+        # Only this list says date_created: GlitchTip 7.0.3 leaves out by_alias here. Its other answers say dateCreated.
         events = self._call(f"{API}{int(number)}/events/?limit={MAX_TIMES}") or []
-        return sorted((when(event["dateCreated"]) for event in events), reverse=True)[:MAX_TIMES]
+        times = (event["date_created"] if "date_created" in event else event["dateCreated"] for event in events)
+        return sorted((when(time) for time in times), reverse=True)[:MAX_TIMES]
 
     def set_status(self, number: str, status: str) -> None:
         if self._call(f"{API}{int(number)}/", "PUT", {"status": status}) is None:
