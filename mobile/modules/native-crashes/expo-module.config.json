@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["io.github.kishorgit22.artlens.crashes.NativeCrashesModule"]
+  }
+}
