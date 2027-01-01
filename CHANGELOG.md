@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.87.2](https://github.com/Kishor-git22/image-regonization/compare/v1.87.1...v1.87.2) (2027-01-01)
+
+
+### Documentation
+
+* **infra:** show the own-server diagram on GitHub ([#626](https://github.com/Kishor-git22/image-regonization/issues/626)) ([c721e8e](https://github.com/Kishor-git22/image-regonization/commit/c721e8e2f446b24debe74b9bf9d6bf2344e07a79))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([f0e3eca](https://github.com/Kishor-git22/image-regonization/commit/f0e3ecaa1a5fa6dba7ad956a623a7348963ae609))
+
 ## [1.87.1](https://github.com/Kishor-git22/image-regonization/compare/v1.87.0...v1.87.1) (2027-01-01)
 
 
