@@ -211,6 +211,16 @@ test('emails, short keys and JWTs in messages are redacted', async ({ page }) =>
   expect(out).toContain('failed');
 });
 
+test('addresses in messages are redacted, and the words and times around them stay', async ({ page }) => {
+  await glitchtip(page, null);
+  await page.goto('/');
+  const out = await page.evaluate(
+    (texts) => texts.map((window as unknown as { ArtLensErrors: { redact: (t: string) => string } }).ArtLensErrors.redact),
+    ['2001:db8::1 failed', 'from 2001:db8::1 to fe80::2, ok', '(::1)', 'at 192.0.2.7 now', 'std::vector stays', `key=${SAMPLE.slice(0, 22)}!`],
+  );
+  expect(out).toEqual(['[redacted] failed', 'from [redacted] to [redacted], ok', '([redacted])', 'at [redacted] now', 'std::vector stays', '[redacted]!']);
+});
+
 test('repeats of one error share a fingerprint so GlitchTip groups them; other errors differ', async ({ page }) => {
   const sent = await glitchtip(page, { key: SAMPLE, project: '7' });
   await page.goto('/');

@@ -2,6 +2,9 @@
 // it means, in short, on hover, tap or keyboard focus. Axes explain themselves on hover too (data-tell).
 'use strict';
 
+/** Safari before 15.4 doesn't know :focus-visible, and a selector it doesn't know is an error. */
+const KEYBOARD_FOCUS = CSS.supports('selector(:focus-visible)') ? ':focus-visible' : ':focus';
+
 /** A tile, column or row with one of these names gets its "i". Names that are clear already stay out. */
 const MEANS = new Map(
   Object.entries({
@@ -125,7 +128,7 @@ document.addEventListener('pointerover', (event) => {
   if (target) tell(target, event);
   else if (event.target === bubble) clearTimeout(leaving);
   // A moment to move onto the bubble; the keyboard's own bubble stays.
-  else if (told && !told.matches(':focus-visible')) {
+  else if (told && !told.matches(KEYBOARD_FOCUS)) {
     clearTimeout(leaving);
     leaving = setTimeout(hush, 150);
   }

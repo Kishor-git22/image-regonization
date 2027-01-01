@@ -61,7 +61,11 @@ function card(artwork) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'card';
-  button.setAttribute('aria-label', `${artwork.title}, ${describe(artwork)}. Show it large`);
+  // An older browser has no large view: the card opens the museum's page, or says that it opens nothing.
+  const opens = $('viewer').showModal ? 'Show it large' : safeUrl(artwork.page, PAGE_HOSTS) && "See it on the museum's website";
+  const cannot = "Can't be shown large in this browser";
+  button.disabled = !opens;
+  button.setAttribute('aria-label', `${artwork.title}, ${describe(artwork)}. ${opens || cannot}`);
   const image = document.createElement('img');
   const source = safeUrl(artwork.image, IMAGE_HOSTS);
   if (source) image.src = source;
@@ -71,6 +75,7 @@ function card(artwork) {
   image.referrerPolicy = 'no-referrer';
   button.append(image, text('span', artwork.title, 'title'), text('span', describe(artwork), 'meta'));
   if (typeof artwork.kind === 'string' && artwork.kind) button.append(text('span', artwork.kind, 'label'));
+  if (!opens) button.append(text('span', cannot, 'meta'));
   button.addEventListener('click', () => open(artwork));
   item.append(button);
   return item;
@@ -168,6 +173,11 @@ let large = null; // the artwork in the large view
 /** Shows an artwork large. The arrows step through the list as it is filtered now. */
 function open(artwork) {
   const viewer = $('viewer');
+  if (!viewer.showModal) { // Safari before 15.4, Firefox before 98: the museum's own page instead
+    const page = safeUrl(artwork.page, PAGE_HOSTS);
+    if (page) location.assign(page);
+    return;
+  }
   large = artwork;
   const source = safeUrl(artwork.image, IMAGE_HOSTS);
   const image = $('viewer-image');
@@ -301,7 +311,7 @@ function showView(moved) {
   if (id === 'updates') void openReleases();
   if (!id && !asked && !navigator.connection?.saveData) showPainting();
   if (!moved) return;
-  $('viewer').close();
+  $('viewer').close?.();
   if (id === 'catalogue') place.keep('open', null); // closed by leaving: a refresh must not open it again
   if (id === 'updates') place.keepFields(); // which changes to show
   // The filters stay as they are when the artworks are opened again: keep them for this address too.
