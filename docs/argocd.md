@@ -79,7 +79,28 @@ bash infra/argocd/install.sh resume              # follows main again
 
 | | Time |
 |---|--:|
-| Going back to the previous version | not measured yet |
+| Going back to the previous version, on our own server (1 January 2027) | 8 s |
+
+## Results
+
+On our own server, 1 January 2027:
+
+| Check | Result |
+|---|---|
+| A manual change is put back | A deleted service was there again after 1 second |
+| A new version arrives by itself | Two merges arrived, each about 10 minutes after the merge |
+| Only after CI is green | Both arrived about 3 minutes after the job "CI status" had passed (table below) |
+| Going back to the previous version | 8 seconds. Kubernetes stopped the newer version only after the other one was ready |
+| The Argo CD page is closed to others | With the page running, port 8088 refused another computer in the same network. Of the 8 ports tried, only SSH answered |
+
+| Commit | Merged | CI green | Marked for the cluster | In the cluster |
+|---|---|---|---|---|
+| `4c516c5` | 17:08:45 | 17:15:58 | 17:16:55 | 17:19:20 |
+| `64edf2c` | 17:19:59 | 17:27:09 | 17:28:07 | 17:30:10 |
+
+Times in UTC, from GitHub Actions and from `install.sh status`.
+
+If you go back while a new version is still starting, the time says little: the old copy still runs then, and Argo CD only cancels the change. Wait until `status` says `Healthy` first.
 
 ## Check it on the server
 
