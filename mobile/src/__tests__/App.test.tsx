@@ -35,7 +35,9 @@ const mockQueue = {
   enabled: true,
   waiting: 0,
   ready: [] as { id: string; createdAt: number; result: { status: 'no_match' } }[],
-  keep: jest.fn(async () => undefined),
+  keep: jest.fn(async () => {
+    mockQueue.waiting += 1;
+  }),
   dismiss: jest.fn(),
   clearLost: jest.fn(),
   lost: 0,
@@ -162,6 +164,29 @@ it('keeps a scan that failed for lack of signal and says so', async () => {
   await fireEvent.press(await screen.findByLabelText('Scan'));
   expect(await screen.findByRole('alert')).toHaveTextContent(/No signal. Saved/);
   expect(mockQueue.keep).toHaveBeenCalledWith({ uri: 'file:///small.jpg', width: 1024, height: 768 });
+});
+
+it('takes the "No signal" message away once the saved scan has been sent', async () => {
+  jest.mocked(loadSettings).mockResolvedValue(settings);
+  jest.mocked(scan).mockRejectedValue(new ScanError('No connection to ArtLens at x.', true));
+  const view = await render(<App />);
+  await fireEvent.press(await screen.findByLabelText('Scan'));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/No signal. Saved/);
+  mockQueue.waiting = 0;
+  mockQueue.ready = [{ id: 'a', createdAt: 1, result: { status: 'no_match' } }];
+  await view.rerender(<App />);
+  expect(screen.getByText('Ready: No match')).toBeTruthy();
+  expect(screen.queryByText(/No signal/)).toBeNull();
+});
+
+it('keeps any other error on the camera although nothing waits for a signal', async () => {
+  jest.mocked(loadSettings).mockResolvedValue(settings);
+  jest.mocked(scan).mockRejectedValue(new ScanError('The API key was refused. Check it in Settings.', false));
+  const view = await render(<App />);
+  await fireEvent.press(await screen.findByLabelText('Scan'));
+  await screen.findByText(/API key was refused/);
+  await view.rerender(<App />);
+  expect(screen.getByText(/API key was refused/)).toBeTruthy();
 });
 
 it('does not keep a scan that was refused', async () => {

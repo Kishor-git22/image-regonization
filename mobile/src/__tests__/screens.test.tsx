@@ -35,7 +35,8 @@ const mockPhotoOutput = { kind: 'photos', capturePhotoToFile: (...args: unknown[
 jest.mock('react-native-vision-camera', () => {
   const { View } = jest.requireActual('react-native');
   return {
-    useCameraPermission: () => ({ hasPermission: mockCamera.hasPermission, requestPermission: mockRequest, status: 'x' }),
+    useCameraPermission: () => ({ hasPermission: mockCamera.hasPermission, canRequestPermission: true, requestPermission: mockRequest, status: 'x' }),
+    VisionCamera: { createDeviceFactory: async () => ({ cameraDevices: [] }) },
     useCameraDevice: (...args: unknown[]) => {
       mockCamera.deviceArgs = args;
       return mockCamera.device;
@@ -227,7 +228,7 @@ describe('CameraScreen', () => {
   it('explains when the phone has no back camera', async () => {
     mockCamera.device = undefined;
     await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
-    expect(screen.getByText('No camera found')).toBeTruthy();
+    expect(await screen.findByText('No camera found')).toBeTruthy();
     expect(screen.queryByLabelText('Scan')).toBeNull();
   });
 

@@ -30,6 +30,8 @@ import { useScanQueue } from './src/useScanQueue';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- a static import would bundle the samples into release builds
 const DEV_SAMPLES: (typeof import('./src/devSamples'))['DEV_SAMPLES'] = __DEV__ ? require('./src/devSamples').DEV_SAMPLES : [];
 
+const SAVED_OFFLINE = 'No signal. Saved for when you are back online.';
+
 type Screen = 'loading' | 'connecting' | 'settings' | 'camera' | 'result' | 'galleries' | 'gallery' | 'upload';
 
 export default function App() {
@@ -206,7 +208,7 @@ export default function App() {
       setSticky(null);
       if (queue.enabled && small && shouldQueue(failure)) {
         await queue.keep(small).then(
-          () => setError('No signal. Saved — ArtLens will scan it when you are back online.'),
+          () => setError(SAVED_OFFLINE),
           () => setError(failure instanceof ScanError ? failure.message : 'Something went wrong. Please try again.'),
         );
         return;
@@ -226,7 +228,8 @@ export default function App() {
       {screen === 'camera' ? (
         <CameraScreen
           busy={busy}
-          error={error}
+          // The saved scan has been sent: nothing waits for a signal any more.
+          error={error === SAVED_OFFLINE && !queue.waiting ? null : error}
           onCapture={handleCapture}
           onSettings={() => {
             setSticky(null);
