@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.92.4](https://github.com/Kishor-git22/image-regonization/compare/v1.92.3...v1.92.4) (2027-01-02)
+
+
+### Documentation
+
+* add the AI testers' models and usage, and the merged fixes ([#447](https://github.com/Kishor-git22/image-regonization/issues/447)) ([9acfdff](https://github.com/Kishor-git22/image-regonization/commit/9acfdff9a89aea232a92d67770d410572aa58ca3))
+* record the AI testers' app results and the decision ([#447](https://github.com/Kishor-git22/image-regonization/issues/447)) ([5d210cc](https://github.com/Kishor-git22/image-regonization/commit/5d210cc06fe1bceb0ffbdd799b18eaa0c71ba6c5))
+
+## [1.92.3](https://github.com/Kishor-git22/image-regonization/compare/v1.92.2...v1.92.3) (2027-01-02)
+
+
+### Bug Fixes
+
+* **website:** easier links to tap, a clear museum list arrow, and say the app is for Android ([#697](https://github.com/Kishor-git22/image-regonization/issues/697)) ([cab178c](https://github.com/Kishor-git22/image-regonization/commit/cab178c80bb571d8c70df0dc2cfef496a486a969))
+* **website:** easier links to tap, a clear museum list arrow, and say the app is for Android ([#697](https://github.com/Kishor-git22/image-regonization/issues/697)) ([20bafe7](https://github.com/Kishor-git22/image-regonization/commit/20bafe74137f8253a5561e79020a7245d079c5ef))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([03f7819](https://github.com/Kishor-git22/image-regonization/commit/03f7819b0c2a667bde41458b6a20a3c194c31468))
+
 ## [1.92.2](https://github.com/Kishor-git22/image-regonization/compare/v1.92.1...v1.92.2) (2027-01-02)
 
 

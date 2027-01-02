@@ -718,6 +718,23 @@ test('the start screen is one full screen: the headline, a painting and the six 
   expect(errors).toEqual([]);
 });
 
+// The last six are screens so short that the line under the headline gives way: the tile says it there.
+for (const [width, height] of [[320, 740], [390, 844], [768, 1024], [1440, 900], [844, 390], [320, 568], [375, 553], [320, 480], [480, 440], [550, 500], [568, 320]]) {
+  test(`the start screen says the app is for Android, ${width} by ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.route(PICTURES, (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200"/>' }));
+    await mockGitHub(page);
+    await page.goto('/');
+    await expect(page.locator('.seen figcaption b')).toHaveText(/\S/);
+    const says = page.locator('.start').getByText('Android').filter({ visible: true }).first();
+    await expect(says).toBeInViewport({ ratio: 1 });
+    expect(await says.evaluate((node) => [node.scrollWidth <= node.clientWidth, node.parentElement!.scrollWidth <= node.parentElement!.clientWidth])).toEqual([true, true]);
+    const [over, tall] = await page.evaluate(() => [document.documentElement.scrollWidth - window.innerWidth, document.documentElement.scrollHeight - window.innerHeight]);
+    expect(over, 'sideways').toBeLessThanOrEqual(0);
+    expect(tall, 'down').toBeLessThanOrEqual(0);
+  });
+}
+
 for (const [name, id] of [
   ['Downloads', 'download'],
   ['Artworks', 'catalogue'],
