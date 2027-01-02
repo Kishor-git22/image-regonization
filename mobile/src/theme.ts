@@ -33,9 +33,15 @@ export const fonts = {
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
 export const radius = { sm: 8, md: 12, lg: 20, pill: 999 };
 
+/** Content gets no wider than this, in dp: wider than any phone held upright, so only tablets notice. */
+export const CONTENT_MAX = 640;
+const column = { width: '100%', maxWidth: CONTENT_MAX, alignSelf: 'center' } as const;
+
 export const styles = StyleSheet.create({
+  /** The full width on a phone, a centred column on a tablet. */
+  column,
   screen: { flex: 1, backgroundColor: colors.wall },
-  content: { padding: space.xl, paddingBottom: space.xxl, gap: space.lg },
+  content: { ...column, padding: space.xl, paddingBottom: space.xxl, gap: space.lg },
   eyebrow: { fontSize: 12, letterSpacing: 1.4, textTransform: 'uppercase', color: colors.muted, fontWeight: '600' },
   title: { fontFamily: fonts.serif, fontSize: 28, lineHeight: 34, color: colors.ink },
   heading: { fontFamily: fonts.serif, fontSize: 22, lineHeight: 28, color: colors.ink },

@@ -208,11 +208,11 @@ describe('scan', () => {
     expect(noWait.mock.calls).toEqual([[1500], [3000]]);
   });
 
-  it('names the address it tried, logs the reason, and never shows the key', async () => {
+  it('tells the visitor no address, logs it with the reason, and never shows the key', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     const fetchImpl = jest.fn().mockRejectedValue(new TypeError('Network request failed'));
     const failure = (await scan(photo, settings, { fetchImpl, wait: noWait }).catch((e: unknown) => e)) as Error;
-    expect(failure.message).toBe('No connection to ArtLens at http://192.168.1.20:8000. Check your signal or Wi-Fi.');
+    expect(failure.message).toBe('No connection to ArtLens. Check your signal or Wi-Fi.');
     expect(warn).toHaveBeenCalledWith('scan request to http://192.168.1.20:8000 failed: TypeError: Network request failed');
     const logged = warn.mock.calls.flat().join(' ');
     expect(failure.message + logged).not.toContain(settings.apiKey);
@@ -253,7 +253,7 @@ describe('scan', () => {
         new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))),
     );
     const pending = scan(photo, settings, { fetchImpl, wait: noWait });
-    const outcome = expect(pending).rejects.toThrow('timed out');
+    const outcome = expect(pending).rejects.toMatchObject({ message: 'The connection is very slow, so the scan did not go through.', retry: true });
     for (let i = 0; i < MAX_ATTEMPTS; i += 1) await jest.advanceTimersByTimeAsync(45_000);
     await outcome;
     jest.useRealTimers();
@@ -262,7 +262,7 @@ describe('scan', () => {
   it('refuses a body that is not JSON', async () => {
     const bad = { ok: true, status: 200, json: async () => Promise.reject(new SyntaxError('x')) } as unknown as Response;
     const fetchImpl = jest.fn(async () => bad);
-    await expect(scan(photo, settings, { fetchImpl, wait: noWait })).rejects.toThrow('unexpected answer');
+    await expect(scan(photo, settings, { fetchImpl, wait: noWait })).rejects.toMatchObject({ message: 'ArtLens sent an unexpected answer. Please try again.', retry: true });
   });
 });
 

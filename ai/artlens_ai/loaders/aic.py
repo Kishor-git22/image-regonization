@@ -1,15 +1,17 @@
 """Art Institute of Chicago: records come from the museum's published bulk file."""
 
 import json
-import re
 import tarfile
+from collections import defaultdict
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import httpx
 
 from artlens_ai.catalog import LICENCE_CC0, Artist, Artwork
 from artlens_ai.images import fetch
+from artlens_ai.loaders.aic_text import artist_life, one_bio, plain_text
 from artlens_ai.settings import Settings
 
 DUMP_URL = "https://artic-api-data.s3.amazonaws.com/artic-api-data.tar.bz2"
@@ -21,7 +23,6 @@ FLAT_TYPES = ["Painting", "Drawing and Watercolor", "Print", "Photograph"]
 # The largest width the museum's image server gives for public-domain works (it refuses 2000).
 # 843 is its everyday size, but at 843 px a close-up of a detail has too few pixels to match.
 IMAGE_WIDTH = 1686
-LIFE_YEARS = re.compile(r"(\d{4})\s*[-–]\s*(\d{4})")
 
 
 def parse(record: dict) -> Artwork | None:
@@ -32,16 +33,9 @@ def parse(record: dict) -> Artwork | None:
         return None
     artist = None
     if record.get("artist_title"):
-        lines = (record.get("artist_display") or "").split("\n")
-        bio = lines[-1].strip() if len(lines) > 1 else None
-        years = LIFE_YEARS.search(bio or "")
-        artist = Artist(
-            name=record["artist_title"],
-            birth_year=int(years[1]) if years else None,
-            death_year=int(years[2]) if years else None,
-            bio=bio,
-        )
-    description = record.get("short_description") or record.get("description")
+        bio, birth_year, death_year = artist_life(record["artist_title"], record.get("artist_display"))
+        artist = Artist(name=record["artist_title"], birth_year=birth_year, death_year=death_year, bio=bio)
+    description = plain_text(record.get("short_description")) or plain_text(record.get("description"))
     # The image server refuses to upscale, so a narrower original is requested at its own width.
     original_width = (record.get("thumbnail") or {}).get("width")
     width = min(IMAGE_WIDTH, original_width) if isinstance(original_width, int) and original_width > 0 else IMAGE_WIDTH
@@ -77,14 +71,36 @@ def read_dump(dump: Path) -> list[tuple[bool, Artwork]]:
             artwork = parse(record)
             if artwork:
                 found.append((bool(record.get("is_boosted")), artwork))
-    return found
+    return _same_bio_everywhere(found)
+
+
+def _same_bio_everywhere(found: list[tuple[bool, Artwork]]) -> list[tuple[bool, Artwork]]:
+    """Give each artist one bio. Their works share one row, so the last work stored would decide it."""
+    bios = defaultdict(list)
+    for _, artwork in found:
+        if artwork.artist:
+            bios[artwork.artist.key].append(artwork.artist.bio)
+    chosen = {key: one_bio(key[0], lines) for key, lines in bios.items()}
+    return [
+        (boosted, replace(artwork, artist=replace(artwork.artist, bio=chosen[artwork.artist.key])))
+        if artwork.artist
+        else (boosted, artwork)
+        for boosted, artwork in found
+    ]
+
+
+def dump_file(client: httpx.Client, settings: Settings) -> Path:
+    """The museum's bulk file, downloaded once."""
+    dump = settings.data_dir / "sources" / "artic-api-data.tar.bz2"
+    fetch(client, DUMP_URL, dump, DUMP_HOSTS, MAX_DUMP_BYTES)
+    return dump
 
 
 def load(client: httpx.Client, settings: Settings, limit: int, skip_ids: set[str]) -> Iterator[Artwork]:
-    dump = settings.data_dir / "sources" / "artic-api-data.tar.bz2"
-    fetch(client, DUMP_URL, dump, DUMP_HOSTS, MAX_DUMP_BYTES)
     # Museum highlights first, then by type, so a small ingest holds the works people know.
-    ranked = sorted(read_dump(dump), key=lambda item: (not item[0], FLAT_TYPES.index(item[1].classification)))
+    ranked = sorted(
+        read_dump(dump_file(client, settings)), key=lambda item: (not item[0], FLAT_TYPES.index(item[1].classification))
+    )
     wanted = (artwork for _, artwork in ranked if artwork.id not in skip_ids)
     for _, artwork in zip(range(limit), wanted, strict=False):
         yield artwork

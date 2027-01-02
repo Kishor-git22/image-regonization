@@ -161,10 +161,10 @@ function readCandidates(value: unknown): Candidate[] {
 
 /** Turn a /v1/scan response body into a ScanResult, or throw if it is not one. */
 export function readScanResult(body: unknown): ScanResult {
-  if (!isRecord(body)) throw new ScanError('The server sent an unexpected answer.', true);
+  if (!isRecord(body)) throw new ScanError('ArtLens sent an unexpected answer. Please try again.', true);
   if (body.status === 'match') {
     const artwork = readArtwork(body.artwork);
-    if (!artwork) throw new ScanError('The server sent an unexpected answer.', true);
+    if (!artwork) throw new ScanError('ArtLens sent an unexpected answer. Please try again.', true);
     return {
       status: 'match',
       artwork,
@@ -182,7 +182,7 @@ export function readScanResult(body: unknown): ScanResult {
     const [nearest] = isRecord(body.nearest) ? readCandidates([body.nearest]) : [];
     return nearest ? { status: 'no_match', nearest } : { status: 'no_match' };
   }
-  throw new ScanError('The server sent an unexpected answer.', true);
+  throw new ScanError('ArtLens sent an unexpected answer. Please try again.', true);
 }
 
 // ---------- calling the API ----------
@@ -203,13 +203,13 @@ async function attempt(photo: Photo, settings: Settings, fetchImpl: Fetch, devic
       signal: controller.signal,
     });
   } catch (error: unknown) {
-    // The technical reason goes to the developer log (Expo); the key is never part of it.
+    // The address and the technical reason go to the developer log (Expo) only; the key is never part of it.
     const reason = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
     console.warn(`scan request to ${settings.apiUrl} failed: ${reason}`);
     throw new ScanError(
       controller.signal.aborted
-        ? `The connection to ${settings.apiUrl} is very slow. The scan timed out.`
-        : `No connection to ArtLens at ${settings.apiUrl}. Check your signal or Wi-Fi.`,
+        ? 'The connection is very slow, so the scan did not go through.'
+        : 'No connection to ArtLens. Check your signal or Wi-Fi.',
       true,
     );
   } finally {
@@ -224,7 +224,7 @@ async function attempt(photo: Photo, settings: Settings, fetchImpl: Fetch, devic
   try {
     body = await response.json();
   } catch {
-    throw new ScanError('The server sent an unexpected answer.', true);
+    throw new ScanError('ArtLens sent an unexpected answer. Please try again.', true);
   }
   return readScanResult(body);
 }
