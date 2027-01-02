@@ -468,6 +468,21 @@ def test_a_package_name_or_web_address_is_not_shown_in_full():
     assert sync.error_type(error(metadata={"type": "www.example.com"})) == "com"
 
 
+@pytest.mark.parametrize(
+    ("name", "shown"),
+    [
+        ("android.app.RemoteServiceException$CrashedByAdbException", "CrashedByAdbException"),
+        ("com.example.Camera$1", "Camera"),
+        ("com.example.Camera$open$2", "open"),
+        ("$1", "Error"),
+        ("Camera$Mia Smith", "Error"),
+        ("A$" + "b" * 60, "Error"),
+    ],
+)
+def test_a_java_class_inside_another_keeps_its_own_name(name, shown):
+    assert sync.error_type(error(metadata={"type": name})) == shown
+
+
 @pytest.mark.parametrize(("pages", "read"), [(3, 3), (50, 10)])
 def test_every_page_of_errors_is_read_up_to_a_limit(monkeypatch, capsys, pages, read):
     tips, asked = sync.GlitchTip("t0ken"), []
