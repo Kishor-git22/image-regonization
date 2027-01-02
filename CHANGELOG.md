@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.91.7](https://github.com/Kishor-git22/image-regonization/compare/v1.91.6...v1.91.7) (2027-01-02)
+
+
+### Bug Fixes
+
+* **app:** no dead end without the camera, and a camera page that fits large text ([#686](https://github.com/Kishor-git22/image-regonization/issues/686)) ([0358adf](https://github.com/Kishor-git22/image-regonization/commit/0358adfba240721289cc2ea9f33f19cfc9b4e4f8))
+
 ## [1.91.6](https://github.com/Kishor-git22/image-regonization/compare/v1.91.5...v1.91.6) (2027-01-02)
 
 
