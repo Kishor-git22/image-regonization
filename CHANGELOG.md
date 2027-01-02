@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.93.0](https://github.com/Kishor-git22/image-regonization/compare/v1.92.4...v1.93.0) (2027-01-02)
+
+
+### Features
+
+* **infra:** our own server answers first, InstaBox only when it is off ([#711](https://github.com/Kishor-git22/image-regonization/issues/711)) ([6555b89](https://github.com/Kishor-git22/image-regonization/commit/6555b8969367a3fc0f909746a8ec5f19de4d8c81))
+* **infra:** our own server answers first, InstaBox only when it is off ([#711](https://github.com/Kishor-git22/image-regonization/issues/711)) ([c177a20](https://github.com/Kishor-git22/image-regonization/commit/c177a207362e53582ca586c1a8745cc76a2a82c2))
+
+
+### Bug Fixes
+
+* **ai:** give the standby copy step its own file name, so its tests are counted ([#711](https://github.com/Kishor-git22/image-regonization/issues/711)) ([891f08b](https://github.com/Kishor-git22/image-regonization/commit/891f08bee6923f666430a782c5a371fdf89c70fc))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([a73d106](https://github.com/Kishor-git22/image-regonization/commit/a73d106460f54ccd0eeea9ca587d528fff705700))
+* **kpi:** update the KPI report ([2f2d75e](https://github.com/Kishor-git22/image-regonization/commit/2f2d75ebb39252e741b7b8757db3cdde5f80c1cb))
+
 ## [1.92.4](https://github.com/Kishor-git22/image-regonization/compare/v1.92.3...v1.92.4) (2027-01-02)
 
 
