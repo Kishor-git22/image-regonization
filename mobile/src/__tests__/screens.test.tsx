@@ -8,7 +8,7 @@ import { GalleryError, fetchGalleries } from '../galleries';
 import { frameFor } from '../frameModes';
 import { cropForFrame } from '../photo';
 import { CameraScreen, STICKY_UNTRACKED_MS, reportCameraError, widen } from '../screens/CameraScreen';
-import { QueueBanner } from '../screens/QueueBanner';
+import { MAX_SHOWN, QueueBanner } from '../screens/QueueBanner';
 import { LARGE_TEXT_SCALE, ResultScreen } from '../screens/ResultScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 
@@ -950,6 +950,11 @@ describe('ResultScreen', () => {
 });
 
 describe('QueueBanner', () => {
+  const window = jest.requireActual('react-native/Libraries/Utilities/Dimensions').default;
+  const textSize = (fontScale: number) => jest.spyOn(window, 'get').mockReturnValue({ width: 360, height: 640, scale: 2, fontScale });
+  beforeEach(() => void textSize(1)); // Jest's own phone has text at 200%
+  afterEach(() => textSize(1).mockRestore());
+
   it('shows nothing when nothing is waiting', async () => {
     await render(<QueueBanner waiting={0} ready={[]} onOpen={jest.fn()} />);
     expect(screen.toJSON()).toBeNull();
@@ -974,6 +979,39 @@ describe('QueueBanner', () => {
   it('says one scan in the singular', async () => {
     await render(<QueueBanner waiting={1} ready={[]} onOpen={jest.fn()} />);
     expect(screen.getByText('1 scan is waiting for signal')).toBeTruthy();
+  });
+
+  it('says when saved scans got no answer, until it is tapped', async () => {
+    const onLostSeen = jest.fn();
+    await render(<QueueBanner waiting={0} ready={[]} lost={1} onLostSeen={onLostSeen} onOpen={jest.fn()} />);
+    await fireEvent.press(screen.getByText('1 saved scan got no answer. Please scan it again.'));
+    expect(onLostSeen).toHaveBeenCalled();
+    await screen.rerender(<QueueBanner waiting={0} ready={[]} lost={2} onLostSeen={onLostSeen} onOpen={jest.fn()} />);
+    expect(screen.getByText('2 saved scans got no answer. Please scan them again.')).toBeTruthy();
+  });
+
+  it('leaves room for the camera when many answers are ready', async () => {
+    const ready = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, createdAt: 1, result: { status: 'no_match' as const } }));
+    await render(<QueueBanner waiting={0} ready={ready} onOpen={jest.fn()} />);
+    expect(screen.getAllByText('Ready: No match')).toHaveLength(MAX_SHOWN);
+    expect(screen.getByText('2 more ready')).toBeTruthy();
+  });
+
+  it('shows one answer at a time with large text', async () => {
+    textSize(2);
+    const ready = ['a', 'b'].map((id) => ({ id, result: { status: 'no_match' as const } }));
+    await render(<QueueBanner waiting={0} ready={ready} onOpen={jest.fn()} />);
+    expect(screen.getAllByText('Ready: No match')).toHaveLength(1);
+    expect(screen.getByText('1 more ready')).toBeTruthy();
+  });
+
+  it('puts an answer away without opening it', async () => {
+    const onOpen = jest.fn();
+    const onDismiss = jest.fn();
+    await render(<QueueBanner waiting={0} ready={[{ id: 'a', result: { status: 'no_match' } }]} onOpen={onOpen} onDismiss={onDismiss} />);
+    await fireEvent.press(screen.getByLabelText('Dismiss No match'));
+    expect(onDismiss).toHaveBeenCalledWith('a');
+    expect(onOpen).not.toHaveBeenCalled();
   });
 });
 

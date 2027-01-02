@@ -1,14 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
-import { type Gallery, GalleryError, fetchGalleries } from '../galleries';
+import { type Gallery, fetchGalleries } from '../galleries';
 import { INDIA_PATH, MAP_HEIGHT, MAP_WIDTH, OUTLINE_LENGTH, project } from '../indiaMap';
 import type { Settings } from '../settings';
 import { colors, radius, space, styles as shared } from '../theme';
 import { Button } from '../ui/Button';
+import { useKept } from '../useKept';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 /** For a gallery added after the pins were made: shown straight away. */
@@ -17,6 +18,9 @@ const FULL = new Animated.Value(1);
 /** How long the outline takes to draw itself in, then each pin's delay after the one before. */
 export const DRAW_MS = 1400;
 export const PIN_STAGGER_MS = 90;
+/** The shorter side of the smallest tablet, in dp, and how much of the height is left for the map under the title. */
+const TABLET_MIN = 600;
+const MAP_SHARE = 0.6;
 const PIN = 14;
 const EVENT_PIN = 18;
 
@@ -26,43 +30,23 @@ interface GalleryMapScreenProps {
   onBack: () => void;
 }
 
-type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; galleries: Gallery[] };
-
 /** Galleries first by whether they have events, then by name. */
 export function sortGalleries(galleries: Gallery[]): Gallery[] {
   return [...galleries].sort((a, b) => Number(b.hasEvents) - Number(a.hasEvents) || a.name.localeCompare(b.name));
 }
 
 export function GalleryMapScreen({ settings, onOpen, onBack }: GalleryMapScreenProps) {
-  const [load, setLoad] = useState<Load>({ state: 'loading' });
-
-  const fetchNow = useCallback(
-    () =>
-      fetchGalleries(settings).then(
-        (galleries): Load => ({ state: 'ready', galleries: sortGalleries(galleries) }),
-        (failure: unknown): Load => ({
-          state: 'error',
-          message: failure instanceof GalleryError ? failure.message : 'Something went wrong. Please try again.',
-        }),
-      ),
-    [settings],
+  const { data: galleries, error, retry } = useKept(
+    settings,
+    'galleries',
+    useCallback(() => fetchGalleries(settings).then(sortGalleries), [settings]),
   );
 
-  useEffect(() => {
-    let live = true;
-    fetchNow().then((next) => live && setLoad(next));
-    return () => {
-      live = false;
-    };
-  }, [fetchNow]);
-
-  function retry() {
-    setLoad({ state: 'loading' });
-    fetchNow().then(setLoad);
-  }
-
-  const galleries = load.state === 'ready' ? load.galleries : [];
-  const withEvents = galleries.filter((gallery) => gallery.hasEvents).length;
+  const withEvents = galleries?.filter((gallery) => gallery.hasEvents).length;
+  // A tablet held sideways: map and list side by side, the map no taller than the screen has room for.
+  const { width, height } = useWindowDimensions();
+  const sideways = width > height && height >= TABLET_MIN;
+  const mapWidth = Math.min(width * 0.5, (height * MAP_SHARE * MAP_WIDTH) / MAP_HEIGHT);
 
   return (
     <SafeAreaView style={shared.screen} edges={['top', 'bottom']}>
@@ -76,42 +60,48 @@ export function GalleryMapScreen({ settings, onOpen, onBack }: GalleryMapScreenP
         <Text style={shared.title} accessibilityRole="header">
           Galleries in India
         </Text>
-        {load.state === 'loading' ? <ActivityIndicator color={colors.accent} accessibilityLabel="Loading galleries" /> : null}
-        {load.state === 'error' ? (
+        {!galleries && !error ? <ActivityIndicator color={colors.accent} accessibilityLabel="Loading galleries" /> : null}
+        {error ? (
           <View style={styles.errorBox} accessible accessibilityRole="alert">
-            <Text style={shared.error}>{load.message}</Text>
+            <Text style={shared.error}>{error}</Text>
             <Button label="Try again" variant="secondary" icon="refresh" onPress={retry} />
           </View>
         ) : null}
-        {load.state === 'ready' && galleries.length === 0 ? <Text style={shared.muted}>No galleries are listed yet.</Text> : null}
-        {load.state === 'ready' && galleries.length > 0 ? (
+        {galleries?.length === 0 ? <Text style={shared.muted}>No galleries are listed yet.</Text> : null}
+        {galleries?.length ? (
           <>
             <Text style={shared.muted}>
               {galleries.length} {galleries.length === 1 ? 'gallery' : 'galleries'} · {withEvents} with events
             </Text>
-            <IndiaMap galleries={galleries} onOpen={onOpen} />
-            <View style={styles.legend}>
-              <View style={[styles.legendDot, styles.eventDot]} />
-              <Text style={shared.muted}>Events on now or coming up</Text>
-              <View style={[styles.legendDot, styles.quietDot]} />
-              <Text style={shared.muted}>Gallery</Text>
-            </View>
-            {galleries.map((gallery) => (
-              <Pressable
-                key={gallery.id}
-                accessibilityRole="button"
-                accessibilityLabel={`${gallery.name}, ${gallery.city}${gallery.hasEvents ? ', has events' : ''}`}
-                onPress={() => onOpen(gallery)}
-                style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-              >
-                <View style={styles.rowText}>
-                  <Text style={styles.rowName}>{gallery.name}</Text>
-                  <Text style={shared.muted}>{gallery.city}</Text>
+            <View style={[styles.parts, sideways && styles.sideways]}>
+              <View testID="map-part" style={[styles.parts, sideways && { width: mapWidth }]}>
+                <IndiaMap galleries={galleries} onOpen={onOpen} />
+                <View style={styles.legend}>
+                  <View style={[styles.legendDot, styles.eventDot]} />
+                  <Text style={shared.muted}>Events on now or coming up</Text>
+                  <View style={[styles.legendDot, styles.quietDot]} />
+                  <Text style={shared.muted}>Gallery</Text>
                 </View>
-                {gallery.hasEvents ? <Text style={styles.badge}>Events</Text> : null}
-                <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-              </Pressable>
-            ))}
+              </View>
+              <View testID="list-part" style={[styles.parts, sideways && styles.list]}>
+                {galleries.map((gallery) => (
+                  <Pressable
+                    key={gallery.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${gallery.name}, ${gallery.city}${gallery.hasEvents ? ', has events' : ''}`}
+                    onPress={() => onOpen(gallery)}
+                    style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+                  >
+                    <View style={styles.rowText}>
+                      <Text style={styles.rowName}>{gallery.name}</Text>
+                      <Text style={shared.muted}>{gallery.city}</Text>
+                    </View>
+                    {gallery.hasEvents ? <Text style={styles.badge}>Events</Text> : null}
+                    <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+                  </Pressable>
+                ))}
+              </View>
+            </View>
           </>
         ) : null}
       </ScrollView>
@@ -209,6 +199,9 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm },
   back: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', marginLeft: -space.sm },
   errorBox: { gap: space.md, padding: space.lg, borderRadius: radius.md, backgroundColor: colors.errorSoft },
+  parts: { gap: space.lg },
+  sideways: { flexDirection: 'row', alignItems: 'flex-start', gap: space.xl },
+  list: { flex: 1 },
   map: { width: '100%', position: 'relative' },
   pinSpot: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   pin: { borderWidth: 2, borderColor: colors.surface },
