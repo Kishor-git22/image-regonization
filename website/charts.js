@@ -303,6 +303,5 @@ function verdict(model) {
   if (!model.evaluation) return 'Being tested';
   return model.against_current ? VERDICTS[model.against_current.verdict] : 'Tested on other photos';
 }
-/** Photo types, and the names that fit under a phone's columns. */
-const SHORT = { angled: 'Angle', cluttered: 'Busy', partial: 'Part', oldcam: 'Old', zoomed: 'Zoom' };
+/** Photo types, with the same name on every graph and table. */
 const VIEWS = { full: 'Full', angled: 'Angled', screen: 'Screen', cluttered: 'Cluttered', partial: 'Partial', oldcam: 'Old camera', zoomed: 'Zoomed' };

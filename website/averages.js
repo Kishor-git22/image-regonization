@@ -26,9 +26,9 @@ const colors = (models) => new Map(charted(models).map((m) => [m.name, m.color])
 
 /**
  * Columns from zero, one per model, for each of `groups` ([key, name]). `value(model, key)` may be missing;
- * `note(model, key)` is the readout after the model and group names, `format` writes the axis and `names` ([up, across]) names both. Groups too narrow for their names use `short`.
+ * `note(model, key)` is the readout after the model and group names, `format` writes the axis and `names` ([up, across]) names both. Groups too narrow for their names use `short`, or without it several lines of names.
  */
-function columnChart(box, { label, models, groups, value, note, short = {}, format = String, names, about }) {
+function columnChart(box, { label, models, groups, value, note, short, format = String, names, about }) {
   const most = Math.max(1, ...models.flatMap((m) => groups.map(([key]) => value(m, key))).filter(finite));
   const step = niceStep(most, true);
   const top = Math.ceil(most / step) * step;
@@ -39,8 +39,14 @@ function columnChart(box, { label, models, groups, value, note, short = {}, form
   const up = `Up: ${about.up}`;
   explainPanel(box, [about.what, up, `Across: ${about.across}`, 'Each column: one model.'].join('\n'));
   onWidth(plot, (width) => {
-    const height = 272;
-    const pad = { left: 48, right: 8, top: 34, bottom: 44 };
+    const pad = { left: 48, right: 10, top: 34, bottom: 44 };
+    const slot = (width - pad.left - pad.right) / groups.length;
+    const longest = 6.8 * Math.max(0, ...groups.map(([, name]) => name.length));
+    const narrow = slot < longest;
+    const lines = short ? 1 : Math.max(1, Math.ceil(longest / slot)); // names side by side take turns on this many lines
+    const extra = 15 * (lines - 1);
+    pad.bottom += extra;
+    const height = 272 + extra;
     const y = (v) => height - pad.bottom - (v / top) * (height - pad.top - pad.bottom);
     const svg = el('svg', { viewBox: `0 0 ${width} ${height}`, width, height, role: 'img', 'aria-label': label, class: 'graph' });
     nameAxes(svg, width, height, ...names);
@@ -48,8 +54,6 @@ function columnChart(box, { label, models, groups, value, note, short = {}, form
       svg.append(el('line', { x1: pad.left, x2: width - pad.right, y1: y(v), y2: y(v), class: 'grid' }));
       svg.append(el('text', { x: pad.left - 8, y: y(v) + 4, 'text-anchor': 'end', class: 'axis' }, format(v)));
     }
-    const slot = (width - pad.left - pad.right) / groups.length;
-    const narrow = slot < 6.8 * Math.max(...groups.map(([, name]) => name.length));
     const bar = Math.min(20, (slot - 8) / models.length - 2);
     const group = models.length * (bar + 2) - 2;
     groups.forEach(([key, name], column) => {
@@ -67,7 +71,7 @@ function columnChart(box, { label, models, groups, value, note, short = {}, form
         if (bar >= Math.max(13, text.length * 6.8)) mark.append(el('text', { x: x + bar / 2, y: y(v) - 4, 'text-anchor': 'middle', class: 'axis' }, text));
         svg.append(mark);
       });
-      svg.append(el('text', { x: pad.left + slot * (column + 0.5), y: height - pad.bottom + 18, 'text-anchor': 'middle', class: 'axis' }, (narrow && short[key]) || name));
+      svg.append(el('text', { x: pad.left + slot * (column + 0.5), y: height - pad.bottom + 18 + 15 * (column % lines), 'text-anchor': 'middle', class: 'axis' }, (narrow && short?.[key]) || name));
       if (MEANS.has(name)) svg.append(el('rect', { x: pad.left + slot * column, y: height - pad.bottom + 2, width: slot, height: pad.bottom - 2, class: 'hit', 'data-tell': `${name}: ${MEANS.get(name)}` }));
     });
     svg.append(el('rect', { x: 0, y: 0, width: pad.left - 4, height: height - pad.bottom, class: 'hit', 'data-tell': up }));
@@ -124,7 +128,6 @@ function drawAverages(models) {
     groups: views.map((v) => [v, VIEWS[v]]),
     value: (m, v) => average(m).views[v],
     note: (m, v) => scan(average(m).views[v]),
-    short: SHORT,
     names: ['Average seconds', 'Type of photo'],
     about: { what: 'The average scan time for each type of photo.', up: 'average seconds per scan. Lower is better.', across: 'types of photo.' },
   });

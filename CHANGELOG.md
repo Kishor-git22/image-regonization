@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.91.6](https://github.com/Kishor-git22/image-regonization/compare/v1.91.5...v1.91.6) (2027-01-02)
+
+
+### Bug Fixes
+
+* **website:** use the same photo type names on graphs and tables ([#682](https://github.com/Kishor-git22/image-regonization/issues/682)) ([9958e30](https://github.com/Kishor-git22/image-regonization/commit/9958e308d1d2bae48a4ac35d653898081edd778b))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([b3ae2ed](https://github.com/Kishor-git22/image-regonization/commit/b3ae2ed658279d94f97d6d3b7625fff7e312d4e9))
+* **kpi:** update the KPI report ([0c392c1](https://github.com/Kishor-git22/image-regonization/commit/0c392c1ba306a3b14d4800c8f652037c72cda9d1))
+
+## [1.91.5](https://github.com/Kishor-git22/image-regonization/compare/v1.91.4...v1.91.5) (2027-01-02)
+
+
+### Bug Fixes
+
+* **app:** make Settings fit visitors and keep the no-match tips in their card ([#680](https://github.com/Kishor-git22/image-regonization/issues/680)) ([12f5f88](https://github.com/Kishor-git22/image-regonization/commit/12f5f88d0643b6ea35aa0f2713a6b019281ca160))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([9929e84](https://github.com/Kishor-git22/image-regonization/commit/9929e8430c1ee53587142b320b49304f9de1cf7c))
+
 ## [1.91.4](https://github.com/Kishor-git22/image-regonization/compare/v1.91.3...v1.91.4) (2027-01-02)
 
 
