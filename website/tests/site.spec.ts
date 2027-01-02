@@ -611,6 +611,15 @@ for (const path of ['/scan', '/scan.html']) {
   });
 }
 
+test('a shared link shows the website\'s own address and a picture that exists', async ({ page, request }) => {
+  await page.goto('/');
+  const content = (name: string) => page.locator(`meta[property="og:${name}"]`).getAttribute('content');
+  expect(await content('url')).toBe('https://artlens.dev/');
+  const picture = new URL((await content('image'))!);
+  expect(picture.origin).toBe('https://artlens.dev');
+  expect((await request.get(picture.pathname)).status()).toBe(200);
+});
+
 test('every page has the strict headers: only the servers it needs, and no camera', async ({ request }) => {
   for (const path of ['/', '/dashboard', '/models', '/team', '/no-such-page']) {
     const headers = (await request.get(path)).headers();

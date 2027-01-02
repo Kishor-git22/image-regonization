@@ -527,7 +527,7 @@ def test_while_one_request_refreshes_the_others_get_the_last_answer(hub, clock):
 
 
 def test_the_page_can_be_read_by_the_website_but_results_not_sent_from_one(client, hub):
-    site = "https://image-regonization.vercel.app"
+    site = "https://artlens.dev"
     main.app.dependency_overrides[get_settings] = lambda: base_settings().model_copy(update={"cors_origins": site})
     answer = client.get("/updates", headers={"Origin": site})
     assert answer.headers["access-control-allow-origin"] == site

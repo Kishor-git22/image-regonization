@@ -11,7 +11,7 @@ from conftest import test_settings as base_settings
 from helpers_api import GALLERY_API_KEY, TEST_API_KEY
 
 TEAM_KEY = "m" * 43
-SITE = "https://image-regonization.vercel.app"
+SITE = "https://artlens.dev"
 ENDPOINTS = ["/v1/team/scans", "/v1/team/calls", "/v1/team/slowest", "/v1/team/devices", "/v1/team/openapi.json"]
 INSTALL = "3f2a9c1e-1111-4222-8333-444455556666"
 
