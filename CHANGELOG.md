@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.92.2](https://github.com/Kishor-git22/image-regonization/compare/v1.92.1...v1.92.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* **app:** tablet width, easier map dots and plain error messages ([#704](https://github.com/Kishor-git22/image-regonization/issues/704)) ([a2d3f1c](https://github.com/Kishor-git22/image-regonization/commit/a2d3f1cfd8ec8cd1b72a09628f989c8b7db278de))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([d5fda4c](https://github.com/Kishor-git22/image-regonization/commit/d5fda4c6a8aa480fa3a1bdcc436e2a1d25c3e3fb))
+* **kpi:** update the KPI report ([509b1d2](https://github.com/Kishor-git22/image-regonization/commit/509b1d2e19b6cbdba800f20e3661ae0e9a56b21b))
+
 ## [1.92.1](https://github.com/Kishor-git22/image-regonization/compare/v1.92.0...v1.92.1) (2027-01-02)
 
 
