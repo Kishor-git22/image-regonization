@@ -133,6 +133,36 @@ test('on a phone the step graph uses short names that fit', async ({ page }) => 
   await expect(page.locator('#time-steps-chart .axis[text-anchor=middle]').filter({ hasText: /^[A-Z]/ })).toHaveText(['AI', 'Details', 'Shortlist', 'Shapes', 'Zoom']);
 });
 
+for (const width of [320, 390, 1024, 1280])
+  test(`every graph names the photo types as the tables do, and the names fit at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const names = ['Full', 'Angled', 'Screen', 'Cluttered', 'Partial', 'Old camera', 'Zoomed'];
+    const all = <T>(value: T) => Object.fromEntries(['full', 'angled', 'screen', 'cluttered', 'partial', 'oldcam', 'zoomed'].map((view) => [view, value]));
+    const timed = timing(94.6);
+    const model = { ...CURRENT, evaluation: { ...result(6), views: all({ photos: 10, right: 6 }) }, timing: { ...timed, views: all(416), average: { ...timed.average, views: all(530) } } };
+    await open(page, [model]);
+    await expect(page.locator('#views tbody th')).toHaveText(names);
+    for (const id of ['missed-chart', 'time-views-chart', 'avg-views-chart']) {
+      const labels = page.locator(`#${id} .axis[text-anchor=middle]`).filter({ hasText: /^[A-Z]/ });
+      await expect(labels).toHaveText(names);
+      const clashes = await page.locator(`#${id} svg.graph`).evaluate((svg) => {
+        const edge = svg.getBoundingClientRect();
+        const texts = [...svg.querySelectorAll('text')].map((text) => ({ name: text.textContent, box: text.getBoundingClientRect() }));
+        const cut = texts.filter(({ box }) => box.left < edge.left || box.right > edge.right || box.bottom > edge.bottom).map(({ name }) => `${name} is cut`);
+        const over = texts.flatMap((a, i) => texts.slice(i + 1).filter((b) => a.box.left < b.box.right && b.box.left < a.box.right && a.box.top < b.box.bottom - 2 && b.box.top < a.box.bottom - 2).map((b) => `${a.name} over ${b.name}`));
+        return [...cut, ...over];
+      });
+      expect(clashes).toEqual([]);
+    }
+  });
+
+test('a model tested without photo types still draws its graph, without errors', async ({ page }) => {
+  const errors = await open(page, [{ ...CURRENT, evaluation: { ...result(6), views: {} } }]);
+  await expect(page.locator('#summary tbody tr')).toHaveCount(1);
+  for (const svg of await page.locator('#missed-chart svg.graph').all()) expect(Number(await svg.getAttribute('height'))).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
 test('the long scan time tables open on request, and at once when nothing is timed', async ({ page }) => {
   await open(page, TIMED);
   const step = page.locator('#times').getByRole('rowheader', { name: 'AI model', exact: true });

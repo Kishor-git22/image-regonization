@@ -72,7 +72,6 @@ function drawResults(models) {
     groups: views.map((v) => [v, VIEWS[v]]),
     value: missed,
     note: (m, v) => `${missed(m, v)} of ${m.evaluation.views[v].photos} missed`,
-    short: SHORT,
     names: ['Photos missed', 'Type of photo'],
     about: { what: 'Test photos each model did not recognise.', up: 'number of photos missed. Lower is better.', across: 'types of photo.' },
   });
@@ -99,7 +98,7 @@ function drawTimes(models) {
   const shown = charted(models).filter((m) => m.timing);
   const graph = (id, label, groups, value, short, time, names, about) =>
     columnChart($(id), { label: `${label}. ${shown.map((m) => `${m.label}: ${scan(m.timing.p50_ms)} per scan`).join('; ')}`, models: shown, groups, value, note: (m, key) => time(value(m, key)), short, format: (v) => `${v / 1000} s`, names, about });
-  graph('time-views-chart', 'Median scan time by photo type', views.map((v) => [v, VIEWS[v]]), (m, v) => m.timing.views[v], SHORT, scan, ['Seconds per scan', 'Type of photo'], { what: 'The middle scan time for each type of photo.', up: 'seconds per scan. Lower is better.', across: 'types of photo.' });
+  graph('time-views-chart', 'Median scan time by photo type', views.map((v) => [v, VIEWS[v]]), (m, v) => m.timing.views[v], undefined, scan, ['Seconds per scan', 'Type of photo'], { what: 'The middle scan time for each type of photo.', up: 'seconds per scan. Lower is better.', across: 'types of photo.' });
   graph('time-steps-chart', 'Median time of the main steps', MAIN_STEPS.filter((step) => steps.includes(step)).map((step) => [step, STEPS[step]]), (m, step) => m.timing.steps[step], STEPS_SHORT, stepTime, ['Seconds', 'Step of a scan'], { what: 'The middle time of the main steps of a scan. The table below has every step.', up: 'seconds. Lower is better.', across: 'steps, in the order they run.' });
   $('times').replaceChildren(
     table('Scan time overall and per photo type', ['Photos', ...names], [
