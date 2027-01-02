@@ -1,10 +1,27 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 
+import { RETRY_EVERY_MS } from '../backOnline';
 import type { Gallery } from '../galleries';
+import { MAP_HEIGHT, MAP_WIDTH } from '../indiaMap';
 import { GalleryMapScreen, sortGalleries } from '../screens/GalleryMapScreen';
 import { GalleryScreen, groupEvents } from '../screens/GalleryScreen';
 
-const settings = { apiUrl: 'http://192.168.1.20:8000', apiKey: 'k'.repeat(32) };
+let mockListeners = 0;
+let mockOnline: ((event: { isConnected?: boolean }) => void) | null = null;
+jest.mock('expo-network', () => ({
+  addNetworkStateListener: (listener: (event: object) => void) => {
+    mockOnline = listener;
+    mockListeners += 1;
+    return { remove: () => (mockOnline = null) };
+  },
+}));
+
+// New settings for each test: what was loaded is kept per settings.
+let settings = { apiUrl: 'http://192.168.1.20:8000', apiKey: 'k'.repeat(32) };
+beforeEach(() => {
+  settings = { ...settings };
+});
 const abc = { id: 1, name: 'Gallery ABC', city: 'Chennai', latitude: 13.0827, longitude: 80.2707, has_events: true };
 const z = { id: 9, name: 'Gallery Z', city: 'Guwahati', latitude: 26.1445, longitude: 91.7362, has_events: false };
 const efg = { id: 2, name: 'Gallery EFG', city: 'Mumbai', latitude: 19.076, longitude: 72.8777, has_events: true };
@@ -25,7 +42,134 @@ async function layoutMap(width = 340) {
   });
 }
 
+const NO_SIGNAL = 'No connection to ArtLens. Check your signal or Wi-Fi.';
+
 describe('GalleryMapScreen', () => {
+  const page = () => <GalleryMapScreen settings={settings} onOpen={jest.fn()} onBack={jest.fn()} />;
+
+  it('loads by itself when the signal is back', async () => {
+    const fetchMock = answer().mockRejectedValueOnce(new TypeError('offline'));
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ galleries: [abc] }) });
+    await render(page());
+    expect(await screen.findByText(NO_SIGNAL)).toBeTruthy();
+    await act(async () => mockOnline?.({ isConnected: true }));
+    expect(screen.getByText('1 gallery · 1 with events')).toBeTruthy();
+    expect(screen.queryByText(NO_SIGNAL)).toBeNull();
+    expect(mockOnline).toBeNull(); // nothing left to wait for
+  });
+
+  it('listens once for all tries, so a phone that says "connected" to each new listener causes no loop', async () => {
+    const fetchMock = answer().mockRejectedValue(new TypeError('offline'));
+    await render(page());
+    await screen.findByText(NO_SIGNAL);
+    const before = mockListeners;
+    await act(async () => mockOnline?.({ isConnected: true }));
+    await act(async () => mockOnline?.({ isConnected: true }));
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(mockListeners).toBe(before);
+  });
+
+  it('keeps trying after a failure even when the network raises no event', async () => {
+    jest.useFakeTimers();
+    try {
+      const fetchMock = answer().mockRejectedValue(new TypeError('offline'));
+      await render(page());
+      await act(async () => undefined);
+      for (const calls of [2, 3]) {
+        await act(async () => jest.advanceTimersByTime(RETRY_EVERY_MS));
+        expect(fetchMock).toHaveBeenCalledTimes(calls);
+      }
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('does not keep asking when waiting will not help', async () => {
+    answer({ status: 401, body: {} });
+    await render(page());
+    expect(await screen.findByText('The API key was refused. Check it in Settings.')).toBeTruthy();
+    expect(mockOnline).toBeNull();
+  });
+
+  it('explains a failure it does not know', async () => {
+    answer({ body: { galleries: [abc] } });
+    const broken = jest.spyOn(Array.prototype, 'sort').mockImplementationOnce(() => {
+      throw new Error('x');
+    });
+    await render(page());
+    broken.mockRestore();
+    expect(await screen.findByText('Something went wrong. Please try again.')).toBeTruthy();
+  });
+
+  it('shows what was loaded when coming back without signal, then refreshes it quietly', async () => {
+    const fetchMock = answer({ body: { galleries: [abc] } });
+    const first = await render(page());
+    await screen.findByText('1 gallery · 1 with events');
+    await first.unmount();
+    fetchMock.mockRejectedValueOnce(new TypeError('offline'));
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ galleries: [abc, z] }) });
+    await render(page());
+    expect(screen.queryByLabelText('Loading galleries')).toBeNull();
+    await act(async () => undefined);
+    expect(screen.getByText('1 gallery · 1 with events')).toBeTruthy();
+    expect(screen.queryByText(NO_SIGNAL)).toBeNull();
+    await act(async () => mockOnline?.({ isConnected: true }));
+    expect(screen.getByText('2 galleries · 1 with events')).toBeTruthy();
+  });
+
+  it('drops what was loaded when the server refuses the key', async () => {
+    answer({ body: { galleries: [abc] } }, { status: 401, body: {} }, { status: 500, body: {} });
+    for (const expected of ['1 gallery · 1 with events', 'The API key was refused. Check it in Settings.', 'ArtLens had a problem. Please try again.']) {
+      const visit = await render(page());
+      expect(await screen.findByText(expected)).toBeTruthy();
+      if (expected !== '1 gallery · 1 with events') expect(screen.queryByText('1 gallery · 1 with events')).toBeNull();
+      await visit.unmount();
+    }
+  });
+
+  it('ignores an older request that fails after a newer one answered', async () => {
+    let fail: (error: Error) => void = () => undefined;
+    const fetchMock = answer().mockRejectedValueOnce(new TypeError('offline'));
+    await render(page());
+    await screen.findByText(NO_SIGNAL);
+    fetchMock.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)));
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ galleries: [abc] }) });
+    await act(async () => mockOnline?.({ isConnected: true }));
+    await act(async () => mockOnline?.({ isConnected: true }));
+    await act(async () => fail(new TypeError('timed out')));
+    expect(screen.getByText('1 gallery · 1 with events')).toBeTruthy();
+    expect(mockOnline).toBeNull();
+  });
+
+  describe('on other screens', () => {
+    const before = Dimensions.get('window');
+    const turn = (width: number, height: number) => act(async () => Dimensions.set({ window: { ...before, width, height } }));
+    const styleOf = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style);
+    afterEach(() => turn(before.width, before.height));
+
+    it('puts map and list side by side on a tablet held sideways, with the whole map in view', async () => {
+      await turn(1280, 800);
+      answer({ body: { galleries: [abc] } });
+      await render(page());
+      await screen.findByTestId('india-map');
+      expect((styleOf('map-part').width as number) * (MAP_HEIGHT / MAP_WIDTH)).toBeCloseTo(480);
+      expect(styleOf('list-part').flex).toBe(1);
+    });
+
+    it.each([
+      ['a tablet held upright', 800, 1280],
+      ['a phone', 360, 640],
+      ['a phone held sideways', 800, 360],
+    ])('keeps the list under the full-width map on %s', async (_what, width, height) => {
+      await turn(width, height);
+      answer({ body: { galleries: [abc] } });
+      await render(page());
+      await screen.findByTestId('india-map');
+      expect(styleOf('map-part').width).toBeUndefined();
+      expect(styleOf('list-part').flex).toBeUndefined();
+    });
+  });
+
   it('shows every gallery, with those that have events first and highlighted', async () => {
     answer({ body: { galleries: [z, abc, efg] } });
     await render(<GalleryMapScreen settings={settings} onOpen={jest.fn()} onBack={jest.fn()} />);
@@ -105,6 +249,27 @@ describe('GalleryScreen', () => {
     expect(screen.getAllByText('Upcoming')).toHaveLength(2);
     expect(screen.getAllByText('Past')).toHaveLength(2);
     expect(globalThis.fetch).toHaveBeenCalledWith('http://192.168.1.20:8000/v1/galleries/1/events', expect.anything());
+  });
+
+  it('lets the badge go under a title that leaves no room beside it', async () => {
+    answer({ body: { gallery: abc, events } });
+    await render(<GalleryScreen settings={settings} gallery={ABC} onBack={jest.fn()} today="2026-11-14" />);
+    const name = await screen.findByText('Temple Lines');
+    expect(StyleSheet.flatten(name.props.style).flexShrink).toBe(1);
+    expect(StyleSheet.flatten(name.parent?.props.style).flexWrap).toBe('wrap');
+  });
+
+  it('keeps the events already loaded when the signal drops', async () => {
+    const fetchMock = answer({ body: { gallery: abc, events } });
+    const page = () => <GalleryScreen settings={settings} gallery={ABC} onBack={jest.fn()} today="2026-11-14" />;
+    const first = await render(page());
+    await screen.findByText('Temple Lines');
+    await first.unmount();
+    fetchMock.mockRejectedValue(new TypeError('offline'));
+    await render(page());
+    await act(async () => undefined);
+    expect(screen.getByText('Temple Lines')).toBeTruthy();
+    expect(screen.queryByText(NO_SIGNAL)).toBeNull();
   });
 
   it('says so when the gallery has no events', async () => {
