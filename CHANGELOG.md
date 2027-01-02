@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.91.5](https://github.com/Kishor-git22/image-regonization/compare/v1.91.4...v1.91.5) (2027-01-02)
+
+
+### Bug Fixes
+
+* **app:** make Settings fit visitors and keep the no-match tips in their card ([#680](https://github.com/Kishor-git22/image-regonization/issues/680)) ([12f5f88](https://github.com/Kishor-git22/image-regonization/commit/12f5f88d0643b6ea35aa0f2713a6b019281ca160))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([9929e84](https://github.com/Kishor-git22/image-regonization/commit/9929e8430c1ee53587142b320b49304f9de1cf7c))
+
 ## [1.91.4](https://github.com/Kishor-git22/image-regonization/compare/v1.91.3...v1.91.4) (2027-01-02)
 
 
