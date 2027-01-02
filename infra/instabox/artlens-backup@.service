@@ -15,10 +15,17 @@ Type=oneshot
 User=@USER@
 WorkingDirectory=@DIR@
 Environment=HOME=@HOME@
+# A failed backup is tried again: 4 tries, 15 minutes apart. Only "backup" reads this. The drill is never
+# repeated: each try could download the whole backup and use up B2's free daily limit. That is why
+# this is not Restart=, which would count for both.
+Environment=BACKUP_TRIES=4
 ExecStart=@DIR@/infra/instabox/backup.sh %i
 Nice=10
 IOSchedulingClass=idle
-TimeoutStartSec=3h
+# Room for the tries, and for waiting for another run (1 hour) or for a dead restic lock (35 minutes).
+TimeoutStartSec=6h
+# At that limit the script still cleans up and tells the monitor.
+TimeoutStopSec=3min
 
 # Hardening. The script talks to Docker through its socket, so the file system stays writable
 # where Docker and restic need it; everything else that can be shut is. No PrivateTmp: the lock
