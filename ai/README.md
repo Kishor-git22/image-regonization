@@ -49,6 +49,7 @@ Run from the repository root, with the data services up (`make up`).
 | Command | What it does |
 |---|---|
 | `uv run python -m artlens_ai.ingest --source met --limit 200` | Adds up to 200 **new** CC0 works and their images. `--source aic` for the Art Institute of Chicago. Safe to stop and re-run |
+| `uv run python -m artlens_ai.refresh_text` | Counts the stored Art Institute of Chicago descriptions and artists that the museum's file would correct. `--apply` stores them |
 | `make model` | Downloads ArtLens-1 from the repository's `artlens-1` release with your GitHub login (`gh auth login`) into `data/models/` and checks its SHA-256. Run before `build_index` |
 | `uv run python -m artlens_ai.build_index` | Fingerprints every stored artwork, trains the vocabulary the first time, stores every artwork's words and, with the model, its ArtLens-1 vector and the vectors of its 14 crops. Resumable. `--rebuild` redoes everything; `--rebuild-vocabulary` retrains the words; `--refill-cache` fills Valkey's fast lookup again after a restore on a new machine |
 | `uv run python -m artlens_ai.eval --synthetic 1400 --unknown 200` | Measures recall, wrong matches and speed on generated phone-like views: 200 per view type, plus 200 views of artworks we do not hold, where any match is a mistake (fetch those once with `--fetch-unknown 200`). It also prints how often each reported confidence was right. Every scan's outcome is saved, and `--compare before.json after.json` lists the photos that changed between two runs. `--hard` uses photos in hard gallery conditions instead (reflections, dim light, a moving phone, a steep angle, cut off), recorded apart in `docs/kpi/hard-cases.csv` (with `--kpi`, and without a scan-speed row). Add `--kpi "What changed" --kpi-note "one line"` to record the run in the [KPI report](../docs/kpi/README.md) once it is merged; it also adds a scan-speed row |
@@ -105,6 +106,8 @@ not-recognised times. CI tool and test-suite times, failure and flaky rates are 
 | `views.py` | Synthetic phone-like views: zoom, tilt, crop, glare, colour cast, screen photo |
 | `build_index.py`, `eval.py`, `ingest.py`, `migrate.py`, `setup_api_user.py` | The commands above |
 | `loaders/met.py`, `loaders/aic.py` | Read each museum's published data; keep only flat CC0 works with an image |
+| `loaders/aic_text.py` | The Art Institute's HTML descriptions as plain text, and an artist's years from its free text |
+| `refresh_text.py` | Corrects that text in works already stored |
 | `catalog.py` | `Artwork` and `Artist` records, and repeat-safe inserts |
 | `images.py` | Downloader: museum hosts only, HTTPS only, size cap, decode check; refuses an image stamped "Not for publication" |
 | `stamp.py`, `aic_caption.png` | Spots that caption in the top-left corner of an image |
