@@ -6,7 +6,8 @@ from artlens_api.main import app
 from conftest import test_settings as base_settings
 from pydantic import ValidationError
 
-SITE = "https://image-regonization.vercel.app"
+SITE = "https://artlens.dev"
+OLD_SITE = "https://image-regonization.vercel.app"  # forwards to SITE
 PREFLIGHT = {"Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "x-api-key"}
 
 
@@ -31,6 +32,15 @@ def test_the_listed_site_may_call_the_api(client, allow_site):
     assert "access-control-allow-credentials" not in response.headers
 
 
+@pytest.mark.parametrize("site", [SITE, OLD_SITE])
+def test_two_listed_sites_each_get_their_own_address_back(client, site):
+    both = base_settings().model_copy(update={"cors_origins": f"{SITE},{OLD_SITE}"})
+    app.dependency_overrides[get_settings] = lambda: both
+    assert client.get("/status", headers={"Origin": site}).headers["access-control-allow-origin"] == site
+    evil = client.get("/status", headers={"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in evil.headers
+
+
 def test_a_refusal_still_carries_the_header_so_the_page_can_show_it(client, allow_site):
     response = client.post("/v1/scan", headers={"Origin": SITE}, files={"image": ("a.jpg", b"x", "image/jpeg")})
     assert response.status_code == 401
@@ -38,7 +48,14 @@ def test_a_refusal_still_carries_the_header_so_the_page_can_show_it(client, allo
 
 
 def test_another_site_gets_no_access(client, allow_site):
-    for origin in ("https://evil.example", f"{SITE}.evil.example", "http://image-regonization.vercel.app", "null"):
+    for origin in (
+        "https://evil.example",
+        f"{SITE}.evil.example",
+        "http://artlens.dev",
+        "https://www.artlens.dev",
+        OLD_SITE,
+        "null",
+    ):
         response = client.options("/v1/scan", headers={"Origin": origin, **PREFLIGHT})
         assert response.headers.get("access-control-allow-origin") != origin
         assert "access-control-allow-origin" not in client.get("/status", headers={"Origin": origin}).headers

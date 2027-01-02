@@ -398,7 +398,7 @@ def test_the_report_the_readme_and_the_website_get_the_comparison(tmp_path):
     assert "being tested" in readme
     assert "Average recognition time" not in report + readme  # nothing timed yet
     assert root / "docs" / "kpi" / "model-times.svg" not in files
-    assert "https://image-regonization.vercel.app/models" in readme
+    assert "https://artlens.dev/models" in readme
     assert root / "docs" / "kpi" / "models.svg" in files
     shown = json.loads(files[root / "website" / "data" / "kpi.json"])["models"]
     assert [m["name"] for m in shown] == ["now", "next"]
