@@ -15,7 +15,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#111111",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -34,6 +34,14 @@
       "expo-secure-store",
       "expo-font",
       "expo-asset",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F4F0E8",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 280
+        }
+      ],
       "./plugins/smallerApk",
       [
         "expo-image-picker",
