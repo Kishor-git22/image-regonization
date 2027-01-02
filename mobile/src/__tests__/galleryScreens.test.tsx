@@ -3,9 +3,10 @@ import { Dimensions, StyleSheet } from 'react-native';
 
 import { RETRY_EVERY_MS } from '../backOnline';
 import type { Gallery } from '../galleries';
-import { MAP_HEIGHT, MAP_WIDTH } from '../indiaMap';
-import { GalleryMapScreen, sortGalleries } from '../screens/GalleryMapScreen';
+import { MAP_HEIGHT, MAP_WIDTH, project } from '../indiaMap';
+import { GalleryMapScreen, nearestPin, sortGalleries } from '../screens/GalleryMapScreen';
 import { GalleryScreen, groupEvents } from '../screens/GalleryScreen';
+import { CONTENT_MAX } from '../theme';
 
 let mockListeners = 0;
 let mockOnline: ((event: { isConnected?: boolean }) => void) | null = null;
@@ -154,6 +155,10 @@ describe('GalleryMapScreen', () => {
       await screen.findByTestId('india-map');
       expect((styleOf('map-part').width as number) * (MAP_HEIGHT / MAP_WIDTH)).toBeCloseTo(480);
       expect(styleOf('list-part').flex).toBe(1);
+      // The list beside the map is no wider than a page of its own: 1280 dp would stretch its cards.
+      const content = StyleSheet.flatten(screen.getByTestId('map-page').props.contentContainerStyle);
+      expect(content.maxWidth).toBeCloseTo(480 / (MAP_HEIGHT / MAP_WIDTH) + 24 + CONTENT_MAX);
+      expect(content.alignSelf).toBe('center');
     });
 
     it.each([
@@ -200,6 +205,67 @@ describe('GalleryMapScreen', () => {
     await fireEvent.press(screen.getByLabelText('Gallery ABC, Chennai, has events'));
     expect(onOpen).toHaveBeenCalledTimes(2);
     expect(onOpen).toHaveBeenLastCalledWith(ABC);
+  });
+
+  describe('the pins', () => {
+    const near: Gallery = { ...ABC, id: 3, name: 'Gallery Near', latitude: 14.1, hasEvents: false };
+    const WIDTH = 340;
+    const ratio = WIDTH / MAP_WIDTH;
+    const placed = (gallery: Gallery) => {
+      const { x, y } = project(gallery.latitude, gallery.longitude);
+      return { x: x * ratio, y: y * ratio };
+    };
+    /** Where a place on the map is inside the area to tap of `pressed`. */
+    const inside = (pressed: Gallery, x: number, y: number) => ({ locationX: x - placed(pressed).x + 24, locationY: y - placed(pressed).y + 24 });
+
+    it('have 48 dp to tap around a dot that keeps its size, centred on the place', async () => {
+      answer({ body: { galleries: [abc, z] } });
+      await render(page());
+      await screen.findByTestId('india-map');
+      await layoutMap(WIDTH);
+      for (const [gallery, size] of [[ABC, 18], [{ ...ABC, id: 9, latitude: z.latitude, longitude: z.longitude }, 14]] as const) {
+        const pin = screen.getByTestId(`pin-${gallery.id}`);
+        expect(pin).toHaveStyle({ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' });
+        expect(screen.getByTestId(`dot-${gallery.id}`)).toHaveStyle({ width: size, height: size });
+        const spot = StyleSheet.flatten(pin.parent?.props.style);
+        expect(spot.left + 24).toBeCloseTo(placed(gallery).x);
+        expect(spot.top + 24).toBeCloseTo(placed(gallery).y);
+      }
+    });
+
+    it('open the nearest gallery where their areas overlap, whichever lies on top', async () => {
+      answer({ body: { galleries: [abc, { ...abc, id: near.id, name: near.name, latitude: near.latitude, has_events: false }] } });
+      const onOpen = jest.fn();
+      await render(<GalleryMapScreen settings={settings} onOpen={onOpen} onBack={jest.fn()} />);
+      await screen.findByTestId('india-map');
+      await layoutMap(WIDTH);
+      const [a, b] = [placed(ABC), placed(near)];
+      expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(24); // both dots lie inside both areas
+      await fireEvent.press(screen.getByTestId('pin-3'), { nativeEvent: inside(near, a.x, a.y + 2) });
+      expect(onOpen).toHaveBeenLastCalledWith(ABC);
+      await fireEvent.press(screen.getByTestId('pin-3'), { nativeEvent: inside(near, b.x, b.y) });
+      expect(onOpen).toHaveBeenLastCalledWith(near);
+      await fireEvent.press(screen.getByTestId('pin-1'), { nativeEvent: inside(ABC, b.x, b.y - 2) });
+      expect(onOpen).toHaveBeenLastCalledWith(near);
+    });
+
+    it('keep the pin that was chosen when two share a place, or a screen reader gives none', () => {
+      const same = { ...ABC, id: 4 };
+      expect(nearestPin(same, [ABC, same], ratio, { locationX: 24, locationY: 24 })).toBe(same);
+      expect(nearestPin(near, [ABC, near], ratio, {})).toBe(near);
+    });
+  });
+
+  it('keeps each dot of the legend beside its words', async () => {
+    answer({ body: { galleries: [abc] } });
+    await render(page());
+    for (const words of ['Events on now or coming up', 'Gallery']) {
+      const text = await screen.findByText(words);
+      expect(text).toHaveStyle({ flexShrink: 1 });
+      // The pair wraps as one, and is never wider than the page.
+      expect(text.parent).toHaveStyle({ flexDirection: 'row', maxWidth: '100%' });
+      expect(text.parent?.children).toHaveLength(2);
+    }
   });
 
   it('says so when no galleries are listed', async () => {

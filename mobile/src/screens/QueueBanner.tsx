@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-na
 
 import type { ScanResult } from '../api';
 import type { Finished } from '../queue';
-import { colors, radius, space } from '../theme';
+import { colors, radius, space, styles as shared } from '../theme';
 
 interface QueueBannerProps {
   waiting: number;
@@ -32,7 +32,7 @@ export function QueueBanner({ waiting, ready, lost = 0, onLostSeen, onOpen, onDi
   const shown = useWindowDimensions().fontScale >= LARGE_TEXT_SCALE ? 1 : MAX_SHOWN;
   if (!waiting && !ready.length && !lost) return null;
   return (
-    <View style={styles.banner} accessibilityLiveRegion="polite">
+    <View testID="queue-banner" style={[shared.column, styles.banner]} accessibilityLiveRegion="polite">
       {waiting ? (
         <View style={styles.row}>
           <Ionicons name="cloud-offline-outline" size={18} color={colors.muted} />

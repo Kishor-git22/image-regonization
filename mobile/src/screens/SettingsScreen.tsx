@@ -133,7 +133,7 @@ export function SettingsScreen({ initial, onSave, onBack, onPreviewResults }: Se
 
   return (
     <SafeAreaView style={shared.screen} edges={['top', 'bottom']}>
-      <View style={[styles.header, !onBack && styles.headerAlone]}>
+      <View style={[styles.header, !onBack && [shared.column, styles.headerAlone]]}>
         {onBack ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Back to the camera" onPress={onBack} style={styles.back}>
             <Ionicons name="chevron-back" size={24} color={colors.ink} />

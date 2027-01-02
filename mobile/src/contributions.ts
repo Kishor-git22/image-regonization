@@ -16,7 +16,7 @@ export const MAX_NAME = 200;
 /** What the server's codes look like; only this is ever shown as one. */
 const CODE = /^[A-Z0-9-]{10,64}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const UNEXPECTED = 'The server sent an unexpected answer.';
+const UNEXPECTED = 'ArtLens sent an unexpected answer.';
 
 export interface Sent {
   code: string;

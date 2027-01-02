@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { AppState, Dimensions, Linking, Platform, StatusBar, Text } from 'react-native';
+import { AppState, Dimensions, Linking, Platform, StatusBar, StyleSheet, Text } from 'react-native';
 
+import type { StickyArtwork } from '../autoFrame/sticky';
 import { features } from '../features';
 import { CAMERA_WAIT_MS, CameraScreen } from '../screens/CameraScreen';
+import { CONTENT_MAX } from '../theme';
 
 /** What the phone answers; the library's own permission hook runs on top of it. */
 const mockPhone = {
@@ -40,8 +42,8 @@ jest.mock('../features', () => {
 
 const onSettings = jest.fn();
 const onGalleries = jest.fn();
-const page = (props: { busy?: string; error?: string; banner?: ReactNode } = {}) => (
-  <CameraScreen banner={props.banner} busy={props.busy ?? null} error={props.error ?? null} onCapture={jest.fn()} onSettings={onSettings} onGalleries={onGalleries} />
+const page = (props: { busy?: string; error?: string; banner?: ReactNode; sticky?: StickyArtwork } = {}) => (
+  <CameraScreen banner={props.banner} sticky={props.sticky} busy={props.busy ?? null} error={props.error ?? null} onCapture={jest.fn()} onSettings={onSettings} onGalleries={onGalleries} />
 );
 const barStyle = () => (StatusBar as unknown as { _propsStack: { barStyle?: { value: string } }[] })._propsStack.at(-1)?.barStyle?.value;
 
@@ -219,6 +221,44 @@ describe('the hint and the messages', () => {
     await fireEvent(screen.getByTestId('banner'), 'layout', { nativeEvent: { layout: { x: 12, y: 12, width: 320, height: 70 } } });
     expect(screen.getByTestId('hint-space')).toHaveStyle({ minHeight: 82 });
     expect(screen.getByTestId('zoom-level').parent).toHaveStyle({ top: 90 });
+  });
+
+  it('on a tablet, keeps its cards in a centred column and the picture at full width', async () => {
+    const column = { width: '100%', maxWidth: CONTENT_MAX, alignSelf: 'center' } as const;
+    const view = await render(page({ error: 'No signal.' }));
+    await measure();
+    expect(screen.getByRole('alert')).toHaveStyle(column);
+    await view.rerender(page({ busy: 'Preparing the photo…' }));
+    expect(screen.getByTestId('status-card')).toHaveStyle(column);
+    await view.rerender(page({ sticky: { id: 'met:1', title: 'Dusk', artist: null } }));
+    expect(screen.getByTestId('sticky-card')).toHaveStyle(column);
+    expect(StyleSheet.flatten(screen.getByTestId('camera-area').props.style)).not.toHaveProperty('maxWidth');
+    // Beside the card of waiting scans the picture shows, and takes touches such as a pinch.
+    await view.rerender(page({ banner: <Text>1 scan is waiting</Text> }));
+    expect(screen.getByTestId('banner').props.pointerEvents).toBe('box-none');
+    mockPhone.cameraPermissionStatus = 'not-determined';
+    await view.unmount();
+    await render(page());
+    expect(StyleSheet.flatten(screen.getByTestId('no-camera').props.contentContainerStyle)).toMatchObject(column);
+  });
+
+  // Sizes as measured on a 360 x 640 dp phone. The app always passes a banner, which is empty while no scan waits.
+  it.each([
+    ['large text, portrait', 2, 'Portrait', 353, { width: 69.5, height: 41.5 }, 0, 50 + 28 + 4],
+    ['large text, landscape', 2, 'Landscape', 353, { width: 69.5, height: 41.5 }, 0, 61 + 28 + 4],
+    ['large text, already below the corner', 2, 'Portrait', 353, { width: 69.5, height: 41.5 }, 90, 12 + 90 + 8],
+    ['large text, room above the frame', 2, 'Landscape', 500, { width: 69.5, height: 41.5 }, 0, 20],
+    ['normal text', 1, 'Portrait', 408, { width: 45, height: 25 }, 0, 20],
+    ['normal text with a saved scan', 1, 'Portrait', 408, { width: 45, height: 25 }, 48, 68],
+  ] as const)('keeps the zoom number off the corner of the frame: %s', async (_what, fontScale, shape, height, badge, bannerHeight, top) => {
+    jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 360, height: 640, scale: 2, fontScale });
+    await render(page({ banner: <Text>1 scan is waiting</Text> }));
+    await fireEvent.press(screen.getByRole('radio', { name: shape }));
+    await fireEvent(screen.getByTestId('camera-area'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 344, height } } });
+    await fireEvent(screen.getByTestId('banner'), 'layout', { nativeEvent: { layout: { x: 12, y: 12, width: 320, height: bannerHeight } } });
+    const number = () => screen.getByTestId('zoom-level').parent!;
+    await fireEvent(number(), 'layout', { nativeEvent: { layout: { x: 0, y: 20, ...badge } } });
+    expect(number()).toHaveStyle({ top });
   });
 
   it('with large text, an error takes the place of the hint', async () => {

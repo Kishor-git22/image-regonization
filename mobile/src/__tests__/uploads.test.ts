@@ -87,7 +87,7 @@ describe('uploading', () => {
     [422, { detail: 'Confirm that you own the rights to these images' }, 'Confirm that you own the rights to these images'],
     [422, { detail: 'x'.repeat(201) }, 'Some details are missing or too long.'],
     [429, {}, 'Too many uploads. Wait a minute and try again.'],
-    [503, {}, 'Uploads are switched off on this server.'],
+    [503, {}, 'Uploads are switched off right now.'],
     [500, {}, 'ArtLens had a problem. Nothing was saved; try again.'],
   ])('explains a %i', async (status, body, message) => {
     await expect(uploadArtworks(settings, 7, [draft()], true, { fetchImpl: reply(status, body), prepare })).rejects.toThrow(message);
@@ -98,32 +98,32 @@ describe('uploading', () => {
       async () => ({ ok: false, status: 503, json: async () => ({}), headers: new Headers({ 'Retry-After': '10' }) }) as Response,
     );
     await expect(uploadArtworks(settings, 7, [draft()], true, { fetchImpl: busy, prepare })).rejects.toThrow(
-      'The server is busy. Try again in a moment.',
+      'ArtLens is busy. Try again in a moment.',
     );
     expect(busy).toHaveBeenCalledTimes(1); // shown to the person; not retried automatically
     const off = jest.fn(async () => ({ ok: false, status: 503, json: async () => ({}), headers: new Headers() }) as Response);
     await expect(uploadArtworks(settings, 7, [draft()], true, { fetchImpl: off, prepare })).rejects.toThrow(
-      'Uploads are switched off on this server.',
+      'Uploads are switched off right now.',
     );
     // A response with no headers object at all (some fetch mocks and older clients).
     const bare = jest.fn(async () => ({ ok: false, status: 503, json: async () => ({}) }) as Response);
     await expect(uploadArtworks(settings, 7, [draft()], true, { fetchImpl: bare, prepare })).rejects.toThrow(
-      'Uploads are switched off on this server.',
+      'Uploads are switched off right now.',
     );
     expect(bare).toHaveBeenCalledTimes(1);
   });
 
-  it('explains a lost connection without the key', async () => {
+  it('explains a lost connection without the key or the address', async () => {
     const fetchImpl = jest.fn(async () => {
       throw new TypeError('Network request failed');
     });
     const failure = (await uploadArtworks(settings, 7, [draft()], true, { fetchImpl, prepare }).catch((error: Error) => error)) as Error;
-    expect(failure.message).toBe('No connection to ArtLens at http://192.168.1.20:8000.');
+    expect(failure.message).toBe('No connection to ArtLens. Check your signal or Wi-Fi.');
   });
 
   it('refuses an answer that is not a list of artworks', async () => {
     const fetchImpl = jest.fn(async () => ({ ok: true, status: 201, json: async () => Promise.reject(new SyntaxError('x')) }) as unknown as Response);
-    await expect(uploadArtworks(settings, 7, [draft()], true, { fetchImpl, prepare })).rejects.toThrow('The server sent an unexpected answer.');
+    await expect(uploadArtworks(settings, 7, [draft()], true, { fetchImpl, prepare })).rejects.toThrow('ArtLens sent an unexpected answer.');
   });
 
   it('shrinks a big photo to 2048 pixels as a JPEG', async () => {
