@@ -16,6 +16,7 @@
 set -euo pipefail
 umask 077
 
+SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 cd "${ARTLENS_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
 DOCKER=${DOCKER:-docker}
 CURL=${CURL:-curl}
@@ -32,9 +33,15 @@ MAX_REPO_MB=${MAX_REPO_MB:-8192}   # B2's free tier is 10 GB; leave room for kep
 WAIT_SECONDS=${WAIT_SECONDS:-2}
 ATTEMPTS=${ATTEMPTS:-60}
 SNAPSHOT_TRIES=${SNAPSHOT_TRIES:-3}
+BACKUP_TRIES=${BACKUP_TRIES:-1}                     # the systemd unit sets more, for the backup only
+RETRY_SECONDS=${RETRY_SECONDS:-900}
+LOCK_WAIT_SECONDS=${LOCK_WAIT_SECONDS:-3600}        # how long to wait for another run on this machine
+REPO_LOCK_CHECKS=${REPO_LOCK_CHECKS:-8}             # 7 waits of 5 minutes: a dead lock is stale after 30
+REPO_LOCK_SECONDS=${REPO_LOCK_SECONDS:-300}
 HOST_TAG=artlens
 TAG=artlens-nightly
 CONTAINER_DUMP=/tmp/artlens-backup.dump
+SNAPSHOT_NOTE="$STAGING_DIR/live-snapshot"   # a line "collection name" per snapshot not yet deleted, for the next run
 
 # What the EXIT trap cleans up. Global: the trap runs after the command's function returns.
 CLEAN_PATHS=()
@@ -42,15 +49,20 @@ CONTAINERS=()
 LIVE_SNAPSHOT=""     # "url header collection name" of a Qdrant snapshot not yet deleted
 NETWORK=""
 PING=no
+REPO_SHARED=no       # yes: another program holds a lock that allows all but an exclusive one
+SAVED_NOT_PRUNED=111 # exit status; restic, curl and docker don't use it
 
 log() { echo "backup: $*"; }
 die() { echo "backup: $*" >&2; exit 1; }
 
 cleanup() {
   local status=$? url header coll snap
+  trap '' TERM   # a second signal must not cut this short
   if [ -n "$LIVE_SNAPSHOT" ]; then
     read -r url header coll snap <<<"$LIVE_SNAPSHOT"
-    $CURL -fsS -m 60 -H "@$header" -X DELETE "$url/collections/$coll/snapshots/$snap" >/dev/null 2>&1 || true
+    if $CURL -fsS -m 60 -H "@$header" -X DELETE "$url/collections/$coll/snapshots/$snap" >/dev/null 2>&1; then
+      forget_snapshot "$coll" "$snap"
+    fi
   fi
   if [ "${#CONTAINERS[@]}" -gt 0 ]; then $DOCKER rm -fv "${CONTAINERS[@]}" >/dev/null 2>&1 || true; fi
   if [ -n "$NETWORK" ]; then $DOCKER network rm "$NETWORK" >/dev/null 2>&1 || true; fi
@@ -58,6 +70,8 @@ cleanup() {
   if [ "$PING" = yes ] && [ "$status" -ne 0 ]; then ping_monitor /fail; fi
 }
 trap cleanup EXIT
+# systemd's time limit. Without this, the EXIT trap would see the status of the last command, maybe 0.
+trap 'exit 143' TERM
 
 # The value of KEY in an env file, without running the file as shell code. One pair of
 # surrounding quotes is removed, as systemd and Compose do.
@@ -112,20 +126,74 @@ staging_dir() {
 
 # One run at a time: backup, verify and restore share the staging folder and restic's locks.
 # flock on fd 9: the kernel drops the lock when this shell exits, however it exits.
-take_lock() {
+take_lock() { # seconds to wait for a run that is active
   staging_dir
   exec 9>>"$STAGING_DIR/lock"
-  $PYTHON -I -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null \
-    || die "another backup run is active"
+  if ! $PYTHON -I -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null; then
+    [ "$1" -gt 0 ] || die "another backup run is active"
+    log "another backup run is active; waiting for it, $(( $1 / 60 )) minutes at most"
+    $PYTHON -I -c '
+import fcntl, signal, sys
+signal.signal(signal.SIGALRM, lambda *_: sys.exit(1))
+signal.alarm(int(sys.argv[1]))
+fcntl.flock(9, fcntl.LOCK_EX)' "$1" 2>/dev/null || die "another backup run is active, still"
+  fi
+  tidy_leftovers
 }
 
-# The ping URL goes to curl in a config file, never as an argument.
+# A power cut or a kill skips the EXIT trap. This removes what such a run of this script left: its
+# copies of the data and keys, and the drill's containers. Only these names, and only under the lock,
+# so never a run that is active and never a pre-restore-*.dump, which the owner deletes by hand.
+tidy_leftovers() {
+  local name ids
+  for name in current restore backup-header verify-header restore-header ping.conf; do
+    rm -rf -- "${STAGING_DIR:?}/$name"
+  done
+  ids=$($DOCKER ps -aq --filter 'name=^/?artlens-verify-(pg|qdrant)-[0-9]+$' 2>/dev/null) || ids=""
+  # shellcheck disable=SC2086 # one id per word
+  if [ -n "$ids" ]; then $DOCKER rm -fv $ids >/dev/null 2>&1 || log "could not remove an old drill's containers"; fi
+  ids=$($DOCKER network ls -q --filter 'name=^artlens-verify-[0-9]+$' 2>/dev/null) || ids=""
+  # shellcheck disable=SC2086
+  if [ -n "$ids" ]; then $DOCKER network rm $ids >/dev/null 2>&1 || log "could not remove an old drill's network"; fi
+}
+
+# The same for snapshots inside Qdrant. The note of one that Qdrant doesn't delete stays for the next run.
+tidy_snapshots() { # url header
+  local coll snap code kept=""
+  [ -f "$SNAPSHOT_NOTE" ] || return 0
+  while read -r coll snap; do
+    (valid_name "$coll"; valid_name "$snap") 2>/dev/null || continue
+    code=$($CURL -sS -m 60 -o /dev/null -w '%{http_code}' -H "@$2" -X DELETE "$1/collections/$coll/snapshots/$snap" </dev/null) || true
+    case "$code" in
+      200|404) ;;
+      *) log "qdrant: could not delete an old snapshot of $coll; the next backup tries again"
+         kept+="$coll $snap"$'\n' ;;
+    esac
+  done < "$SNAPSHOT_NOTE"
+  write_note "$kept"
+}
+
+# Replaces the note in one step, so a power cut leaves the old one or the new one.
+write_note() { # its lines
+  if [ -z "$1" ]; then rm -f -- "$SNAPSHOT_NOTE"; return 0; fi
+  printf '%s' "$1" > "$SNAPSHOT_NOTE.new"
+  mv -f -- "$SNAPSHOT_NOTE.new" "$SNAPSHOT_NOTE"
+}
+
+forget_snapshot() { # collection name
+  local rest
+  rest=$(grep -vxF -- "$1 $2" "$SNAPSHOT_NOTE" 2>/dev/null) || rest=""
+  write_note "${rest:+$rest$'\n'}"
+}
+
+# The ping URL goes to curl on standard input, never as an argument.
 ping_monitor() {
-  [ -n "${BACKUP_PING_URL:-}" ] || return 0
-  local conf="$STAGING_DIR/ping.conf"
-  printf 'url = "%s%s"\n' "$BACKUP_PING_URL" "$1" > "$conf"
-  $CURL -fsS -m 10 --retry 3 -o /dev/null -K "$conf" || log "could not reach the monitor"
-  rm -f -- "$conf"
+  if [ -z "${BACKUP_PING_URL:-}" ]; then
+    log "BACKUP_PING_URL is not set: nobody is told when backups fail or stop"
+    return 0
+  fi
+  printf 'url = "%s%s"\n' "$BACKUP_PING_URL" "$1" \
+    | $CURL -fsS -m 10 --retry 3 -o /dev/null -K - || log "could not reach the monitor"
 }
 
 compose() { $DOCKER compose --env-file "$ENV_FILE" -f infra/docker-compose.yml "$@"; }
@@ -225,12 +293,15 @@ snapshot_collection() { # url header collection folder
     snap=$($CURL -fsS -m 1800 -H "@$header" -X POST "$url/collections/$coll/snapshots?wait=true" | json 'print(d["result"]["name"])')
     valid_name "$snap"
     LIVE_SNAPSHOT="$url $header $coll $snap"
+    echo "$coll $snap" >> "$SNAPSHOT_NOTE"
+    sync "$SNAPSHOT_NOTE" 2>/dev/null || true   # on the disk before a power cut
     after=$(qdrant_count "$url" "$header" "$coll")
     if [ "$before" = "$after" ]; then
       $CURL -fsS -m 1800 -H "@$header" -o "$dir/$coll.snapshot" "$url/collections/$coll/snapshots/$snap"
     fi
     $CURL -fsS -m 60 -H "@$header" -X DELETE "$url/collections/$coll/snapshots/$snap" >/dev/null
     LIVE_SNAPSHOT=""
+    forget_snapshot "$coll" "$snap"
     if [ "$before" = "$after" ]; then
       echo "qdrant $coll $after" >> "$dir/../manifest.txt"
       return 0
@@ -240,18 +311,49 @@ snapshot_collection() { # url header collection folder
   die "qdrant: $coll kept changing; no consistent snapshot after $SNAPSHOT_TRIES tries"
 }
 
+# The nightly run: a server that has just started may have no internet or no Postgres yet. Each try is
+# a process of its own and holds no lock in between; the monitor hears of a failure only after the last.
+# Once the backup is saved, the next tries only prune.
+backup_with_retries() {
+  load_backup_env   # wrong settings fail at once
+  PING=yes
+  local try saved=no status
+  for ((try = 1; try <= BACKUP_TRIES; try++)); do
+    status=0
+    BACKUP_TRIES=1 LAST_TRY=no PRUNE_ONLY=$saved bash "$SELF" backup || status=$?
+    [ "$status" -ne 0 ] || return 0
+    [ "$status" -ne "$SAVED_NOT_PRUNED" ] || saved=yes
+    log "try $try of $BACKUP_TRIES failed"
+    if [ "$try" -lt "$BACKUP_TRIES" ]; then sleep "$RETRY_SECONDS"; fi
+  done
+  [ "$saved" = no ] || die "the backup is saved, but old ones could not be pruned in $BACKUP_TRIES tries"
+  die "no backup after $BACKUP_TRIES tries"
+}
+
+not_pruned() { log "the backup is saved, but pruning failed" >&2; exit "$SAVED_NOT_PRUNED"; }
+
 do_backup() {
   load_backup_env
-  take_lock
-  PING=yes
-  $RESTIC cat config >/dev/null || die "no restic repository here, or the password is wrong (run: backup.sh init)"
-  # Peak: the staged files plus one collection's snapshot inside Qdrant, about twice the backup.
-  check_free_space $(( 2 * $(latest_size_mb) + 1024 ))
+  PING=${LAST_TRY:-yes}   # before the wait, so that a run which never gets its turn is reported too
+  take_lock "$LOCK_WAIT_SECONDS"
   local run="$STAGING_DIR/current" header="$STAGING_DIR/backup-header" url names name started
+  local keep=(--host "$HOST_TAG" --tag "$TAG" --keep-daily 7 --keep-weekly 4)
+  if [ "${PRUNE_ONLY:-no}" = yes ]; then
+    open_repo
+    log "restic: pruning again"
+    # "forget --prune" prunes only if it forgets something, and the try before may have done that.
+    { $RESTIC forget "${keep[@]}" && $RESTIC prune; } || not_pruned
+    ping_monitor ""
+    return 0
+  fi
   CLEAN_PATHS+=("$run" "$header")
-  fresh_dir "$run"; mkdir -p "$run/qdrant"
   qdrant_header "$header"
   url=$(live_qdrant_url)
+  tidy_snapshots "$url" "$header"   # first: it may be what fills the disk
+  open_repo
+  # Peak: the staged files plus one collection's snapshot inside Qdrant, about twice the backup.
+  check_free_space $(( 2 * $(latest_size_mb) + 1024 ))
+  fresh_dir "$run"; mkdir -p "$run/qdrant"
   started=$(date +%s)
 
   log "postgres: dumping"
@@ -269,25 +371,82 @@ do_backup() {
   log "restic: saving"
   $RESTIC backup --host "$HOST_TAG" --tag "$TAG" "$run"
   log "restic: pruning (7 daily, 4 weekly)"
-  $RESTIC forget --host "$HOST_TAG" --tag "$TAG" --keep-daily 7 --keep-weekly 4 --prune
+  $RESTIC forget "${keep[@]}" --prune || not_pruned
   log "done in $(( $(date +%s) - started )) s"
   ping_monitor ""
+}
+
+# Python: the age in seconds of a time as restic writes it.
+AGE_PY='
+import calendar, json, os, re, socket, sys, time
+def age(text):
+    m = re.match(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d+)?(Z|([+-])(\d\d):(\d\d))$", text)
+    t = calendar.timegm(time.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S"))
+    if m.group(3):
+        off = int(m.group(4)) * 3600 + int(m.group(5)) * 60
+        t -= off if m.group(3) == "+" else -off
+    return time.time() - t
+'
+
+# For each lock a line "busy|free exclusive|shared". Busy: the process that made it seems to live, on this
+# machine, whoever runs it. After a reboot that can be any program, the API included, and "restic unlock"
+# would send it SIGHUP to find out, which ends it. Past 30 minutes restic goes by the lock's age alone.
+# A lock that can't be read may be such a one, so it counts as busy.
+lock_states() { # lock ids
+  local id
+  for id in $1; do
+    $RESTIC cat lock "$id" --no-lock -q 2>/dev/null | $PYTHON -I -c "$AGE_PY"'
+lock = json.load(sys.stdin)
+state = "free"
+if lock["hostname"] == socket.gethostname() and age(lock["time"]) <= 1800:
+    try:
+        os.kill(lock["pid"], 0)
+        state = "busy"
+    except ProcessLookupError:
+        pass
+    except OSError:  # it lives, but belongs to another user
+        state = "busy"
+print(state, "exclusive" if lock["exclusive"] else "shared")' 2>/dev/null || echo "busy exclusive"
+  done
+}
+
+# Opens the repository and clears the locks a power cut left. An exclusive one (from a prune or a check)
+# would stop everything, a shared one only the next prune or check. "restic unlock" removes only stale
+# locks: their process is gone, or they are older than 30 minutes. So this waits a little longer than
+# that for an exclusive lock. With only shared ones it goes on: a backup is worth more than a prune.
+open_repo() {
+  local locks states try
+  for ((try = 1; ; try++)); do
+    # "list locks" needs no lock itself, so if it fails, it is not because of one.
+    locks=$($RESTIC list locks --no-lock -q) \
+      || die "can't open the restic repository; restic says why above: no internet, a wrong password or key, or no repository here yet (run: backup.sh init)"
+    [ -n "$locks" ] || return 0
+    states=$(lock_states "$locks")
+    if [[ $states != *busy* ]]; then
+      log "restic: removing locks that a run left behind"
+      $RESTIC unlock || log "restic: unlock failed"
+      locks=$($RESTIC list locks --no-lock -q) || die "lost the connection to the restic repository"
+      [ -n "$locks" ] || return 0
+      states=$(lock_states "$locks")
+    fi
+    if [[ $states != *exclusive* ]]; then
+      log "restic: another program uses the repository; going on, but it can't be pruned until that ends"
+      REPO_SHARED=yes
+      return 0
+    fi
+    [ "$try" -lt "$REPO_LOCK_CHECKS" ] || break
+    log "restic: the repository is locked; looking again in $REPO_LOCK_SECONDS s"
+    sleep "$REPO_LOCK_SECONDS"
+  done
+  die "the restic repository is locked by another run that is still active (the password is right); try again later"
 }
 
 # Fails if the newest backup is older than MAX_AGE_HOURS, so a drill never passes on stale data.
 check_latest_age() {
   local age
-  age=$($RESTIC snapshots --host "$HOST_TAG" --tag "$TAG" --latest 1 --json | $PYTHON -I -c '
-import calendar, json, re, sys, time
+  age=$($RESTIC snapshots --host "$HOST_TAG" --tag "$TAG" --latest 1 --json | $PYTHON -I -c "$AGE_PY"'
 snaps = json.load(sys.stdin)
-if not snaps:
-    print(-1); sys.exit()
-m = re.match(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d+)?(Z|([+-])(\d\d):(\d\d))$", snaps[-1]["time"])
-t = calendar.timegm(time.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S"))
-if m.group(3):
-    off = int(m.group(4)) * 3600 + int(m.group(5)) * 60
-    t -= off if m.group(3) == "+" else -off
-print(int((time.time() - t) // 3600))')
+print(int(age(snaps[-1]["time"]) // 3600) if snaps else -1)')
   [ "$age" -ge 0 ] || die "there is no backup yet"
   [ "$age" -le "$MAX_AGE_HOURS" ] || die "the newest backup is $age hours old (limit $MAX_AGE_HOURS): are the nightly runs failing?"
 }
@@ -338,8 +497,9 @@ wait_for() { # description, command...
 
 do_verify() {
   load_backup_env
-  take_lock
   PING=yes
+  take_lock "$LOCK_WAIT_SECONDS"
+  open_repo
   check_latest_age
   # Peak: the restored files, Qdrant's upload copy and the recovered collections: three times.
   check_free_space $(( 3 * $(latest_size_mb) + 1024 ))
@@ -348,7 +508,9 @@ do_verify() {
   CLEAN_PATHS+=("$STAGING_DIR/restore" "$header")
   check_repo_size
   log "restic: checking 5% of the stored data"
-  $RESTIC check --read-data-subset 5%
+  # check wants an exclusive lock, which a shared one refuses. It only reads, so it can do without.
+  # At worst that is a false alarm, if the other lock ends and another machine prunes meanwhile.
+  if [ "$REPO_SHARED" = yes ]; then $RESTIC check --read-data-subset 5% --no-lock; else $RESTIC check --read-data-subset 5%; fi
   dir=$(restore_files)
   user=$(awk '$1 == "meta" && $2 == "postgres_user" {print $3}' "$dir/manifest.txt")
   db=$(awk '$1 == "meta" && $2 == "postgres_db" {print $3}' "$dir/manifest.txt")
@@ -405,7 +567,7 @@ api_stopped() {
 
 do_restore() {
   load_backup_env
-  take_lock
+  take_lock 0
   local answer dir url header="$STAGING_DIR/restore-header" safety
   api_stopped
   check_free_space $(( 2 * $(latest_size_mb) + 1024 ))
@@ -430,7 +592,7 @@ do_restore() {
 
 case "${1:-}" in
   init) do_init ;;
-  backup) do_backup ;;
+  backup) if [ "$BACKUP_TRIES" -gt 1 ]; then backup_with_retries; else do_backup; fi ;;
   verify) do_verify ;;
   restore) do_restore ;;
   *) die "usage: backup.sh init|backup|verify|restore" ;;

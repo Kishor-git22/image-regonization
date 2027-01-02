@@ -374,9 +374,27 @@ sudo systemctl enable --now artlens-backup.timer artlens-backup-verify.timer
 systemctl list-timers 'artlens-backup*'
 ```
 
-On the free plan the box sleeps and pauses (see the top of this page). A backup due while it's off runs when it starts again (the timer is `Persistent`), so a night can be late; one missed for more than 36 hours fails the next drill.
+On the free plan the box sleeps and pauses (see the top of this page). A backup due while it's off runs when it starts again (the timer is `Persistent`), so a night can be late. A backup that fails is tried 4 times, 15 minutes apart; the monthly drill is not, because each try could download the whole backup again. A backup missed for more than 36 hours fails the next drill.
 
-A failed run shows as `failed` in `systemctl status artlens-backup@backup` (or `@verify`), with the reason in `sudo journalctl -u artlens-backup@backup`, and pings the monitor's `/fail`. In the drill, "role … already exists" is expected. Only one run happens at a time: a second one stops with "another backup run is active".
+A failed run shows, after its last try, as `failed` in `systemctl status artlens-backup@backup` (or `@verify`), with the reason in `sudo journalctl -u artlens-backup@backup`, and pings the monitor's `/fail`. In the drill, "role … already exists" is expected. Only one run happens at a time: a backup or drill waits up to an hour for the other one, and a restore stops with "another backup run is active".
+
+After a power cut or a kill, the next run cleans up by itself: the copies in the work folder, the drill's containers, the lock in the restic repository and the finished snapshot inside Qdrant that it was working on (the next backup removes that one, not the drill). restic removes a lock only when its process is gone or after 30 minutes, so that run can wait up to 35 minutes. It never deletes a `pre-restore-*.dump`, nor a Qdrant snapshot that it can't prove is its own. After a power cut while Qdrant was still writing a snapshot, Qdrant removes the unfinished file itself when it starts. If only the script was killed at that point, Qdrant may finish the snapshot and it stays: look in the Qdrant container under `/qdrant/snapshots/<collection>/` if the disk fills up.
+
+If another machine is reading the same repository (a long restore, for example), the backup is still saved, but old ones can't be pruned. The next tries then only prune, and the run fails if that doesn't work either: the log says "the backup is saved, but old ones could not be pruned".
+
+When a new version changes a backup service or timer file, install it again: run the block between `(` and `)` above.
+
+**After an update that changes `backup.sh`**, don't trust the next night's backup until one backup and one drill have passed by hand, against the real Backblaze store. Do this on each server (the tests use a stand-in store):
+
+1. Run both. Each must end without an error:
+   ```bash
+   sudo systemctl start artlens-backup@backup
+   sudo systemctl start artlens-backup@verify
+   sudo journalctl -u artlens-backup@backup -u artlens-backup@verify --since today --no-pager | grep 'backup:'
+   ```
+   The drill downloads the whole backup (about 700 MB). If one was downloaded earlier that day, run the drill after 00:00 UTC.
+2. With `BACKUP_PING_URL` set, check on healthchecks.io that both runs pinged.
+3. Write on the issue that the update belongs to: the server, the date, that both passed and that the pings arrived.
 
 The timers run as your login user, which is in the `docker` group and so can do anything on the box. Keep the box itself locked down; the backup can't add protection beyond that.
 

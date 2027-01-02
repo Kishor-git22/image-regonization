@@ -152,6 +152,16 @@ setup; CADDY_EXIT=1 refuses "a Caddy config that does not load" "nothing was ins
 setup; rm "$work/home/.config/artlens-backup.env"
 run api || fail "api without backup settings: $(cat "$work/out")"
 grep -q "backups are NOT on" "$work/out" || fail "api: silent about missing backups"
+# The ping address is the only warning when backups stop: said when missing, never printed.
+for command in api check; do
+  setup; run "$command" || fail "$command without BACKUP_PING_URL must still work: $(cat "$work/out")"
+  grep -q "^WARNING: nobody is told.*BACKUP_PING_URL" "$work/out" || fail "$command: silent about a missing BACKUP_PING_URL"
+  setup; echo "BACKUP_PING_URL=" > "$work/home/.config/artlens-backup.env"; run "$command" || fail "$command: $(cat "$work/out")"
+  grep -q "^WARNING: nobody" "$work/out" || fail "$command: takes an empty BACKUP_PING_URL for one"
+  setup; echo "BACKUP_PING_URL=https://hc.example/secret-id" > "$work/home/.config/artlens-backup.env"; run "$command" || fail "$command: $(cat "$work/out")"
+  ! grep -q "^WARNING" "$work/out" || fail "$command: warns although BACKUP_PING_URL is set"
+  ! grep -q "secret-id" "$work/out" "$work/calls" || fail "$command: shows the secret ping address"
+done
 
 id=01234567-89ab-cdef-0123-456789abcdef
 setup; echo '{}' > "$work/home/.cloudflared/$id.json"
