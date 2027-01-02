@@ -24,12 +24,12 @@ Neither can block a pull request or a release here.
 |---|---|---|---|---|
 | 1. Website | **Tom:** iPhone SE, Safari's engine, in a hurry | Local copy of the website, with the new Downloads layout (#663) | 1 min 21 s, 37 commands | about 105,000 tokens |
 | 1. Website | **Amelie:** Pixel 7, Chrome's engine, phone in French and dark mode | The same | 1 min 22 s, 42 commands | about 112,000 tokens |
-| 2. Android app | **Small phone:** Android 16, 360 x 640 dp, text at 200%, dark mode, camera refused first | Test build of app 1.2.0 | about 11 min, 39 screenshots | not recorded |
-| 2. Android app | **Tablet:** Android 16, 1280 x 800 dp, in Hindi, on a weak network and with no network | The same | about 19 min, 67 screenshots | not recorded |
+| 2. Android app | **Small phone:** Android 16, 360 x 640 dp, text at 200%, dark mode, camera refused first | Test build of app 1.2.0 | about 11 min, 39 screenshots | about 125,000 tokens |
+| 2. Android app | **Tablet:** Android 16, 1280 x 800 dp, in Hindi, on a weak network and with no network | The same | about 19 min, 67 screenshots | about 212,000 tokens |
 | 3. iPhone Simulator (if 1 and 2 are worth it) | Small iPhone with very large text · iPad | Not run | | |
 | 4. Scanning a CC0 artwork (if 1 to 3 are worth it) | Not prepared: needs an emulator whose camera shows an artwork | | | |
 
-Both website testers used Claude Sonnet. For the app testers the model was not recorded. Their times run from the first screenshot to the finished report; the tablet's includes a restart of its emulator.
+Both website testers used Claude Sonnet, both app testers Claude Opus. The token numbers come from the session's own logs, counted the same way for all four; Opus also uses more of the Claude plan for each token. The app testers' times run from the first screenshot to the finished report; the tablet's includes a restart of its emulator.
 
 **Tom's first run does not count.** It used another 98,000 tokens. Safari's engine turned every address of the local copy into `https`, because the website's security header asks for that, so the pages had no styles. The copy for the second run left that one rule out. The real website is always on `https`, so it isn't affected.
 
@@ -103,9 +103,9 @@ State on 2 January 2027. The app's fixes reach phones with Android 1.3.0, which 
 | #688 Saved scans and galleries | 10, 14 (galleries' error), 16, 17, 18, 19 | Merged |
 | #692 Icon and start screen | 26 | Merged |
 | #704 Tablet width, map dots, large text | 23 (dots on the map), 24 (the legend's dot, the zoom number), 25 | Merged |
-| #697 Website links, museum list, the word Android | 1, 3, 5 | Not merged yet |
+| #697 Website links, museum list, the word Android | 1, 3, 5 | Merged |
 
-So 20 of the 23 real findings are fixed and merged. The other three (1, 3, 5) have a finished fix in #697, which is not merged yet.
+So all 23 real findings are fixed and merged.
 
 ### What worked
 
@@ -129,7 +129,7 @@ What the two phases say:
 - **The app phase was worth it.** It found four major problems that our own tests did not report. Three of them leave a visitor stuck or lose an answer (8, 9, 10).
 - **The website phase found little:** four small problems.
 - **5 of 28 findings were wrong.** Two of them (6 and 27) are the same mistake: the tool can't see the invisible edge around a small button. Each finding needs a look at its screenshot and the code.
-- A run is short, but setting up phase 1 took longer than running it. What the app runs used of the Claude plan was not recorded, and neither was the time to check and fix the findings.
+- A run is short, but setting up phase 1 took longer than running it. The two app runs used about 337,000 tokens, the two website runs that count about 217,000. That is the testers alone: preparing the runs, checking the findings and fixing them came on top, and was not added up.
 
 The choices were:
 
@@ -143,7 +143,7 @@ The choices were:
 
 - The runs on the owner's computer gave the results above, without a second repository to look after.
 - There the app can use a test server, so the live numbers stay clean. The workflow written for `artlens-testers` uses the live one.
-- Before a next run: tell the testers about the invisible edges, and write down the model and the Claude usage.
+- Before a next run: tell the testers about the invisible edges, and write down the model and the Claude usage straight away.
 
 ## What was done differently from the plan
 
@@ -153,7 +153,7 @@ The choices were:
 | The Claude sign-in is stored there as a secret | The repository has a secret with the right name. No run has used it, so it isn't known to work | Nothing: it is no longer needed |
 | Phase 1 on the public website | A local copy of it | Nothing |
 | A person checks each finding | The owner agreed with all 28 verdicts | Nothing |
-| Confirmed findings become issues | Seven issues cover all 23 real findings | Merging #697 |
+| Confirmed findings become issues | Seven issues cover all 23 real findings | Nothing |
 
 ## Privacy and side effects
 
