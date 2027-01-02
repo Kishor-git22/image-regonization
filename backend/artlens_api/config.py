@@ -65,7 +65,7 @@ class Settings(BaseSettings):
     photo_contributions_enabled: bool = False
 
     # Websites whose pages may call the API from a browser (CORS), comma-separated exact origins,
-    # e.g. https://image-regonization.vercel.app for the website's dashboard and team pages. Empty: none.
+    # e.g. https://artlens.dev for the website's dashboard and team pages. Empty: none.
     cors_origins: str = ""
 
     # The interactive API docs (/docs, /redoc, /openapi.json). Off: they list every endpoint to
