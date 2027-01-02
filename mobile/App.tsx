@@ -222,7 +222,7 @@ export default function App() {
       <StatusBar style={screen === 'camera' ? 'light' : 'dark'} />
       {screen === 'loading' ? <View style={styles.screen} /> : null}
       {screen === 'connecting' ? <ConnectScreen error={connectError} onRetry={() => void connect()} onManual={() => setScreen('settings')} /> : null}
-      {screen === 'settings' ? <SettingsScreen initial={settings} onSave={handleSave} onPreviewResults={__DEV__ && settings ? () => showPreview(0) : undefined} /> : null}
+      {screen === 'settings' ? <SettingsScreen initial={settings} onSave={handleSave} onBack={settings ? () => setScreen('camera') : undefined} onPreviewResults={__DEV__ && settings ? () => showPreview(0) : undefined} /> : null}
       {screen === 'camera' ? (
         <CameraScreen
           busy={busy}

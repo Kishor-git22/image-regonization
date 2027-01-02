@@ -296,7 +296,7 @@ Then run step 9's checks again. Find the cause in `journalctl -u caddy`, and go 
 
 **box:** `uv run python -m artlens_ai.api_keys create --label "My iPhone (InstaBox)"`. It prints the key once.
 
-In the app, enter `https://8000-<id>.<domain>` as the API address and paste the key. It's HTTPS, so release builds accept it too.
+In the app (Settings → **Advanced**, if it is already set up), enter `https://8000-<id>.<domain>` as the API address and paste the key. It's HTTPS, so release builds accept it too.
 
 ## 11. Uptime monitor (free)
 
