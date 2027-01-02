@@ -169,6 +169,8 @@ sudo journalctl -u artlens-backup@verify --since today --no-pager | grep 'backup
 
 A backup missed while the server was off runs when it starts again, within about 15 minutes. One that fails, because the internet or Postgres is not ready yet for example, is tried 4 times, 15 minutes apart, and `systemctl start` waits that long too; `sudo journalctl -u artlens-backup@backup` has the reason at once. If the power goes **during** a backup, the next one is the next night's: systemd counts the started one as done. To get one sooner, run `sudo systemctl start artlens-backup@backup`. `data/images`, `data/keypoints` and the uploads of galleries are not in it; keep the Mac's copy.
 
+After an update that changes `backup.sh`, run one backup and one drill by hand, and record the result, as in [instabox.md, step 13](instabox.md#13-nightly-backups-28).
+
 ## 7. The address
 
 **Server:**

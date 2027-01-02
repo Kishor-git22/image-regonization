@@ -384,6 +384,18 @@ If another machine is reading the same repository (a long restore, for example),
 
 When a new version changes a backup service or timer file, install it again: run the block between `(` and `)` above.
 
+**After an update that changes `backup.sh`**, don't trust the next night's backup until one backup and one drill have passed by hand, against the real Backblaze store. Do this on each server (the tests use a stand-in store):
+
+1. Run both. Each must end without an error:
+   ```bash
+   sudo systemctl start artlens-backup@backup
+   sudo systemctl start artlens-backup@verify
+   sudo journalctl -u artlens-backup@backup -u artlens-backup@verify --since today --no-pager | grep 'backup:'
+   ```
+   The drill downloads the whole backup (about 700 MB). If one was downloaded earlier that day, run the drill after 00:00 UTC.
+2. With `BACKUP_PING_URL` set, check on healthchecks.io that both runs pinged.
+3. Write on the issue that the update belongs to: the server, the date, that both passed and that the pings arrived.
+
 The timers run as your login user, which is in the `docker` group and so can do anything on the box. Keep the box itself locked down; the backup can't add protection beyond that.
 
 **Restore for real** (the databases are lost or broken): this replaces the live Postgres database and Qdrant collections with the newest backup.
