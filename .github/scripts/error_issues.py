@@ -66,7 +66,7 @@ MARKER = re.compile(r"<!-- glitchtip:(\d{1,20}) due:(\S{1,40})( done)? -->")
 DUE_ROW = re.compile(r"^\| \*\*Fix by\*\* \|.*$", re.M)
 PART_ROW = re.compile(r"^\| Part \| ([A-Za-z ]+) \|", re.M)
 NEXT_PAGE = re.compile(r'rel="next"; results="true"; cursor="([^"]{1,200})"')
-TYPE = re.compile(r"[A-Za-z_][A-Za-z0-9_.]{0,59}")
+TYPE = re.compile(r"[A-Za-z_][A-Za-z0-9_.$]{0,59}")  # Java writes Outer$Inner
 
 
 class SyncError(Exception):
@@ -221,7 +221,9 @@ def part_of_issue(issue: dict) -> tuple[str, str, int]:
 def error_type(error: dict) -> str:
     """Only the type, like ValueError, without its package. Anything else could hold a visitor's data or a link."""
     name = str((error.get("metadata") or {}).get("type") or "")
-    return (name.rsplit(".", 1)[-1] if TYPE.fullmatch(name) else "") or "Error"
+    # The last part that is a name: Java numbers its unnamed classes, as in Camera$1.
+    parts = [part for part in re.split(r"[.$]", name) if part and not part[0].isdigit()]
+    return parts[-1] if TYPE.fullmatch(name) and parts else "Error"
 
 
 def title_of(error: dict) -> str:
