@@ -16,6 +16,11 @@ class Artist:
     bio: str | None = None
     wikidata_url: str | None = None
 
+    @property
+    def key(self) -> tuple[str, int | None, int | None]:
+        """What makes an artist's row unique in the catalog."""
+        return self.name, self.birth_year, self.death_year
+
 
 @dataclass(frozen=True)
 class Artwork:

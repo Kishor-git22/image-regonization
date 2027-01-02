@@ -118,6 +118,160 @@ def test_aic_copyrighted_non_flat_or_imageless_work_is_dropped(change):
     assert aic.parse(AIC_RECORD | change) is None
 
 
+@pytest.mark.parametrize(
+    ("html", "text"),
+    [
+        ("<p>One.</p>\n<p>Two <em>words</em>.</p>\n", "One.\n\nTwo words."),
+        ("<p>One.</p><p>Two.</p>", "One.\n\nTwo."),
+        ('<p>See <a href="https://www.artic.edu/a?b=1&artist_ids=2">these works</a>.</p>', "See these works."),
+        ("<p>Line one,<br />\n   line two</br>line three.<br>Four.</p>", "Line one,\nline two\nline three.\nFour."),
+        ("<p>&quot;Tea &amp; milk&quot;&nbsp;&eacute;t&#233;</p>", '"Tea & milk" été'),
+        ("<p>U. S. A.&lt;BR&gt;<br>West, 3 &lt; 4</p>", "U. S. A.\n\nWest, 3 < 4"),
+        ("<table><tr><td>umi</td><td>sea</td></tr><tr><td>yama</td></tr></table>", "umi sea\n\nyama"),
+        ("<p>land\xadscape\nby the sea</p>", "landscape by the sea"),
+        ("Plain text. \nSecond line, 5 < 6 & more.", "Plain text.\nSecond line, 5 < 6 & more."),
+        ("<p> </p>", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_aic_description_becomes_plain_text(html, text):
+    artwork = aic.parse(AIC_RECORD | {"short_description": None, "description": html})
+    assert artwork.description == text
+    assert artwork.description_licence == ("CC BY 4.0" if text else None)
+
+
+def test_aic_empty_short_description_falls_back_to_the_long_one():
+    artwork = aic.parse(AIC_RECORD | {"short_description": "<p></p>", "description": "<p>Long.</p>"})
+    assert artwork.description == "Long."
+
+
+# Real `artist_title` and `artist_display` values from the museum's file, unless marked.
+@pytest.mark.parametrize(
+    ("title", "display", "years"),
+    [
+        # One artist, in both shapes.
+        ("Charles Nègre", "Charles Nègre\nFrench, 1820–1880", (1820, 1880)),
+        ("David Dalhoff Neal", "David Dalhoff Neal (American, 1838–1915)", (1838, 1915)),
+        ("Nadar", "Nadar (Gaspard Félix Tournachon)\nFrench, 1820–1910", (1820, 1910)),
+        ("Charles Bierstadt", "Charles Bierstadt\nAmerican, born Germany, 1819-1903", (1819, 1903)),
+        # Several people: the years of the last one used to be taken.
+        ("Lucas Emil Vorsterman", "Lucas Emil Vorsterman (Flemish, 1595-1675)\nafter Jan Lievens (Dutch, 1607-1674)",
+         (1595, 1675)),
+        ("Kitao Shigemasa", "Katsukawa Shunsho\nJapanese, 1726-1792\nKitao Shigemasa\nJapanese, 1739-1820",
+         (1739, 1820)),
+        ("Abraham Bloemaert", "Orazio Brunetti (Italian, c. 1609–c. 1640)\nafter Abraham Bloemaert (Dutch, 1566–1651)",
+         (1566, 1651)),
+        ("Angelo Bertini", "Pietro Bonato (Italian, 1765-1820) and Angelo Bertini (Italian, born 1783)", (1783, None)),
+        ("E. Parker", "E. Parker (English)\nafter Thomas Barker (English, 1769-1847)", (None, None)),
+        ("Gillis van Breen", "Gillis van Breen (Dutch, active 1588-1622)\nafter Karel van Mander (Dutch, 1548 - 1606)",
+         (None, None)),
+        ("Unknown artist", "Unknown Artist (Strassburg, 15th century)\ntext by Wilhelm Schreiber (German, 1855–1932)",
+         (None, None)),
+        # Two people who share one line of years (made up).
+        ("Jan Smit", "Jan Smit and Piet Smit\nDutch, 1600-1650", (None, None)),
+        # Only one year known.
+        ("Gerrit Lucasz van Schagen",
+         "Gerrit Lucasz van Schagen (Dutch, born 1642)\nafter Jacques Callot (French, 1592-1635)",
+         (1642, None)),
+        ("Ferdinand J. Mulnier", "Ferdinand J. Mulnier\nFrench, born 1825, active 1860–1890", (1825, None)),
+        ("Utagawa Kuninaga", "Utagawa Kuninaga \nJapanese, died 1827", (None, 1827)),
+        # About: kept. A range, a doubt, "before" or "after": not a year.
+        ("Claes Jansz. Visscher", "Claes Jansz. Visscher (Netherlandish, c. 1550–c. 1612)", (1550, 1612)),
+        ("Marco Dente da Ravenna", "Marco Dente da Ravenna (Italian, about 1486–1527)", (1486, 1527)),
+        ("Martin Schongauer", "Martin Schongauer\nGerman, c. 1430/50-1491", (None, None)),
+        ("Johann Liss", "Johann Liss\nGerman, c.1597-1629/31", (None, None)),
+        ("Nicolas Beatrizet", "Nicolas Beatrizet\nFrench, 1515-after 1565", (None, None)),
+        ("Yashima Gakutei", "Yashima Gakutei\nJapanese, 1786 (?)-1868", (None, None)),
+        # Working years and business years are not a life.
+        ("Gabriel Salmon", "Gabriel Salmon\nFrench, active 1504-1542", (None, None)),
+        ("Torii Kiyonobu II", "Torii Kiyonobu II\nJapanese, active c. 1725-61", (None, None)),
+        ("Nicolò della Casa", "Nicolò della Casa (French, active in Rome, 1543–1548)", (None, None)),
+        ("Alfred Sisley", "Alfred Sisley (British, active in France, 1839–1899)", (1839, 1899)),
+        ("Tiffany and Company", "Tiffany and Company\nAmerican, founded 1837", (None, None)),
+        ("Currier & Ives", "Currier & Ives\nAmerican, 1857-1907", (None, None)),
+        ("Mortimer Luddington Menpes", "Mortimer Luddington Menpes\nAustralian, worked in England, 1855-1938",
+         (1855, 1938)),
+        ("Bartolomé Bermejo", "Bartolomé Bermejo (Bartolomé de Cárdenas; Spanish, documented 1468–c. 1501)",
+         (None, None)),
+        # "before" makes the first year a limit, not a birth.
+        ("Isaac Oliver, the elder", "Attributed to Oliver Isaac, the elder (French, before 1568-1617)", (None, None)),
+        ("Jean Pierre Simon", "Jean Pierre Simon (British, born before 1750-c. 1810)", (None, None)),
+        # A place may follow "from"; a year may not (the second is made up).
+        ("Wang Shimin", "Wang Shimin\nChinese, from Taicang, Jiangsu province, 1592-1680", (1592, 1680)),
+        ("A. Painter", "A. Painter\nItalian, from 1600-1650", (None, None)),
+        ("A. Painter", "A. Painter\nItalian, recorded 1600-1650", (None, None)),
+        ("A. Painter", "A. Painter\nItalian, working 1600-1650", (None, None)),
+        ("A. Painter", "A. Painter\nItalian, mentioned 1600-1650", (None, None)),
+        # A group named after a person does not have that person's years.
+        ("Workshop of Taddeo Zuccaro", "Workshop of Taddeo Zuccaro\nItalian, 1529-1566", (None, None)),
+        ("Hendrick Goltzius", "Workshop of Hendrick Goltzius \nDutch, 1558–1617", (1558, 1617)),
+        # No years at all.
+        ("M. Chevers", "M. Chevers\nBritish, n.d.", (None, None)),
+        ("Mughal", "India", (None, None)),
+        ("Mughal", None, (None, None)),
+        # The museum spells one name in two ways.
+        ("Honoré-Victorin Daumier", "Honoré Victorin Daumier\nFrench, 1808-1879", (1808, 1879)),
+        ("Benjamin West Kilburn", "B. W. Kilburn\nAmerican, 1827–1909", (1827, 1909)),
+        ("Utagawa Kunisada I (Toyokuni III)", "Utagawa Kunisada (Japanese, 1786-1864)", (1786, 1864)),
+        ("Frederick Nash", "Nash, Frederick (English, 1782-1856)", (1782, 1856)),
+        ("Tamechika Reizei", "Reizei Tamechika\nJapanese, 1823-1864", (1823, 1864)),
+        # A first name that is another artist's last name (aic:90292).
+        ("Gillian James", "James Gillray (English, 1757-1815)", (None, None)),
+        # Relatives are other people (made up).
+        ("Jan Sadeler, I", "Aegidius Sadeler (Flemish, 1570–1629)", (None, None)),
+        ("Jan Sadeler, I", "Jan Sadeler II (Flemish, 1588–1665)", (None, None)),
+        # Impossible as one life (made up).
+        ("A. Painter", "A. Painter\nItalian, 1500-1700", (None, None)),
+    ],
+)  # fmt: skip
+def test_aic_years_are_taken_only_when_they_are_the_artists_own(title, display, years):
+    artist = aic.parse(AIC_RECORD | {"artist_title": title, "artist_display": display}).artist
+    assert artist.name == title
+    assert (artist.birth_year, artist.death_year) == years
+
+
+@pytest.mark.parametrize(
+    ("title", "display", "bio"),
+    [
+        ("Charles Meryon", "Charles Meryon (French, 1821-1868)\nprinted by Pierron (French, 19th century)",
+         "French, 1821-1868"),
+        ("Yashima Gakutei", "Yashima Gakutei\nJapanese, 1786 (?)-1868", "Japanese, 1786 (?)-1868"),
+        ("Unknown artist", "Artist unknown\n19th century", "19th century"),
+        ("Hannah Humphrey", "Unkown French Artist\npublished by someone else (English, died 1818)", None),
+    ],
+)  # fmt: skip
+def test_aic_bio_is_the_artists_own_line(title, display, bio):
+    assert aic.parse(AIC_RECORD | {"artist_title": title, "artist_display": display}).artist.bio == bio
+
+
+def aic_bios(tmp_path, title: str, displays: list[str]) -> list[str | None]:
+    records = [
+        AIC_RECORD | {"id": n, "artist_title": title, "artist_display": display} for n, display in enumerate(displays)
+    ]
+    write_dump(tmp_path, records)
+    found = aic.read_dump(tmp_path / "sources" / "artic-api-data.tar.bz2")
+    return [artwork.artist.bio for _, artwork in found]
+
+
+@pytest.mark.parametrize(
+    ("title", "lines", "bio"),
+    [
+        ("Ann Lee", ["British, 1800-1850", "English, 1800-1850", "English, 1800-1850"], "English, 1800-1850"),
+        ("Ann Lee", ["English, 1800-1850", "British, 1800-1850"], "British, 1800-1850"),  # a tie: first by alphabet
+        ("Unknown artist", ["French, 17th century", "French, 17th century", "Italian, n.d."], None),
+        ("Utagawa School", ["Japanese, 19th century", "Japanese, 19th century"], "Japanese, 19th century"),
+    ],
+)
+def test_aic_works_of_one_artist_all_get_the_same_bio(tmp_path, title, lines, bio):
+    assert aic_bios(tmp_path, title, [f"{title}\n{line}" for line in lines]) == [bio] * len(lines)
+
+
+def test_aic_a_work_without_the_artists_line_gets_the_bio_of_the_others(tmp_path):
+    displays = ["Ann Lee\nEnglish, active 1850s", "Ann Lee", "Someone Else\nFrench, n.d."]
+    assert aic_bios(tmp_path, "Ann Lee", displays) == ["English, active 1850s"] * 3
+
+
 def test_aic_load_ranks_highlights_first_and_honours_limit_and_skips(tmp_path):
     highlight = AIC_RECORD | {"id": 9, "artwork_type_title": "Print", "is_boosted": True}
     copyrighted = AIC_RECORD | {"id": 7, "is_public_domain": False}
