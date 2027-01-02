@@ -1,6 +1,7 @@
 import { expect, type Page, type Route, test } from '@playwright/test';
 import { API } from './api.mjs';
 import { recordCoverage } from './record-coverage';
+import { tapHeight } from './tap';
 
 recordCoverage('/steps.js');
 
@@ -154,4 +155,14 @@ test('a very long title wraps on a narrow phone', async ({ page }) => {
   const [box, inside] = await page.locator('#steps').evaluate((list) => [list.clientWidth, list.scrollWidth]);
   expect(inside).toBeLessThanOrEqual(box);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } });
+  test('the links to the issues are at least 44 pixels high to a finger', async ({ page }) => {
+    await open(page, answer(ISSUES));
+    const links = page.locator('#steps li a');
+    await expect(links).toHaveCount(9);
+    for (const link of await links.all()) expect(await tapHeight(link), (await link.textContent())!).toBeGreaterThanOrEqual(43);
+  });
 });
