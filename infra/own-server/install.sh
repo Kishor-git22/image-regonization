@@ -40,6 +40,12 @@ put() { # file, from standard input
   $SUDO tee "$1" >/dev/null
 }
 
+# This address is the only warning when backups stop. It is a secret: never print it.
+warn_without_monitor() {
+  grep -qE "^BACKUP_PING_URL=[\"']?https://" "$HOME/.config/artlens-backup.env" 2>/dev/null \
+    || echo "WARNING: nobody is told when backups fail or stop: set BACKUP_PING_URL (docs/own-server.md step 6)"
+}
+
 wait_for_api() {
   for _ in $(seq 1 "$ATTEMPTS"); do
     if [[ "$(curl -fsS --max-time 5 "$LOCAL/status" 2>/dev/null || true)" == *'"status":"ok"'* ]]; then return 0; fi
@@ -76,6 +82,7 @@ install_api() {
   wait_for_api
   if [ -f "$HOME/.config/artlens-backup.env" ]; then
     $SUDO systemctl enable --now artlens-backup.timer artlens-backup-verify.timer
+    warn_without_monitor
   else
     echo "install: nightly backups are NOT on yet: do docs/own-server.md step 6, then run this again"
   fi
@@ -134,6 +141,7 @@ check() { # optional public address
     report "$url/v1/scan needs a key" "$(code -X POST "$url/v1/scan")" 401
     report "plain http moves to https" "$(code "http://${url#https://}/status")" 301
   fi
+  warn_without_monitor   # not WRONG: a server set up without it keeps working
   [ "$bad" = 0 ] || die "something above is WRONG"
   echo "install: all checks passed"
 }

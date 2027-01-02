@@ -120,7 +120,9 @@ sudo systemctl start artlens-backup@verify
 sudo journalctl -u artlens-backup@verify --since today --no-pager | grep 'backup:'
 ```
 
-A backup missed while the server was off runs when it starts again. `data/images`, `data/keypoints` and the uploads of galleries are not in it; keep the Mac's copy.
+**Set `BACKUP_PING_URL` too.** It is the only warning when backups fail or stop. Make a free check at [healthchecks.io](https://healthchecks.io) for this server alone, with a period of 1 day and a grace of a few hours, and put its address into `~/.config/artlens-backup.env`. The address is a secret: anyone who has it can report a backup that never ran. Without it the backups still run, and `install.sh api` and `install.sh check` print a `WARNING`.
+
+A backup missed while the server was off runs when it starts again, within about 15 minutes. One that fails, because the internet or Postgres is not ready yet for example, is tried 4 times, 15 minutes apart, and `systemctl start` waits that long too; `sudo journalctl -u artlens-backup@backup` has the reason at once. If the power goes **during** a backup, the next one is the next night's: systemd counts the started one as done. To get one sooner, run `sudo systemctl start artlens-backup@backup`. `data/images`, `data/keypoints` and the uploads of galleries are not in it; keep the Mac's copy.
 
 ## 7. The address
 
