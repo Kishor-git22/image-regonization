@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.91.6](https://github.com/Kishor-git22/image-regonization/compare/v1.91.5...v1.91.6) (2027-01-02)
+
+
+### Bug Fixes
+
+* **website:** use the same photo type names on graphs and tables ([#682](https://github.com/Kishor-git22/image-regonization/issues/682)) ([9958e30](https://github.com/Kishor-git22/image-regonization/commit/9958e308d1d2bae48a4ac35d653898081edd778b))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([b3ae2ed](https://github.com/Kishor-git22/image-regonization/commit/b3ae2ed658279d94f97d6d3b7625fff7e312d4e9))
+* **kpi:** update the KPI report ([0c392c1](https://github.com/Kishor-git22/image-regonization/commit/0c392c1ba306a3b14d4800c8f652037c72cda9d1))
+
 ## [1.91.5](https://github.com/Kishor-git22/image-regonization/compare/v1.91.4...v1.91.5) (2027-01-02)
 
 
