@@ -854,7 +854,7 @@ for (const [width, height] of [[390, 844], [690, 829], [768, 1024], [901, 1100],
     await mockApi(page);
     await page.setViewportSize({ width, height });
     // What reaches the lowest on each page ends in the lowest eighth of the screen, or below it.
-    for (const [path, lowest] of [['/', '.choices a:last-child'], ['/#download', '#download .download, .try li'], ['/#catalogue', '#grid'], ['/team', '#sign-in']]) {
+    for (const [path, lowest] of [['/', '.choices a:last-child'], ['/#download', '#download .download, .try li, #download .tips'], ['/#catalogue', '#grid'], ['/team', '#sign-in']]) {
       await page.goto('about:blank');
       await page.goto(path);
       await expect(page.locator(lowest).first()).toBeVisible();
@@ -900,12 +900,13 @@ test('Downloads offers paintings to scan where there is room, and loads none whe
   await expect(page.locator('#try')).toBeHidden();
   expect(asked).toEqual([]);
   // Whole, and large enough for the app to recognise from the screen.
-  for (const [width, height, many] of [[1920, 1080, 5], [1440, 1080, 5], [1200, 1130, 5], [768, 1024, 3], [1100, 1000, 3], [1024, 1366, 6], [2560, 1440, 5], [3840, 2160, 7]]) {
+  for (const [width, height, many] of [[1920, 1080, 6], [1470, 836, 3], [1280, 720, 3], [1200, 800, 2], [1100, 1000, 2], [768, 1024, 3], [1024, 1366, 6], [2560, 1440, 6], [3840, 2160, 6]]) {
     await page.setViewportSize({ width, height });
     await expect(page.locator('#try > li').filter({ visible: true })).toHaveCount(many);
     const picture = page.locator('#try img').first();
     await expect(picture).toHaveCSS('object-fit', 'contain');
     expect((await picture.boundingBox())!.height, `${width}×${height}`).toBeGreaterThanOrEqual(130);
+    expect((await picture.boundingBox())!.width, `${width}×${height}`).toBeGreaterThanOrEqual(180);
   }
   await expect.poll(() => asked.length).toBeGreaterThanOrEqual(5);
 });
@@ -1164,15 +1165,31 @@ test('it says so when no recent release changed the app', async ({ page }) => {
   await expect(page.locator('#releases')).toHaveText('The newest releases changed nothing in the app.');
 });
 
-test('the Downloads card fills the row, with its steps beside the button on a computer and below it on a phone', async ({ page }) => {
+test('Downloads leaves no empty half: the card and the paintings stand side by side on a computer', async ({ page }) => {
   await openSite(page, '#download');
-  for (const [width, height, beside] of [[1440, 900, true], [1000, 800, true], [820, 1180, false], [390, 844, false]] as const) {
+  for (const [width, height, beside] of [[1470, 836, true], [1280, 800, true], [1440, 829, true], [1440, 830, true], [1000, 501, true], [1000, 540, true], [1000, 541, true], [1280, 720, true], [1000, 641, true], [1000, 721, true], [1000, 751, true], [1001, 1000, true], [1000, 1000, false], [820, 1180, false], [1024, 1366, false]] as const) {
     await page.setViewportSize({ width, height });
-    const [row, card, button, steps] = await Promise.all(['.downloads', '.download', '#android-download', '.steps'].map(async (part) => (await page.locator(`#download ${part}`).boundingBox())!));
-    expect(Math.abs(row.width - card.width), `${width}`).toBeLessThan(1);
-    expect(steps.x >= button.x + button.width, `${width} beside`).toBe(beside);
-    expect(steps.y >= button.y + button.height, `${width} below`).toBe(!beside);
+    const [view, card, paintings] = await Promise.all(['#download', '#download .download', '#download .try'].map(async (part) => (await page.locator(part).boundingBox())!));
+    const [left, right] = [card.x - view.x, view.x + view.width - paintings.x - paintings.width];
+    expect(Math.abs(left - right), `${width} edges`).toBeLessThan(1);
+    if (beside) {
+      expect(Math.abs(card.width - paintings.width), `${width} halves`).toBeLessThan(1);
+      expect([card.y, Math.round(card.height)], `${width} level`).toEqual([paintings.y, Math.round(paintings.height)]);
+      expect(paintings.x - card.x - card.width, `${width} gap`).toBeLessThanOrEqual(32);
+    } else expect(paintings.y, `${width} below`).toBeGreaterThanOrEqual(card.y + card.height);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight), `${width} down`).toBeLessThanOrEqual(height);
+    // All the card's words stay, and the tips wherever the page had them before.
+    for (const words of await page.locator('#download .download > p').all()) await expect(words, `${width} by ${height}`).toBeVisible();
+    await expect(page.locator('#download .tips')).toBeVisible({ visible: width >= 1200 && height >= 800 });
   }
+  for (const [width, height] of [[1280, 500], [999, 800]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator('#download .try')).toBeHidden();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight), `${width} by ${height}`).toBeLessThanOrEqual(height);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  const [row, card] = await Promise.all(['.downloads', '.download'].map(async (part) => (await page.locator(`#download ${part}`).boundingBox())!));
+  expect(Math.abs(row.width - card.width)).toBeLessThan(1);
 });
 
 test('an address that does not exist gets our own page, with the way back', async ({ page }) => {
