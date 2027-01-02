@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.91.4](https://github.com/Kishor-git22/image-regonization/compare/v1.91.3...v1.91.4) (2027-01-02)
+
+
+### Performance
+
+* **eval:** measure the AI zoom check and Wider search step times ([#456](https://github.com/Kishor-git22/image-regonization/issues/456)) ([2e247c9](https://github.com/Kishor-git22/image-regonization/commit/2e247c95afda9d76eaf59f38730b6b7a9cd43d52))
+* **eval:** measure the AI zoom check and Wider search step times ([#456](https://github.com/Kishor-git22/image-regonization/issues/456)) ([1089f03](https://github.com/Kishor-git22/image-regonization/commit/1089f03169b2c8e3402c42d2f1f6292b7dd59e5f))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([d41db3e](https://github.com/Kishor-git22/image-regonization/commit/d41db3ef466ab2df610066361981de5d39071a14))
+
 ## [1.91.3](https://github.com/Kishor-git22/image-regonization/compare/v1.91.2...v1.91.3) (2027-01-02)
 
 
