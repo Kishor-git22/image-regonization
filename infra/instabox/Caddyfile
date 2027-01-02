@@ -6,6 +6,18 @@
 {
 	admin off
 	auto_https off
+	# Caddy's own warnings (the API hangs up in the middle of an answer, for example) hold the whole
+	# request: leave out the keys, the visitor and the address asked for, which can hold a code.
+	# Tested by infra/tests/test_own_server.sh, for both servers.
+	log default {
+		format filter {
+			request>headers delete
+			request>remote_ip delete
+			request>remote_port delete
+			request>client_ip delete
+			request>uri delete
+		}
+	}
 	servers {
 		trusted_proxies static @TRUSTED@
 		trusted_proxies_strict
