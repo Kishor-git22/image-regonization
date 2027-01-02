@@ -52,6 +52,7 @@ from artlens_api import (
     live,
     metrics,
     results,
+    standby,
     team,
     thumbnails,
     uploads,
@@ -237,6 +238,14 @@ def swagger_docs(_: DocsDep) -> HTMLResponse:
 @app.get("/redoc", include_in_schema=False)
 def redoc_docs(_: DocsDep) -> HTMLResponse:
     return get_redoc_html(openapi_url="/openapi.json", title="ArtLens API")
+
+
+# First, so innermost: its refusals are logged and get the same headers as every other answer.
+app.add_middleware(
+    standby.Standby,
+    settings=lambda app: app.dependency_overrides.get(get_settings, get_settings)(),
+    data_dir=lambda app: app.dependency_overrides.get(get_clients, get_clients)()["ai"].data_dir,
+)
 
 
 class BodyLimitAndHeaders:
@@ -447,7 +456,10 @@ def lookup_bucket(request: Request) -> str:
 
 
 def require_api_key(
-    request: Request, clients: ClientsDep, x_api_key: Annotated[str | None, Depends(ScanKeyHeader)] = None
+    request: Request,
+    clients: ClientsDep,
+    settings: SettingsDep,
+    x_api_key: Annotated[str | None, Depends(ScanKeyHeader)] = None,
 ) -> str:
     """The request's key must be an active per-install key (stored hashed, revocable)."""
     activity.mark(request, "unpack")  # FastAPI has parsed the form by the time it checks the key
@@ -466,6 +478,9 @@ def require_api_key(
         logger.warning("key store unavailable: %s", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Service unavailable. Try again shortly.") from exc
     if found is None:
+        if x_api_key and settings.standby:
+            # It may be newer than this copy. After a 401 the app would sign up again, which it can't here.
+            raise HTTPException(status_code=503, detail=standby.NO_COPY, headers=standby.RETRY_AFTER)
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
     request.state.api_key_id = found
     activity.mark(request, "key")
@@ -774,7 +789,7 @@ def health(request: Request, settings: SettingsDep, clients: ClientsDep, respons
 STATUS_CACHE_SECONDS = 30
 _now = time.monotonic  # its own name, so tests can move this clock without freezing everyone's
 _status_lock = threading.Lock()
-_status = {"checked_at": -math.inf, "healthy": False}
+_status = {"checked_at": -math.inf, "healthy": False, "copy_missing": False}
 
 
 @app.get(
@@ -783,7 +798,7 @@ _status = {"checked_at": -math.inf, "healthy": False}
     summary="Check that the API is up",
     responses=documented({503: 'The API is degraded. The body is `{"status": "degraded"}`.'}, {"status": "ok"}),
 )
-def status(settings: SettingsDep, response: Response) -> dict:
+def status(settings: SettingsDep, clients: ClientsDep, response: Response) -> dict:
     """Whether the API works right now. Needs no key.
 
     Made for uptime monitors. The answer is refreshed at most every 30 seconds."""
@@ -795,17 +810,25 @@ def status(settings: SettingsDep, response: Response) -> dict:
             if now - _status["checked_at"] >= STATUS_CACHE_SECONDS:
                 # Marked checked and unhealthy first: if a check fails or crashes, the answer is
                 # "degraded" (fail closed) and the next run still waits for the cache to expire.
-                _status.update(checked_at=now, healthy=False)
+                _status.update(checked_at=now, healthy=False, copy_missing=False)
                 try:
-                    _status["healthy"] = all(state == "up" for state in _service_states(settings).values())
+                    services_up = all(state == "up" for state in _service_states(settings).values())
+                    copy_usable = not settings.standby or standby.copy_is_usable(
+                        clients["ai"].data_dir, settings.standby_max_age_hours
+                    )
+                    _status.update(healthy=services_up and copy_usable, copy_missing=services_up and not copy_usable)
                 except Exception as exc:  # noqa: BLE001 - a crashing check means degraded, not a 500
                     logger.error("status check crashed: %s", type(exc).__name__)
         finally:
             _status_lock.release()
-    healthy = _status["healthy"]
+    healthy, copy_missing = _status["healthy"], _status.get("copy_missing", False)
     response.headers["Cache-Control"] = "no-store"
     if not healthy:
         response.status_code = 503
+    if copy_missing:
+        # A standby that works but has nothing to answer from. deploy.sh must be able to tell: an update
+        # may be what the next copy waits for.
+        return {"status": "degraded", "copy": "missing or too old"}
     return {"status": "ok" if healthy else "degraded"}
 
 
@@ -1216,7 +1239,11 @@ def contributions_open(api_key: ReadKeyDep, clients: ClientsDep, settings: Setti
     """Whether visitors can send a photo that found no match, and for how many days one is kept.
 
     Offer to send a photo only while `open` is true."""
-    taking = settings.photo_contributions_enabled and not contributions.is_full(clients["ai"].data_dir)
+    taking = (
+        settings.photo_contributions_enabled
+        and not settings.standby
+        and not contributions.is_full(clients["ai"].data_dir)
+    )
     return {"open": taking, "keep_days": contributions.KEEP_DAYS}
 
 

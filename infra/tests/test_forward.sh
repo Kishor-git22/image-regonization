@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Check the config that makes InstaBox pass everything on to our own server after the move (#531):
-# requests arrive whole and at the right host, and nothing else can be reached through it. It runs the
-# real Caddy twice in one container: the forwarder, and a stand-in for the new server behind HTTPS.
+# Check the config of InstaBox once our own server answers first (#531, #711): an old app's request is
+# passed on whole and to the right host, the Worker's is answered here and never passed on, and nothing
+# else can be reached through it. It runs the real Caddy twice in one container: the config itself, and a
+# stand-in for both the new address behind HTTPS and this machine's own API.
 # Needs Docker. Run: bash infra/tests/test_forward.sh
 set -euo pipefail
 
@@ -10,6 +11,7 @@ forward="$here/instabox/forward.Caddyfile"
 CADDY=caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 work=$(mktemp -d)
 box=artlens-forward-test-$$
+secret=$(printf 'a1%.0s' {1..32})
 trap 'docker rm -f "$box" >/dev/null 2>&1 || true; rm -rf -- "$work"' EXIT
 failures=0
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
@@ -45,12 +47,20 @@ https://other.example.org {
 	tls internal
 	respond "another server"
 }
+http://127.0.0.1:8001 {
+	header Server uvicorn
+	respond /echo "{http.request.body}"
+	respond <<TEXT
+		InstaBox's API {http.request.method} {http.request.uri} key={http.request.header.X-API-Key}
+		for=[{http.request.header.X-Forwarded-For}] others=[{http.request.header.Forwarded}{http.request.header.X-Real-IP}{http.request.header.X-ArtLens-Visitor}{http.request.header.X-ArtLens-Forwarder}{http.request.header.X-ArtLens-Hop}]
+		TEXT
+}
 NEW
 # The new server's names lead back into the container, so nothing outside is ever asked.
 docker run -d --name "$box" --add-host api.example.org:127.0.0.1 --add-host other.example.org:127.0.0.1 \
   -p 127.0.0.1::8000 --entrypoint sleep "$CADDY" 600 >/dev/null
 tar -cf - -C "$work" Caddyfile new | docker exec -i "$box" tar -xf - -C /tmp
-docker exec "$box" sh -c 'echo the-secret > /etc/caddy/forward-secret'
+docker exec "$box" sh -c "echo $secret > /etc/caddy/forward-secret"
 docker exec "$box" caddy validate --config /tmp/Caddyfile --adapter caddyfile >/dev/null 2>&1 || fail "Caddy refuses the config"
 at=http://$(docker port "$box" 8000/tcp | head -1)
 ca=/data/caddy/pki/authorities/local/root.crt
@@ -86,7 +96,7 @@ wait_for 200
 for method in GET POST PUT DELETE OPTIONS; do
   has "$method" "$(ask -X "$method" "$at/v1/x?a=1&b=%20c")" "$method api.example.org /v1/x?a=1&b=%20c"
 done
-grep -q '^		header_up Host @NEW_HOST@$' "$forward" || fail "the host name is left to the Caddy version"
+grep -q '^			header_up Host @NEW_HOST@$' "$forward" || fail "the host name is left to the Caddy version"
 got=$(ask "$at/v1/scan" -A 'ArtLens/1' -H 'Origin: https://site.example' -H 'X-API-Key: scan-key' -H 'X-Team-Key: team-key' \
   -H 'X-Results-Key: results-key' -H 'X-Install-Id: an-install' -H 'Content-Type: text/plain' --data-binary 'the photo')
 has "keys" "$got" "key=scan-key team=team-key results=results-key install=an-install"
@@ -123,9 +133,9 @@ has "made-up addresses" "$got" "sent=[]"
 
 # The visitor's own address goes in a header of its own, with the secret. A caller's are replaced.
 for visitor in 198.51.100.9 203.0.113.7; do
-  has "the visitor" "$(ask "$at/v1/scan" -H "X-Forwarded-For: $visitor" -H 'X-ArtLens-Visitor: 127.0.0.1' -H 'X-ArtLens-Forwarder: guess')" "visitor=$visitor secret=the-secret"
+  has "the visitor" "$(ask "$at/v1/scan" -H "X-Forwarded-For: $visitor" -H 'X-ArtLens-Visitor: 127.0.0.1' -H 'X-ArtLens-Forwarder: guess')" "visitor=$visitor secret=$secret"
 done
-has "a made-up address before the real one" "$(ask "$at/v1/scan" -H 'X-Forwarded-For: 127.0.0.1, 203.0.113.7')" "visitor=203.0.113.7 secret=the-secret"
+has "a made-up address before the real one" "$(ask "$at/v1/scan" -H 'X-Forwarded-For: 127.0.0.1, 203.0.113.7')" "visitor=203.0.113.7 secret=$secret"
 
 # The scans are counted in the log, and it holds no address and no key.
 docker exec "$box" sh -c ': > /tmp/log'
@@ -138,11 +148,42 @@ ask "$at/cut?q=a-code" -H 'X-Forwarded-For: 203.0.113.7' -H 'X-API-Key: scan-key
 log=$(docker exec "$box" cat /tmp/log)
 grep -q 'incomplete response' <<<"$log" || fail "the cut answer is not in the log: $log"
 [ "$(grep -c '/v1/scan' <<<"$log")" = 1 ] || fail "a scan is not one line in the log: $log"
-! grep -qE '203\.0\.113\.7|scan-key|the-secret|a-code|_ip"' <<<"$log" || fail "the log says too much: $log"
+! grep -qE '203\.0\.113\.7|scan-key|a1a1a1|a-code|_ip"' <<<"$log" || fail "the log says too much: $log"
 
 # 7. No open proxy: whatever server a caller names, only the new one is asked.
 has "another Host" "$(ask -H 'Host: other.example.org' "$at/v1/x")" "GET api.example.org /v1/x"
 has "used as a proxy" "$(ask --proxy "$at" http://other.example.org/v1/x)" "GET api.example.org /v1/x"
 [[ "$(ask -k --proxy "$at" --proxytunnel https://other.example.org/)" != *"another server"* ]] || fail "it opens a tunnel to another server"
+
+# 8. What the Worker sends here is answered by this machine's own API, for the visitor the Worker names.
+from_worker=(-H 'X-ArtLens-Hop: 1' -H "X-ArtLens-Forwarder: $secret" -H 'X-ArtLens-Visitor: 203.0.113.7')
+got=$(ask "$at/v1/scan?a=1" -X POST "${from_worker[@]}" -H 'X-API-Key: scan-key' -H 'X-Forwarded-For: 198.51.100.9' \
+  -H 'Forwarded: for=198.51.100.9' -H 'X-Real-IP: 198.51.100.9')
+has "the Worker's request" "$got" "InstaBox's API POST /v1/scan?a=1 key=scan-key"
+has "the Worker's visitor" "$got" "for=[203.0.113.7] others=[]"
+has "an IPv6 visitor" "$(ask "$at/v1/x" -H 'X-ArtLens-Hop: 1' -H "X-ArtLens-Forwarder: $secret" -H 'X-ArtLens-Visitor: 2001:db8::7')" "for=[2001:db8::7] others=[]"
+headers=$(ask -D - -o /dev/null "$at/v1/x" "${from_worker[@]}")
+! grep -qiE '^(Server|Via):' <<<"$headers" || fail "InstaBox's API is named: $headers"
+ask "$at/echo" "${from_worker[@]}" -H 'Content-Type: image/jpeg' --data-binary "@$work/largest" -o "$work/back"
+cmp -s "$work/largest" "$work/back" || fail "the Worker's body does not arrive whole"
+[ "$(code "$at/health" "${from_worker[@]}")" = 404 ] || fail "the Worker reaches /health"
+
+# 9. The mark alone gains nothing, and nothing marked is ever passed on, so no request goes in a circle.
+refused() { # what, curl's arguments
+  local got; got=$(ask -w ' %{http_code}' "$at/v1/x" "${@:2}")
+  [ "$got" = '{"detail":"Service unavailable. Try again shortly."} 403' ] || fail "$1: $got"
+}
+refused "the mark alone" -H 'X-ArtLens-Hop: 1'
+refused "an empty mark" -H 'X-ArtLens-Hop;'
+refused "a wrong secret" -H 'X-ArtLens-Hop: 1' -H "X-ArtLens-Forwarder: ${secret/a1/b2}" -H 'X-ArtLens-Visitor: 127.0.0.1'
+refused "an empty secret" -H 'X-ArtLens-Hop: 1' -H 'X-ArtLens-Forwarder;' -H 'X-ArtLens-Visitor: 127.0.0.1'
+refused "the placeholder itself" -H 'X-ArtLens-Hop: 1' -H 'X-ArtLens-Forwarder: {file./etc/caddy/forward-secret}' -H 'X-ArtLens-Visitor: 127.0.0.1'
+refused "no visitor" -H 'X-ArtLens-Hop: 1' -H "X-ArtLens-Forwarder: $secret"
+refused "a visitor that is no address" -H 'X-ArtLens-Hop: 1' -H "X-ArtLens-Forwarder: $secret" -H 'X-ArtLens-Visitor: a, 127.0.0.1'
+# Without the secret on this machine, an empty one would otherwise be right.
+docker exec "$box" sh -c ': > /etc/caddy/forward-secret'
+refused "no secret on this machine" -H 'X-ArtLens-Hop: 1' -H 'X-ArtLens-Forwarder;' -H 'X-ArtLens-Visitor: 127.0.0.1'
+docker exec "$box" rm /etc/caddy/forward-secret
+refused "no secret file" -H 'X-ArtLens-Hop: 1' -H 'X-ArtLens-Forwarder;' -H 'X-ArtLens-Visitor: 127.0.0.1'
 
 ((failures == 0)) && echo "all forwarding checks passed" || exit 1

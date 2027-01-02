@@ -302,6 +302,8 @@ In the app (Settings → **Advanced**, if it is already set up), enter `https://
 
 In [UptimeRobot](https://uptimerobot.com) (free plan), add an HTTP(s) monitor for `https://8000-<id>.<domain>/status`, every 5 minutes, alerting on anything but 200. It emails you when the API is down and keeps the machine from idling off. It can't stop the free plan's 2–8 h pauses.
 
+Once our own server answers first ([own-server.md](own-server.md) step 10), **no monitor may ask this address**: InstaBox must sleep until it is needed.
+
 Add a second monitor that keeps checking `/health` stays hidden, because step 7 looked at the proxy only once: a **Keyword** monitor on `https://8000-<id>.<domain>/health`, every 5 minutes, alerting when the keyword `services` **exists**. `/health` answers `{"detail":"Not Found"}` to outside callers, so `services` showing up means the details are public: unpublish port 8000 at once (Mac: `instabox port unpublish artlens 8000`) and report it on #255. Every deploy checks the same when you pass `PUBLIC_URL` (below).
 
 ## 12. Snapshot
@@ -325,7 +327,8 @@ Snapshots stay with InstaBox, so losing the machine or the account loses them to
 
 1. dumps Postgres (roles and the database);
 2. snapshots every Qdrant collection;
-3. sends both to [Backblaze B2](https://www.backblaze.com/cloud-storage) (free up to 10 GB) with [restic](https://restic.net).
+3. copies the pictures that galleries uploaded (`data/images/gallery`), which can't be downloaded again;
+4. sends all of it to [Backblaze B2](https://www.backblaze.com/cloud-storage) (free up to 10 GB) with [restic](https://restic.net).
 
 restic encrypts on the box, so B2 only stores ciphertext, and it stores only what changed since the last night. It keeps 7 daily and 4 weekly backups. The API keeps running: Postgres is dumped and counted inside one database snapshot, and a Qdrant collection that changes during its snapshot is snapshotted again. On the 1st of each month, a restore drill restores the newest backup into throwaway containers and checks every table's row count and every collection's point count against the backup. It fails if the newest backup is more than 36 hours old. The live databases are never touched by the drill.
 
@@ -333,7 +336,11 @@ restic encrypts on the box, so B2 only stores ciphertext, and it stores only wha
 
 Disk: the work folder is `/var/tmp/artlens-backup` (on the root disk, with Docker). It must be yours with mode 700: the script makes it so, and refuses one made by anyone else. A backup needs about twice its size free there, and the drill about three times. Both check first and stop if there isn't enough.
 
-`data/` (images and keypoints) isn't backed up: it can be downloaded and built again. That also keeps visitors' photos (`data/contributions/`) out of the backups, as promised to them: never add that folder.
+The rest of `data/` (museum images and keypoints) isn't backed up: it can be downloaded and built again. That also keeps visitors' photos (`data/contributions/`) out of the backups, as promised to them: never add that folder.
+
+Once InstaBox is only the standby ([own-server.md](own-server.md) step 10), it makes no backups of its own: `backup.sh copy` brings our own server's here instead. Its old backups are then no longer pruned, so the owner deletes them four weeks after the switch.
+
+**How long something deleted stays in the backups:** up to 4 weeks (the 4 weekly ones), and then up to 30 days more as an older version that Backblaze keeps (step 2 below). That holds for an artwork, a key and a picture that a gallery uploaded. All of it is encrypted.
 
 **Backblaze (browser):**
 1. Create a **private** bucket, for example `artlens-backup-<something random>`, in the region closest to the box (EU Central for InstaBox). Turn default encryption on and **Object Lock off**: locked files can't be deleted, so restic's nightly prune would fail. Note the bucket's **Endpoint** (for example `s3.eu-central-003.backblazeb2.com`).

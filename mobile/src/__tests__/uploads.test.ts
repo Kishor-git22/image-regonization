@@ -88,6 +88,7 @@ describe('uploading', () => {
     [422, { detail: 'x'.repeat(201) }, 'Some details are missing or too long.'],
     [429, {}, 'Too many uploads. Wait a minute and try again.'],
     [503, {}, 'Uploads are switched off right now.'],
+    [503, { detail: "ArtLens didn't answer, so this may or may not have been saved." }, 'may or may not have been saved'],
     [500, {}, 'ArtLens had a problem. Nothing was saved; try again.'],
   ])('explains a %i', async (status, body, message) => {
     await expect(uploadArtworks(settings, 7, [draft()], true, { fetchImpl: reply(status, body), prepare })).rejects.toThrow(message);
@@ -111,6 +112,14 @@ describe('uploading', () => {
       'Uploads are switched off right now.',
     );
     expect(bare).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the server's own words when it can't save right now, not that it is busy", async () => {
+    const detail = "ArtLens can't save this right now. Try again later.";
+    const standby = jest.fn(
+      async () => ({ ok: false, status: 503, json: async () => ({ detail }), headers: new Headers({ 'Retry-After': '600' }) }) as Response,
+    );
+    await expect(uploadArtworks(settings, 7, [draft()], true, { fetchImpl: standby, prepare })).rejects.toThrow(detail);
   });
 
   it('explains a lost connection without the key or the address', async () => {

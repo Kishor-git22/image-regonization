@@ -145,9 +145,11 @@ export async function uploadArtworks(
   }
   if (!response.ok) {
     if (response.status === 422) throw new UploadError(detailOf(body) ?? 'Some details are missing or too long.');
-    // A busy server says when to retry; uploads switched off on the server send no Retry-After.
-    if (response.status === 503 && response.headers?.get('Retry-After')) {
-      throw new UploadError('ArtLens is busy. Try again in a moment.');
+    // Which 503 it is, the server says itself: busy, can't save right now, or perhaps saved (#711). Without
+    // words: a busy server says when to retry, and uploads switched off on the server send no Retry-After.
+    if (response.status === 503) {
+      const busy = response.headers?.get('Retry-After') ? 'ArtLens is busy. Try again in a moment.' : MESSAGES[503];
+      throw new UploadError(detailOf(body) ?? busy);
     }
     throw new UploadError(MESSAGES[response.status] ?? 'ArtLens had a problem. Nothing was saved; try again.');
   }

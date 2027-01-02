@@ -41,7 +41,7 @@ Start the Docker runtime first (`colima start`, or `brew services start colima` 
 
 ## Planned
 
-Nothing. The API runs on an InstaBox machine ([docs/instabox.md](../docs/instabox.md)): systemd starts it, Caddy fronts it, InstaBox gives it a public HTTPS address (so no launchd or Tailscale), and nightly backups go to Backblaze B2 (#28).
+Nothing. The API runs on an InstaBox machine ([docs/instabox.md](../docs/instabox.md)): systemd starts it, Caddy fronts it, InstaBox gives it a public HTTPS address (so no launchd or Tailscale), and nightly backups go to Backblaze B2 (#28). The next step is [our own server](../docs/own-server.md) first and InstaBox as the standby, chosen by a Cloudflare Worker ([worker/fallback.js](worker/fallback.js), #711).
 
 ## Self-hosted runners restart themselves
 

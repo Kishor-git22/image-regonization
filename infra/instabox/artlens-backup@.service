@@ -1,5 +1,6 @@
 # Runs infra/instabox/backup.sh <command> (#28): artlens-backup@backup nightly and
 # artlens-backup@verify monthly, started by artlens-backup.timer and artlens-backup-verify.timer.
+# On InstaBox as a standby (#711) artlens-copy.timer starts artlens-backup@copy instead.
 # docs/instabox.md installs it, filling in @USER@ (the login user), @DIR@ (the repo checkout) and
 # @HOME@. The B2 key and restic password stay in @HOME@/.config/artlens-backup.env (mode 600),
 # which backup.sh reads and checks itself (no EnvironmentFile=, so a timer run and a manual run

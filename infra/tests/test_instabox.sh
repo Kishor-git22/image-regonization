@@ -134,6 +134,25 @@ ATTEMPTS=5 run_deploy || fail "slow start: deploy failed: $(cat "$work/out")"
 grep -q "healthy after 3 attempt(s)" "$work/out" || fail "slow start: wrong attempt count"
 grep -q "rolling back" "$work/out" && fail "slow start: rolled back" || true
 
+# 3aa. A standby (#711) is asked itself, not through Caddy, which passes on to our own server. A copy that is
+#      too old doesn't stop the update that the next copy may need; a service that is down still does.
+too_old='{"status":"degraded","copy":"missing or too old"}'
+for line in STANDBY=true 'STANDBY="true"'; do
+  setup; echo "$line" > "$work/checkout/.env"; echo "$too_old" > "$work/status_body"
+  run_deploy || fail "standby, old copy: deploy failed: $(cat "$work/out")"
+  [ "$(head_text)" = "two" ] || fail "standby, old copy: rolled back"
+  grep -q "no scans until the next copy" "$work/out" || fail "standby, old copy: silent about it"
+  grep -q '^curl .*http://127.0.0.1:8001/status' "$work/calls" || fail "standby: asked $(grep '^curl' "$work/calls")"
+done
+setup; echo "STANDBY=true" > "$work/checkout/.env"; echo '{"status":"degraded"}' > "$work/status_body"
+run_deploy && fail "standby, a service down: deploy succeeded" || true
+[ "$(head_text)" = "one" ] || fail "standby, a service down: not rolled back"
+for line in STANDBY=false "#STANDBY=true" STANDBY=; do
+  setup; echo "$line" > "$work/checkout/.env"; echo "$too_old" > "$work/status_body"
+  run_deploy && fail "'$line', no copy: deploy succeeded" || true
+  grep -q '^curl .*http://127.0.0.1:8000/status' "$work/calls" || fail "'$line': asked another address"
+done
+
 # 3b. A rollback step that fails still restarts the old code and says so.
 setup
 cat > "$work/uv" <<STUB

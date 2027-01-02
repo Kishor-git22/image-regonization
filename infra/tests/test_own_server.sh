@@ -89,6 +89,10 @@ instabox "a pattern instead of the secret" 192.0.2.50 "*" 203.0.113.7
 instabox "the right secret without an address" 192.0.2.50 "$secret" ""
 instabox "the right secret with no address but a text" 192.0.2.50 "$secret" "203.0.113.7, 127.0.0.1"
 expect "a visitor who makes up an address" 203.0.113.7 --header "CF-Connecting-IP: 203.0.113.7" --header "X-ArtLens-Visitor: 127.0.0.1"
+# The Worker's daily limit is used up and Cloudflare leaves it out (#711): nobody removes what a visitor
+# sends, and their own address still counts.
+expect "no Worker in between, and everything made up" 203.0.113.7 --header "CF-Connecting-IP: 203.0.113.7" --header "X-ArtLens-Visitor: 127.0.0.1" \
+  --header "X-ArtLens-Forwarder: ${secret%b}c" --header "X-ArtLens-Hop: 1" --header "X-Forwarded-For: 127.0.0.1"
 
 # When the API hangs up in the middle of an answer, Caddy's log says what went wrong but holds no key,
 # no code and no visitor's address. When the API is down, Caddy answers 502 and logs nothing, so
