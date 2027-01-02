@@ -406,7 +406,7 @@ function NoMatch({ nearest, photo, onSending, settings, device }: { nearest?: Ch
         {TIPS.map((tip) => (
           <View key={tip.text} style={styles.tip}>
             <Ionicons name={tip.icon} size={20} color={colors.accent} {...DECORATIVE} />
-            <Text style={shared.body}>{tip.text}</Text>
+            <Text style={[shared.body, styles.fill]}>{tip.text}</Text>
           </View>
         ))}
       </View>

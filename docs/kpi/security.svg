@@ -12,8 +12,8 @@
 <line x1="48" x2="624" y1="34.0" y2="34.0" stroke="#e5e5e5"/>
 <text x="42" y="38.0" text-anchor="end" fill="#555">26</text>
 <text x="336.0" y="236" text-anchor="middle" fill="#555">28 Dec</text>
-<path d="M336.0,213.0" fill="none" stroke="#2f6fdf" stroke-width="2"/>
-<circle cx="336.0" cy="213.0" r="3" fill="#2f6fdf"/>
+<path d="M336.0,205.9" fill="none" stroke="#2f6fdf" stroke-width="2"/>
+<circle cx="336.0" cy="205.9" r="3" fill="#2f6fdf"/>
 <rect x="48" y="246" width="10" height="10" fill="#2f6fdf"/>
 <text x="62" y="255" fill="#333">pip-audit</text>
 <path d="M336.0,213.0" fill="none" stroke="#c2410c" stroke-width="2"/>
@@ -28,8 +28,8 @@
 <circle cx="336.0" cy="220.0" r="3" fill="#7c3aed"/>
 <rect x="292" y="246" width="10" height="10" fill="#7c3aed"/>
 <text x="306" y="255" fill="#333">Gitleaks</text>
-<path d="M336.0,58.0" fill="none" stroke="#b45309" stroke-width="2"/>
-<circle cx="336.0" cy="58.0" r="3" fill="#b45309"/>
+<path d="M336.0,50.9" fill="none" stroke="#b45309" stroke-width="2"/>
+<circle cx="336.0" cy="50.9" r="3" fill="#b45309"/>
 <rect x="378" y="246" width="10" height="10" fill="#b45309"/>
 <text x="392" y="255" fill="#333">Trivy</text>
 <path d="M336.0,205.9" fill="none" stroke="#0e7490" stroke-width="2"/>

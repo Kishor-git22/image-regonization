@@ -1,5 +1,57 @@
 # Changelog
 
+## [1.91.8](https://github.com/Kishor-git22/image-regonization/compare/v1.91.7...v1.91.8) (2027-01-02)
+
+
+### Bug Fixes
+
+* **app:** keep saved scan answers and let galleries recover ([#688](https://github.com/Kishor-git22/image-regonization/issues/688)) ([6fb6722](https://github.com/Kishor-git22/image-regonization/commit/6fb67224724379acc5059aa91d301362b4fd73ef))
+
+## [1.91.7](https://github.com/Kishor-git22/image-regonization/compare/v1.91.6...v1.91.7) (2027-01-02)
+
+
+### Bug Fixes
+
+* **app:** no dead end without the camera, and a camera page that fits large text ([#686](https://github.com/Kishor-git22/image-regonization/issues/686)) ([0358adf](https://github.com/Kishor-git22/image-regonization/commit/0358adfba240721289cc2ea9f33f19cfc9b4e4f8))
+
+## [1.91.6](https://github.com/Kishor-git22/image-regonization/compare/v1.91.5...v1.91.6) (2027-01-02)
+
+
+### Bug Fixes
+
+* **website:** use the same photo type names on graphs and tables ([#682](https://github.com/Kishor-git22/image-regonization/issues/682)) ([9958e30](https://github.com/Kishor-git22/image-regonization/commit/9958e308d1d2bae48a4ac35d653898081edd778b))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([b3ae2ed](https://github.com/Kishor-git22/image-regonization/commit/b3ae2ed658279d94f97d6d3b7625fff7e312d4e9))
+* **kpi:** update the KPI report ([0c392c1](https://github.com/Kishor-git22/image-regonization/commit/0c392c1ba306a3b14d4800c8f652037c72cda9d1))
+
+## [1.91.5](https://github.com/Kishor-git22/image-regonization/compare/v1.91.4...v1.91.5) (2027-01-02)
+
+
+### Bug Fixes
+
+* **app:** make Settings fit visitors and keep the no-match tips in their card ([#680](https://github.com/Kishor-git22/image-regonization/issues/680)) ([12f5f88](https://github.com/Kishor-git22/image-regonization/commit/12f5f88d0643b6ea35aa0f2713a6b019281ca160))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([9929e84](https://github.com/Kishor-git22/image-regonization/commit/9929e8430c1ee53587142b320b49304f9de1cf7c))
+
+## [1.91.4](https://github.com/Kishor-git22/image-regonization/compare/v1.91.3...v1.91.4) (2027-01-02)
+
+
+### Performance
+
+* **eval:** measure the AI zoom check and Wider search step times ([#456](https://github.com/Kishor-git22/image-regonization/issues/456)) ([2e247c9](https://github.com/Kishor-git22/image-regonization/commit/2e247c95afda9d76eaf59f38730b6b7a9cd43d52))
+* **eval:** measure the AI zoom check and Wider search step times ([#456](https://github.com/Kishor-git22/image-regonization/issues/456)) ([1089f03](https://github.com/Kishor-git22/image-regonization/commit/1089f03169b2c8e3402c42d2f1f6292b7dd59e5f))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([d41db3e](https://github.com/Kishor-git22/image-regonization/commit/d41db3ef466ab2df610066361981de5d39071a14))
+
 ## [1.91.3](https://github.com/Kishor-git22/image-regonization/compare/v1.91.2...v1.91.3) (2027-01-02)
 
 

@@ -38,7 +38,7 @@ export function Button({ label, onPress, variant = 'primary', icon, loading = fa
 const styles = StyleSheet.create({
   base: { borderRadius: radius.pill, paddingVertical: 15, paddingHorizontal: space.xl, alignItems: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  label: { fontSize: 17, fontWeight: '600' },
+  label: { flexShrink: 1, fontSize: 17, fontWeight: '600', textAlign: 'center' },
   primary: { backgroundColor: colors.accent },
   primaryPressed: { backgroundColor: colors.accentPressed },
   secondary: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.accent },

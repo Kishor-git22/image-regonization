@@ -30,6 +30,8 @@ import { useScanQueue } from './src/useScanQueue';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- a static import would bundle the samples into release builds
 const DEV_SAMPLES: (typeof import('./src/devSamples'))['DEV_SAMPLES'] = __DEV__ ? require('./src/devSamples').DEV_SAMPLES : [];
 
+const SAVED_OFFLINE = 'No signal. Saved for when you are back online.';
+
 type Screen = 'loading' | 'connecting' | 'settings' | 'camera' | 'result' | 'galleries' | 'gallery' | 'upload';
 
 export default function App() {
@@ -206,7 +208,7 @@ export default function App() {
       setSticky(null);
       if (queue.enabled && small && shouldQueue(failure)) {
         await queue.keep(small).then(
-          () => setError('No signal. Saved — ArtLens will scan it when you are back online.'),
+          () => setError(SAVED_OFFLINE),
           () => setError(failure instanceof ScanError ? failure.message : 'Something went wrong. Please try again.'),
         );
         return;
@@ -222,11 +224,12 @@ export default function App() {
       <StatusBar style={screen === 'camera' ? 'light' : 'dark'} />
       {screen === 'loading' ? <View style={styles.screen} /> : null}
       {screen === 'connecting' ? <ConnectScreen error={connectError} onRetry={() => void connect()} onManual={() => setScreen('settings')} /> : null}
-      {screen === 'settings' ? <SettingsScreen initial={settings} onSave={handleSave} onPreviewResults={__DEV__ && settings ? () => showPreview(0) : undefined} /> : null}
+      {screen === 'settings' ? <SettingsScreen initial={settings} onSave={handleSave} onBack={settings ? () => setScreen('camera') : undefined} onPreviewResults={__DEV__ && settings ? () => showPreview(0) : undefined} /> : null}
       {screen === 'camera' ? (
         <CameraScreen
           busy={busy}
-          error={error}
+          // The saved scan has been sent: nothing waits for a signal any more.
+          error={error === SAVED_OFFLINE && !queue.waiting ? null : error}
           onCapture={handleCapture}
           onSettings={() => {
             setSticky(null);
@@ -247,6 +250,9 @@ export default function App() {
             <QueueBanner
               waiting={queue.waiting}
               ready={queue.ready}
+              lost={queue.lost}
+              onLostSeen={queue.clearLost}
+              onDismiss={queue.dismiss}
               onOpen={(id, finished) => {
                 queue.dismiss(id);
                 setUnmatched(null); // a waiting scan's photo is deleted once it is scanned

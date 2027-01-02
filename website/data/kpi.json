@@ -1,5 +1,5 @@
 {
- "generated": "2027-01-02T08:04:17Z",
+ "generated": "2027-01-02T09:59:02Z",
  "speed": [
   {
    "date": "2026-12-03",
@@ -1698,6 +1698,22 @@
   {
    "tag": "v1.91.2",
    "date": "2027-01-02"
+  },
+  {
+   "tag": "v1.91.3",
+   "date": "2027-01-02"
+  },
+  {
+   "tag": "v1.91.4",
+   "date": "2027-01-02"
+  },
+  {
+   "tag": "v1.91.5",
+   "date": "2027-01-02"
+  },
+  {
+   "tag": "v1.91.6",
+   "date": "2027-01-02"
   }
  ],
  "models": [
@@ -1758,60 +1774,66 @@
    },
    "against_current": null,
    "timing": {
-    "p50_ms": 77.6,
-    "p95_ms": 1034.5,
-    "mean_ms": 308.7,
-    "photos": 399,
-    "unknown": 49,
-    "quick": 222,
+    "p50_ms": 57.5,
+    "p95_ms": 1011.7,
+    "mean_ms": 257.4,
+    "photos": 600,
+    "unknown": 75,
+    "quick": 318,
     "views": {
-     "full": 51.0,
-     "angled": 47.6,
-     "screen": 54.8,
-     "cluttered": 226.6,
-     "partial": 68.8,
-     "oldcam": 107.5,
-     "zoomed": 574.2
+     "full": 41.5,
+     "angled": 40.9,
+     "screen": 47.5,
+     "cluttered": 132.2,
+     "partial": 47.3,
+     "oldcam": 208.2,
+     "zoomed": 304.4
     },
     "steps": {
-     "decode": 8.0,
-     "embed": 35.5,
-     "fast": 5.3,
-     "fingerprint": 93.1,
-     "phash": 7.2,
-     "words": 93.9,
-     "load": 20.2,
-     "prefilter": 23.2,
-     "verify": 6.5,
-     "crops": 244.2,
-     "light": 348.2,
-     "lowres": 98.4
+     "decode": 5.1,
+     "embed": 31.2,
+     "fast": 4.1,
+     "fingerprint": 66.6,
+     "phash": 4.9,
+     "words": 41.6,
+     "artlens_crops": 18.6,
+     "load": 17.2,
+     "prefilter": 27.7,
+     "verify": 5.9,
+     "crops": 201.4,
+     "wide": 263.0,
+     "light": 262.3,
+     "lowres": 81.3,
+     "steep": 296.9
     },
     "average": {
-     "right": 188.1,
-     "other": 928.8,
+     "right": 122.3,
+     "other": 933.3,
      "views": {
-      "full": 180.6,
-      "angled": 186.3,
-      "screen": 199.9,
-      "cluttered": 316.0,
-      "partial": 342.9,
-      "oldcam": 307.2,
-      "zoomed": 628.3
+      "full": 183.6,
+      "angled": 176.5,
+      "screen": 184.9,
+      "cluttered": 217.7,
+      "partial": 279.9,
+      "oldcam": 328.9,
+      "zoomed": 431.0
      },
      "steps": {
-      "decode": 9.0,
-      "embed": 39.8,
-      "fast": 8.0,
-      "fingerprint": 104.1,
-      "phash": 8.1,
-      "words": 107.7,
-      "load": 24.9,
-      "prefilter": 45.0,
-      "verify": 20.1,
-      "crops": 240.0,
-      "light": 339.1,
-      "lowres": 172.1
+      "decode": 5.3,
+      "embed": 38.8,
+      "fast": 4.5,
+      "fingerprint": 92.1,
+      "phash": 5.9,
+      "words": 70.5,
+      "artlens_crops": 20.5,
+      "load": 31.6,
+      "prefilter": 51.0,
+      "verify": 19.4,
+      "crops": 225.1,
+      "wide": 266.6,
+      "light": 258.0,
+      "lowres": 77.6,
+      "steep": 276.4
      }
     }
    }
@@ -1895,60 +1917,66 @@
     "verdict": "same"
    },
    "timing": {
-    "p50_ms": 100.5,
-    "p95_ms": 1053.6,
-    "mean_ms": 306.7,
-    "photos": 399,
-    "unknown": 49,
-    "quick": 207,
+    "p50_ms": 115.8,
+    "p95_ms": 927.4,
+    "mean_ms": 252.1,
+    "photos": 600,
+    "unknown": 75,
+    "quick": 285,
     "views": {
-     "full": 51.4,
-     "angled": 46.9,
-     "screen": 66.7,
-     "cluttered": 249.6,
-     "partial": 83.9,
-     "oldcam": 110.4,
-     "zoomed": 484.4
+     "full": 43.0,
+     "angled": 42.0,
+     "screen": 54.9,
+     "cluttered": 137.0,
+     "partial": 47.5,
+     "oldcam": 205.9,
+     "zoomed": 307.0
     },
     "steps": {
-     "decode": 8.5,
-     "embed": 35.2,
-     "fast": 5.6,
-     "fingerprint": 90.0,
-     "phash": 6.3,
-     "words": 94.6,
-     "load": 16.9,
-     "prefilter": 17.5,
-     "verify": 5.5,
-     "crops": 220.9,
-     "light": 320.2,
-     "lowres": 103.4
+     "decode": 5.4,
+     "embed": 31.4,
+     "fast": 4.2,
+     "fingerprint": 64.3,
+     "phash": 5.0,
+     "words": 40.6,
+     "artlens_crops": 17.7,
+     "load": 13.8,
+     "prefilter": 13.8,
+     "verify": 6.0,
+     "crops": 200.9,
+     "wide": 244.4,
+     "light": 263.5,
+     "lowres": 78.1,
+     "steep": 274.0
     },
     "average": {
-     "right": 183.9,
-     "other": 915.2,
+     "right": 133.4,
+     "other": 845.6,
      "views": {
-      "full": 179.1,
-      "angled": 170.1,
-      "screen": 246.1,
-      "cluttered": 312.8,
-      "partial": 359.6,
-      "oldcam": 305.7,
-      "zoomed": 573.7
+      "full": 166.6,
+      "angled": 167.6,
+      "screen": 204.7,
+      "cluttered": 220.7,
+      "partial": 280.7,
+      "oldcam": 310.2,
+      "zoomed": 414.3
      },
      "steps": {
-      "decode": 9.2,
-      "embed": 40.1,
-      "fast": 8.9,
-      "fingerprint": 100.7,
-      "phash": 8.1,
-      "words": 104.5,
-      "load": 20.4,
-      "prefilter": 43.1,
-      "verify": 19.0,
-      "crops": 228.4,
-      "light": 341.9,
-      "lowres": 126.9
+      "decode": 5.5,
+      "embed": 39.5,
+      "fast": 4.5,
+      "fingerprint": 86.5,
+      "phash": 5.8,
+      "words": 60.9,
+      "artlens_crops": 20.4,
+      "load": 17.7,
+      "prefilter": 46.6,
+      "verify": 18.4,
+      "crops": 209.1,
+      "wide": 244.6,
+      "light": 245.7,
+      "lowres": 73.3,
+      "steep": 250.1
      }
     }
    }
@@ -2060,60 +2088,66 @@
     "verdict": "same"
    },
    "timing": {
-    "p50_ms": 180.6,
-    "p95_ms": 894.4,
-    "mean_ms": 287.4,
-    "photos": 399,
-    "unknown": 49,
-    "quick": 180,
+    "p50_ms": 143.0,
+    "p95_ms": 954.8,
+    "mean_ms": 269.6,
+    "photos": 600,
+    "unknown": 75,
+    "quick": 247,
     "views": {
-     "full": 50.7,
-     "angled": 53.2,
-     "screen": 240.8,
-     "cluttered": 209.3,
-     "partial": 73.6,
-     "oldcam": 197.0,
-     "zoomed": 405.2
+     "full": 42.0,
+     "angled": 43.1,
+     "screen": 157.7,
+     "cluttered": 155.0,
+     "partial": 46.4,
+     "oldcam": 222.7,
+     "zoomed": 342.0
     },
     "steps": {
-     "decode": 7.8,
-     "embed": 35.8,
-     "fast": 5.5,
-     "fingerprint": 84.0,
-     "phash": 6.3,
-     "words": 86.6,
-     "load": 5.6,
-     "prefilter": 5.1,
-     "verify": 5.1,
-     "crops": 190.0,
-     "light": 309.4,
-     "lowres": 95.4
+     "decode": 5.7,
+     "embed": 31.1,
+     "fast": 4.1,
+     "fingerprint": 69.2,
+     "phash": 5.1,
+     "words": 48.6,
+     "artlens_crops": 17.1,
+     "load": 13.1,
+     "prefilter": 7.1,
+     "verify": 5.6,
+     "crops": 192.8,
+     "wide": 247.0,
+     "light": 266.5,
+     "lowres": 88.3,
+     "steep": 272.7
     },
     "average": {
-     "right": 183.9,
-     "other": 829.0,
+     "right": 150.3,
+     "other": 880.5,
      "views": {
-      "full": 146.3,
-      "angled": 205.1,
-      "screen": 293.0,
-      "cluttered": 276.4,
-      "partial": 265.5,
-      "oldcam": 334.3,
-      "zoomed": 490.9
+      "full": 161.0,
+      "angled": 189.4,
+      "screen": 239.8,
+      "cluttered": 241.5,
+      "partial": 254.3,
+      "oldcam": 328.8,
+      "zoomed": 472.5
      },
      "steps": {
-      "decode": 9.1,
-      "embed": 40.8,
-      "fast": 9.4,
-      "fingerprint": 97.2,
-      "phash": 7.4,
-      "words": 91.1,
-      "load": 15.9,
-      "prefilter": 33.0,
-      "verify": 14.3,
-      "crops": 191.9,
-      "light": 280.5,
-      "lowres": 96.5
+      "decode": 5.7,
+      "embed": 38.7,
+      "fast": 4.4,
+      "fingerprint": 86.8,
+      "phash": 5.8,
+      "words": 65.0,
+      "artlens_crops": 20.8,
+      "load": 19.9,
+      "prefilter": 41.0,
+      "verify": 16.2,
+      "crops": 208.7,
+      "wide": 248.1,
+      "light": 259.6,
+      "lowres": 91.3,
+      "steep": 261.0
      }
     }
    }
@@ -2225,60 +2259,66 @@
     "verdict": "same"
    },
    "timing": {
-    "p50_ms": 216.0,
-    "p95_ms": 938.0,
-    "mean_ms": 310.2,
-    "photos": 399,
-    "unknown": 49,
-    "quick": 142,
+    "p50_ms": 138.4,
+    "p95_ms": 943.3,
+    "mean_ms": 262.9,
+    "photos": 600,
+    "unknown": 75,
+    "quick": 213,
     "views": {
-     "full": 39.4,
-     "angled": 51.4,
-     "screen": 213.3,
-     "cluttered": 251.6,
-     "partial": 92.7,
-     "oldcam": 256.0,
-     "zoomed": 391.2
+     "full": 33.0,
+     "angled": 37.3,
+     "screen": 135.2,
+     "cluttered": 146.0,
+     "partial": 49.0,
+     "oldcam": 224.3,
+     "zoomed": 300.8
     },
     "steps": {
-     "decode": 8.1,
-     "embed": 24.1,
-     "fast": 5.2,
-     "fingerprint": 79.0,
-     "phash": 6.0,
-     "words": 78.0,
-     "load": 2.8,
-     "prefilter": 2.5,
-     "verify": 5.3,
-     "crops": 198.5,
-     "light": 319.6,
-     "lowres": 97.8
+     "decode": 5.1,
+     "embed": 21.4,
+     "fast": 4.1,
+     "fingerprint": 61.2,
+     "phash": 4.9,
+     "words": 40.0,
+     "artlens_crops": 13.9,
+     "load": 9.8,
+     "prefilter": 3.1,
+     "verify": 5.6,
+     "crops": 191.3,
+     "wide": 250.2,
+     "light": 268.9,
+     "lowres": 91.2,
+     "steep": 269.3
     },
     "average": {
-     "right": 204.3,
-     "other": 844.5,
+     "right": 147.3,
+     "other": 840.8,
      "views": {
-      "full": 153.0,
-      "angled": 224.7,
-      "screen": 296.1,
-      "cluttered": 330.6,
-      "partial": 360.4,
-      "oldcam": 335.3,
-      "zoomed": 471.3
+      "full": 150.3,
+      "angled": 185.2,
+      "screen": 216.6,
+      "cluttered": 232.2,
+      "partial": 290.8,
+      "oldcam": 356.4,
+      "zoomed": 409.3
      },
      "steps": {
-      "decode": 10.1,
-      "embed": 29.4,
-      "fast": 9.1,
-      "fingerprint": 95.2,
-      "phash": 7.3,
-      "words": 91.1,
-      "load": 15.4,
-      "prefilter": 30.9,
-      "verify": 15.4,
-      "crops": 193.2,
-      "light": 302.6,
-      "lowres": 101.6
+      "decode": 5.3,
+      "embed": 27.2,
+      "fast": 4.6,
+      "fingerprint": 82.3,
+      "phash": 5.3,
+      "words": 56.5,
+      "artlens_crops": 19.4,
+      "load": 19.4,
+      "prefilter": 38.5,
+      "verify": 15.5,
+      "crops": 203.6,
+      "wide": 247.8,
+      "light": 251.3,
+      "lowres": 95.2,
+      "steep": 246.3
      }
     }
    }
@@ -2286,20 +2326,20 @@
  ],
  "quality": {
   "runs": {
-   "passed": 99,
+   "passed": 100,
    "total": 100
   },
   "tests": {
-   "passed": 204,
-   "total": 204
+   "passed": 179,
+   "total": 179
   },
   "playwright": {
-   "passed": 67,
-   "total": 67
+   "passed": 60,
+   "total": 60
   },
   "security": {
-   "passed": 530,
-   "total": 530
+   "passed": 511,
+   "total": 511
   }
  }
 }
