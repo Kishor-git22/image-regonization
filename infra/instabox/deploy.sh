@@ -9,6 +9,8 @@
 # Run on the machine, from anywhere:  bash infra/instabox/deploy.sh
 # Optional: PUBLIC_URL=https://8000-<id>.<domain> also checks the world still gets 404 on /health.
 # Migrations are not undone by a rollback; write them so the previous code still runs on them.
+# On InstaBox as a standby (STANDBY=true in .env, #711) port 8000 leads to our own server, so the API itself
+# is asked. One whose copy is missing or too old counts as healthy: the next copy may need this very version.
 set -euo pipefail
 
 cd "${ARTLENS_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
@@ -19,6 +21,9 @@ SYSTEMCTL=${SYSTEMCTL:-sudo systemctl}
 CURL=${CURL:-curl}
 REPO=${REPO:-Kishor-git22/image-regonization}
 SERVICE=${SERVICE:-artlens-api}
+STANDBY=no
+if grep -qE '^STANDBY=["'\'']?true["'\'']?$' .env 2>/dev/null; then STANDBY=yes; fi
+if [ "$STANDBY" = yes ]; then STATUS_URL=${STATUS_URL:-http://127.0.0.1:8001/status}; fi
 STATUS_URL=${STATUS_URL:-http://127.0.0.1:8000/status}
 PUBLIC_URL=${PUBLIC_URL:-}
 ATTEMPTS=${ATTEMPTS:-20}
@@ -33,9 +38,16 @@ fi
 previous=$($GIT rev-parse HEAD)
 
 healthy() {
+  local body
   for attempt in $(seq 1 "$ATTEMPTS"); do
-    if $CURL -fsS --max-time 5 "$STATUS_URL" | grep -q '"status":"ok"'; then
+    # Without -f: what a standby says about its copy comes with a 503.
+    body=$($CURL -sS --max-time 5 "$STATUS_URL") || body=""
+    if [[ $body == *'"status":"ok"'* ]]; then
       echo "deploy: healthy after $attempt attempt(s)"
+      return 0
+    fi
+    if [ "$STANDBY" = yes ] && [[ $body == *'"copy":"missing or too old"'* ]]; then
+      echo "deploy: healthy after $attempt attempt(s), but it answers no scans until the next copy: sudo systemctl start artlens-backup@copy"
       return 0
     fi
     sleep "$WAIT_SECONDS"

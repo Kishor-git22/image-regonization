@@ -1,9 +1,14 @@
-# Caddy on InstaBox after the API has moved to our own server (#531): it passes every request on to
-# the new address, for phones whose app knows only this one. docs/own-server.md step 10 installs it,
-# filling in the three placeholders: the address Caddy listens on and the proxy ranges (as in
-# ./Caddyfile), and the new host. The secret that proves to the new server that a visitor's address
-# comes from here is in /etc/caddy/forward-secret, never in this file.
-# The limits, headers and errors are those of ./Caddyfile. Tested by infra/tests/test_forward.sh.
+# Caddy on InstaBox once our own server answers first (#531, #711). docs/own-server.md step 10 installs
+# it, filling in the three placeholders: the address Caddy listens on and the proxy ranges (as in
+# ./Caddyfile), and the new host.
+# - A request from an old app goes to the new address, where the Worker (infra/worker/fallback.js) asks
+#   our own server first, and this machine if that can't be reached.
+# - What the Worker sends here carries a mark and is answered by this machine's own API, never passed on:
+#   so no request can go round in a circle.
+# This machine's API runs with STANDBY=true: it refuses everything that would be saved.
+# The secret that proves to the other side that a visitor's address is right is in
+# /etc/caddy/forward-secret, never in this file. Limits, headers and errors are those of ./Caddyfile.
+# Tested by infra/tests/test_forward.sh.
 {
 	admin off
 	auto_https off
@@ -45,8 +50,11 @@ http://:8000 {
 	log_skip @not_a_scan
 
 	@too_big expression int({http.request.header.Content-Length}.size() > 0 ? {http.request.header.Content-Length} : "0") > 84934656
-	respond @too_big `{"detail":"The request is too large"}` 413 {
-		close
+	# In handle blocks, as are the ways on below: Caddy would run a bare respond only after those.
+	handle @too_big {
+		respond `{"detail":"The request is too large"}` 413 {
+			close
+		}
 	}
 	request_body {
 		max_size 81MiB
@@ -54,7 +62,9 @@ http://:8000 {
 
 	# The new server hides it too. Here it never even leaves this machine.
 	@health path /health /health/*
-	respond @health `{"detail":"Not Found"}` 404
+	handle @health {
+		respond `{"detail":"Not Found"}` 404
+	}
 
 	header {
 		defer
@@ -83,19 +93,46 @@ http://:8000 {
 		respond `{"detail":"Service unavailable. Try again shortly."}` {err.status_code}
 	}
 
-	# One fixed address, whatever the caller asks for, so this is no open proxy. Caddy checks its certificate.
-	reverse_proxy https://@NEW_HOST@ {
-		# Caddy before 2.11 would pass on InstaBox's own host name.
-		header_up Host @NEW_HOST@
-		# The visitor's address, so that the new server's limits still count each one. It believes it
-		# only with the secret. Both replace what a caller sent under these names.
-		header_up X-ArtLens-Visitor {client_ip}
-		header_up X-ArtLens-Forwarder {file./etc/caddy/forward-secret}
-		# It believes none of these, so none is sent along.
-		header_up -X-Forwarded-*
-		header_up -Forwarded
-		header_up -X-Real-IP
-		header_up -True-Client-IP
-		header_up -CF-*
+	# The Worker's requests. The address it names is believed, and its mark obeyed, only with the secret:
+	# a mark alone would let anyone choose this machine, whose copy of the keys may be some days old.
+	# An empty secret, or none on this machine, is never right.
+	@marked header X-ArtLens-Hop *
+	@worker {
+		header X-ArtLens-Hop *
+		header_regexp X-ArtLens-Forwarder ^[0-9a-f]{64}$
+		header X-ArtLens-Forwarder {file./etc/caddy/forward-secret}
+		not header X-ArtLens-Forwarder ""
+		header_regexp visitor X-ArtLens-Visitor ^[0-9a-fA-F.:]+$
+	}
+	handle @worker {
+		# This machine's own API.
+		reverse_proxy 127.0.0.1:8001 {
+			header_up X-Forwarded-For {re.visitor.0}
+			header_up -Forwarded
+			header_up -X-Real-IP
+			header_up -X-ArtLens-*
+			header_down -Server
+		}
+	}
+	handle @marked {
+		respond `{"detail":"Service unavailable. Try again shortly."}` 403
+	}
+
+	handle {
+		# One fixed address, whatever the caller asks for, so this is no open proxy. Caddy checks its certificate.
+		reverse_proxy https://@NEW_HOST@ {
+			# Caddy before 2.11 would pass on InstaBox's own host name.
+			header_up Host @NEW_HOST@
+			# The visitor's address, so that the limits still count each one. The other side believes it
+			# only with the secret. Both replace what a caller sent under these names.
+			header_up X-ArtLens-Visitor {client_ip}
+			header_up X-ArtLens-Forwarder {file./etc/caddy/forward-secret}
+			# It believes none of these, so none is sent along.
+			header_up -X-Forwarded-*
+			header_up -Forwarded
+			header_up -X-Real-IP
+			header_up -True-Client-IP
+			header_up -CF-*
+		}
 	}
 }

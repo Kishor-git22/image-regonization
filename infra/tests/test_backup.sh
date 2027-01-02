@@ -38,12 +38,15 @@ case "$*" in
        *"pg_dump -U"*) echo "LIVE-DUMP" ;;
        *'echo "$POSTGRES_USER"'*) echo artlens ;;
        *'echo "$POSTGRES_DB"'*) echo artlens ;;
+       *"FROM schema_migrations"*) cat "$W/migrations" ;;
+       *"FROM artworks"*) cat "$W/artworks_here" ;;
        *"psql -X -q -At"*) sql=$(cat)
                             if [[ $sql == *pg_export_snapshot* ]]; then
                               [[ $sql == *'--snapshot="$SNAP"'* ]] || echo "dump not in the snapshot" >&2
                               cat "$W/pg_live"
                             elif [[ "$*" == *" exec -i "* ]]; then cat "$W/pg_verify"; else cat "$W/pg_live"; fi ;;
-       *"psql -X -q -U"*|*pg_restore*) cat >/dev/null ;;
+       *pg_restore*) cat > "$W/pg_restored"; [ ! -f "$W/pg_restore_fails" ] ;;
+       *"psql -X -q -U"*) cat >/dev/null ;;
        *pg_isready*) ;;
      esac ;;
 esac
@@ -79,6 +82,7 @@ case "$method $url" in
               [ ! -f "$W/delete_fails" ] || exit 22
               echo '{}' ;;
   "GET "*/aliases) echo '{"result":{"aliases":[]}}' ;;
+  "GET https://standby.example/health") [ ! -f "$W/standby_asleep" ] || exit 28 ;;
   *) echo "unexpected curl $method $url" >&2; exit 22 ;;
 esac
 EOF
@@ -106,9 +110,20 @@ case "$1" in
           [ ! -s "$W/restic_fails_times" ] || { sed -i.bak 1d "$W/restic_fails_times"; exit 1; }
           [ ! -f "$W/hold" ] || sleep 60
           rm -rf "$W/repo/current"; cp -R "${*: -1}" "$W/repo/current" ;;
-  restore) target=${*: -1}; mkdir -p "$target/var/tmp/x"; cp -R "$W/repo/current" "$target/var/tmp/x/current" ;;
+  dump) cat "$W/repo/current/$(basename "${*: -1}")" ;;
+  ls) [ ! -f "$W/ls_fails" ] || exit 1   # like the real one: the snapshot, the folder, then its files
+      echo '{"struct_type":"snapshot"}'; echo '{"name":"pictures","type":"dir","struct_type":"node"}'
+      find "$W/repo/current/pictures" -type f | sed 's|.*/\(.*\)|{"name":"\1","type":"file","struct_type":"node"}|' ;;
+  restore) target=${*: -1}
+           if [[ "$*" == *"/current/pictures --delete "* ]]; then   # one folder, made the same as in the backup
+             [ ! -f "$W/pictures_fail" ] || exit 1
+             find "$target" -type f -delete; cp -R "$W/repo/current/pictures/." "$target/"; exit
+           fi
+           mkdir -p "$target/var/tmp/x"; cp -R "$W/repo/current" "$target/var/tmp/x/current"
+           [[ "$*" != *"--exclude "*"/current/pictures "* ]] || find "$target/var/tmp/x/current/pictures" -delete ;;
   stats) if [[ "$*" == *raw-data* ]]; then echo "{\"total_size\": $(cat "$W/repo_bytes")}"; else echo '{"total_size": 1048576}'; fi ;;
-  snapshots) echo "[{\"time\": \"$(cat "$W/snapshot_time")\"}]" ;;
+  snapshots) [ ! -f "$W/no_snapshot" ] || { echo "[]"; exit; }
+             printf '[{"time": "%s", "id": "%s", "paths": ["%s/stage/current"]}]' "$(cat "$W/snapshot_time")" "$(cat "$W/snapshot_id")" "$W" ;;
   forget) [ ! -s "$W/forget_fails_times" ] || { sed -i.bak 1d "$W/forget_fails_times"; exit 1; } ;;
 esac
 EOF
@@ -118,16 +133,28 @@ cat > "$work/bin/systemctl" <<'EOF'
 echo "systemctl $*" >> "$W/calls"
 [ -f "$W/api_active" ]
 EOF
+cat > "$work/bin/index" <<'EOF'
+#!/bin/bash
+# In place of artlens_ai.standby: the note that the copy is complete.
+echo "index $*" >> "$W/calls"
+[ ! -f "$W/index_fails" ] || exit 1
+echo "{\"snapshot\": \"$1\", \"failed\": $(cat "$W/failed_pictures" 2>/dev/null || echo 0)}" > "$W/checkout/data/standby.json"
+[ ! -f "$W/failed_pictures" ] || exit 1
+EOF
 chmod +x "$work/bin/"*
 
 setup() {
   rm -rf "$work/checkout" "$work/stage" "$work/repo/current" "$work/pings"
   rm -f "$work"/count_seq_* "$work/restic_backup_fails" "$work/download_fails" "$work/pg_dump_empty" "$work/api_active" "$work/hold"
+  rm -f "${work:?}"/pg_restore* "${work:?}/pictures_fail" "${work:?}/index_fails" "${work:?}/no_snapshot" "${work:?}/standby_asleep"
   rm -f "$work"/old_* "$work"/lock* "$work"/delete_* "$work"/*_fails_times
   : > "$work/calls"
   touch "$work/repo/config"
   mkdir -p "$work/checkout/infra" "$work/home/.config" "$work/checkout/data/contributions/2026-12-31-abc"
   echo VISITOR-PHOTO > "$work/checkout/data/contributions/2026-12-31-abc/photo.jpg"
+  mkdir -p "$work/checkout/data/images/gallery" "$work/checkout/data/images/met"
+  echo UPLOADED > "$work/checkout/data/images/gallery/a.jpg"; echo MUSEUM > "$work/checkout/data/images/met/1.jpg"
+  echo abcdef0123456789 > "$work/snapshot_id"
   mkdir -m 700 "$work/stage"
   printf 'QDRANT_API_KEY="%s"\nQDRANT_PORT=6333\n' "$QDRANT_SECRET" > "$work/checkout/.env"
   printf 'RESTIC_REPOSITORY=s3:s3.eu-central-003.backblazeb2.com/bucket/artlens\nRESTIC_PASSWORD=%s\nAWS_ACCESS_KEY_ID=id123\nAWS_SECRET_ACCESS_KEY=%s\nAWS_DEFAULT_REGION=eu-central-003\nBACKUP_PING_URL=https://hc.example/%s\n' \
@@ -167,6 +194,8 @@ if run backup; then
   manifest=$(cat "$work/repo/current/manifest.txt" 2>/dev/null || true)
   [[ $manifest == *"qdrant artworks 10"* && $manifest == *"pg public.users 5"* && $manifest == *"meta postgres_db artlens"* ]] \
     || fail "backup: manifest is $manifest"
+  # What galleries uploaded can't be downloaded again; the museums' pictures can.
+  [ "$(cd "$work/repo/current/pictures" && find . -type f)" = ./a.jpg ] || fail "backup: pictures saved are $(ls -R "$work/repo/current/pictures")"
   # Visitors are promised that the photos they send never reach the backups (#494).
   if grep -rq "VISITOR-PHOTO" "$work/repo" || [ "$(grep -c '^restic backup' "$work/calls")" != 1 ] \
     || ! grep -q "^restic backup .* $work/stage/" "$work/calls"; then
@@ -306,6 +335,7 @@ if run verify; then
   grep -q "^docker network rm artlens-verify-" "$work/calls" || fail "verify: network not removed"
   grep -q "^docker rm -fv artlens-verify-pg-" "$work/calls" || fail "verify: containers or volumes not removed"
   grep -q "^restic check --read-data-subset 5%" "$work/calls" || fail "verify: no restic check"
+  grep -q "^restic restore .*--exclude $work/stage/current/pictures " "$work/calls" || fail "verify: downloads the pictures too"
   grep -q "compose.* exec -T" "$work/calls" && fail "verify: touched the live databases"
   [ ! -e "$work/stage/restore" ] || fail "verify: restored files left behind"
   grep -q "^url = \"https://hc.example/$PING_ID\"$" "$work/pings" 2>/dev/null || fail "verify: no success ping"
@@ -343,11 +373,13 @@ echo yes > "$work/answer"
 if STDIN="$work/answer" run restore; then fail "restore: ran without confirmation"; fi
 grep -qE "^restic restore|pg_restore" "$work/calls" && fail "restore: changed something without confirmation"
 echo "restore artlens" > "$work/answer"
+rm "${work:?}/checkout/data/images/gallery/a.jpg"
 if STDIN="$work/answer" run restore; then
   grep -q "pg_restore .*--single-transaction" "$work/calls" || fail "restore: Postgres not restored in one transaction"
   grep -q "X POST -F snapshot=@.*artworks.snapshot http://127.0.0.1:6333/collections/artworks/snapshots/upload" "$work/calls" \
     || fail "restore: Qdrant not restored"
   ls "$work/stage"/pre-restore-*.dump >/dev/null 2>&1 || fail "restore: no copy of the live database kept"
+  [ "$(cat "$work/checkout/data/images/gallery/a.jpg")" = UPLOADED ] || fail "restore: the uploaded pictures did not come back"
 else
   fail "restore: failed: $(cat "$work/out")"
 fi
@@ -519,6 +551,158 @@ run backup || fail "no ping address: backup failed: $(cat "$work/out")"
 grep -q "BACKUP_PING_URL is not set" "$work/out" || fail "no ping address: silent"
 }
 
+part_copy() {
+# 11g. copy: InstaBox as a standby takes over our own server's newest backup.
+standby() { # a standby whose own data is older than the backup; the backup holds a.jpg and DUMP
+  setup; printf 'public.api_keys 4\npublic.artworks 100\npublic.schema_migrations 12\n' > "$work/pg_live"
+  echo 12 > "$work/migrations"; echo 100 > "$work/artworks_here"; rm -f "${work:?}/failed_pictures"
+  if [ ! -d "$work/saved" ]; then   # made once: a backup takes seconds on a Mac
+    run backup || fail "copy setup: backup failed: $(cat "$work/out")"
+    cp -R "$work/repo/current" "$work/saved"
+  fi
+  cp -R "$work/saved" "$work/repo/current"
+  echo "STANDBY=true" >> "$work/checkout/.env"
+  mv "$work/checkout/data/images/gallery/a.jpg" "$work/checkout/data/images/gallery/old.jpg"   # deleted over there
+  echo '{"snapshot": "before"}' > "$work/checkout/data/standby.json"
+  : > "$work/calls"; : > "$work/pings"
+}
+copy() { run copy STANDBY_INDEX="$work/bin/index"; }
+untouched() { # what must still be as it was: pictures and database
+  [ "$(ls "$work/checkout/data/images/gallery")" = old.jpg ] || fail "$1: the pictures were changed"
+  [ ! -e "$work/pg_restored" ] || fail "$1: the database was changed"
+}
+unnoted() { grep -q before "$work/checkout/data/standby.json" || fail "$1: noted as complete"; }
+
+standby
+if copy; then
+  [ "$(ls "$work/checkout/data/images/gallery")" = a.jpg ] || fail "copy: pictures are $(ls "$work/checkout/data/images/gallery")"
+  [ -e "$work/checkout/data/images/met/1.jpg" ] || fail "copy: touched the museums' pictures"
+  [ "$(cat "$work/pg_restored")" = DUMP ] || fail "copy: the database is not the one in the backup"
+  grep -q "pg_restore .*--no-owner --single-transaction" "$work/calls" || fail "copy: the database is not replaced in one step"
+  grep -q "pg_dumpall\|postgres-globals" "$work/calls" && fail "copy: this machine's own passwords were replaced"
+  grep -q "^index abcdef0123456789 $(cat "$work/snapshot_time")$" "$work/calls" || fail "copy: the index step got $(grep '^index' "$work/calls")"
+  # Pictures, then the database, then the index and its note.
+  [ "$(grep -oE '^restic restore|pg_restore|^index' "$work/calls" | tr '\n' ' ')" = "restic restore pg_restore index " ] || fail "copy: wrong order"
+  # The key can only read, and the search index, which is most of the size, stays where it is.
+  ! grep "^restic" "$work/calls" | grep -v -- --no-lock || fail "copy: restic wants to write a lock"
+  grep -q "^restic .*qdrant" "$work/calls" && fail "copy: downloads the search index"
+  [ ! -e "$work/stage/current" ] || fail "copy: local copies left behind"
+  [ "$(cat "$work/pings")" = "url = \"https://hc.example/$PING_ID\"" ] || fail "copy: pings are $(cat "$work/pings")"
+else
+  fail "copy: failed: $(cat "$work/out")"
+fi
+for s in "$QDRANT_SECRET" "$RESTIC_SECRET" "$B2_SECRET" "$PING_ID"; do
+  ! grep -q "$s" "$work/calls" "$work/out" || fail "copy: a secret appeared in a command or the log"
+done
+# The next hour there is nothing new: the store is asked once, and nothing else happens.
+: > "$work/calls"; copy || fail "copy again: $(cat "$work/out")"
+[ "$(grep -c "^restic" "$work/calls")" = 1 ] || fail "copy again: asked the store for more"
+! grep -qE "^index|pg_restore" "$work/calls" || fail "copy again: did $(cat "$work/calls")"
+echo 9999999999999999 > "$work/snapshot_id"; copy || fail "a newer backup: $(cat "$work/out")"
+grep -q "^index 9999999999999999 " "$work/calls" || fail "a newer backup is not copied"
+
+# Cut off or broken anywhere: it isn't noted as complete, and the next run completes it.
+for broken in pictures_fail pg_restore_fails index_fails; do
+  standby; touch "$work/$broken"
+  if copy; then fail "$broken: success"; fi
+  unnoted "$broken"
+  grep -q "/fail\"$" "$work/pings" || fail "$broken: nobody is told"
+  case "$broken" in
+    pictures_fail) untouched "$broken" ;;
+    pg_restore_fails) ! grep -q '^index' "$work/calls" || fail "$broken: went on to the index" ;;
+  esac
+  rm "${work:?}/${broken:?}"; copy || fail "$broken: the next run failed: $(cat "$work/out")"
+  grep -q abcdef0123456789 "$work/checkout/data/standby.json" || fail "$broken: not completed by the next run"
+done
+for name in postgres.dump manifest.txt; do
+  standby; : > "$work/repo/current/$name"
+  if copy; then fail "an empty $name: success"; fi
+  untouched "an empty $name"; unnoted "an empty $name"
+  standby; mv "$work/repo/current/$name" "$work/repo/current/elsewhere"
+  if copy; then fail "no $name: success"; fi
+  untouched "no $name"; unnoted "no $name"
+done
+
+# Refused before anything changes: another version here or there, another kind of index, no backup.
+refused() { # what, text
+  if copy; then fail "$1: success"; fi
+  grep -q -- "$2" "$work/out" || fail "$1: message is $(cat "$work/out")"
+  untouched "$1"; unnoted "$1"
+}
+standby; echo 11 > "$work/migrations"; refused "an older version here" "deploy the same version on both"
+standby; echo 13 > "$work/migrations"; refused "a newer version here" "deploy the same version on both"
+standby; echo "qdrant artwork_embeddings_new 5" >> "$work/repo/current/manifest.txt"; refused "a new model there" "no artwork_embeddings_new"
+standby; touch "$work/no_snapshot"; refused "no backup there" "can't find a backup"
+standby; echo "--help" > "$work/snapshot_id"; refused "a strange id" "unexpected answer from restic"
+# A server that lost its data still makes backups. They must not replace what may be the best copy left.
+manifest_says() { # table, count (none: the line is missing)
+  sed -i.bak "/^pg public.$1 /d" "$work/repo/current/manifest.txt"
+  [ -z "$2" ] || echo "pg public.$1 $2" >> "$work/repo/current/manifest.txt"
+}
+for table in artworks api_keys; do
+  for count in 0 "" x; do
+    standby; manifest_says "$table" "$count"; refused "$table '$count' there" "has ${count:-no} $table: the copy here stays"
+    if run copy STANDBY_INDEX="$work/bin/index" ALLOW_FEWER_ARTWORKS=1; then fail "$table '$count' there: allowed"; fi
+    untouched "$table '$count' there, fewer allowed"
+  done
+done
+standby; manifest_says artworks 49; refused "fewer than half the artworks" "only 49 artworks, and there are 100 here"
+run copy STANDBY_INDEX="$work/bin/index" ALLOW_FEWER_ARTWORKS=1 || fail "fewer artworks on purpose: $(cat "$work/out")"
+grep -q abcdef0123456789 "$work/checkout/data/standby.json" || fail "fewer artworks on purpose: not copied"
+standby; manifest_says artworks 50; copy || fail "half the artworks: $(cat "$work/out")"
+# The database is whole, but the folder of gallery pictures there is empty or has lost most of them.
+standby; find "$work/repo/current/pictures" -type f -delete; refused "no pictures there" "only 0 gallery pictures, and there are 1 here"
+run copy STANDBY_INDEX="$work/bin/index" ALLOW_FEWER_PICTURES=1 || fail "fewer pictures on purpose: $(cat "$work/out")"
+[ -z "$(ls "$work/checkout/data/images/gallery")" ] || fail "fewer pictures on purpose: still here"
+standby; touch "$work/checkout/data/images/gallery/b.jpg" "$work/checkout/data/images/gallery/c.jpg"
+if copy; then fail "one picture of three: success"; fi
+grep -q "only 1 gallery pictures, and there are 3 here" "$work/out" || fail "one picture of three: message is $(cat "$work/out")"
+standby; touch "$work/ls_fails"; refused "pictures can't be listed" "can't list the gallery pictures"; rm "${work:?}/ls_fails"
+standby; rm -r "${work:?}/checkout/data/images/gallery"; copy || fail "a standby without pictures: $(cat "$work/out")"
+standby; echo 0 > "$work/artworks_here"; copy || fail "a standby without artworks: $(cat "$work/out")"
+
+# The monitor stays red while pictures are missing, or when our own server makes no backups any more.
+# One night that it was off is normal.
+hours_ago() { "$python" -c 'import sys, time; print(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3600 * int(sys.argv[1]))))' "$1"; }
+told() { [ "$(sed 's/.*fake-ping-id//' "$work/pings" | tr -d '\n')" = "$2" ] || fail "$1: pings are $(cat "$work/pings")"; }
+standby; echo 2 > "$work/failed_pictures"
+if copy; then fail "failed pictures: success"; fi
+: > "$work/calls"; if copy; then fail "failed pictures, an hour later: success"; fi
+grep -q "2 pictures could not be indexed" "$work/out" || fail "failed pictures: message is $(cat "$work/out")"
+! grep -qE "^index|pg_restore" "$work/calls" || fail "failed pictures: copied everything again"
+told "failed pictures" '/fail"/fail"'
+rm "${work:?}/failed_pictures"; echo 9999999999999999 > "$work/snapshot_id"
+copy || fail "failed pictures, the next backup: $(cat "$work/out")"
+told "failed pictures, then none" '/fail"/fail""'
+standby; hours_ago 51 > "$work/snapshot_time"; copy && copy || fail "one missed night: $(cat "$work/out")"
+told "one missed night" '""'
+standby; hours_ago 54 > "$work/snapshot_time"
+if copy; then fail "no new backups: success"; fi
+if copy; then fail "no new backups, an hour later: success"; fi
+grep -q "54 hours old" "$work/out" || fail "no new backups: message is $(cat "$work/out")"
+grep -q abcdef0123456789 "$work/checkout/data/standby.json" || fail "no new backups: an old one is better than an older one"
+told "no new backups" '/fail"/fail"'
+
+# It replaces the databases, so never on a server that isn't the standby. Nor does a standby save its copy.
+for value in "" "STANDBY=false" "STANDBY=" "#STANDBY=true"; do
+  standby; sed -i.bak '/^STANDBY/d' "$work/checkout/.env"; echo "$value" >> "$work/checkout/.env"
+  refused "a server with '$value'" "not the standby"
+  ! grep -q "^restic" "$work/calls" || fail "a server with '$value': asked the store"
+done
+standby
+if run backup; then fail "a standby saves its copy as a backup"; fi
+grep -q "only holds a copy" "$work/out" || fail "a standby's backup: message is $(cat "$work/out")"
+
+# 11h. Our own server wakes InstaBox once the backup is saved. Asleep or not, the backup is a success.
+setup; echo "STANDBY_URL=https://standby.example" >> "$work/home/.config/artlens-backup.env"
+run backup || fail "wake: $(cat "$work/out")"
+[ "$(grep -E '^restic backup|standby.example' "$work/calls" | cut -d' ' -f1 | tr '\n' ' ')" = "restic curl " ] || fail "wake: not once after the backup"
+touch "$work/standby_asleep"; run backup || fail "wake: no answer fails the backup"
+grep -q "could not wake" "$work/out" || fail "wake: silent"
+setup; echo 'STANDBY_URL=https://standby.example/x -o /tmp/pwn' >> "$work/home/.config/artlens-backup.env"
+if run backup; then fail "wake: a strange address is accepted"; fi
+}
+
 part_units() {
 # 12. The units: placeholders filled at install, secrets from the env file only, timers point right.
 unit="$here/instabox/artlens-backup@.service"
@@ -529,12 +713,19 @@ grep -q "^Unit=artlens-backup@backup.service$" "$here/instabox/artlens-backup.ti
 grep -q "^Persistent=true$" "$here/instabox/artlens-backup.timer" || fail "timer: not persistent"
 grep -q "^Unit=artlens-backup@verify.service$" "$here/instabox/artlens-backup-verify.timer" || fail "verify timer: unit"
 
+# A missed copy is made up too, as a missed backup is; but nothing runs so often that InstaBox can't fall
+# asleep after its 30 quiet minutes, or wakes it.
+copy_timer="$here/instabox/artlens-copy.timer"
+grep -q "^Unit=artlens-backup@copy.service$" "$copy_timer" && grep -q "^Persistent=true$" "$copy_timer" || fail "copy timer: unit"
+grep -q "^OnCalendar=\*-\*-\* \*:20:00 UTC$" "$copy_timer" || fail "copy timer: not once an hour"
+grep -q "^WakeSystem=" "$copy_timer" && fail "copy timer: wakes the machine"
+
 grep -q "^Environment=BACKUP_TRIES=[2-5]$" "$unit" || fail "unit: a failed backup is not tried again"
 grep -q "^Restart=" "$unit" && fail "unit: Restart= would repeat the drill too"
 grep -q "^TimeoutStartSec=6h$" "$unit" || fail "unit: no room for the tries and waits"
 }
 
-parts=(part_backup part_refusals part_one_run part_verify part_restore part_locks part_tries part_time_limit part_leftovers part_units)
+parts=(part_backup part_refusals part_one_run part_verify part_restore part_locks part_tries part_time_limit part_leftovers part_copy part_units)
 pids=()
 for part in "${parts[@]}"; do
   mkdir -p "$top/$part/repo"; ln -s "$work/bin" "$top/$part/bin"

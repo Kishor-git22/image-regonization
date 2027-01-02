@@ -64,6 +64,11 @@ class Settings(BaseSettings):
     # privacy text must describe it first. Deleting a photo, by code or by age, works either way.
     photo_contributions_enabled: bool = False
 
+    # InstaBox behind our own server (#711): answers scans and browsing from a copy, and saves nothing
+    # (standby.py). A copy older than this many hours answers nothing either.
+    standby: bool = False
+    standby_max_age_hours: int = Field(default=168, ge=1, le=720)
+
     # Websites whose pages may call the API from a browser (CORS), comma-separated exact origins,
     # e.g. https://artlens.dev for the website's dashboard and team pages. Empty: none.
     cors_origins: str = ""

@@ -37,7 +37,9 @@ def run(
     rebuild: bool = False,
     rebuild_vocabulary: bool = False,
     words: int = vocabulary.WORDS,
+    group: bool = True,
 ) -> dict[str, int]:
+    """`group=False` leaves out the last step, which compares every artwork and writes to the catalogue."""
     counts = {"indexed": 0, "skipped": 0, "failed": 0}
     client = index.qdrant(settings)
     cache = index.valkey(settings)
@@ -68,6 +70,8 @@ def run(
     counts |= index_lowres(settings, client, recreate=rebuild_vocabulary or rebuild, refresh=rebuild)
     counts |= index_embeddings(settings, client, recreate=rebuild)
     counts |= index_crops(settings, client, recreate=rebuild)
+    if not group:
+        return counts
     image_paths = {artwork_id: image_path for artwork_id, image_path, _ in rows}
     titles = {artwork_id: title for artwork_id, _, title in rows}
     groups, parts = duplicates.find(settings, cache, client, image_paths, titles)

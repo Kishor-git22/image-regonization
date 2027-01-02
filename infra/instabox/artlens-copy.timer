@@ -1,0 +1,14 @@
+# InstaBox as a standby (#711): looks every hour whether our own server has a newer backup, and takes it
+# over. Only while InstaBox is awake: a timer doesn't wake it, and once an hour doesn't keep it from
+# falling asleep after 30 quiet minutes. Persistent: an hour that it slept through is made up at once.
+
+[Unit]
+Description=Copy of our own ArtLens server
+
+[Timer]
+OnCalendar=*-*-* *:20:00 UTC
+Persistent=true
+Unit=artlens-backup@copy.service
+
+[Install]
+WantedBy=timers.target

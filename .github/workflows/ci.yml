@@ -284,6 +284,10 @@ jobs:
         # so ArtLens-1's training tests run and count for coverage (#371).
         run: uv run --all-packages --locked --extra train pytest ai/tests -q --cov --cov-report= --cov-fail-under=0
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && contains(fromJson(env.TARGETS), 'ci') }}
+        with:
+          node-version-file: .nvmrc
       - name: Test ci
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && contains(fromJson(env.TARGETS), 'ci') }}
         run: |
@@ -292,6 +296,7 @@ jobs:
           bash infra/tests/test_instabox.sh
           bash infra/tests/test_own_server.sh
           bash infra/tests/test_forward.sh
+          node --test infra/tests/fallback.test.mjs
           bash infra/tests/test_backup.sh
           bash infra/tests/test_android_apk.sh
           bash infra/tests/test_small_opencv.sh

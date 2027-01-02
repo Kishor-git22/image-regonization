@@ -6,13 +6,15 @@
 #   backup.sh backup    dump Postgres, snapshot every Qdrant collection, send both to B2, prune
 #   backup.sh verify    restore the newest backup into throwaway containers and compare counts
 #   backup.sh restore   restore the newest backup over the LIVE databases (asks first)
+#   backup.sh copy      InstaBox as a standby (#711): take over what our own server's newest backup changed
 #
 # restic encrypts on this machine, so B2 only ever stores ciphertext. Settings come from the
 # environment or BACKUP_ENV_FILE (mode 600, outside git): RESTIC_REPOSITORY, RESTIC_PASSWORD,
 # and the storage key: AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY for B2's S3-compatible API (an
 # s3: repository, which restic recommends for B2), or B2_ACCOUNT_ID / B2_ACCOUNT_KEY for a b2:
 # one. Optionally AWS_DEFAULT_REGION and BACKUP_PING_URL (a healthchecks.io-style URL
-# pinged on success, and with /fail on failure). Secrets never go on a command line or into the log.
+# pinged on success, and with /fail on failure) and STANDBY_URL (see wake_standby). Secrets never go
+# on a command line or into the log.
 set -euo pipefail
 umask 077
 
@@ -23,12 +25,14 @@ CURL=${CURL:-curl}
 RESTIC=${RESTIC:-restic}
 PYTHON=${PYTHON:-python3}
 SYSTEMCTL=${SYSTEMCTL:-systemctl}
+STANDBY_INDEX=${STANDBY_INDEX:-.venv/bin/python -m artlens_ai.standby}
 API_SERVICE=${API_SERVICE:-artlens-api}
 ENV_FILE=${ENV_FILE:-.env}
 BACKUP_ENV_FILE=${BACKUP_ENV_FILE:-$HOME/.config/artlens-backup.env}
 STAGING_DIR=${STAGING_DIR:-/var/tmp/artlens-backup}
 MIN_FREE_MB=${MIN_FREE_MB:-2048}
 MAX_AGE_HOURS=${MAX_AGE_HOURS:-36}
+ALARM_AGE_HOURS=${ALARM_AGE_HOURS:-52}   # copy: one night without a backup is normal, two are not (48 h and the tries)
 MAX_REPO_MB=${MAX_REPO_MB:-8192}   # B2's free tier is 10 GB; leave room for kept prior versions
 WAIT_SECONDS=${WAIT_SECONDS:-2}
 ATTEMPTS=${ATTEMPTS:-60}
@@ -89,7 +93,7 @@ load_backup_env() {
     [ -O "$BACKUP_ENV_FILE" ] && [ "$(ls -ln "$BACKUP_ENV_FILE" | cut -c5-10)" = "------" ] \
       || die "$BACKUP_ENV_FILE must be yours and readable by you alone (chmod 600)"
     for key in RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_DEFAULT_REGION \
-        B2_ACCOUNT_ID B2_ACCOUNT_KEY BACKUP_PING_URL; do
+        B2_ACCOUNT_ID B2_ACCOUNT_KEY BACKUP_PING_URL STANDBY_URL; do
       if [ -z "${!key:-}" ]; then
         export "$key=$(env_value "$BACKUP_ENV_FILE" "$key")"
       fi
@@ -100,6 +104,9 @@ load_backup_env() {
   done
   if [ -n "${BACKUP_PING_URL:-}" ] && ! [[ $BACKUP_PING_URL =~ ^https://[A-Za-z0-9._~:/?\&=%-]+$ ]]; then
     die "BACKUP_PING_URL must be a plain https:// URL"
+  fi
+  if [ -n "${STANDBY_URL:-}" ] && ! [[ $STANDBY_URL =~ ^https://[A-Za-z0-9.-]+$ ]]; then
+    die "STANDBY_URL must be https://<host>"
   fi
   local needed=()
   case "$RESTIC_REPOSITORY" in
@@ -194,6 +201,23 @@ ping_monitor() {
   fi
   printf 'url = "%s%s"\n' "$BACKUP_PING_URL" "$1" \
     | $CURL -fsS -m 10 --retry 3 -o /dev/null -K - || log "could not reach the monitor"
+}
+
+is_standby() { [ "$(env_value "$ENV_FILE" STANDBY)" = true ]; }
+
+# What galleries uploaded: the only pictures that can't be downloaded again. Never data/contributions:
+# visitors are promised that the photos they send reach no backup (#494).
+gallery_pictures() {
+  local data
+  data=$(env_value "$ENV_FILE" DATA_DIR)
+  echo "${data:-data}/images/gallery"
+}
+
+# InstaBox sleeps until someone asks it something. One request after each backup wakes it, and its timer
+# then fetches that backup. Any answer will do; no answer is no reason to call the backup failed.
+wake_standby() {
+  [ -n "${STANDBY_URL:-}" ] || return 0
+  $CURL -sS -m 60 -o /dev/null "$STANDBY_URL/health" || log "could not wake the standby; it copies when it is next awake"
 }
 
 compose() { $DOCKER compose --env-file "$ENV_FILE" -f infra/docker-compose.yml "$@"; }
@@ -333,6 +357,7 @@ backup_with_retries() {
 not_pruned() { log "the backup is saved, but pruning failed" >&2; exit "$SAVED_NOT_PRUNED"; }
 
 do_backup() {
+  ! is_standby || die "this server only holds a copy (STANDBY=true in $ENV_FILE); there is nothing of its own to save"
   load_backup_env
   PING=${LAST_TRY:-yes}   # before the wait, so that a run which never gets its turn is reported too
   take_lock "$LOCK_WAIT_SECONDS"
@@ -353,11 +378,14 @@ do_backup() {
   open_repo
   # Peak: the staged files plus one collection's snapshot inside Qdrant, about twice the backup.
   check_free_space $(( 2 * $(latest_size_mb) + 1024 ))
-  fresh_dir "$run"; mkdir -p "$run/qdrant"
+  fresh_dir "$run"; mkdir -p "$run/qdrant" "$run/pictures"
   started=$(date +%s)
 
   log "postgres: dumping"
   dump_postgres "$run"
+
+  # After the dump, so that no artwork in it lacks its picture.
+  if [ -d "$(gallery_pictures)" ]; then cp -R "$(gallery_pictures)/." "$run/pictures/"; fi
 
   names=$(qdrant_collections "$url" "$header")
   [ -n "$names" ] || die "qdrant has no collections; refusing to save an empty backup"
@@ -370,6 +398,7 @@ do_backup() {
 
   log "restic: saving"
   $RESTIC backup --host "$HOST_TAG" --tag "$TAG" "$run"
+  wake_standby
   log "restic: pruning (7 daily, 4 weekly)"
   $RESTIC forget "${keep[@]}" --prune || not_pruned
   log "done in $(( $(date +%s) - started )) s"
@@ -461,10 +490,10 @@ check_repo_size() {
 }
 
 # Restores the newest backup into $STAGING_DIR/restore and prints the folder with manifest.txt.
-restore_files() {
+restore_files() { # more arguments for restic
   local target="$STAGING_DIR/restore" manifest
   fresh_dir "$target"
-  $RESTIC restore latest --host "$HOST_TAG" --tag "$TAG" --target "$target" >&2
+  $RESTIC restore latest --host "$HOST_TAG" --tag "$TAG" "$@" --target "$target" >&2
   manifest=$(find "$target" -type f -name manifest.txt -path '*/current/*' | head -n 1)
   [ -n "$manifest" ] || die "the newest backup has no manifest.txt"
   dirname "$manifest"
@@ -511,7 +540,7 @@ do_verify() {
   # check wants an exclusive lock, which a shared one refuses. It only reads, so it can do without.
   # At worst that is a false alarm, if the other lock ends and another machine prunes meanwhile.
   if [ "$REPO_SHARED" = yes ]; then $RESTIC check --read-data-subset 5% --no-lock; else $RESTIC check --read-data-subset 5%; fi
-  dir=$(restore_files)
+  dir=$(restore_files --exclude "$STAGING_DIR/current/pictures")   # the drill compares databases
   user=$(awk '$1 == "meta" && $2 == "postgres_user" {print $3}' "$dir/manifest.txt")
   db=$(awk '$1 == "meta" && $2 == "postgres_db" {print $3}' "$dir/manifest.txt")
   [[ $user =~ ^[A-Za-z_][A-Za-z0-9_]{0,62}$ && $db =~ ^[A-Za-z_][A-Za-z0-9_]{0,62}$ ]] \
@@ -586,8 +615,106 @@ do_restore() {
   qdrant_header "$header"
   url=$(live_qdrant_url)
   load_backup "$dir" "$url" "$header" compose exec -T postgres
+  if [ -d "$dir/pictures" ]; then
+    mkdir -p "$(gallery_pictures)"
+    cp -R "$dir/pictures/." "$(gallery_pictures)/"
+  fi
   log "restore done; start the API again (sudo systemctl start $API_SERVICE)"
   log "once it works, delete $safety (shred -u)"
+}
+
+# InstaBox as a standby (#711): takes over our own server's newest backup, without the search index, which
+# is most of its size: the last step indexes only the artworks that are new. Every step can be cut off:
+# the pictures come first, the database is replaced in one transaction, and the note that the API goes by
+# (artlens_ai.standby) is written last. The next run does again whatever isn't noted.
+# BACKUP_ENV_FILE holds our own server's repository here, with a key that can only read: hence --no-lock.
+count_in_manifest() { # file table
+  awk -v name="public.$2" '$1 == "pg" && $2 == name {print $3}' "$1"
+}
+
+# The monitor hears that all is well only if every picture is in the copy and our own server still makes
+# backups. Asked every hour, so a failure isn't covered up by the next run, which finds nothing new.
+report_copy() { # note, when the backup was taken
+  local failed age
+  failed=$(json 'print(int(d.get("failed", 0)))' < "$1")
+  age=$($PYTHON -I -c "$AGE_PY"'print(int(age(sys.argv[1]) // 3600))' "$2")
+  [ "$failed" -eq 0 ] || die "the copy is in use, but $failed pictures could not be indexed (the run that made it says which); the next backup tries them again"
+  [ "$age" -le "$ALARM_AGE_HOURS" ] || die "the newest backup of our own server is $age hours old (limit $ALARM_AGE_HOURS): is it on, and are its nightly runs failing?"
+  ping_monitor ""
+}
+
+do_copy() {
+  # Anywhere else this would replace the only copy of the data.
+  is_standby || die "this server is not the standby: STANDBY=true is not in $ENV_FILE"
+  load_backup_env
+  PING=yes
+  take_lock "$LOCK_WAIT_SECONDS"
+  local run="$STAGING_DIR/current" header="$STAGING_DIR/backup-header" note id taken from name here there url
+  # shellcheck disable=SC2016 # the container's shell expands these, not this one
+  local psql='psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+  read -r id taken from < <($RESTIC snapshots --no-lock --host "$HOST_TAG" --tag "$TAG" --latest 1 --json \
+    | json 's=max(d, key=lambda s: s["time"]); print(s["id"], s["time"], s["paths"][0])') \
+    || die "can't find a backup of our own server; restic says why above"
+  [[ $id =~ ^[0-9a-f]{8,64}$ && $from == /* ]] || die "unexpected answer from restic"
+  note="$(dirname "$(dirname "$(gallery_pictures)")")/standby.json"
+  if [ -f "$note" ] && [ "$(json 'print(d["snapshot"])' < "$note" 2>/dev/null)" = "$id" ]; then
+    log "already has the newest backup, of $taken"
+    report_copy "$note" "$taken"
+    return 0
+  fi
+  check_free_space 1024
+  CLEAN_PATHS+=("$run" "$header")
+  fresh_dir "$run"
+  log "copying the backup of $taken"
+  for name in manifest.txt postgres.dump; do
+    $RESTIC dump --no-lock "$id" "$from/$name" > "$run/$name"
+    [ -s "$run/$name" ] || die "the backup has no $name"
+  done
+
+  # The code here must fit the database, and the index here must be of the same kind.
+  name=$(count_in_manifest "$run/manifest.txt" schema_migrations)
+  here=$(compose exec -T postgres sh -c "$psql -c 'SELECT count(*) FROM schema_migrations'" </dev/null)
+  [ -n "$name" ] && [ "$name" = "$here" ] \
+    || die "our own server's database has ${name:-no} migrations, this one $here: deploy the same version on both"
+  qdrant_header "$header"
+  url=$(live_qdrant_url)
+  here=$(qdrant_collections "$url" "$header")
+  for name in $(awk '$1 == "qdrant" {print $2}' "$run/manifest.txt"); do
+    grep -qxF -- "$name" <<<"$here" \
+      || die "the search index here has no $name: move all the data again (docs/own-server.md, section 10)"
+  done
+
+  # A server that lost its data makes backups too, and this copy may then be the best one left.
+  for name in artworks api_keys; do
+    there=$(count_in_manifest "$run/manifest.txt" "$name")
+    [[ $there =~ ^[1-9][0-9]*$ ]] || die "our own server's backup has ${there:-no} $name: the copy here stays as it is. Look at that server first"
+  done
+  there=$(count_in_manifest "$run/manifest.txt" artworks)
+  here=$(compose exec -T postgres sh -c "$psql -c 'SELECT count(*) FROM artworks'" </dev/null)
+  [[ $here =~ ^[0-9]+$ ]] || die "can't count the artworks here"
+  [ $(( 2 * there )) -ge "$here" ] || [ "${ALLOW_FEWER_ARTWORKS:-}" = 1 ] \
+    || die "our own server's backup has only $there artworks, and there are $here here: the copy stays as it is. If they were removed on purpose, run: ALLOW_FEWER_ARTWORKS=1 bash infra/instabox/backup.sh copy"
+
+  # Pictures can be lost while the database is whole, for example when DATA_DIR there names another folder.
+  here=0
+  [ ! -d "$(gallery_pictures)" ] || here=$(find "$(gallery_pictures)" -type f | wc -l)
+  there=$($RESTIC ls --no-lock --recursive --json "$id" "$from/pictures" | $PYTHON -I -c \
+    'import json,sys; print(sum(json.loads(line).get("type") == "file" for line in sys.stdin if line.strip()))') \
+    || die "can't list the gallery pictures in our own server's backup; restic says why above"
+  [[ $there =~ ^[0-9]+$ ]] || die "can't count the gallery pictures in our own server's backup"
+  [ $(( 2 * there )) -ge "$here" ] || [ "${ALLOW_FEWER_PICTURES:-}" = 1 ] \
+    || die "our own server's backup has only $there gallery pictures, and there are $(( here )) here: the copy stays as it is. If they were removed on purpose, run: ALLOW_FEWER_PICTURES=1 bash infra/instabox/backup.sh copy"
+
+  # From here on the changes are live at once; only the note still names the copy before.
+  # Only what differs is downloaded, and what our own server deleted goes here too.
+  mkdir -p "$(gallery_pictures)"
+  $RESTIC restore --no-lock "$id:$from/pictures" --delete --target "$(gallery_pictures)"
+  # Without the roles, so this machine keeps its own passwords. A failure leaves the database as it was.
+  compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner --single-transaction' \
+    < "$run/postgres.dump"
+  $STANDBY_INDEX "$id" "$taken"
+  log "the copy is complete"
+  report_copy "$note" "$taken"
 }
 
 case "${1:-}" in
@@ -595,5 +722,6 @@ case "${1:-}" in
   backup) if [ "$BACKUP_TRIES" -gt 1 ]; then backup_with_retries; else do_backup; fi ;;
   verify) do_verify ;;
   restore) do_restore ;;
-  *) die "usage: backup.sh init|backup|verify|restore" ;;
+  copy) do_copy ;;
+  *) die "usage: backup.sh init|backup|verify|restore|copy" ;;
 esac
