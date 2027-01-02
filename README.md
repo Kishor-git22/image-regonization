@@ -123,6 +123,7 @@ API, website and phone app errors can go to GlitchTip (#328). Each part is off u
 | Scan metrics and alerts (Prometheus, Grafana) | [docs/metrics.md](docs/metrics.md) |
 | Deploying to the test cluster from `main` (Argo CD), and going back | [docs/argocd.md](docs/argocd.md) |
 | Architecture, data model, image sources | [docs/architecture.md](docs/architecture.md) |
+| AI testers on phones: the trial's report | [docs/ai-testers.md](docs/ai-testers.md) |
 | The plan and roadmap | [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md) |
 | CI helper scripts | [.github/scripts/README.md](.github/scripts/README.md) |
 
@@ -136,6 +137,7 @@ This repository is public. Never put a key, a visitor's data, an error message o
 | [Website](https://artlens.dev/): artworks, Android app download, models, [dashboard](https://artlens.dev/dashboard) | [Team page](https://artlens.dev/team) data: scans, API calls and phones (team key). The page itself opens, but shows nothing without a key. Its list of next steps and risks comes from the public issues |
 | The API with a free scan key, which any app or person can get: scanning, artwork images, galleries and their events. Without a key: `/status`, `/status/scans` (whether recent scans go well: yes or no), `/live` and `/updates` (whether the last automated checks passed, the latest release, and test results not merged yet). Everything is in the [API docs](https://bm-6f6fbf1e.mintlify.site/) | Uploading artworks (gallery upload key), team figures (team key), sending test results (results key) and `/health` (only on the server) |
 | [Uptime page](https://artlens.betteruptime.com/), also shown on the dashboard, and [SonarCloud](https://sonarcloud.io/project/overview?id=Kishor-git22_image-regonization) results | [GlitchTip](docs/error-tracking.md): error messages, pages and stack traces (members only). The GitHub issue for an error is public, and shows only its type, part, number of events and times |
+| [artlens-testers](https://github.com/Kishor-git22/artlens-testers) (#447): the AI testers' code and workflow runs | The testers' reports and screenshots: on the owner's computer, or encrypted there so that only the owner's key opens them |
 | The API's [container image](docs/container.md): the same code as here, with no settings, keys, model or pictures | The server, its logs, databases and backups, and the [test cluster](docs/kubernetes.md) on it with its [Argo CD page](docs/argocd.md) (owner) |
 
 Photos sent for a scan are not shown to anyone. They are not stored either, unless the visitor chooses to send one to help improve ArtLens (#494, off for now); only the owner can open those.
