@@ -639,6 +639,13 @@ test('every page has the strict headers: only the servers it needs, and no camer
   expect((await request.get('/icon.png')).status()).toBe(200); // the picture a shared link shows
 });
 
+test("the header shows the app's own icon, in its own colours", async ({ page }) => {
+  await openSite(page);
+  const icon = page.locator('.brand img');
+  await expect(icon).toHaveCSS('filter', 'none');
+  await expect.poll(() => icon.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThanOrEqual(90); // sharp on fine screens
+});
+
 test('every control has a name and every picture is described by its button', async ({ page }) => {
   await openSite(page);
   for (const button of await page.locator('button').all()) {

@@ -48,6 +48,8 @@ The build needs Java 17 (`brew install openjdk@17`), the Android SDK and `mobile
 
 **Back up the key file and its password** (e.g. in a password manager). Android installs an update only if it is signed with the same key; without it, everyone must uninstall ArtLens before installing a new version. Never commit or share either.
 
+**Icon and start screen.** The pictures are in `assets/`; `app.json` says which is used where. They show Hokusai's "The Great Wave" on an easel (a free picture, CC0, from [The Met](https://www.metmuseum.org/art/collection/search/39799)). The website uses the same icon in `website/icon.png` and `website/icon-small.png`.
+
 ## Built for old phones and weak signal
 
 From [the plan](../docs/MASTER_PLAN.md#hard-conditions-old-cameras-and-weak-networks):

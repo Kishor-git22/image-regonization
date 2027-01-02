@@ -63,6 +63,18 @@ describe('the Android build', () => {
     expect(wide).toEqual([]);
   });
 
+  it('starts with the ArtLens easel on the colour of the app', () => {
+    const { plugins, icon, android, web } = require('../../app.json').expo;
+    const [, start] = plugins.find((plugin) => plugin[0] === 'expo-splash-screen');
+    expect(start).toMatchObject({ image: './assets/splash-icon.png', backgroundColor: require('../theme').colors.wall });
+    const { foregroundImage, backgroundImage, monochromeImage } = android.adaptiveIcon;
+    for (const picture of [icon, web.favicon, start.image, foregroundImage, backgroundImage, monochromeImage]) {
+      const png = readFileSync(join(SRC, '..', picture));
+      expect(png.subarray(1, 4).toString()).toBe('PNG');
+      expect(png.readUInt32BE(16)).toBe(png.readUInt32BE(20)); // square
+    }
+  });
+
   it('still asks for no microphone', () => {
     const microphone = rule('android.permission.RECORD_AUDIO');
     expect(microphone === undefined || microphone.$['tools:node'] === 'remove').toBe(true);

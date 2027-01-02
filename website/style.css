@@ -485,7 +485,6 @@ dialog::backdrop {
   text-decoration: none;
 }
 .brand img {
-  filter: grayscale(1) invert(1) brightness(1.8) contrast(2); /* black here; the app's own icon stays blue */
   border-radius: 8px;
 }
 /* On phones this is a menu that opens (popover); on wider screens, a plain row of links. */
