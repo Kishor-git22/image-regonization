@@ -1604,6 +1604,15 @@ main:focus {
   .home .pitch .lead {
     display: none;
   }
+  /* The line that says "for Android" is gone: the tile says it instead. */
+  .home .choices a {
+    align-content: start;
+  }
+  .home .choices a:first-child span {
+    display: block;
+    font-size: 11px;
+    white-space: normal;
+  }
 }
 @media (max-width: 600px) and (max-height: 480px) {
   .home .seen {
@@ -1723,6 +1732,19 @@ main:focus {
   }
   .seen figcaption :is(b, span) {
     font-size: 14px;
+  }
+}
+/* Nearly square and small (a split screen, a flip phone's outer screen): six tiles in a row are too narrow for their words. */
+@media (max-width: 600px) and (min-height: 400px) and (max-height: 600px) and (orientation: landscape) {
+  .home .choices {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .home .choices a {
+    padding: 8px 12px;
+  }
+  .home .choices svg {
+    margin-bottom: 0;
   }
 }
 
@@ -2329,6 +2351,29 @@ body.board #live-tiles > :last-child .tile-value {
   line-height: 36px;
 }
 
+/* A finger needs more room than these show: an invisible edge makes the area to tap at least 44px. */
+@media (any-pointer: coarse) {
+  :is(.brand, .github, .menu-button, .jump a, .kind, .row-head > a, .release > a, .all-releases a, .next-steps li a, #viewer-page, .scan-badge, #android-download, .more summary) {
+    position: relative;
+  }
+  :is(.all-releases a, .next-steps li a, #viewer-page) {
+    display: inline-block;
+  }
+  :is(.brand, .github, .menu-button, .jump a, .kind, .row-head > a, .release > a, .all-releases a, .next-steps li a, #viewer-page, .scan-badge, #android-download, .more summary)::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, (100% - 44px) / 2);
+  }
+  .pick input {
+    top: -5px;
+    height: calc(100% + 10px);
+    /* Chrome takes taps in a radio button's round shape only: make it a plain box. */
+    -webkit-appearance: none;
+    appearance: none;
+    border-radius: 0;
+  }
+}
+
 /* High-contrast mode replaces our colours: what is chosen must still stand out. */
 @media (forced-colors: active) {
   .board-bar nav a:not([aria-current]) {
@@ -2340,6 +2385,14 @@ body.board #live-tiles > :last-child .tile-value {
     border-color: Highlight;
     background: Highlight;
     color: HighlightText;
+  }
+  /* This mode takes drawn pictures away, and with them the arrow: the system's colours, set by hand, keep it. */
+  .page-head .filters select {
+    forced-color-adjust: none;
+    border-color: FieldText;
+    outline-color: Highlight;
+    background-color: Field;
+    color: FieldText;
   }
 }
 
@@ -2434,9 +2487,17 @@ body.board > main:has(#sign-in:not([hidden])) {
   border-radius: 999px;
 }
 .page-head .filters select {
+  /* Our own arrow, clear of the round edge, in the text's colour. */
+  --stroke: transparent calc(50% - 1px), currentcolor calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 1px);
   min-height: 46px;
-  padding-inline: 18px;
+  padding-inline: 18px 42px;
   border-radius: 999px;
+  background-image: linear-gradient(45deg, var(--stroke)), linear-gradient(-45deg, var(--stroke));
+  background-position: right 24px center, right 18px center;
+  background-repeat: no-repeat;
+  background-size: 6px 6px;
+  -webkit-appearance: none; /* Safari before 15.4 */
+  appearance: none;
 }
 @media (max-width: 640px) {
   .page-head .filters {
