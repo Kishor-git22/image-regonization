@@ -5,7 +5,7 @@ Errors from the API, the website and the phone app can go to [GlitchTip](https:/
 | Part | Issue | Switch | Where it is set | Limit |
 |---|---|---|---|---|
 | API (FastAPI) | #386 | `GLITCHTIP_DSN` | `.env` on the box, then restart the API | 30 a day, shared by `API_WORKERS` |
-| Website (scanner, dashboard, team pages) | #387 | `GLITCHTIP_DSN_WEBSITE` | Vercel → Project → Environment Variables, then redeploy | 10 a day and 3 per page load, per browser |
+| Website (home, dashboard, models, team pages) | #387 | `GLITCHTIP_DSN_WEBSITE` | Vercel → Project → Environment Variables, then redeploy | 10 a day and 3 per page load, per browser |
 | Phone app (Expo) | #388 | `EXPO_PUBLIC_GLITCHTIP_DSN` | `mobile/.env` when the app is built, then a new APK / IPA | 3 a day per phone |
 
 The free plan allows **1,000 events a month** across all projects. Budget: the API at most about 900 a month, leaving about 100 for the website and the app. The limits per browser and per phone do not guarantee that: many visitors with errors at the same time could still use up the 1,000 events. GlitchTip then starts dropping events, the API's too: about 10% at first, and all of them at twice the limit ([its pricing page](https://glitchtip.com/pricing), checked 31 Dec 2026). A monthly limit per project can't be set: in GlitchTip's source code, rate limiting for project keys is "not implemented".
@@ -67,7 +67,7 @@ The app uses `@sentry/react-native` (8.28, the version Expo SDK 58 supports; che
 - **Repeats and limits:** the same error at most once an hour, and at most 3 a day per phone. The counts are kept in the phone's secure store; broken or changed counts start a fresh day. The hook never reports its own failures.
 - **No limit for all phones together:** many phones with errors at once could use up the free plan's 1,000 events a month, which the API and the website share. GlitchTip has no monthly limit per project, so it would then start dropping the API's events too. Its API can drop a share of one project's events, or all of them (the project's event throttle rate, 0 to 100; read in its source code on 31 Dec 2026, not tried). That would stop the app's reports without a new build.
 - **Known limits:** release builds have no uploaded source maps, so release stack frames point at the bundled file and are hard to read. The daily counts live in the Keychain on iPhone, so they survive a reinstall. The grouping key is type, file and function, so in release builds two errors of one type from unnamed functions can merge into one issue and share the hourly limit.
-- **The visitor's switch (#405):** Settings says what a report holds, who gets it and what is never sent, with **Send error reports** to turn it off. It is on until the visitor turns it off, and hidden in a build without a DSN. The choice is read before the reporter starts, so with it off nothing is sent, not even an error during start-up. Turning it off works at once: an error waiting to be sent is dropped. If the choice can't be read, nothing is sent. On Android the choice is not part of the phone's backup, so on a new phone reports are on again.
+- **The visitor's switch (#405):** Settings says what a report holds, who gets it, what anyone can see on GitHub and what is never added, with **Send error reports** to turn it off. It is on until the visitor turns it off, and hidden in a build without a DSN. The choice is read before the reporter starts, so with it off nothing is sent, not even an error during start-up. Turning it off works at once: an error waiting to be sent is dropped. If the choice can't be read, nothing is sent. On Android the choice is not part of the phone's backup, so on a new phone reports are on again.
 - **Off for everyone:** empty `EXPO_PUBLIC_GLITCHTIP_DSN` and build the apps again. Apps already installed keep their built-in DSN until updated.
 
 ### Crashes in Android code (#404)
@@ -173,7 +173,7 @@ stateDiagram-v2
 **Fix-by times**, counted from when the issue opens: server **24 hours**, website and phone app **72 hours** (`PARTS` in the script).
 
 - **Server fixes:** deploy within an hour of merging. A merged fix that isn't deployed doesn't stop the error, so the issue opens again with the same fix-by time.
-- **Public repository:** an issue holds only the error's type, its part and times. The message, page and stack trace stay in GlitchTip, behind its login.
+- **Public repository:** an issue holds only the error's type, its part, the number of events and their times. The message, page and stack trace stay in GlitchTip, behind its login.
 - **Limits:** for each part (server, website, app), at most 5 new issues a run and 20 open, because the website's DSN is public and anyone could send made-up errors. They never hold up a server error. The rest wait, oldest first, and the run shows a warning; it fails if a server error has to wait. At most 1,000 errors are read a run.
 - **Failures:** an error that can't be handled is tried again in the next run, the others go on, and the run fails so GitHub reports it.
 - **Test errors** from the one-time check are marked resolved without an issue. Run by hand with a part under `check_fields`, the workflow only [checks that part's test error](#one-time-check-with-the-real-dsn-owner).

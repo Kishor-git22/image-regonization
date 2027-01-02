@@ -9,7 +9,7 @@ import type { Settings } from '../settings';
 import { colors, fonts, radius, space, styles as shared } from '../theme';
 import { Button } from '../ui/Button';
 
-/** What the visitor agrees to. Keep it the same as in website/scan.html. */
+/** What the visitor agrees to. */
 function consentPoints(keepDays: number): { head: string; text: string }[] {
   return [
     {

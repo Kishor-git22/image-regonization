@@ -37,6 +37,11 @@ def test_a_change_to_the_pull_request_template_runs_the_script_tests():
     assert decide([".github/pull_request_template.md", "README.md"]) == (False, ["ci"])
 
 
+def test_an_app_file_that_the_website_tests_read_tests_both():
+    assert decide(["mobile/src/settings.ts"]) == (False, ["mobile", "website"])
+    assert decide(["mobile/src/indiaMap.ts"]) == (False, ["mobile"])
+
+
 def test_a_backend_change_tests_the_api_only():
     assert decide(["backend/artlens_api/health.py", "backend/tests/test_health.py"]) == (False, ["api"])
 
@@ -133,6 +138,14 @@ def test_a_website_change_tests_the_website_only():
         ["website"],
     )
     assert run_script("website/app.js\n") == {"run_full": "false", "targets": '["website"]', "has_tests": "false"}
+
+
+def test_a_new_android_app_also_runs_the_script_test_that_checks_it():
+    assert run_script("website/downloads/ArtLens.apk\nwebsite/data/android.json\n") == {
+        "run_full": "false",
+        "targets": '["ci","website"]',
+        "has_tests": "true",
+    }
 
 
 def test_the_website_export_tool_tests_the_ai_package():

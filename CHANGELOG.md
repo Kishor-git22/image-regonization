@@ -1,5 +1,46 @@
 # Changelog
 
+## [1.90.1](https://github.com/Kishor-git22/image-regonization/compare/v1.90.0...v1.90.1) (2027-01-01)
+
+
+### Documentation
+
+* **infra:** correct the own-server guide and allow a private Grafana address ([#531](https://github.com/Kishor-git22/image-regonization/issues/531)) ([0c28b27](https://github.com/Kishor-git22/image-regonization/commit/0c28b274f8718f0cbf09b4a51a463f58c09d2bba))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([8d37427](https://github.com/Kishor-git22/image-regonization/commit/8d374279f94f281b06587f2728ce54b4f9700442))
+* **kpi:** update the KPI report ([23fd945](https://github.com/Kishor-git22/image-regonization/commit/23fd945e72416766a51e757832062cf52f9c915c))
+
+## [1.90.0](https://github.com/Kishor-git22/image-regonization/compare/v1.89.5...v1.90.0) (2027-01-01)
+
+
+### Features
+
+* **infra:** prepare the move of the API to our own server ([#531](https://github.com/Kishor-git22/image-regonization/issues/531)) ([43e4a65](https://github.com/Kishor-git22/image-regonization/commit/43e4a65984b1bdb0b92b0a31e079a97fe5b7a41b))
+
+## [1.89.5](https://github.com/Kishor-git22/image-regonization/compare/v1.89.4...v1.89.5) (2027-01-01)
+
+
+### Performance
+
+* **app:** check the published Android app in CI and leave out GIF support ([#490](https://github.com/Kishor-git22/image-regonization/issues/490)) ([ba69422](https://github.com/Kishor-git22/image-regonization/commit/ba69422d03bcc780ade0b0db029887c1eed9097e))
+
+## [1.89.4](https://github.com/Kishor-git22/image-regonization/compare/v1.89.3...v1.89.4) (2027-01-01)
+
+
+### Documentation
+
+* **infra:** record the Argo CD results from our own server ([#535](https://github.com/Kishor-git22/image-regonization/issues/535)) ([767dfe6](https://github.com/Kishor-git22/image-regonization/commit/767dfe6c6815679572d8296adaa96156516de27e))
+
+## [1.89.3](https://github.com/Kishor-git22/image-regonization/compare/v1.89.2...v1.89.3) (2027-01-01)
+
+
+### Bug Fixes
+
+* **app:** say exactly what an error report shares, and close gaps in the build check ([#405](https://github.com/Kishor-git22/image-regonization/issues/405)) ([50879bc](https://github.com/Kishor-git22/image-regonization/commit/50879bc5b8182cb0e0309ac4b45eb8b0bf5d2b3d))
+
 ## [1.89.2](https://github.com/Kishor-git22/image-regonization/compare/v1.89.1...v1.89.2) (2027-01-01)
 
 

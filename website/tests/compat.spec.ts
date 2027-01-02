@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
+import { API } from './api.mjs';
 import { mockLive } from './live';
 import { recordCoverage } from './record-coverage';
 
@@ -12,14 +13,13 @@ const KPI = readFileSync(new URL('./kpi-fixture.json', import.meta.url), 'utf8')
 async function olderBrowser(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.route('https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech/**', (route) => route.abort());
+  await page.route(`${API}/**`, (route) => route.abort());
   await mockLive(page);
   await page.route('**/data/kpi.json', (route) => route.fulfill({ contentType: 'application/json', body: KPI }));
   await page.addInitScript(() => {
     delete (Array.prototype as Partial<unknown[]>).at;
     delete (Object as Partial<ObjectConstructor>).hasOwn;
     delete (AbortSignal as Partial<typeof AbortSignal>).timeout;
-    delete (Crypto.prototype as Partial<Crypto>).randomUUID;
   });
   return errors;
 }
@@ -42,7 +42,7 @@ test('the models page draws its charts and tables', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-for (const path of ['/', '/scan', '/team', '/no-such-page']) {
+for (const path of ['/', '/team', '/no-such-page']) {
   test(`${path} opens without an error`, async ({ page }) => {
     const errors = await olderBrowser(page);
     await page.goto(path);
@@ -120,23 +120,20 @@ test('the stand-ins answer like the real ones', async ({ page }) => {
       own: [Object.hasOwn({ a: 1 }, 'a'), Object.hasOwn({}, 'toString'), Object.hasOwn(Object.create(null), 'a')],
       aborted: [before, signal.aborted],
       reason: signal.reason.name,
-      ids: [crypto.randomUUID(), crypto.randomUUID()],
     };
   });
   expect(answers).toMatchObject({ at: ['3', '1', '2', 'undefined', 'undefined', 'undefined'], listed: [], own: [true, false, false], aborted: [false, true], reason: 'TimeoutError' });
-  for (const id of answers.ids) expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-  expect(answers.ids[0]).not.toBe(answers.ids[1]);
 });
 
 test('a browser that has them keeps its own', async ({ page }) => {
   await page.goto('/no-such-page');
-  expect(await page.evaluate(() => [Array.prototype.at, Object.hasOwn, AbortSignal.timeout, crypto.randomUUID].every((own) => String(own).includes('[native code]')))).toBe(true);
+  expect(await page.evaluate(() => [Array.prototype.at, Object.hasOwn, AbortSignal.timeout].every((own) => String(own).includes('[native code]')))).toBe(true);
 });
 
 test('every page loads the stand-ins first', () => {
   const folder = new URL('../', import.meta.url);
   const pages = readdirSync(folder).filter((name) => name.endsWith('.html'));
-  expect(pages.length).toBeGreaterThan(5);
+  expect(pages.length).toBeGreaterThan(4);
   for (const name of pages) {
     const first = readFileSync(new URL(name, folder), 'utf8').match(/<script[^>]*>/)?.[0];
     expect(first, name).toBe('<script src="/compat.js" defer>');

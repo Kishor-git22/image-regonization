@@ -13,7 +13,7 @@ const MEANS = new Map(
     'Median scan': 'The middle scan time today: half the scans were faster, half slower. Lower is better.',
     'Slowest 5% (p95)': '95 of every 100 scans today finished within this time. Lower is better.',
     // Server status
-    'Right now': 'Whether the ArtLens server answered the last check. The app and the web scanner need it to recognise artworks.',
+    'Right now': 'Whether the ArtLens server answered the last check. The app needs it to recognise artworks.',
     Uptime: 'Share of the time the server could be reached. 100% means always.',
     // Latest figures
     'Artworks it knows': 'How many artworks ArtLens could recognise in the last test, from The Met and the Art Institute of Chicago. The Artworks page lists them.',

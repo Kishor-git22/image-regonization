@@ -197,7 +197,7 @@ jobs:
               --exclude '**/__tests__/**' \
               --metrics=off \
               --error \
-              backend ai .github/scripts mobile/App.tsx mobile/src website/app.js website/scan.js website/contribute.js website/photos.js
+              backend ai .github/scripts mobile/App.tsx mobile/src website/app.js website/photos.js
 
   test:
     name: "4 · Tests"
@@ -291,6 +291,7 @@ jobs:
           bash infra/tests/test_ci_slot.sh
           bash infra/tests/test_instabox.sh
           bash infra/tests/test_own_server.sh
+          bash infra/tests/test_forward.sh
           bash infra/tests/test_backup.sh
           bash infra/tests/test_android_apk.sh
           bash infra/tests/test_small_opencv.sh

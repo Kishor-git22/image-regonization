@@ -1,10 +1,10 @@
 import { expect, type Page, type Route, test } from '@playwright/test';
+import { API } from './api.mjs';
 import { recordCoverage } from './record-coverage';
 
 recordCoverage('/steps.js');
 
 // Next steps and open risks on the team dashboard (#374). GitHub and the team API are mocked.
-const API = 'https://8000-agrfki4gs3wyyzb6juwfh42isa.instabox.tech';
 const KEY = 'team-key-for-tests-0123456789abcdefghij';
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'X-Team-Key' };
 const NOW = new Date('2026-12-31T12:00:00Z');

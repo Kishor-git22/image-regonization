@@ -1,5 +1,5 @@
 {
- "generated": "2027-01-01T17:21:45Z",
+ "generated": "2027-01-01T19:07:06Z",
  "speed": [
   {
    "date": "2026-12-03",
@@ -999,7 +999,7 @@
   },
   {
    "date": "2027-01-01",
-   "test_functions": 1551.0
+   "test_functions": 1553.0
   }
  ],
  "releases": [
@@ -1654,6 +1654,30 @@
   {
    "tag": "v1.89.0",
    "date": "2027-01-01"
+  },
+  {
+   "tag": "v1.89.1",
+   "date": "2027-01-01"
+  },
+  {
+   "tag": "v1.89.2",
+   "date": "2027-01-01"
+  },
+  {
+   "tag": "v1.89.3",
+   "date": "2027-01-01"
+  },
+  {
+   "tag": "v1.89.4",
+   "date": "2027-01-01"
+  },
+  {
+   "tag": "v1.89.5",
+   "date": "2027-01-01"
+  },
+  {
+   "tag": "v1.90.0",
+   "date": "2027-01-01"
   }
  ],
  "models": [
@@ -2242,20 +2266,20 @@
  ],
  "quality": {
   "runs": {
-   "passed": 98,
+   "passed": 99,
    "total": 100
   },
   "tests": {
    "passed": 206,
-   "total": 208
+   "total": 207
   },
   "playwright": {
-   "passed": 67,
-   "total": 67
+   "passed": 62,
+   "total": 62
   },
   "security": {
-   "passed": 532,
-   "total": 532
+   "passed": 523,
+   "total": 523
   }
  }
 }

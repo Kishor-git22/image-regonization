@@ -10,7 +10,7 @@ The risk that matters today is "harvest now, decrypt later": traffic recorded no
 |---|---|---|
 | Phone app → API (InstaBox) | TLS key exchange | ❌ **Not post-quantum.** InstaBox's edge accepts only P-256 / P-384 |
 | Phone app → API | Certificate signature (Amazon RSA 2048) | Classic. No post-quantum certificates exist from public CAs yet |
-| Browser → website and web scanner (Vercel) | TLS key exchange | ✅ X25519MLKEM768, with X25519 fallback |
+| Browser → website (Vercel) | TLS key exchange | ✅ X25519MLKEM768, with X25519 fallback |
 | Browser → website | Certificate signature (Google Trust Services) | Classic, as above |
 | API keys | `secrets.token_urlsafe(32)`: 256-bit random ([api_keys.py](../ai/artlens_ai/api_keys.py)) | ✅ Fine |
 | Rate limiting | SHA-256 of the API key ([ratelimit.py](../backend/artlens_api/ratelimit.py)) | ✅ Fine: ~128-bit strength against Grover |
@@ -54,7 +54,7 @@ Caddy 2.10.2 on a Mac with `tls internal` and no TLS settings, 15 Dec 2026. Cadd
 
 | Client | Default (TLS 1.2 + 1.3) | `protocols tls1.3` |
 |---|---|---|
-| Chromium (web scanner, website) | ✅ shares X25519MLKEM768 | ✅ |
+| Chromium (website) | ✅ shares X25519MLKEM768 | ✅ |
 | Node 26 | ✅ X25519MLKEM768 | ✅ |
 | Node 22, macOS curl (LibreSSL) | ✅ classic fallback | ✅ |
 | Python httpx, OpenSSL 3.5.9 (KPI and timing scripts) | ✅ | ✅ |

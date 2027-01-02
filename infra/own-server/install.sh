@@ -27,10 +27,33 @@ code() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$@" || true; }
 # The InstaBox Caddyfile with this server's answers. Only cloudflared and this machine can reach
 # 127.0.0.1, so Caddy takes the visitor's address from CF-Connecting-IP. Cloudflare sets that header
 # itself, whatever the visitor sent. Without it, a request is from this machine.
+# After the move, InstaBox passes old apps' requests on (infra/instabox/forward.Caddyfile). Cloudflare
+# then names InstaBox, so the visitor's address is believed from X-ArtLens-Visitor, but only with the
+# secret both servers hold. With no file the secret is an empty text, and a caller can send the header
+# twice: so a request with an empty one is never believed, whatever else it sends.
 caddyfile() {
   sed -e 's#@HOST@#127.0.0.1#g; s#@TRUSTED@#127.0.0.1/32#g' \
     -e 's#^\([[:space:]]*\)trusted_proxies_strict$#&\
-\1client_ip_headers CF-Connecting-IP#' infra/instabox/Caddyfile
+\1client_ip_headers CF-Connecting-IP#' infra/instabox/Caddyfile |
+    while IFS= read -r line; do
+      case "$line" in
+        *'reverse_proxy 127.0.0.1:8001 {') cat <<'FORWARDED'
+	@instabox {
+		header_regexp X-ArtLens-Forwarder ^[0-9a-f]{64}$
+		header X-ArtLens-Forwarder {file./etc/caddy/forward-secret}
+		not header X-ArtLens-Forwarder ""
+		header_regexp visitor X-ArtLens-Visitor ^[0-9a-fA-F.:]+$
+	}
+	vars visitor {client_ip}
+	vars @instabox visitor {re.visitor.0}
+
+FORWARDED
+          printf '%s\n' "$line" ;;
+        *'header_up X-Forwarded-For {client_ip}')
+          printf '\t\theader_up X-Forwarded-For {vars.visitor}\n\t\theader_up -X-ArtLens-Forwarder\n\t\theader_up -X-ArtLens-Visitor\n' ;;
+        *) printf '%s\n' "$line" ;;
+      esac
+    done
 }
 
 unit() { sed "s#@USER@#$(whoami)#g; s#@DIR@#$PWD#g; s#@HOME@#$HOME#g" "$1"; }
@@ -117,18 +140,35 @@ report() { # what, got, wanted
 }
 
 check() { # optional public address
-  local url=${1:-} name open cluster
+  local url=${1:-} name open cluster listing tailscale funnel
   for name in docker artlens-api caddy artlens-backup.timer artlens-backup-verify.timer ${url:+artlens-tunnel}; do
     report "$name starts at boot" "$(systemctl is-enabled "$name" 2>/dev/null || true)" enabled
     report "$name runs" "$(systemctl is-active "$name" 2>/dev/null || true)" active
   done
   # Anything but SSH that listens beyond this machine, whatever its port. 172.17.0.1 is Docker's own
   # address, where docs/metrics.md lets its containers read the metrics; the network can't reach it.
+  # A port bound to the loopback device (%lo) is this machine's only, whatever its address: Tailscale's
+  # userspace networking has one.
   # The cluster's own ports (docs/kubernetes.md) listen everywhere, and its firewall closes them to the network.
   cluster='^$'
   if [ "$(systemctl is-active artlens-k3s-firewall 2>/dev/null || true)" = active ]; then cluster=':(2379|2380|6443|6444|102[45][0-9])$'; fi
-  open=$(ss -Hltn | awk '{print $4}' | grep -vE "$cluster" | grep -vE '^(127\.[0-9.]+(%[a-z0-9]+)?|\[::1\]|\[::ffff:127\.[0-9.]+\]|172\.17\.0\.1):[0-9]+$' | grep -vE ':22$' | sort -u | tr '\n' ' ' || true)
+  # Tailscale's own listeners, the optional private way to Grafana (docs/own-server.md): only its
+  # program, alone, on its own address ranges. Root, or ss does not say which program listens.
+  tailscale='^LISTEN +[0-9]+ +[0-9]+ +(100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+|\[fd7a:115c:a1e0:[0-9a-f:]+\])(%tailscale0)?:[0-9]+ +[^ ]+ +users:\(\("tailscaled",pid=[0-9]+,fd=[0-9]+\)\) *$'
+  listing=$($SUDO ss -Hltnp) || die "ss can't list the open ports"
+  open=$(grep -vE "$tailscale" <<<"$listing" | awk '{print $4}' | grep -vE "$cluster" | grep -vE '^([^ ]+%lo|127\.[0-9.]+(%[a-z0-9]+)?|\[::1\]|\[::ffff:127\.[0-9.]+\]|172\.17\.0\.1):[0-9]+$' | grep -vE ':22$' | sort -u | tr '\n' ' ' || true)
   report "nothing but SSH listens on the network" "${open:-none}" none
+  # Funnel puts a port on the public internet, and without a listener in the list above when Tailscale
+  # uses userspace networking. Logged out, it answers {}. Stopped, it can't answer and publishes nothing.
+  if command -v tailscale >/dev/null; then
+    if funnel=$(tailscale serve status --json 2>/dev/null); then
+      case "$funnel" in *AllowFunnel*) funnel="Funnel is on" ;; *) funnel=off ;; esac
+    else
+      funnel=0; pgrep -x tailscaled >/dev/null || funnel=$?   # 1: no such program runs
+      if [ "$funnel" = 1 ]; then funnel=off; else funnel="Tailscale runs but does not answer"; fi
+    fi
+    report "Tailscale puts nothing on the public internet" "$funnel" off
+  fi
   report "/status answers" "$(code "$LOCAL/status")" 200
   # With the real token, so only the address decides. It goes to curl in a file, never as an argument.
   report "/health answers this machine" "$(code -H @<(health_header) "$LOCAL/health")" 200
