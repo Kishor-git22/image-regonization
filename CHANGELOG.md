@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.91.8](https://github.com/Kishor-git22/image-regonization/compare/v1.91.7...v1.91.8) (2027-01-02)
+
+
+### Bug Fixes
+
+* **app:** keep saved scan answers and let galleries recover ([#688](https://github.com/Kishor-git22/image-regonization/issues/688)) ([6fb6722](https://github.com/Kishor-git22/image-regonization/commit/6fb67224724379acc5059aa91d301362b4fd73ef))
+
 ## [1.91.7](https://github.com/Kishor-git22/image-regonization/compare/v1.91.6...v1.91.7) (2027-01-02)
 
 
