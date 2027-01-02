@@ -1167,7 +1167,7 @@ test('it says so when no recent release changed the app', async ({ page }) => {
 
 test('Downloads leaves no empty half: the card and the paintings stand side by side on a computer', async ({ page }) => {
   await openSite(page, '#download');
-  for (const [width, height, beside] of [[1470, 836, true], [1280, 800, true], [1440, 829, true], [1440, 830, true], [1000, 501, true], [1000, 641, true], [1000, 721, true], [1000, 751, true], [1001, 1000, true], [1000, 1000, false], [820, 1180, false], [1024, 1366, false]] as const) {
+  for (const [width, height, beside] of [[1470, 836, true], [1280, 800, true], [1440, 829, true], [1440, 830, true], [1000, 501, true], [1000, 540, true], [1000, 541, true], [1280, 720, true], [1000, 641, true], [1000, 721, true], [1000, 751, true], [1001, 1000, true], [1000, 1000, false], [820, 1180, false], [1024, 1366, false]] as const) {
     await page.setViewportSize({ width, height });
     const [view, card, paintings] = await Promise.all(['#download', '#download .download', '#download .try'].map(async (part) => (await page.locator(part).boundingBox())!));
     const [left, right] = [card.x - view.x, view.x + view.width - paintings.x - paintings.width];
@@ -1178,6 +1178,9 @@ test('Downloads leaves no empty half: the card and the paintings stand side by s
       expect(paintings.x - card.x - card.width, `${width} gap`).toBeLessThanOrEqual(32);
     } else expect(paintings.y, `${width} below`).toBeGreaterThanOrEqual(card.y + card.height);
     expect(await page.evaluate(() => document.documentElement.scrollHeight), `${width} down`).toBeLessThanOrEqual(height);
+    // All the card's words stay, and the tips wherever the page had them before.
+    for (const words of await page.locator('#download .download > p').all()) await expect(words, `${width} by ${height}`).toBeVisible();
+    await expect(page.locator('#download .tips')).toBeVisible({ visible: width >= 1200 && height >= 800 });
   }
   for (const [width, height] of [[1280, 500], [999, 800]] as const) {
     await page.setViewportSize({ width, height });

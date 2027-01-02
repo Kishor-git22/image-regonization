@@ -2617,8 +2617,8 @@ body.board > main:has(#sign-in:not([hidden])) {
     }
   }
 }
-/* A short window: the card closer together. */
-@media (min-width: 1000px) and (min-height: 501px) and (max-height: 750px) and (orientation: landscape) {
+/* A short window: the card closer together, so that all its text and the tips still fit. */
+@media (min-width: 1000px) and (min-height: 501px) and (max-height: 829px) and (orientation: landscape) {
   #download:target {
     padding-block: 8px;
   }
@@ -2626,7 +2626,7 @@ body.board > main:has(#sign-in:not([hidden])) {
     margin-bottom: 10px;
   }
   #download .download > p:not(.soon) {
-    display: none;
+    margin-block: 2px 6px;
   }
   #download .steps {
     gap: 3px;
@@ -2644,10 +2644,15 @@ body.board > main:has(#sign-in:not([hidden])) {
     margin-top: 8px;
   }
 }
-/* No room for the tips below the card yet. */
-@media (min-width: 1200px) and (max-height: 829px) and (orientation: landscape) {
-  .home #download .tips {
-    display: none;
+@media (min-width: 1000px) and (min-height: 501px) and (max-height: 540px) and (orientation: landscape) {
+  #download > h1 {
+    font-size: 26px;
+  }
+  #download .download {
+    padding-block: 8px;
+  }
+  #download .button {
+    padding-block: 7px;
   }
 }
 
