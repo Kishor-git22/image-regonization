@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.91.3](https://github.com/Kishor-git22/image-regonization/compare/v1.91.2...v1.91.3) (2027-01-02)
+
+
+### Maintenance
+
+* **app:** prepare the next Android version for error reports ([#405](https://github.com/Kishor-git22/image-regonization/issues/405)) ([8d2b201](https://github.com/Kishor-git22/image-regonization/commit/8d2b201b4e7b1cfd5a1bea5d2eaa6108c5bd7061))
+* **app:** prepare the next Android version for error reports ([#405](https://github.com/Kishor-git22/image-regonization/issues/405)) ([ebd3179](https://github.com/Kishor-git22/image-regonization/commit/ebd317999519e7360f89d31d895a44b2c6fd937e))
+
 ## [1.91.2](https://github.com/Kishor-git22/image-regonization/compare/v1.91.1...v1.91.2) (2027-01-02)
 
 
