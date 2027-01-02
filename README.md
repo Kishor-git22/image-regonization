@@ -28,23 +28,23 @@ Updated after each merge to main · last run 02 Jan 2027, 08:04 UTC · [full rep
 
 | Model | Recognised | Never trained on | Partial | Old camera | Zoomed | Wrong matches | Scan time, p50 | Size | Against ArtLens Logic |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|---|
-| ArtLens Logic | 93.6% | 187 of 197 | 93.0% | 87.0% | 76.0% | 1 | 78 ms | 88.4 MB | in use |
-| DINOv2 baseline | 93.6% | 187 of 197 | 93.0% | 87.5% | 75.5% | 1 | 100 ms | 88.4 MB | no clear difference (+2 / −2 photos) |
-| DINOv2 strong | 94.0% | 188 of 197 | 94.0% | 87.5% | 77.0% | 1 | 181 ms | 88.4 MB | no clear difference (+5 / −0 photos) |
-| DINOv3 strong | 93.6% | 187 of 197 | 92.5% | 86.5% | 76.5% | 1 | 216 ms | 86.7 MB | no clear difference (+2 / −3 photos) |
+| ArtLens Logic | 93.6% | 187 of 197 | 93.0% | 87.0% | 76.0% | 1 | 58 ms | 88.4 MB | in use |
+| DINOv2 baseline | 93.6% | 187 of 197 | 93.0% | 87.5% | 75.5% | 1 | 116 ms | 88.4 MB | no clear difference (+2 / −2 photos) |
+| DINOv2 strong | 94.0% | 188 of 197 | 94.0% | 87.5% | 77.0% | 1 | 143 ms | 88.4 MB | no clear difference (+5 / −0 photos) |
+| DINOv3 strong | 93.6% | 187 of 197 | 92.5% | 86.5% | 76.5% | 1 | 138 ms | 86.7 MB | no clear difference (+2 / −3 photos) |
 
 ![Photos missed by each model](docs/kpi/models.svg)
 
-**Average recognition time** (seconds per scan, in a separate run of 399 photos, 49 of them of artworks that are not in ArtLens and count as "not recognised"; the models took turns on one computer)
+**Average recognition time** (seconds per scan, in a separate run of 600 photos, 75 of them of artworks that are not in ArtLens and count as "not recognised"; the models took turns on one computer)
 
 ![Average scan time of each model](docs/kpi/model-times.svg)
 
 | Average time per scan | All photos | Recognised | Not recognised | Full | Angled | Screen | Cluttered | Partial | Old camera | Zoomed |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| ArtLens Logic | 0.31 s | 0.19 s | 0.93 s | 0.18 s | 0.19 s | 0.20 s | 0.32 s | 0.34 s | 0.31 s | 0.63 s |
-| DINOv2 baseline | 0.31 s | 0.18 s | 0.92 s | 0.18 s | 0.17 s | 0.25 s | 0.31 s | 0.36 s | 0.31 s | 0.57 s |
-| DINOv2 strong | 0.29 s | 0.18 s | 0.83 s | 0.15 s | 0.21 s | 0.29 s | 0.28 s | 0.27 s | 0.33 s | 0.49 s |
-| DINOv3 strong | 0.31 s | 0.20 s | 0.84 s | 0.15 s | 0.22 s | 0.30 s | 0.33 s | 0.36 s | 0.34 s | 0.47 s |
+| ArtLens Logic | 0.26 s | 0.12 s | 0.93 s | 0.18 s | 0.18 s | 0.18 s | 0.22 s | 0.28 s | 0.33 s | 0.43 s |
+| DINOv2 baseline | 0.25 s | 0.13 s | 0.85 s | 0.17 s | 0.17 s | 0.20 s | 0.22 s | 0.28 s | 0.31 s | 0.41 s |
+| DINOv2 strong | 0.27 s | 0.15 s | 0.88 s | 0.16 s | 0.19 s | 0.24 s | 0.24 s | 0.25 s | 0.33 s | 0.47 s |
+| DINOv3 strong | 0.26 s | 0.15 s | 0.84 s | 0.15 s | 0.19 s | 0.22 s | 0.23 s | 0.29 s | 0.36 s | 0.41 s |
 
 ![Scan time](docs/kpi/speed.svg)
 
