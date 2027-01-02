@@ -201,7 +201,7 @@ def test_the_dashboards_own_calls_are_not_in_the_activity_log_or_the_ceiling(cli
 
 
 def test_the_website_may_read_it(client, clock, in_use):
-    site = "https://image-regonization.vercel.app"
+    site = "https://artlens.dev"
     main.app.dependency_overrides[main.get_settings] = lambda: base_settings().model_copy(update={"cors_origins": site})
     response = client.get("/live", headers={"Origin": site})
     assert response.headers["access-control-allow-origin"] == site

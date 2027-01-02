@@ -71,7 +71,7 @@ Record the scan times of **every** test and iteration, so the KPI report and the
 
 ### Show a result before it is merged
 
-The three scripts that record results can also send them to the [dashboard](https://image-regonization.vercel.app/dashboard) at once, marked "Not merged yet" (#434): `eval --kpi`, `speed phone` and `.github/scripts/model_kpi.py --eval`. Runs without `--kpi`, hard photos, dry runs and evaluations in which a photo failed with an error are never sent. The mark goes away when the same result is merged and the KPI job has run.
+The three scripts that record results can also send them to the [dashboard](https://artlens.dev/dashboard) at once, marked "Not merged yet" (#434): `eval --kpi`, `speed phone` and `.github/scripts/model_kpi.py --eval`. Runs without `--kpi`, hard photos, dry runs and evaluations in which a photo failed with an error are never sent. The mark goes away when the same result is merged and the KPI job has run.
 
 1. On the server, once: `uv run python -m artlens_ai.setup_api_user` lets the API read the new key table, and `uv run python -m artlens_ai.api_keys results create --label "Test Mac"` makes a key. It is shown once and can only send results.
 2. In the terminal that runs the test (bash or zsh), so the key is in no file and not in the history:
