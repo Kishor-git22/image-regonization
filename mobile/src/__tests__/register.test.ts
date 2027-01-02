@@ -130,11 +130,11 @@ describe('register', () => {
   });
 
   it.each([{}, { api_key: 42 }, { api_key: 'short' }, null, []])('refuses an answer without a usable key: %p', async (body) => {
-    await expect(register(URL, DEVICE, answer(201, body))).rejects.toThrow('unexpected answer');
+    await expect(register(URL, DEVICE, answer(201, body))).rejects.toThrow('ArtLens sent an unexpected answer. Please try again.');
   });
 
   it('refuses a body that is not JSON', async () => {
     const fetchImpl = jest.fn(async () => ({ ok: true, status: 201, json: async () => Promise.reject(new SyntaxError('x')) }) as unknown as Response);
-    await expect(register(URL, DEVICE, fetchImpl)).rejects.toThrow('unexpected answer');
+    await expect(register(URL, DEVICE, fetchImpl)).rejects.toThrow('ArtLens sent an unexpected answer. Please try again.');
   });
 });

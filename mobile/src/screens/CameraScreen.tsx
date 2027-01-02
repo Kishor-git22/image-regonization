@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { StatusBar } from 'expo-status-bar';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -7,14 +8,17 @@ import {
   type GestureResponderEvent,
   Image,
   type LayoutChangeEvent,
+  Linking,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Camera, useCameraDevice, useCameraPermission, usePhotoOutput } from 'react-native-vision-camera';
+import { Camera, VisionCamera, useCameraDevice, useCameraPermission, usePhotoOutput } from 'react-native-vision-camera';
 
 import { hintForAuto, toPreview } from '../autoFrame/judge';
 import { type StickyArtwork, type StickyLabel, follow } from '../autoFrame/sticky';
@@ -30,6 +34,7 @@ import { colors, radius, space, styles as shared } from '../theme';
 import { Button } from '../ui/Button';
 import { CaptureRing } from './CaptureRing';
 import { FrameModePicker } from './FrameModePicker';
+import { LARGE_TEXT_SCALE } from './ResultScreen';
 
 interface CameraScreenBaseProps {
   busy: string | null;
@@ -73,7 +78,8 @@ export function CameraScreen({
   mode: chosenMode,
   onModeChange,
 }: CameraScreenProps) {
-  const { hasPermission, requestPermission } = useCameraPermission();
+  const { hasPermission, canRequestPermission, requestPermission, status: cameraStatus } = useCameraPermission();
+  const largeText = useWindowDimensions().fontScale >= LARGE_TEXT_SCALE;
   // The multi-lens camera where there is one: 0.5× (ultra-wide) to zoom out, switching lenses smoothly as it zooms.
   // A phone with a single lens still gets its normal back camera.
   const device = useCameraDevice('back', { physicalDevices: BACK_LENSES });
@@ -83,6 +89,8 @@ export function CameraScreen({
   const [torch, setTorch] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [view, setView] = useState<Size | null>(null);
+  const [bannerHeight, setBannerHeight] = useState(0);
+  const [zoomBadge, setZoomBadge] = useState<Size | null>(null);
   const [ownMode, setOwnMode] = useState<FrameMode>('portrait');
   const mode = chosenMode ?? ownMode;
   const setMode = onModeChange ?? setOwnMode;
@@ -260,27 +268,43 @@ export function CameraScreen({
     keepWatching: sameArtwork,
   });
 
+  const openGalleries = features.galleries ? onGalleries : undefined;
+  // Android may still ask although the library says "denied": after "Ask every time" in the settings, or when the
+  // question was only dismissed. So ask first; a final refusal answers at once without a question.
+  const allowCamera = async () => {
+    const allowed = Platform.OS === 'android' && (await requestPermission().catch(() => false));
+    if (!allowed) await Linking.openSettings();
+  };
   if (!hasPermission) {
     return (
-      <SafeAreaView style={[shared.screen, styles.permission]}>
-        <Ionicons name="camera-outline" size={56} color={colors.accent} />
-        <Text style={[shared.title, styles.center]}>Camera access</Text>
+      <NoCameraPage title="Camera access" iconColor={colors.accent} onSettings={onSettings} onGalleries={openGalleries}>
         <Text style={[shared.body, styles.center]}>
           ArtLens looks at the artwork through your camera. Photos are only used to find the artwork, and are not stored unless you choose to send one.
         </Text>
-        <Button label="Allow camera" icon="camera-outline" onPress={() => void requestPermission()} />
-      </SafeAreaView>
+        {canRequestPermission ? (
+          <Button label="Allow camera" icon="camera-outline" onPress={() => void requestPermission()} />
+        ) : cameraStatus === 'restricted' ? (
+          // An iPhone rule (Screen Time, or a company's phone): ArtLens's own settings page cannot lift it.
+          <Text style={[shared.body, styles.center]}>The camera is switched off on this phone, for example by Screen Time.</Text>
+        ) : (
+          // Refused. useCameraPermission looks again whenever the app comes back to the front.
+          <>
+            <Text accessibilityLiveRegion="polite" style={[shared.body, styles.center]}>
+              {Platform.OS === 'android'
+                ? 'ArtLens may not use the camera yet. If it stays blocked, your phone’s settings open: please allow it there.'
+                : 'The camera is blocked for ArtLens, so please allow it in your phone’s settings.'}
+            </Text>
+            <Button
+              label={Platform.OS === 'android' ? 'Allow camera' : 'Open phone settings'}
+              icon={Platform.OS === 'android' ? 'camera-outline' : 'open-outline'}
+              onPress={() => void allowCamera()}
+            />
+          </>
+        )}
+      </NoCameraPage>
     );
   }
-  if (!device) {
-    return (
-      <SafeAreaView style={[shared.screen, styles.permission]}>
-        <Ionicons name="camera-outline" size={56} color={colors.muted} />
-        <Text style={[shared.title, styles.center]}>No camera found</Text>
-        <Text style={[shared.body, styles.center]}>ArtLens needs the phone’s back camera.</Text>
-      </SafeAreaView>
-    );
-  }
+  if (!device) return <FindingCamera onSettings={onSettings} onGalleries={openGalleries} />;
 
   const message = error ?? captureError;
   const frame = view ? currentFrame(view, mode, autoRect) : null;
@@ -293,12 +317,18 @@ export function CameraScreen({
       : autoOn
         ? hintForAuto(auto.state)
         : hintFor(mode);
+  const bannerEnd = banner ? space.md + bannerHeight : 0;
+  // Large text makes the zoom number tall enough to reach the frame. The frame at rest counts, so in Auto the number stays put.
+  const zoomTop = banner ? bannerEnd + space.sm : space.md;
+  const clearTop = largeText && view && zoomBadge ? belowCorner(zoomTop, zoomBadge, currentFrame(view, mode), view) : zoomTop;
+  // At large sizes a small phone has no room for the banner, the hint and an error: the error matters most.
+  const hintShown = !busy && !(largeText && message);
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-      <View style={styles.topBar}>
-        <FrameModePicker mode={mode} onChange={setMode} />
-        {features.galleries && onGalleries ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Galleries" onPress={onGalleries} style={styles.galleryButton} hitSlop={8}>
+      <View testID="top-bar" style={[styles.topBar, largeText && styles.topBarLarge]}>
+        <FrameModePicker mode={mode} onChange={setMode} ownRow={largeText} />
+        {openGalleries ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Galleries" onPress={openGalleries} style={styles.galleryButton} hitSlop={8}>
             <Ionicons name="business-outline" size={16} color={colors.onChrome} />
             <Text style={styles.galleryLabel}>Gallery</Text>
           </Pressable>
@@ -323,9 +353,35 @@ export function CameraScreen({
           onError={reportCameraError}
         />
         {autoOn ? null : <View testID="pinch-area" style={StyleSheet.absoluteFill} {...pinchHandlers} />}
-        {view && frame ? <FrameOverlay view={view} frame={frame} hint={hint} ready={perfect} /> : null}
+        {view && frame ? <FrameOverlay frame={frame} ready={perfect} /> : null}
+        {/* One column, so the hint and the card share the space and never lie over each other, at any text size. */}
+        <View testID="status-area" style={styles.statusArea} pointerEvents="none">
+          {view && frame ? (
+            <>
+              {/* Keeps the hint just below the frame (with the column's gap); gives way, down to the banner, when the hint or the card needs the room. */}
+              <View testID="hint-space" style={[styles.hintSpace, { height: frame.y + frame.height + space.xs, minHeight: bannerEnd }]} />
+              <View style={styles.hintWrap}>
+                {/* Stays mounted while hidden: TalkBack reads a live region when its words change, not when it appears. */}
+                <Text testID="hint" accessibilityLiveRegion="polite" style={[styles.hint, perfect && styles.hintReady, !hintShown && styles.hintHidden]}>
+                  {hintShown ? `${perfect ? '✓ ' : ''}${hint}` : ''}
+                </Text>
+              </View>
+            </>
+          ) : null}
+          {busy ? (
+            <View testID="status-card" style={[shared.column, styles.statusCard]}>
+              <ActivityIndicator color={colors.ink} />
+              <Text style={styles.statusText}>{busy}</Text>
+            </View>
+          ) : message ? (
+            <View accessible accessibilityRole="alert" style={[shared.column, styles.statusCard, styles.errorCard]}>
+              <Ionicons name="alert-circle-outline" size={20} color={colors.error} />
+              <Text style={styles.errorText}>{message}</Text>
+            </View>
+          ) : null}
+        </View>
         {range ? (
-          <View style={[styles.zoomBadge, banner ? styles.zoomBadgeLow : null]} pointerEvents="none">
+          <View style={[styles.zoomBadge, { top: clearTop }]} onLayout={(e: LayoutChangeEvent) => setZoomBadge(e.nativeEvent.layout)} pointerEvents="none">
             <Text testID="zoom-level" accessibilityLabel={`Zoom ${zoomLabel(shownZoom, range)}`} style={styles.zoomText}>
               {zoomLabel(shownZoom, range)}
             </Text>
@@ -340,20 +396,15 @@ export function CameraScreen({
             onDetails={onDetails}
           />
         ) : null}
-        {banner ? <View style={styles.banner}>{banner}</View> : null}
-        {busy || message ? (
-          <View style={styles.statusArea} pointerEvents="none">
-            {busy ? (
-              <View style={styles.statusCard}>
-                <ActivityIndicator color={colors.ink} />
-                <Text style={styles.statusText}>{busy}</Text>
-              </View>
-            ) : (
-              <View accessible accessibilityRole="alert" style={[styles.statusCard, styles.errorCard]}>
-                <Ionicons name="alert-circle-outline" size={20} color={colors.error} />
-                <Text style={styles.errorText}>{message}</Text>
-              </View>
-            )}
+        {banner ? (
+          <View
+            testID="banner"
+            style={styles.banner}
+            // On a tablet the picture shows beside the card: a pinch may start there.
+            pointerEvents="box-none"
+            onLayout={(e: LayoutChangeEvent) => setBannerHeight(e.nativeEvent.layout.height)}
+          >
+            {banner}
           </View>
         ) : null}
       </View>
@@ -390,6 +441,14 @@ export function CameraScreen({
   );
 }
 
+/** Where the zoom number goes: at `top`, or just below the frame's top right corner if it would cover that. */
+function belowCorner(top: number, badge: Size, frame: Rect, view: Size): number {
+  const right = view.width - space.md;
+  const frameRight = frame.x + frame.width;
+  const covers = right - badge.width < frameRight && right > frameRight - CORNER && top < frame.y + CORNER && top + badge.height > frame.y;
+  return covers ? frame.y + CORNER + space.xs : top;
+}
+
 /** The frame grown by WIDEN_BY on every side, within the camera view. */
 export function widen(frame: Rect, view: Size): Rect {
   const dx = frame.width * WIDEN_BY;
@@ -413,14 +472,82 @@ export function reportCameraError(error: Error): void {
   console.error(error);
 }
 
+/** A light page shown instead of the camera. Galleries and Settings need no camera, so they stay within reach. */
+function NoCameraPage({
+  title,
+  iconColor,
+  onSettings,
+  onGalleries,
+  children,
+}: {
+  title: string;
+  iconColor: string;
+  onSettings: () => void;
+  onGalleries?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <SafeAreaView style={shared.screen}>
+      {/* Mounted after the app's own status bar, so its dark icons win while this page is shown. */}
+      <StatusBar style="dark" />
+      <ScrollView testID="no-camera" contentContainerStyle={[shared.column, styles.permission]}>
+        <Ionicons name="camera-outline" size={56} color={iconColor} />
+        <Text style={[shared.title, styles.center]}>{title}</Text>
+        {children}
+        {onGalleries ? <Button label="Gallery" variant="secondary" icon="business-outline" onPress={onGalleries} /> : null}
+        <Button label="Settings" variant="secondary" icon="settings-outline" onPress={onSettings} />
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+/**
+ * Shown while there is no back camera. The phone reads its list of cameras in the background, so right after the
+ * start "none yet" looks the same as "none": wait until the list has been read, but never for ever.
+ */
+function FindingCamera({ onSettings, onGalleries }: { onSettings: () => void; onGalleries?: () => void }) {
+  const [missing, setMissing] = useState<'none' | 'failed' | null>(null);
+  useEffect(() => {
+    // Once the list has been read, its answer stays.
+    const giveUp = () => setMissing((known) => known ?? 'failed');
+    const timer = setTimeout(giveUp, CAMERA_WAIT_MS);
+    // When the list does hold a back camera, useCameraDevice hands it over in a moment and this page goes away.
+    VisionCamera.createDeviceFactory()
+      .then((factory) => {
+        if (!factory.cameraDevices.some((camera) => camera.position === 'back')) setMissing('none');
+      })
+      .catch(giveUp);
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (!missing) {
+    return (
+      <View style={[styles.container, styles.finding]}>
+        <ActivityIndicator accessibilityLabel="Starting the camera" color={colors.onChrome} />
+      </View>
+    );
+  }
+  return (
+    <NoCameraPage
+      title={missing === 'none' ? 'No camera found' : 'The camera did not start'}
+      iconColor={colors.muted}
+      onSettings={onSettings}
+      onGalleries={onGalleries}
+    >
+      <Text style={[shared.body, styles.center]}>
+        {missing === 'none' ? 'ArtLens needs the phone’s back camera.' : 'Close ArtLens and open it again.'}
+      </Text>
+    </NoCameraPage>
+  );
+}
+
 /** Dims everything outside the frame and marks its corners, so the target is unmistakable. */
-function FrameOverlay({ view, frame, hint, ready }: { view: Size; frame: Rect; hint: string; ready: boolean }) {
+function FrameOverlay({ frame, ready }: { frame: Rect; ready: boolean }) {
   // Every edge glides to its new place, so the frame moves like stabilised video.
   const { left, top, width, height } = useGlide(frame);
   const right = Animated.add(left, width);
   const bottom = Animated.add(top, height);
   const tone = ready ? { borderColor: colors.success } : null;
-  const hintTop = Math.min(frame.y + frame.height + space.md, view.height - 44);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Animated.View style={[styles.dim, { top: 0, left: 0, right: 0, height: top }]} />
@@ -433,12 +560,6 @@ function FrameOverlay({ view, frame, hint, ready }: { view: Size; frame: Rect; h
         <View style={[styles.corner, styles.bottomLeft, tone]} />
         <View style={[styles.corner, styles.bottomRight, tone]} />
       </Animated.View>
-      <View style={[styles.hintWrap, { top: hintTop }]}>
-        <Text accessibilityLiveRegion="polite" style={[styles.hint, ready && styles.hintReady]}>
-          {ready ? '✓ ' : ''}
-          {hint}
-        </Text>
-      </View>
     </View>
   );
 }
@@ -461,22 +582,24 @@ function StickyTag({
   const top = place ? tagTop(place.rect, place.view) : null;
   const position = top === null ? [styles.tagDocked, raised && styles.tagRaised] : { top, left: space.md, right: space.md };
   return (
-    <View testID="sticky-label" style={[styles.tag, position]} accessible={false}>
-      <View style={styles.tagText} accessible accessibilityLiveRegion="polite" accessibilityLabel={labelText(artwork)}>
-        <Text style={styles.tagTitle} numberOfLines={1}>
-          {artwork.title}
-        </Text>
-        {artwork.artist ? (
-          <Text style={styles.tagArtist} numberOfLines={1}>
-            {artwork.artist}
+    <View testID="sticky-label" style={[styles.tagPlace, position]} pointerEvents="box-none" accessible={false}>
+      <View testID="sticky-card" style={[shared.column, styles.tag]}>
+        <View style={styles.tagText} accessible accessibilityLiveRegion="polite" accessibilityLabel={labelText(artwork)}>
+          <Text style={styles.tagTitle} numberOfLines={1}>
+            {artwork.title}
           </Text>
+          {artwork.artist ? (
+            <Text style={styles.tagArtist} numberOfLines={1}>
+              {artwork.artist}
+            </Text>
+          ) : null}
+        </View>
+        {onDetails ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`Details about ${artwork.title}`} onPress={onDetails} style={styles.tagButton} hitSlop={12}>
+            <Text style={styles.tagButtonText}>Details</Text>
+          </Pressable>
         ) : null}
       </View>
-      {onDetails ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`Details about ${artwork.title}`} onPress={onDetails} style={styles.tagButton} hitSlop={12}>
-          <Text style={styles.tagButtonText}>Details</Text>
-        </Pressable>
-      ) : null}
     </View>
   );
 }
@@ -497,6 +620,8 @@ const BACK_LENSES: ('ultra-wide-angle' | 'wide-angle' | 'telephoto')[] = ['ultra
 /** How much an unsure Auto crop grows on each side, as a share of the frame. */
 const WIDEN_BY = 0.35;
 const CORNER = 28;
+/** The list of cameras is normally read well within a second; after this long, say that there is none. */
+export const CAMERA_WAIT_MS = 10_000;
 /** Time between two zoom glide steps. */
 const ZOOM_STEP_MS = 60;
 /** After the artwork overflows at a zoom, auto zoom stays below this share of it. */
@@ -517,27 +642,30 @@ export const STICKY_UNTRACKED_MS = 20000;
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.chrome },
-  permission: { alignItems: 'center', justifyContent: 'center', padding: space.xxl, gap: space.lg },
+  permission: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl, gap: space.lg },
+  finding: { alignItems: 'center', justifyContent: 'center' },
   center: { textAlign: 'center' },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
+    paddingHorizontal: space.sm,
+    paddingVertical: space.sm,
   },
+  // Large text: where the row is too narrow, Gallery and Settings move below the frame shapes.
+  topBarLarge: { flexWrap: 'wrap', rowGap: space.sm, columnGap: space.xs },
   galleryButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingVertical: 7,
+    minHeight: 48,
     paddingHorizontal: 10,
     marginRight: space.xs,
     borderRadius: radius.pill,
     backgroundColor: 'rgba(244,240,232,0.14)',
   },
   galleryLabel: { color: colors.onChrome, fontSize: 13, fontWeight: '600' },
-  iconButton: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  iconButton: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   camera: { flex: 1, overflow: 'hidden', borderRadius: radius.lg, marginHorizontal: space.sm },
   dim: { position: 'absolute', backgroundColor: 'rgba(16,15,13,0.55)' },
   frame: { position: 'absolute' },
@@ -546,7 +674,8 @@ const styles = StyleSheet.create({
   topRight: { top: 0, right: 0, borderTopWidth: CORNER_WIDTH, borderRightWidth: CORNER_WIDTH, borderTopRightRadius: 10 },
   bottomLeft: { bottom: 0, left: 0, borderBottomWidth: CORNER_WIDTH, borderLeftWidth: CORNER_WIDTH, borderBottomLeftRadius: 10 },
   bottomRight: { bottom: 0, right: 0, borderBottomWidth: CORNER_WIDTH, borderRightWidth: CORNER_WIDTH, borderBottomRightRadius: 10 },
-  hintWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  hintSpace: { flexShrink: 1 },
+  hintWrap: { alignItems: 'center' },
   hint: {
     color: colors.onChrome,
     fontSize: 15,
@@ -554,24 +683,25 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(16,15,13,0.7)',
     paddingVertical: 6,
     paddingHorizontal: 14,
-    borderRadius: radius.pill,
+    textAlign: 'center',
+    // Not a full pill: with several lines its round ends would cut letters off.
+    borderRadius: radius.lg,
     overflow: 'hidden',
   },
+  hintHidden: { position: 'absolute', opacity: 0 },
   hintReady: { backgroundColor: colors.success },
   zoomBadge: {
     position: 'absolute',
-    top: space.md,
     right: space.md,
     backgroundColor: 'rgba(16,15,13,0.7)',
     borderRadius: radius.pill,
     paddingVertical: 4,
     paddingHorizontal: 10,
   },
-  zoomBadgeLow: { top: 72 },
   zoomText: { color: colors.onChrome, fontSize: 13, fontWeight: '700' },
   banner: { position: 'absolute', top: space.md, left: space.md, right: space.md },
+  tagPlace: { position: 'absolute' },
   tag: {
-    position: 'absolute',
     minHeight: TAG_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
@@ -589,8 +719,9 @@ const styles = StyleSheet.create({
   tagArtist: { color: colors.muted, fontSize: 14 },
   tagButton: { minHeight: 44, justifyContent: 'center', paddingVertical: 8, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.accent },
   tagButtonText: { color: colors.onChrome, fontSize: 14, fontWeight: '700' },
-  statusArea: { position: 'absolute', left: space.md, right: space.md, bottom: space.md },
+  statusArea: { position: 'absolute', top: 0, left: space.md, right: space.md, bottom: space.md, gap: space.sm },
   statusCard: {
+    marginTop: 'auto',
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,

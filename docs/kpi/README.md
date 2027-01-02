@@ -1,18 +1,18 @@
 # ArtLens KPI report
 
-Updated 02 Jan 2027, 08:04 UTC by the KPI job · covering 09 Nov 2026 to 02 Jan 2027.
+Updated 02 Jan 2027, 10:47 UTC by the KPI job · covering 09 Nov 2026 to 02 Jan 2027.
 What it shows is set in [settings.toml](settings.toml). 🟢 / 🔴 = on / off target.
 
 | Recognition (overall) | Wrong matches shown | Scan time, p95 | Artworks indexed | Automated tests | CI pass rate | PR lead time, median | Pull requests merged | Releases | Change failure rate | Time to recover, median | Issues closed | Scan time, p50 (recognised) | Test suites, summed time | CI failure rate | Flaky CI runs |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| **94%** 🟢 | **0** 🟢 | **1,309 ms** 🟢 | **10,046** | **1,555** | **95%** 🟢 | **26 min** 🟢 | **484** | **174** | **4%** | **3.6 h** | **176** | **274 ms** 🔴 | **9.8 min** 🟢 | **5%** 🟢 | **1%** 🟢 |
+| **94%** 🟢 | **0** 🟢 | **1,309 ms** 🟢 | **10,046** | **1,563** | **96%** 🟢 | **24 min** 🟢 | **508** | **182** | **4%** | **3.6 h** | **184** | **274 ms** 🔴 | **9.7 min** 🟢 | **4%** 🟢 | **0%** 🟢 |
 
 ## For the CEO
 
 - **Running cost:** $0 a month. Everything is free and runs locally.
 - **Catalog:** 10,046 artworks indexed, 20% of the 50,000 cap.
 - **Recognition:** 94% of test photos recognised, 0 wrong answers.
-- **Delivery:** 484 changes merged, 174 releases.
+- **Delivery:** 508 changes merged, 182 releases.
 
 **Top risks**
 
@@ -90,41 +90,42 @@ that check is tuned for the model in use, so look at the average times below as 
 
 | Model | Recognised | Never trained on | Partial | Old camera | Zoomed | Wrong matches | Scan time, p50 | Size | Against ArtLens Logic |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|---|
-| ArtLens Logic | 93.6% | 187 of 197 | 93.0% | 87.0% | 76.0% | 1 | 78 ms | 88.4 MB | in use |
-| DINOv2 baseline | 93.6% | 187 of 197 | 93.0% | 87.5% | 75.5% | 1 | 100 ms | 88.4 MB | no clear difference (+2 / −2 photos) |
-| DINOv2 strong | 94.0% | 188 of 197 | 94.0% | 87.5% | 77.0% | 1 | 181 ms | 88.4 MB | no clear difference (+5 / −0 photos) |
-| DINOv3 strong | 93.6% | 187 of 197 | 92.5% | 86.5% | 76.5% | 1 | 216 ms | 86.7 MB | no clear difference (+2 / −3 photos) |
+| ArtLens Logic | 93.6% | 187 of 197 | 93.0% | 87.0% | 76.0% | 1 | 58 ms | 88.4 MB | in use |
+| DINOv2 baseline | 93.6% | 187 of 197 | 93.0% | 87.5% | 75.5% | 1 | 116 ms | 88.4 MB | no clear difference (+2 / −2 photos) |
+| DINOv2 strong | 94.0% | 188 of 197 | 94.0% | 87.5% | 77.0% | 1 | 143 ms | 88.4 MB | no clear difference (+5 / −0 photos) |
+| DINOv3 strong | 93.6% | 187 of 197 | 92.5% | 86.5% | 76.5% | 1 | 138 ms | 86.7 MB | no clear difference (+2 / −3 photos) |
 
-**Average recognition time** (seconds per scan, in a separate run of 399 photos, 49 of them of artworks that are not in ArtLens and count as "not recognised"; the models took turns on one computer)
+**Average recognition time** (seconds per scan, in a separate run of 600 photos, 75 of them of artworks that are not in ArtLens and count as "not recognised"; the models took turns on one computer)
 
 ![Average scan time of each model](model-times.svg)
 
 | Average time per scan | All photos | Recognised | Not recognised | Full | Angled | Screen | Cluttered | Partial | Old camera | Zoomed |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| ArtLens Logic | 0.31 s | 0.19 s | 0.93 s | 0.18 s | 0.19 s | 0.20 s | 0.32 s | 0.34 s | 0.31 s | 0.63 s |
-| DINOv2 baseline | 0.31 s | 0.18 s | 0.92 s | 0.18 s | 0.17 s | 0.25 s | 0.31 s | 0.36 s | 0.31 s | 0.57 s |
-| DINOv2 strong | 0.29 s | 0.18 s | 0.83 s | 0.15 s | 0.21 s | 0.29 s | 0.28 s | 0.27 s | 0.33 s | 0.49 s |
-| DINOv3 strong | 0.31 s | 0.20 s | 0.84 s | 0.15 s | 0.22 s | 0.30 s | 0.33 s | 0.36 s | 0.34 s | 0.47 s |
+| ArtLens Logic | 0.26 s | 0.12 s | 0.93 s | 0.18 s | 0.18 s | 0.18 s | 0.22 s | 0.28 s | 0.33 s | 0.43 s |
+| DINOv2 baseline | 0.25 s | 0.13 s | 0.85 s | 0.17 s | 0.17 s | 0.20 s | 0.22 s | 0.28 s | 0.31 s | 0.41 s |
+| DINOv2 strong | 0.27 s | 0.15 s | 0.88 s | 0.16 s | 0.19 s | 0.24 s | 0.24 s | 0.25 s | 0.33 s | 0.47 s |
+| DINOv3 strong | 0.26 s | 0.15 s | 0.84 s | 0.15 s | 0.19 s | 0.22 s | 0.23 s | 0.29 s | 0.36 s | 0.41 s |
 
 Each step is the average of the scans that ran it. Harder photos run more steps, and which photos those are
 differs per model, so compare the whole scans, not one step. Some steps contain others and don't add up.
 
 | Average time per step | ArtLens Logic | DINOv2 baseline | DINOv2 strong | DINOv3 strong |
 |---|--:|--:|--:|--:|
-| Open photo | 0.009 s | 0.009 s | 0.009 s | 0.010 s |
-| AI model | 0.040 s | 0.040 s | 0.041 s | 0.029 s |
-| Quick check | 0.008 s | 0.009 s | 0.009 s | 0.009 s |
-| Find details | 0.104 s | 0.101 s | 0.097 s | 0.095 s |
-| Exact copy check | 0.008 s | 0.008 s | 0.007 s | 0.007 s |
-| Shortlist | 0.108 s | 0.104 s | 0.091 s | 0.091 s |
-| Load candidates | 0.025 s | 0.020 s | 0.016 s | 0.015 s |
-| Narrow down | 0.045 s | 0.043 s | 0.033 s | 0.031 s |
-| Compare shapes | 0.020 s | 0.019 s | 0.014 s | 0.015 s |
-| Zoomed search | 0.240 s | 0.228 s | 0.192 s | 0.193 s |
-| Retry, better light | 0.339 s | 0.342 s | 0.281 s | 0.303 s |
-| Retry, low detail | 0.172 s | 0.127 s | 0.097 s | 0.102 s |
-
-Not measured yet: AI zoom check, Wider search, Retry, steep angle.
+| Open photo | 0.005 s | 0.005 s | 0.006 s | 0.005 s |
+| AI model | 0.039 s | 0.040 s | 0.039 s | 0.027 s |
+| Quick check | 0.004 s | 0.004 s | 0.004 s | 0.005 s |
+| Find details | 0.092 s | 0.086 s | 0.087 s | 0.082 s |
+| Exact copy check | 0.006 s | 0.006 s | 0.006 s | 0.005 s |
+| Shortlist | 0.070 s | 0.061 s | 0.065 s | 0.057 s |
+| AI zoom check | 0.021 s | 0.020 s | 0.021 s | 0.019 s |
+| Load candidates | 0.032 s | 0.018 s | 0.020 s | 0.019 s |
+| Narrow down | 0.051 s | 0.047 s | 0.041 s | 0.038 s |
+| Compare shapes | 0.019 s | 0.018 s | 0.016 s | 0.015 s |
+| Zoomed search | 0.225 s | 0.209 s | 0.209 s | 0.204 s |
+| Wider search | 0.267 s | 0.245 s | 0.248 s | 0.248 s |
+| Retry, better light | 0.258 s | 0.246 s | 0.260 s | 0.251 s |
+| Retry, low detail | 0.078 s | 0.073 s | 0.091 s | 0.095 s |
+| Retry, steep angle | 0.276 s | 0.250 s | 0.261 s | 0.246 s |
 
 **Training rounds** (loss: lower is better; compare it only between models with the same settings)
 
@@ -224,8 +225,8 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 | DORA metric | Value | How it is measured |
 |---|--:|---|
-| Release frequency | 174 | Published GitHub releases |
-| Lead time for changes | 26 min | Pull request opened to merged, median |
+| Release frequency | 182 | Published GitHub releases |
+| Lead time for changes | 24 min | Pull request opened to merged, median |
 | Change failure rate | 4% | Share of CI runs on main that failed |
 | Time to recover | 3.6 h | Failed CI run on main to the next passing one, median |
 
@@ -233,7 +234,7 @@ Real scans through a throttled connection on 2026-11-13 (`.github/scripts/networ
 
 ## CI tools and tests
 
-From the last 100 CI runs' step timings. CI failure rate 5%, flaky runs 1%, passing pipeline median 6.2 min.
+From the last 100 CI runs' step timings. CI failure rate 4%, flaky runs 0%, passing pipeline median 6.2 min.
 
 ![Test suite time](suites.svg)
 
@@ -245,22 +246,22 @@ From the last 100 CI runs' step timings. CI failure rate 5%, flaky runs 1%, pass
 
 | Group | Tool or suite | Runs | Failed | Median | p95 | Slowest | Latest |
 |---|---|--:|--:|--:|--:|--:|---|
-| Lint | Mobile lint | 56 | 0% | 5 s | 7 s | 7 s | ✅ |
-| Lint | Mobile type-check | 56 | 0% | 3 s | 4 s | 4 s | ✅ |
-| Lint | Ruff format | 97 | 0% | < 1 s | 1 s | 1 s | ✅ |
-| Lint | Ruff lint | 97 | 0% | < 1 s | < 1 s | 1 s | ✅ |
-| Security | Bandit | 96 | 0% | 1 s | 2 s | 2 s | ✅ |
-| Security | Gitleaks | 68 | 0% | < 1 s | 1 s | 1 s | ✅ |
-| Security | Semgrep | 96 | 0% | 24 s | 30 s | 34 s | ✅ |
-| Security | Trivy | 54 | 0% | 23 s | 27 s | 31 s | ✅ |
-| Security | npm audit | 53 | 0% | 2 s | 2 s | 2 s | ✅ |
-| Security | pip-audit | 163 | 0% | 1 s | 3 s | 4 s | ✅ |
-| Tests | AI tests | 50 | 0% | 105 s | 2.2 min | 2.3 min | ✅ |
-| Tests | API tests | 52 | 0% | 53 s | 73 s | 75 s | ✅ |
-| Tests | CI script tests | 49 | 0% | 112 s | 2.3 min | 2.4 min | ✅ |
-| Tests | Coverage merge | 49 | 0% | 3 s | 3 s | 3 s | ✅ |
-| Tests | Mobile tests | 53 | 0% | 21 s | 26 s | 27 s | ✅ |
-| Tests | Website tests (Playwright) | 67 | 0% | 4.8 min | 6.6 min | 6.8 min | ✅ |
+| Lint | Mobile lint | 48 | 0% | 5 s | 7 s | 7 s | ✅ |
+| Lint | Mobile type-check | 48 | 0% | 3 s | 4 s | 4 s | ✅ |
+| Lint | Ruff format | 95 | 0% | < 1 s | 1 s | 1 s | ✅ |
+| Lint | Ruff lint | 95 | 0% | < 1 s | 1 s | 1 s | ✅ |
+| Security | Bandit | 93 | 0% | 1 s | 2 s | 2 s | ✅ |
+| Security | Gitleaks | 65 | 0% | < 1 s | 1 s | 1 s | ✅ |
+| Security | Semgrep | 91 | 0% | 24 s | 31 s | 34 s | ✅ |
+| Security | Trivy | 34 | 0% | 24 s | 29 s | 31 s | ✅ |
+| Security | npm audit | 47 | 0% | 2 s | 2 s | 2 s | ✅ |
+| Security | pip-audit | 146 | 0% | 1 s | 3 s | 4 s | ✅ |
+| Tests | AI tests | 34 | 0% | 108 s | 2.2 min | 2.2 min | ✅ |
+| Tests | API tests | 34 | 0% | 54 s | 73 s | 78 s | ✅ |
+| Tests | CI script tests | 32 | 0% | 2.0 min | 2.3 min | 2.4 min | ✅ |
+| Tests | Coverage merge | 34 | 0% | 3 s | 3 s | 3 s | ✅ |
+| Tests | Mobile tests | 47 | 0% | 22 s | 26 s | 27 s | ✅ |
+| Tests | Website tests (Playwright) | 53 | 0% | 4.5 min | 5.7 min | 5.9 min | ✅ |
 
 ## Delivery
 
@@ -276,18 +277,18 @@ From the last 100 CI runs' step timings. CI failure rate 5%, flaky runs 1%, pass
 | Weeks 6–8 – Matcher fixes | 2027-01-06 | 22 | 0 | ██████████ 100% |
 | ArtLens-1 – Our own model | 2027-01-20 | 12 | 5 | ███████░░░ 71% |
 | Weeks 9–10 – Catalog to 50k works | 2027-01-20 | 3 | 0 | ██████████ 100% |
-| Weeks 11–12 – Polish and harden | 2027-02-03 | 274 | 6 | ██████████ 98% |
+| Weeks 11–12 – Polish and harden | 2027-02-03 | 290 | 6 | ██████████ 98% |
 
 ## Daily
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Sat 02 Jan | 12 | 53 min | 31 | 100% | 8.3 min | 3 | 7 | 1555 |
+| Sat 02 Jan | 36 | 15 min | 76 | 100% | 8.1 min | 11 | 15 | 1563 |
 | Fri 01 Jan | 45 | 22 min | 109 | 99% | 8.4 min | 14 | 10 | 1553 |
 | Thu 31 Dec | 34 | 24 min | 87 | 95% | 7.6 min | 8 | 17 | 1461 |
 | Wed 30 Dec | 29 | 16 min | 52 | 100% | 6.8 min | 10 | 12 | 1273 |
 | Tue 29 Dec | 30 | 22 min | 53 | 87% | 6.6 min | 9 | 12 | 1279 |
-| Mon 28 Dec | 11 | 1.3 h | 27 | 100% | 6.6 min | 3 | 3 | 1196 |
+| Mon 28 Dec | 11 | 1.3 h | 28 | 100% | 6.6 min | 3 | 3 | 1196 |
 | Sat 26 Dec | 7 | 20 min | 15 | 100% | 6.2 min | 2 | 3 | 1190 |
 | Thu 24 Dec | 3 | 21.8 h | 8 | 88% | 7.0 min | 1 | 2 | — |
 | Wed 23 Dec | 2 | 14.7 h | 7 | 29% | 4.7 min | 1 | 0 | — |
@@ -300,7 +301,7 @@ From the last 100 CI runs' step timings. CI failure rate 5%, flaky runs 1%, pass
 | Wed 16 Dec | 3 | 18.8 h | 10 | 100% | 5.8 min | 1 | 1 | 1034 |
 | Tue 15 Dec | 24 | 5.2 h | 61 | 100% | 5.6 min | 6 | 3 | 1034 |
 | Mon 14 Dec | 5 | 34 min | 19 | 100% | 5.8 min | 2 | 0 | 1017 |
-| Sat 12 Dec | 3 | 6.5 h | 6 | 100% | 5.9 min | 1 | 2 | — |
+| Sat 12 Dec | 3 | 6.5 h | 5 | 100% | 5.8 min | 1 | 2 | — |
 | Fri 11 Dec | 7 | 50 min | 18 | 100% | 6.0 min | 2 | 4 | — |
 | Thu 10 Dec | 15 | 1.9 h | 33 | 82% | 4.2 min | 8 | 7 | 954 |
 | Wed 09 Dec | 10 | 44 min | 20 | 100% | 4.1 min | 5 | 3 | 858 |
@@ -335,10 +336,10 @@ From the last 100 CI runs' step timings. CI failure rate 5%, flaky runs 1%, pass
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 28 Dec – 03 Jan | 161 | 28 min | 359 | 97% | 7.5 min | 47 | 61 | 1555 |
+| 28 Dec – 03 Jan | 185 | 23 min | 405 | 97% | 7.5 min | 55 | 69 | 1563 |
 | 21 Dec – 27 Dec | 39 | 1.7 h | 101 | 86% | 6.3 min | 10 | 13 | 1190 |
 | 14 Dec – 20 Dec | 62 | 1.1 h | 159 | 100% | 5.9 min | 20 | 15 | 1111 |
-| 07 Dec – 13 Dec | 59 | 1.1 h | 128 | 95% | 4.2 min | 25 | 23 | 954 |
+| 07 Dec – 13 Dec | 59 | 1.1 h | 127 | 94% | 4.2 min | 25 | 23 | 954 |
 | 30 Nov – 06 Dec | 31 | 26 min | 57 | 95% | 4.6 min | 14 | 13 | 666 |
 | 23 Nov – 29 Nov | 38 | 30 min | 66 | 92% | 3.8 min | 16 | 12 | 556 |
 | 16 Nov – 22 Nov | 26 | 5 min | 34 | 100% | 3.2 min | 11 | 9 | 438 |
@@ -348,8 +349,8 @@ From the last 100 CI runs' step timings. CI failure rate 5%, flaky runs 1%, pass
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| 21 Dec – 03 Jan | 200 | 36 min | 460 | 94% | 7.2 min | 57 | 74 | 1555 |
-| 07 Dec – 20 Dec | 121 | 1.1 h | 287 | 98% | 5.2 min | 45 | 38 | 1111 |
+| 21 Dec – 03 Jan | 224 | 25 min | 506 | 95% | 7.2 min | 65 | 82 | 1563 |
+| 07 Dec – 20 Dec | 121 | 1.1 h | 286 | 98% | 5.2 min | 45 | 38 | 1111 |
 | 23 Nov – 06 Dec | 69 | 26 min | 123 | 93% | 4.1 min | 30 | 25 | 666 |
 | 09 Nov – 22 Nov | 94 | 4 min | 123 | 96% | 2.9 min | 42 | 39 | 438 |
 
@@ -357,7 +358,7 @@ From the last 100 CI runs' step timings. CI failure rate 5%, flaky runs 1%, pass
 
 | Period | PRs merged | Lead time (median) | CI runs | CI passed | CI time (median) | Releases | Issues closed | Tests |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| Jan 2027 | 57 | 37 min | 140 | 99% | 8.4 min | 17 | 17 | 1555 |
+| Jan 2027 | 81 | 20 min | 185 | 99% | 8.3 min | 25 | 25 | 1563 |
 | Dec 2026 | 282 | 44 min | 641 | 95% | 6.2 min | 94 | 101 | 1461 |
 | Nov 2026 | 145 | 6 min | 212 | 95% | 3.2 min | 63 | 58 | 601 |
 

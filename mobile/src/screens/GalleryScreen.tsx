@@ -1,13 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { features } from '../features';
-import { type EventStatus, type Gallery, type GalleryEvent, GalleryError, eventStatus, fetchEvents, formatRange, localDate } from '../galleries';
+import { type EventStatus, type Gallery, type GalleryEvent, eventStatus, fetchEvents, formatRange, localDate } from '../galleries';
 import type { Settings } from '../settings';
 import { colors, radius, space, styles as shared } from '../theme';
 import { Button } from '../ui/Button';
+import { useKept } from '../useKept';
 
 interface GalleryScreenProps {
   settings: Settings;
@@ -18,9 +19,6 @@ interface GalleryScreenProps {
   /** For tests: the phone's date as YYYY-MM-DD. */
   today?: string;
 }
-
-
-type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; events: GalleryEvent[] };
 
 const LABELS: Record<EventStatus, string> = { 'on-now': 'On now', upcoming: 'Upcoming', past: 'Past' };
 const ORDER: EventStatus[] = ['on-now', 'upcoming', 'past'];
@@ -35,32 +33,11 @@ export function groupEvents(events: GalleryEvent[], today: string): { status: Ev
 }
 
 export function GalleryScreen({ settings, gallery, onBack, onUpload, today = localDate() }: GalleryScreenProps) {
-  const [load, setLoad] = useState<Load>({ state: 'loading' });
-
-  const fetchNow = useCallback(
-    () =>
-      fetchEvents(settings, gallery.id).then(
-        (events): Load => ({ state: 'ready', events }),
-        (failure: unknown): Load => ({
-          state: 'error',
-          message: failure instanceof GalleryError ? failure.message : 'Something went wrong. Please try again.',
-        }),
-      ),
-    [settings, gallery.id],
+  const { data: events, error, retry } = useKept(
+    settings,
+    `events-${gallery.id}`,
+    useCallback(() => fetchEvents(settings, gallery.id), [settings, gallery.id]),
   );
-
-  useEffect(() => {
-    let live = true;
-    fetchNow().then((next) => live && setLoad(next));
-    return () => {
-      live = false;
-    };
-  }, [fetchNow]);
-
-  function retry() {
-    setLoad({ state: 'loading' });
-    fetchNow().then(setLoad);
-  }
 
   const upload = features.galleryUploads ? onUpload : undefined;
 
@@ -76,16 +53,16 @@ export function GalleryScreen({ settings, gallery, onBack, onUpload, today = loc
         <Text style={shared.title} accessibilityRole="header">
           {gallery.name}
         </Text>
-        {load.state === 'loading' ? <ActivityIndicator color={colors.accent} accessibilityLabel="Loading events" /> : null}
-        {load.state === 'error' ? (
+        {!events && !error ? <ActivityIndicator color={colors.accent} accessibilityLabel="Loading events" /> : null}
+        {error ? (
           <View style={styles.errorBox} accessible accessibilityRole="alert">
-            <Text style={shared.error}>{load.message}</Text>
+            <Text style={shared.error}>{error}</Text>
             <Button label="Try again" variant="secondary" icon="refresh" onPress={retry} />
           </View>
         ) : null}
-        {load.state === 'ready' && load.events.length === 0 ? <Text style={shared.muted}>No events yet. Check back for the next weekend show.</Text> : null}
-        {load.state === 'ready'
-          ? groupEvents(load.events, today).map((group) => (
+        {events?.length === 0 ? <Text style={shared.muted}>No events yet. Check back for the next weekend show.</Text> : null}
+        {events
+          ? groupEvents(events, today).map((group) => (
               <View key={group.status} style={styles.group}>
                 <Text style={shared.eyebrow}>{LABELS[group.status]}</Text>
                 {group.events.map((event) => (
@@ -104,7 +81,7 @@ function EventCard({ event, status, onUpload }: { event: GalleryEvent; status: E
   return (
     <View testID={`event-${event.id}`} style={[styles.card, status === 'on-now' && styles.cardNow, past && styles.cardPast]}>
       <View style={styles.cardTop}>
-        <Text style={[shared.heading, past && styles.pastText]}>{event.name}</Text>
+        <Text style={[shared.heading, styles.cardName, past && styles.pastText]}>{event.name}</Text>
         <Text style={[styles.badge, styles[`badge_${status}`]]}>{LABELS[status]}</Text>
       </View>
       <View style={styles.dates}>
@@ -138,7 +115,8 @@ const styles = StyleSheet.create({
   cardNow: { borderColor: colors.accent, borderWidth: 2 },
   cardPast: { backgroundColor: colors.wall },
   pastText: { color: colors.muted },
-  cardTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: space.md },
+  cardTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: space.md, flexWrap: 'wrap' },
+  cardName: { flexShrink: 1 },
   dates: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   badge: { fontSize: 12, fontWeight: '700', paddingVertical: 3, paddingHorizontal: space.sm, borderRadius: radius.pill, overflow: 'hidden' },
   'badge_on-now': { color: colors.onAccent, backgroundColor: colors.accent },

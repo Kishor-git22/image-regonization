@@ -406,7 +406,7 @@ function NoMatch({ nearest, photo, onSending, settings, device }: { nearest?: Ch
         {TIPS.map((tip) => (
           <View key={tip.text} style={styles.tip}>
             <Ionicons name={tip.icon} size={20} color={colors.accent} {...DECORATIVE} />
-            <Text style={shared.body}>{tip.text}</Text>
+            <Text style={[shared.body, styles.fill]}>{tip.text}</Text>
           </View>
         ))}
       </View>
@@ -445,7 +445,9 @@ export function ResultScreen({ result, photo, settings, device = {}, onDone }: R
         {result.status === 'no_match' ? <NoMatch nearest={result.nearest} photo={photo} onSending={setSending} settings={settings} device={device} /> : null}
       </ScrollView>
       <View style={styles.footer}>
-        <Button label="Scan another" icon="scan-outline" disabled={sending} onPress={onDone} />
+        <View testID="footer-column" style={[shared.column, styles.footerColumn]}>
+          <Button label="Scan another" icon="scan-outline" disabled={sending} onPress={onDone} />
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -523,5 +525,6 @@ const styles = StyleSheet.create({
   centered: { textAlign: 'center' },
   tips: { alignSelf: 'stretch', gap: space.md, marginTop: space.lg, backgroundColor: colors.surface, borderRadius: radius.md, padding: space.lg },
   tip: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  footer: { paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.md, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.wall },
+  footerColumn: { paddingHorizontal: space.xl },
+  footer: { paddingTop: space.md, paddingBottom: space.md, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.wall },
 });

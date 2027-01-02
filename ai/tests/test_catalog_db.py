@@ -184,3 +184,105 @@ def test_the_api_role_can_be_set_up_on_a_brand_new_database(settings):
         assert read_only.execute("SELECT count(*) FROM artworks").fetchone()[0] == 0
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             read_only.execute("DELETE FROM artworks")
+
+
+def test_refresh_text_corrects_stored_chicago_works_only_when_asked(settings, connection):
+    from artlens_ai import refresh_text
+    from test_loaders import AIC_RECORD, no_network, write_dump
+
+    display = "Jan Visscher (Dutch, 1633-1692)\nafter Jan Lievens (Dutch, 1607-1674)"
+    records = [
+        AIC_RECORD | {"id": 1, "short_description": "<p>One.</p><p>Two.</p>"},
+        AIC_RECORD | {"id": 2, "artist_title": "Jan Visscher", "artist_display": display},
+        AIC_RECORD | {"id": 3, "artist_title": None, "artist_display": "India"},
+    ]
+    write_dump(settings.data_dir, records)
+    # As the old loader stored them.
+    chicago = {"source": "aic", "description_licence": "CC BY 4.0"}
+    earle = Artist("Lawrence Carmichael Earle", 1845, 1921, bio="American, 1845-1921")
+    wrong = Artist("Jan Visscher", 1607, 1674, bio="after Jan Lievens (Dutch, 1607-1674)")
+    upsert(connection, artwork("1", artist=earle, description="<p>One.</p><p>Two.</p>", **chicago))
+    upsert(connection, artwork("2", artist=wrong, description="A priest and a boy.", **chicago))
+    upsert(connection, artwork("3", artist=None, description="A priest and a boy.", **chicago))
+    upsert(connection, artwork("4", artist=None, description="<p>Gone from the file.</p>", **chicago))
+    # The Met knows the same person, in its own words.
+    upsert(
+        connection, artwork("5", artist=Artist("Jan Visscher", 1633, 1692, bio="The Met's words"), description="<b>")
+    )
+    connection.execute("UPDATE artworks SET image_path = 'images/' || id")
+    connection.commit()
+
+    def everything():
+        rows = connection.execute("SELECT * FROM artworks ORDER BY id").fetchall()
+        artists = connection.execute(
+            "SELECT name, birth_year, death_year, bio FROM artists ORDER BY birth_year"
+        ).fetchall()
+        connection.commit()
+        return rows, artists
+
+    before = everything()
+    expected = {"stored": 4, "not in the file": 1, "descriptions": 1, "artists": 1, "bios": 0}
+    expected |= {"unused artists removed": 1}
+    with httpx.Client(transport=httpx.MockTransport(no_network)) as client:
+        assert refresh_text.run(settings, client, apply=False) == expected
+        assert everything() == before
+        assert refresh_text.run(settings, client, apply=True) == expected
+        _, artists = everything()
+        assert artists == [
+            ("Jan Visscher", 1633, 1692, "The Met's words"),
+            ("Lawrence Carmichael Earle", 1845, 1921, "American, 1845-1921"),
+        ]
+        stored = dict(connection.execute("SELECT id, description FROM artworks").fetchall())
+        assert stored == {
+            "aic:1": "One.\n\nTwo.",
+            "aic:2": "A priest and a boy.",
+            "aic:3": "A priest and a boy.",
+            "aic:4": "<p>Gone from the file.</p>",
+            "met:5": "<b>",
+        }
+        assert connection.execute("SELECT count(*) FROM artworks WHERE image_path = 'images/' || id").fetchone()[0] == 5
+        connection.commit()
+        again = refresh_text.run(settings, client, apply=True)
+    assert again == dict.fromkeys(expected, 0) | {"stored": 4, "not in the file": 1}
+
+
+def test_refresh_text_gives_an_artist_one_bio_and_a_second_run_changes_nothing(settings, connection):
+    from artlens_ai import refresh_text
+    from artlens_ai.loaders import aic
+    from test_loaders import AIC_RECORD, no_network, write_dump
+
+    lee = AIC_RECORD | {"artist_title": "Ann Lee"}
+    unknown = AIC_RECORD | {"artist_title": "Unknown artist"}
+    write_dump(
+        settings.data_dir,
+        [
+            lee | {"id": 1, "artist_display": "Ann Lee (English, active 1850s)"},
+            lee | {"id": 2, "artist_display": "Ann Lee (British, active 1850s)"},
+            lee | {"id": 3, "artist_display": "Ann Lee"},
+            unknown | {"id": 4, "artist_display": "Unknown Artist\nFrench, 17th century"},
+            unknown | {"id": 5, "artist_display": "Unknown Artist\nItalian, 18th century"},
+        ],
+    )
+    fields = {"source": "aic", "description": "A priest and a boy.", "description_licence": "CC BY 4.0"}
+    for number, name in ((1, "Ann Lee"), (2, "Ann Lee"), (3, "Ann Lee"), (4, "Unknown artist"), (5, "Unknown artist")):
+        upsert(connection, artwork(str(number), artist=Artist(name, bio="someone else's words"), **fields))
+    connection.commit()
+
+    def artists():
+        rows = connection.execute("SELECT id, name, bio FROM artists ORDER BY id").fetchall()
+        connection.commit()
+        return rows
+
+    nothing = {"stored": 5, "not in the file": 0, "descriptions": 0, "artists": 0, "bios": 0}
+    nothing |= {"unused artists removed": 0}
+    with httpx.Client(transport=httpx.MockTransport(no_network)) as client:
+        assert refresh_text.run(settings, client, apply=True) == nothing | {"bios": 2}
+        first = artists()
+        assert [row[1:] for row in first] == [("Ann Lee", "British, active 1850s"), ("Unknown artist", None)]
+        assert refresh_text.run(settings, client, apply=True) == nothing
+        assert artists() == first
+        # An ingest of the same file, in any order, stores the same words.
+        for _, work in reversed(aic.read_dump(aic.dump_file(client, settings))):
+            upsert(connection, work)
+        connection.commit()
+        assert artists() == first

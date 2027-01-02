@@ -4,10 +4,11 @@ import { AccessibilityInfo, Image, Linking, Platform, StyleSheet } from 'react-n
 import type { ScanResult } from '../api';
 import { toPreview } from '../autoFrame/judge';
 import type { StickyArtwork } from '../autoFrame/sticky';
+import { GalleryError, fetchGalleries } from '../galleries';
 import { frameFor } from '../frameModes';
 import { cropForFrame } from '../photo';
 import { CameraScreen, STICKY_UNTRACKED_MS, reportCameraError, widen } from '../screens/CameraScreen';
-import { QueueBanner } from '../screens/QueueBanner';
+import { MAX_SHOWN, QueueBanner } from '../screens/QueueBanner';
 import { LARGE_TEXT_SCALE, ResultScreen } from '../screens/ResultScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 
@@ -34,7 +35,8 @@ const mockPhotoOutput = { kind: 'photos', capturePhotoToFile: (...args: unknown[
 jest.mock('react-native-vision-camera', () => {
   const { View } = jest.requireActual('react-native');
   return {
-    useCameraPermission: () => ({ hasPermission: mockCamera.hasPermission, requestPermission: mockRequest, status: 'x' }),
+    useCameraPermission: () => ({ hasPermission: mockCamera.hasPermission, canRequestPermission: true, requestPermission: mockRequest, status: 'x' }),
+    VisionCamera: { createDeviceFactory: async () => ({ cameraDevices: [] }) },
     useCameraDevice: (...args: unknown[]) => {
       mockCamera.deviceArgs = args;
       return mockCamera.device;
@@ -52,6 +54,8 @@ jest.mock('react-native-vision-camera', () => {
     },
   };
 });
+// Settings asks for the galleries to see whether the app is connected.
+jest.mock('../galleries', () => ({ ...jest.requireActual('../galleries'), fetchGalleries: jest.fn(async () => []) }));
 jest.mock('../autoFrame/useAutoFrame', () => ({ useAutoFrame: () => mockAuto }));
 
 /** The photo the camera "takes": a file path, whose size is read from the file. */
@@ -123,8 +127,81 @@ describe('SettingsScreen', () => {
 
   it('says so when the phone cannot store the settings', async () => {
     await render(<SettingsScreen initial={settings} onSave={jest.fn(async () => Promise.reject(new Error('x')))} />);
+    await fireEvent.press(screen.getByLabelText('Advanced'));
     await fireEvent.press(screen.getByText('Save'));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Could not save/);
+  });
+
+  it('tells a visitor it is connected and keeps the server behind Advanced, with the saved values', async () => {
+    const onBack = jest.fn();
+    await render(<SettingsScreen initial={settings} onSave={jest.fn()} onBack={onBack} />);
+    expect(screen.getByRole('header', { name: 'Settings' })).toBeTruthy();
+    expect(await screen.findByText('Connected to ArtLens.')).toBeTruthy();
+    expect(fetchGalleries).toHaveBeenCalledWith(settings);
+    expect(screen.getByText('Photos you sent')).toBeTruthy();
+    expect(screen.queryByText(/Mac|your network/)).toBeNull();
+    expect(screen.queryByLabelText('API address')).toBeNull();
+    expect(screen.queryByText('Save')).toBeNull();
+    expect(screen.getByLabelText('Advanced')).not.toBeExpanded();
+    await fireEvent.press(screen.getByLabelText('Advanced'));
+    expect(screen.getByLabelText('Advanced')).toBeExpanded();
+    expect(screen.getByLabelText('API address').props.value).toBe(settings.apiUrl);
+    expect(screen.getByLabelText('API key').props.value).toBe(settings.apiKey);
+    // Closing it keeps what was typed.
+    await fireEvent.changeText(screen.getByLabelText('API address'), 'http://other:8000');
+    await fireEvent.press(screen.getByLabelText('Advanced'));
+    expect(screen.queryByLabelText('API address')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Advanced'));
+    expect(screen.getByLabelText('API address').props.value).toBe('http://other:8000');
+    await fireEvent.press(screen.getByLabelText('Back to the camera'));
+    expect(onBack).toHaveBeenCalled();
+  });
+
+  it('before it is set up, shows the fields at once, asks no server and has no back arrow', async () => {
+    await render(<SettingsScreen initial={null} onSave={jest.fn()} />);
+    expect(screen.getByText(/Not connected yet/)).toBeTruthy();
+    expect(screen.getByLabelText('API address')).toBeTruthy();
+    expect(screen.queryByLabelText('Back to the camera')).toBeNull();
+    expect(fetchGalleries).not.toHaveBeenCalled();
+  });
+
+  it('without a connection says so in plain words and keeps the saved server behind Advanced', async () => {
+    let refuse = () => {};
+    jest.mocked(fetchGalleries).mockReturnValueOnce(new Promise((_, reject) => (refuse = () => reject(new GalleryError('The API key was refused. Check it in Settings.')))));
+    await render(<SettingsScreen initial={settings} onSave={jest.fn()} />);
+    expect(screen.getByText('Checking the connection…')).toBeTruthy();
+    await act(async () => refuse());
+    expect(await screen.findByText(/^Could not connect to ArtLens\. .*under Advanced\.$/)).toBeTruthy();
+    expect(screen.queryByLabelText('API address')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Advanced'));
+    expect(screen.getByLabelText('API address').props.value).toBe(settings.apiUrl);
+    expect(screen.getByLabelText('API key').props.value).toBe(settings.apiKey);
+  });
+
+  it('tries again, and tells VoiceOver how it went', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    jest.mocked(fetchGalleries).mockRejectedValueOnce(new GalleryError('no signal'));
+    await render(<SettingsScreen initial={settings} onSave={jest.fn()} />);
+    await fireEvent.press(await screen.findByText('Try again'));
+    expect((await screen.findByText('Connected to ArtLens.')).props.accessibilityLiveRegion).toBe('polite');
+    expect(screen.queryByText('Try again')).toBeNull();
+    expect(announce.mock.calls.map(([text]) => text)).toEqual([expect.stringMatching(/^Could not connect/), 'Connected to ArtLens.']);
+    announce.mockRestore();
+  });
+
+  it('follows a key renewed while the page is open: ignores the old answer and never saves the old key', async () => {
+    let refuse = () => {};
+    jest.mocked(fetchGalleries).mockReturnValueOnce(new Promise((_, reject) => (refuse = () => reject(new GalleryError('refused')))));
+    const onSave = jest.fn(async () => undefined);
+    const page = await render(<SettingsScreen initial={settings} onSave={onSave} />);
+    const renewed = { ...settings, apiKey: `${settings.apiKey}-new` };
+    await page.rerender(<SettingsScreen initial={renewed} onSave={onSave} />);
+    expect(await screen.findByText('Connected to ArtLens.')).toBeTruthy();
+    await act(async () => refuse());
+    expect(screen.getByText('Connected to ArtLens.')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Advanced'));
+    await fireEvent.press(screen.getByText('Save'));
+    expect(onSave).toHaveBeenCalledWith(renewed);
   });
 });
 
@@ -151,7 +228,7 @@ describe('CameraScreen', () => {
   it('explains when the phone has no back camera', async () => {
     mockCamera.device = undefined;
     await render(<CameraScreen busy={null} error={null} onCapture={jest.fn()} onSettings={jest.fn()} />);
-    expect(screen.getByText('No camera found')).toBeTruthy();
+    expect(await screen.findByText('No camera found')).toBeTruthy();
     expect(screen.queryByLabelText('Scan')).toBeNull();
   });
 
@@ -873,6 +950,11 @@ describe('ResultScreen', () => {
 });
 
 describe('QueueBanner', () => {
+  const window = jest.requireActual('react-native/Libraries/Utilities/Dimensions').default;
+  const textSize = (fontScale: number) => jest.spyOn(window, 'get').mockReturnValue({ width: 360, height: 640, scale: 2, fontScale });
+  beforeEach(() => void textSize(1)); // Jest's own phone has text at 200%
+  afterEach(() => textSize(1).mockRestore());
+
   it('shows nothing when nothing is waiting', async () => {
     await render(<QueueBanner waiting={0} ready={[]} onOpen={jest.fn()} />);
     expect(screen.toJSON()).toBeNull();
@@ -897,6 +979,39 @@ describe('QueueBanner', () => {
   it('says one scan in the singular', async () => {
     await render(<QueueBanner waiting={1} ready={[]} onOpen={jest.fn()} />);
     expect(screen.getByText('1 scan is waiting for signal')).toBeTruthy();
+  });
+
+  it('says when saved scans got no answer, until it is tapped', async () => {
+    const onLostSeen = jest.fn();
+    await render(<QueueBanner waiting={0} ready={[]} lost={1} onLostSeen={onLostSeen} onOpen={jest.fn()} />);
+    await fireEvent.press(screen.getByText('1 saved scan got no answer. Please scan it again.'));
+    expect(onLostSeen).toHaveBeenCalled();
+    await screen.rerender(<QueueBanner waiting={0} ready={[]} lost={2} onLostSeen={onLostSeen} onOpen={jest.fn()} />);
+    expect(screen.getByText('2 saved scans got no answer. Please scan them again.')).toBeTruthy();
+  });
+
+  it('leaves room for the camera when many answers are ready', async () => {
+    const ready = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, createdAt: 1, result: { status: 'no_match' as const } }));
+    await render(<QueueBanner waiting={0} ready={ready} onOpen={jest.fn()} />);
+    expect(screen.getAllByText('Ready: No match')).toHaveLength(MAX_SHOWN);
+    expect(screen.getByText('2 more ready')).toBeTruthy();
+  });
+
+  it('shows one answer at a time with large text', async () => {
+    textSize(2);
+    const ready = ['a', 'b'].map((id) => ({ id, result: { status: 'no_match' as const } }));
+    await render(<QueueBanner waiting={0} ready={ready} onOpen={jest.fn()} />);
+    expect(screen.getAllByText('Ready: No match')).toHaveLength(1);
+    expect(screen.getByText('1 more ready')).toBeTruthy();
+  });
+
+  it('puts an answer away without opening it', async () => {
+    const onOpen = jest.fn();
+    const onDismiss = jest.fn();
+    await render(<QueueBanner waiting={0} ready={[{ id: 'a', result: { status: 'no_match' } }]} onOpen={onOpen} onDismiss={onDismiss} />);
+    await fireEvent.press(screen.getByLabelText('Dismiss No match'));
+    expect(onDismiss).toHaveBeenCalledWith('a');
+    expect(onOpen).not.toHaveBeenCalled();
   });
 });
 
@@ -1016,6 +1131,13 @@ describe('ResultScreen polish (#27)', () => {
     textSize(2);
     await show(nearest);
     expect(screen.getByText('Art Institute of Chicago').props.numberOfLines).toBeUndefined();
+  });
+
+  it('wraps every tip on the No match page inside its card', async () => {
+    await show({ status: 'no_match' });
+    for (const tip of [/^Step back a little so/, /^Fill the frame/, /^Step aside/, /^Hold the phone/]) {
+      expect(StyleSheet.flatten(screen.getByText(tip).props.style).flex).toBe(1);
+    }
   });
 
   it('tells VoiceOver too, where live regions do nothing', async () => {

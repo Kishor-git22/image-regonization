@@ -83,7 +83,7 @@ const MESSAGES: Record<number, string> = {
   413: 'The photos are too large to send together. Try fewer at a time.',
   415: 'One of the photos is not a JPEG or PNG.',
   429: 'Too many uploads. Wait a minute and try again.',
-  503: 'Uploads are switched off on this server.',
+  503: 'Uploads are switched off right now.',
 };
 
 /** Shrink a picked photo for upload; the server strips any location data as well. */
@@ -132,7 +132,7 @@ export async function uploadArtworks(
     });
   } catch {
     throw new UploadError(
-      controller.signal.aborted ? 'The connection is too slow. Nothing was saved; try again.' : `No connection to ArtLens at ${settings.apiUrl}.`,
+      controller.signal.aborted ? 'The connection is too slow. Nothing was saved; try again.' : 'No connection to ArtLens. Check your signal or Wi-Fi.',
     );
   } finally {
     clearTimeout(timer);
@@ -147,11 +147,11 @@ export async function uploadArtworks(
     if (response.status === 422) throw new UploadError(detailOf(body) ?? 'Some details are missing or too long.');
     // A busy server says when to retry; uploads switched off on the server send no Retry-After.
     if (response.status === 503 && response.headers?.get('Retry-After')) {
-      throw new UploadError('The server is busy. Try again in a moment.');
+      throw new UploadError('ArtLens is busy. Try again in a moment.');
     }
     throw new UploadError(MESSAGES[response.status] ?? 'ArtLens had a problem. Nothing was saved; try again.');
   }
   const artworks = typeof body === 'object' && body !== null ? (body as Record<string, unknown>).artworks : null;
-  if (!Array.isArray(artworks)) throw new UploadError('The server sent an unexpected answer.');
+  if (!Array.isArray(artworks)) throw new UploadError('ArtLens sent an unexpected answer.');
   return artworks.length;
 }

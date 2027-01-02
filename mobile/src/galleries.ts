@@ -26,7 +26,11 @@ export interface GalleryEvent {
 export type EventStatus = 'upcoming' | 'on-now' | 'past';
 
 export class GalleryError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** Whether it may clear up by itself, such as no signal. */
+    readonly retry = false,
+  ) {
     super(message);
     this.name = 'GalleryError';
   }
@@ -80,13 +84,13 @@ function readEvent(value: unknown): GalleryEvent | null {
 
 /** Turn a /v1/galleries body into galleries, dropping any malformed entry. */
 export function readGalleries(body: unknown): Gallery[] {
-  if (!isRecord(body) || !Array.isArray(body.galleries)) throw new GalleryError('The server sent an unexpected answer.');
+  if (!isRecord(body) || !Array.isArray(body.galleries)) throw new GalleryError('ArtLens sent an unexpected answer. Please try again.');
   return body.galleries.flatMap((item) => readGallery(item) ?? []);
 }
 
 /** Turn a /v1/galleries/{id}/events body into events, dropping any malformed entry. */
 export function readEvents(body: unknown): GalleryEvent[] {
-  if (!isRecord(body) || !Array.isArray(body.events)) throw new GalleryError('The server sent an unexpected answer.');
+  if (!isRecord(body) || !Array.isArray(body.events)) throw new GalleryError('ArtLens sent an unexpected answer. Please try again.');
   return body.events.flatMap((item) => readEvent(item) ?? []);
 }
 
@@ -137,17 +141,18 @@ async function getJson(path: string, settings: Settings, fetchImpl: Fetch): Prom
       signal: controller.signal,
     });
   } catch {
-    throw new GalleryError(`No connection to ArtLens at ${settings.apiUrl}. Check your signal or Wi-Fi.`);
+    throw new GalleryError('No connection to ArtLens. Check your signal or Wi-Fi.', true);
   } finally {
     clearTimeout(timer);
   }
   if (response.status === 401) throw new GalleryError('The API key was refused. Check it in Settings.');
   if (response.status === 404) throw new GalleryError('This gallery is no longer listed.');
-  if (!response.ok) throw new GalleryError('ArtLens had a problem. Please try again.');
+  if (!response.ok) throw new GalleryError('ArtLens had a problem. Please try again.', response.status >= 500 || response.status === 429);
   try {
     return await response.json();
   } catch {
-    throw new GalleryError('The server sent an unexpected answer.');
+    // Cut off by a weak signal, or a Wi-Fi sign-in page instead of the answer.
+    throw new GalleryError('ArtLens sent an unexpected answer. Please try again.', true);
   }
 }
 
