@@ -26,21 +26,42 @@ export SENTRY_DISABLE_AUTO_UPLOAD=true SENTRY_DISABLE_NATIVE_DEBUG_UPLOAD=true
 # Error reporting (#388) may not ship before the checklist in docs/store-privacy.md is done (#405):
 # a DSN needs ARTLENS_PRIVACY_READY=1, whether it is in the environment or in any file Expo loads for a
 # release build (@expo/env, mode "production"). Read with the same parser as Expo; only places are printed.
-if [[ "${ARTLENS_PRIVACY_READY:-}" != 1 ]]; then
-  DSN_IN="$(node -e '
-    const { existsSync, readFileSync } = require("node:fs");
-    // Expo trims the names too, so one behind a byte order mark ("UTF-8 with BOM") counts.
-    const set = (env) => Object.entries(env).some(([name, value]) => name.trim() === "EXPO_PUBLIC_GLITCHTIP_DSN" && value.trim());
-    const files = [".env.production.local", ".env.local", ".env.production", ".env"];
-    const read = (name) => require("node:util").parseEnv(readFileSync(process.argv[1] + "/" + name, "utf8"));
-    const found = files.filter((name) => existsSync(process.argv[1] + "/" + name) && set(read(name)));
-    console.log([...(set(process.env) ? ["the environment"] : []), ...found.map((name) => "mobile/" + name)].join(", "));
-  ' "$MOBILE")" || { echo "Could not check the .env files in mobile/ for EXPO_PUBLIC_GLITCHTIP_DSN; not building." >&2; exit 1; }
-  if [[ -n "$DSN_IN" ]]; then
-    echo "EXPO_PUBLIC_GLITCHTIP_DSN is set, but error reporting can't ship before #405's checklist in docs/store-privacy.md is done." >&2
-    echo "Empty it in $DSN_IN, or set ARTLENS_PRIVACY_READY=1 once it is." >&2
-    exit 1
+# And the other way round: with ARTLENS_PRIVACY_READY=1 the DSN that Expo will use must be one the app accepts
+# (DSN in mobile/src/errors.ts), because the app turns reports off without a word for any other.
+# With EXPO_NO_DOTENV Expo reads no .env file, so neither check below would see what ends up in the app.
+if [[ -n "${EXPO_NO_DOTENV:-}" ]]; then
+  echo "EXPO_NO_DOTENV is set, so the app would get nothing from mobile/.env. Unset it and build again." >&2
+  exit 1
+fi
+DSN_CHECK="$(node -e '
+  const { existsSync, readFileSync } = require("node:fs");
+  const DSN = /^https:\/\/[A-Za-z0-9]{16,64}@app\.glitchtip\.com\/[0-9]{1,10}$/;
+  // Expo trims the names too, so one behind a byte order mark ("UTF-8 with BOM") counts.
+  const dsnsIn = (env) => Object.entries(env).filter(([name]) => name.trim() === "EXPO_PUBLIC_GLITCHTIP_DSN").map(([, value]) => value);
+  // In the order Expo takes them: the first place that names it wins, even with an empty value.
+  const files = [".env.production.local", ".env.local", ".env.production", ".env"].filter((name) => existsSync(process.argv[1] + "/" + name));
+  const read = (name) => require("node:util").parseEnv(readFileSync(process.argv[1] + "/" + name, "utf8"));
+  const places = [["the environment", dsnsIn(process.env)], ...files.map((name) => ["mobile/" + name, dsnsIn(read(name))])];
+  const used = places.find(([, values]) => values.length)?.[1].at(-1) ?? "";
+  console.log(DSN.test(used.trim()) ? "on" : "off");
+  console.log(places.filter(([, values]) => values.some((value) => value.trim())).map(([place]) => place).join(", "));
+' "$MOBILE")" || { echo "Could not check the .env files in mobile/ for EXPO_PUBLIC_GLITCHTIP_DSN; not building." >&2; exit 1; }
+REPORTS="${DSN_CHECK%%$'\n'*}"
+DSN_IN="${DSN_CHECK#"$REPORTS"}"
+DSN_IN="${DSN_IN#$'\n'}"
+if [[ "${ARTLENS_PRIVACY_READY:-}" != 1 && -n "$DSN_IN" ]]; then
+  echo "EXPO_PUBLIC_GLITCHTIP_DSN is set, but error reporting can't ship before #405's checklist in docs/store-privacy.md is done." >&2
+  echo "Empty it in $DSN_IN, or set ARTLENS_PRIVACY_READY=1 once it is." >&2
+  exit 1
+fi
+if [[ "${ARTLENS_PRIVACY_READY:-}" == 1 && "$REPORTS" != on ]]; then
+  echo "ARTLENS_PRIVACY_READY=1 asks for an app that sends error reports, but this one would send none:" >&2
+  if [[ -z "$DSN_IN" ]]; then
+    echo "EXPO_PUBLIC_GLITCHTIP_DSN is not set. Set it in mobile/.env, or build without ARTLENS_PRIVACY_READY." >&2
+  else
+    echo "EXPO_PUBLIC_GLITCHTIP_DSN is wrong, or emptied in a place that counts before $DSN_IN. Correct it there, or build without ARTLENS_PRIVACY_READY." >&2
   fi
+  exit 1
 fi
 BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
 OUT_APK="$ROOT/website/downloads/ArtLens.apk"
@@ -99,4 +120,5 @@ else
   echo "No name map in this build: crash reports from Kotlin code will be hard to read." >&2
 fi
 echo "ArtLens $VERSION: $OUT_APK ($SIZE bytes), sha256 $SHA"
+echo "Error reports in this build: $REPORTS"
 echo "Before publishing, scan it: make android-scan"
