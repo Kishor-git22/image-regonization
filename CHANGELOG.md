@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.91.1](https://github.com/Kishor-git22/image-regonization/compare/v1.91.0...v1.91.1) (2027-01-02)
+
+
+### Documentation
+
+* use artlens.dev as the website's address everywhere ([#658](https://github.com/Kishor-git22/image-regonization/issues/658)) ([1d18514](https://github.com/Kishor-git22/image-regonization/commit/1d18514f16c2d8557acd470cb57c7e044ce7f9ce))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([d965d77](https://github.com/Kishor-git22/image-regonization/commit/d965d77c1c66721a01dcc3b66957015708d6e1ff))
+
 ## [1.91.0](https://github.com/Kishor-git22/image-regonization/compare/v1.90.1...v1.91.0) (2027-01-01)
 
 
