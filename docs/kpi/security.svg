@@ -24,16 +24,16 @@
 <circle cx="336.0" cy="57.7" r="3" fill="#15803d"/>
 <rect x="213" y="246" width="10" height="10" fill="#15803d"/>
 <text x="227" y="255" fill="#333">Semgrep</text>
-<path d="M336.0,50.9" fill="none" stroke="#7c3aed" stroke-width="2"/>
-<circle cx="336.0" cy="50.9" r="3" fill="#7c3aed"/>
+<path d="M336.0,220.0" fill="none" stroke="#7c3aed" stroke-width="2"/>
+<circle cx="336.0" cy="220.0" r="3" fill="#7c3aed"/>
 <rect x="292" y="246" width="10" height="10" fill="#7c3aed"/>
-<text x="306" y="255" fill="#333">Trivy</text>
-<path d="M336.0,213.2" fill="none" stroke="#b45309" stroke-width="2"/>
-<circle cx="336.0" cy="213.2" r="3" fill="#b45309"/>
-<rect x="357" y="246" width="10" height="10" fill="#b45309"/>
-<text x="371" y="255" fill="#333">npm audit</text>
-<path d="M336.0,220.0" fill="none" stroke="#0e7490" stroke-width="2"/>
-<circle cx="336.0" cy="220.0" r="3" fill="#0e7490"/>
-<rect x="450" y="246" width="10" height="10" fill="#0e7490"/>
-<text x="464" y="255" fill="#333">Gitleaks</text>
+<text x="306" y="255" fill="#333">Gitleaks</text>
+<path d="M336.0,50.9" fill="none" stroke="#b45309" stroke-width="2"/>
+<circle cx="336.0" cy="50.9" r="3" fill="#b45309"/>
+<rect x="378" y="246" width="10" height="10" fill="#b45309"/>
+<text x="392" y="255" fill="#333">Trivy</text>
+<path d="M336.0,213.2" fill="none" stroke="#0e7490" stroke-width="2"/>
+<circle cx="336.0" cy="213.2" r="3" fill="#0e7490"/>
+<rect x="443" y="246" width="10" height="10" fill="#0e7490"/>
+<text x="457" y="255" fill="#333">npm audit</text>
 </svg>
