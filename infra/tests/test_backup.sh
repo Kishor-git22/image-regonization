@@ -6,8 +6,10 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
 script="$here/instabox/backup.sh"
-work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
+top=$(mktemp -d)
+work="$top/stubs"   # each part below works in a folder of its own, with these stubs
+trap 'rm -rf -- "$top"' EXIT
+python=$(python3 -c 'import sys; print(sys.executable)')   # the Mac's own /usr/bin/python3 starts slowly
 failures=0
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 
@@ -18,12 +20,14 @@ PING_ID=fake-ping-id
 
 mkdir -p "$work/bin" "$work/repo"
 cat > "$work/bin/docker" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 # Fake docker: compose exec / exec run the given "sh -c" script against a fake Postgres.
 echo "docker $*" >> "$W/calls"
 cmd="${*: -1}"
 case "$*" in
   *" ps -q "*) echo cid ;;
+  "ps -aq "*) cat "$W/old_containers" 2>/dev/null ;;
+  "network ls "*) cat "$W/old_networks" 2>/dev/null ;;
   "inspect "*) echo sha256:image ;;
   "run "*) echo container-id ;;
   "port "*) echo 127.0.0.1:55555 ;;
@@ -45,15 +49,16 @@ case "$*" in
 esac
 EOF
 cat > "$work/bin/curl" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 # Fake Qdrant API (live on 6333, the throwaway copy on 55555) and ping monitor (-K config).
 echo "curl $*" >> "$W/calls"
-method=GET; out=""; url=""
+method=GET; out=""; url=""; code=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -X) method=$2; shift ;;
     -o) out=$2; shift ;;
     -K) cat "$2" >> "$W/pings"; exit 0 ;;
+    -w) code=$(cat "$W/delete_code" 2>/dev/null || echo 200); shift ;;
     -H|-d|-F|-m|--retry) shift ;;
     http*) url=$1 ;;
   esac
@@ -70,28 +75,46 @@ case "$method $url" in
   "POST "*/snapshots/upload*) echo '{}' ;;
   "POST "*/snapshots?wait=true) n=${url%/snapshots*}; n=${n##*/}; echo "{\"result\":{\"name\":\"$n-1-2026.snapshot\"}}" ;;
   "GET "*/snapshots/*) [ ! -f "$W/download_fails" ] || exit 22; echo SNAP > "$out" ;;
-  "DELETE "*) echo '{}' ;;
+  "DELETE "*) [ -z "$code" ] || { printf '%s' "$code"; exit 0; }
+              [ ! -f "$W/delete_fails" ] || exit 22
+              echo '{}' ;;
   "GET "*/aliases) echo '{"result":{"aliases":[]}}' ;;
   *) echo "unexpected curl $method $url" >&2; exit 22 ;;
 esac
 EOF
 cat > "$work/bin/restic" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "restic $*" >> "$W/calls"
+# A lock: $W/lock holds its JSON. With $W/lock_stays, "unlock" finds that it is not stale yet.
+# Like the real one (0.16.4): forget, prune and check want an exclusive lock, which any other refuses; the
+# rest share the repository, unless the lock there is exclusive.
+locked() { # text of the locks that refuse this command
+  if [ -f "$W/lock" ] && grep -q "$1" "$W/lock"; then echo "Fatal: unable to create lock in backend: repository is already locked" >&2; exit 1; fi
+}
 case "$1" in
-  cat) [ -f "$W/repo/config" ] ;;
+  forget|prune) locked "" ;;
+  check) [[ "$*" == *--no-lock* ]] || locked "" ;;
+  backup|restore|stats|snapshots) locked '"exclusive": true' ;;
+esac
+case "$1" in
+  cat) if [ "$2" = lock ]; then [ ! -f "$W/lock_unreadable" ] || exit 1; cat "$W/lock"; else [ -f "$W/repo/config" ]; fi ;;
+  list) [ -f "$W/repo/config" ] || { echo "Fatal: wrong password or no key found" >&2; exit 1; }
+        [ ! -f "$W/lock" ] || echo 0123abcd ;;
+  unlock) [ -f "$W/lock_stays" ] || rm -f "$W/lock" ;;
   init) touch "$W/repo/config" ;;
   backup) [ ! -f "$W/restic_backup_fails" ] || exit 1
-          [ ! -f "$W/hold" ] || sleep 3
+          [ ! -s "$W/restic_fails_times" ] || { sed -i.bak 1d "$W/restic_fails_times"; exit 1; }
+          [ ! -f "$W/hold" ] || sleep 60
           rm -rf "$W/repo/current"; cp -R "${*: -1}" "$W/repo/current" ;;
   restore) target=${*: -1}; mkdir -p "$target/var/tmp/x"; cp -R "$W/repo/current" "$target/var/tmp/x/current" ;;
   stats) if [[ "$*" == *raw-data* ]]; then echo "{\"total_size\": $(cat "$W/repo_bytes")}"; else echo '{"total_size": 1048576}'; fi ;;
   snapshots) echo "[{\"time\": \"$(cat "$W/snapshot_time")\"}]" ;;
-  forget|check) ;;
+  forget) [ ! -s "$W/forget_fails_times" ] || { sed -i.bak 1d "$W/forget_fails_times"; exit 1; } ;;
 esac
 EOF
+printf '#!/bin/sh\n' > "$work/bin/sync"   # the Mac's would wait for the whole disk
 cat > "$work/bin/systemctl" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "systemctl $*" >> "$W/calls"
 [ -f "$W/api_active" ]
 EOF
@@ -100,6 +123,7 @@ chmod +x "$work/bin/"*
 setup() {
   rm -rf "$work/checkout" "$work/stage" "$work/repo/current" "$work/pings"
   rm -f "$work"/count_seq_* "$work/restic_backup_fails" "$work/download_fails" "$work/pg_dump_empty" "$work/api_active" "$work/hold"
+  rm -f "$work"/old_* "$work"/lock* "$work"/delete_* "$work"/*_fails_times
   : > "$work/calls"
   touch "$work/repo/config"
   mkdir -p "$work/checkout/infra" "$work/home/.config" "$work/checkout/data/contributions/2026-12-31-abc"
@@ -116,13 +140,21 @@ setup() {
   echo $((700 * 1048576)) > "$work/repo_bytes"
 }
 
+# The parts that don't test the settings file get most settings from the environment: starting a process
+# is slow on a Mac, and the script starts several for each setting it reads from the file.
+settings=(RESTIC_REPOSITORY=s3:s3.eu-central-003.backblazeb2.com/bucket/artlens "RESTIC_PASSWORD=$RESTIC_SECRET"
+  AWS_ACCESS_KEY_ID=id123 "AWS_SECRET_ACCESS_KEY=$B2_SECRET" AWS_DEFAULT_REGION=eu-central-003 B2_ACCOUNT_ID=none B2_ACCOUNT_KEY=none)
 run() { # command, then extra VAR=value settings
   local cmd=$1; shift
   (cd "$work" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/home" W="$work" \
     ARTLENS_DIR="$work/checkout" STAGING_DIR="$work/stage" MIN_FREE_MB=1 WAIT_SECONDS=0 ATTEMPTS=2 \
-    "$@" bash "$script" "$cmd") > "$work/out" 2>&1 < "${STDIN:-/dev/null}"
+    PYTHON="$python" LOCK_WAIT_SECONDS=1 RETRY_SECONDS=0 REPO_LOCK_CHECKS=2 REPO_LOCK_SECONDS=0 \
+    ${settings[@]+"${settings[@]}"} "$@" bash "$script" "$cmd") > "$work/out" 2>&1 < "${STDIN:-/dev/null}"
 }
 
+# The parts run side by side, each in a shell and a folder of its own.
+part_backup() {
+settings=()
 # 1. backup: Postgres and every collection go to restic, then the retention prunes.
 setup
 if run backup; then
@@ -181,7 +213,10 @@ grep -q "qdrant artwork_crops_abc 141" "$work/repo/current/manifest.txt" || fail
 setup; printf '1\n2\n3\n4\n5\n6\n' > "$work/count_seq_live_artworks"
 if run backup; then fail "never settles: backup ran"; fi
 grep -q "kept changing" "$work/out" || fail "never settles: message is $(cat "$work/out")"
+}
 
+part_refusals() {
+settings=()
 # 6. Missing or exposed settings stop it before anything is read.
 setup; sed -i.bak '/RESTIC_PASSWORD/d' "$work/home/.config/artlens-backup.env"
 if run backup; then fail "missing password: backup ran"; fi
@@ -212,16 +247,34 @@ if run backup; then fail "empty dump: backup ran"; fi
 setup
 if run backup MIN_FREE_MB=999999999; then fail "low disk: backup ran"; fi
 grep -q "MB free" "$work/out" || fail "low disk: message is $(cat "$work/out")"
+}
 
+part_one_run() {
 # 9. One run at a time (flock); the lock goes with the process that held it.
 setup
-python3 -c 'import fcntl, sys, time; f = open(sys.argv[1], "a"); fcntl.flock(f, fcntl.LOCK_EX); open(sys.argv[2], "w").close(); time.sleep(30)' \
+python3 -c 'import fcntl, sys, time; f = open(sys.argv[1], "a"); fcntl.flock(f, fcntl.LOCK_EX); open(sys.argv[2], "w").close(); time.sleep(300)' \
   "$work/stage/lock" "$work/locked" & holder=$!
 for _ in $(seq 50); do [ -f "$work/locked" ] && break; sleep 0.1; done
-if run backup; then fail "lock: ran beside an active run"; fi
-grep -q "another backup run is active" "$work/out" || fail "lock: message is $(cat "$work/out")"
+for cmd in backup verify; do
+  if run "$cmd"; then fail "lock: $cmd ran beside an active run"; fi
+  grep -q "another backup run is active, still" "$work/out" || fail "lock: $cmd says $(cat "$work/out")"
+  [ "$(grep -c "/fail\"$" "$work/pings" 2>/dev/null)" = 1 ] || fail "lock: $cmd never got its turn, and nobody is told"
+  rm -f "$work/pings"
+done
+if run restore LOCK_WAIT_SECONDS=60; then fail "lock: restore ran beside an active run"; fi
+grep -q "waiting" "$work/out" && fail "lock: restore waits in front of the person who started it"
 kill "$holder"; wait "$holder" 2>/dev/null || true; rm -f "$work/locked"
 run backup || fail "lock: not free after the holder ended: $(cat "$work/out")"
+# On the 1st after a boot the drill and the backup start together: the second waits for the first.
+python3 -c 'import fcntl, sys, time; f = open(sys.argv[1], "a"); fcntl.flock(f, fcntl.LOCK_EX); open(sys.argv[2], "w").close(); time.sleep(300)' \
+  "$work/stage/lock" "$work/locked" & holder=$!
+for _ in $(seq 50); do [ -f "$work/locked" ] && break; sleep 0.1; done
+: > "$work/out"
+run backup LOCK_WAIT_SECONDS=300 & waiter=$!
+for _ in $(seq 300); do grep -q "waiting for it" "$work/out" && break; sleep 0.1; done
+grep -q "waiting for it" "$work/out" || fail "lock: waits without saying so"
+kill "$holder"; wait "$holder" 2>/dev/null || true; rm -f "$work/locked"
+wait "$waiter" || fail "lock: did not wait for the other run: $(cat "$work/out")"
 
 # 9b. The staging folder must be a private folder of ours: not open to others, not a symlink.
 setup; chmod 755 "$work/stage"
@@ -238,7 +291,9 @@ grep -q "plain https:// URL" "$work/out" || fail "bad ping url: message is $(cat
 setup; printf 'QDRANT_API_KEY=abc def\n' > "$work/checkout/.env"
 if run backup; then fail "bad qdrant key: backup ran"; fi
 grep -q "spaces or line breaks" "$work/out" || fail "bad qdrant key: message is $(cat "$work/out")"
+}
 
+part_verify() {
 # 10. verify: restores into throwaway containers, matches counts, removes them and their volumes.
 setup; run backup || fail "verify setup: backup failed"
 : > "$work/calls"; rm -f "$work/pings"
@@ -272,7 +327,9 @@ echo $((9000 * 1048576)) > "$work/repo_bytes"
 if run verify; then fail "repo size: verify passed at 9000 MB"; fi
 grep -q "holds 9000 MB, over 8192 MB" "$work/out" || fail "repo size: message is $(cat "$work/out")"
 grep -q "/fail\"$" "$work/pings" 2>/dev/null || fail "repo size: no failure ping"
+}
 
+part_restore() {
 # 11. restore: refuses while the API runs, or without the exact confirmation; with it, keeps a
 #     copy of the live database and loads the backup in one transaction.
 setup; run backup || fail "restore setup: backup failed"
@@ -294,7 +351,175 @@ if STDIN="$work/answer" run restore; then
 else
   fail "restore: failed: $(cat "$work/out")"
 fi
+}
 
+part_locks() {
+# 11b. A power cut left a lock in the repository. Its process is gone: the next run removes it.
+host=$(python3 -c 'import socket; print(socket.gethostname())')
+lock() { # process, time, exclusive, host
+  printf '{"time": "%s", "exclusive": %s, "hostname": "%s", "pid": %s}' "$2" "${3:-true}" "${4:-$host}" "$1" > "$work/lock"
+}
+now() { date -u +%Y-%m-%dT%H:%M:%S.123456789Z; }
+sh -c 'exit 0' & gone=$!; wait "$gone"
+for cmd in backup verify; do
+  setup; run backup || fail "dead lock setup: backup failed"
+  : > "$work/calls"; lock "$gone" "$(now)"
+  run "$cmd" || fail "dead lock: $cmd failed: $(cat "$work/out")"
+  grep -q "^restic unlock$" "$work/calls" || fail "dead lock: $cmd did not remove it"
+done
+grep -rn "remove-all" "$script" && fail "locks: --remove-all also removes the locks of active runs"
+# Its number now belongs to another program, which "restic unlock" would hit with SIGHUP: wait instead...
+setup; lock $$ "$(now)"
+if run backup; then fail "live lock: backup ran"; fi
+grep -q "^restic unlock" "$work/calls" && fail "live lock: restic unlock signals a program that runs"
+grep -q "locked by another run" "$work/out" || fail "live lock: message is $(cat "$work/out")"
+grep -q "wrong password" "$work/out" && fail "live lock: blames the password"
+[ "$(grep -c "^restic list locks" "$work/calls")" = 2 ] || fail "live lock: did not look again"
+# The same for a program of another user: number 1 is always alive, and root's.
+setup; lock 1 "$(now)"
+if run backup; then fail "another user's lock: backup ran"; fi
+grep -q "^restic unlock" "$work/calls" && fail "another user's lock: removed while its program runs"
+# ...until the lock is over 30 minutes old, when restic no longer asks the process.
+setup; lock $$ 2020-01-01T00:00:00Z
+run backup || fail "old lock: backup failed: $(cat "$work/out")"
+# A lock that can't be read may belong to a living program too: no signal.
+for what in unreadable garbage; do
+  setup; lock "$gone" "$(now)"
+  if [ "$what" = garbage ]; then echo "{" > "$work/lock"; else touch "$work/lock_unreadable"; fi
+  if run backup; then fail "$what lock: backup ran"; fi
+  grep -q "^restic unlock" "$work/calls" && fail "$what lock: restic unlock may signal a program that runs"
+  grep -q "locked by another run" "$work/out" || fail "$what lock: message is $(cat "$work/out")"
+done
+# Another machine reads the repository for hours: the backup is saved at once, the prune is reported.
+setup; lock 1 "$(now)" false elsewhere; touch "$work/lock_stays"
+if run backup REPO_LOCK_SECONDS=60; then fail "shared lock: silent about the prune"; fi
+[ -f "$work/repo/current/manifest.txt" ] || fail "shared lock: nothing saved: $(cat "$work/out")"
+grep -q "looking again" "$work/out" && fail "shared lock: waits for it"
+grep -q "the backup is saved, but pruning failed" "$work/out" || fail "shared lock: message is $(cat "$work/out")"
+grep -q "/fail\"$" "$work/pings" || fail "shared lock: no failure ping"
+run verify || fail "shared lock: no drill: $(cat "$work/out")"
+grep -q "^restic check --read-data-subset 5% --no-lock$" "$work/calls" || fail "shared lock: nothing checked"
+# The same for a shared lock whose process number a program here has now: saved, and no signal.
+setup; lock $$ "$(now)" false
+if run backup; then fail "shared live lock: silent about the prune"; fi
+[ -f "$work/repo/current/manifest.txt" ] || fail "shared live lock: nothing saved"
+grep -q "^restic unlock" "$work/calls" && fail "shared live lock: restic unlock signals a program that runs"
+# A lock that stays (a run on another machine) is not blamed on the password; a wrong password is.
+setup; lock "$gone" "$(now)"; touch "$work/lock_stays"
+if run backup; then fail "foreign lock: backup ran"; fi
+grep -q "locked by another run" "$work/out" || fail "foreign lock: message is $(cat "$work/out")"
+setup; rm -f "$work/repo/config"
+if run backup; then fail "wrong password: backup ran"; fi
+if ! grep -q "wrong password" "$work/out" || grep -q "is locked" "$work/out"; then fail "wrong password: message is $(cat "$work/out")"; fi
+}
+
+part_tries() {
+# 11c. A failed backup is tried again, a few times; the monitor hears only how it ended.
+setup; printf '1\n1\n' > "$work/restic_fails_times"
+run backup BACKUP_TRIES=3 || fail "tries: no third try: $(cat "$work/out")"
+[ "$(cat "$work/pings")" = "url = \"https://hc.example/$PING_ID\"" ] || fail "tries: pings are $(cat "$work/pings")"
+setup; touch "$work/restic_backup_fails"
+if run backup BACKUP_TRIES=3; then fail "tries: success without a backup"; fi
+[ "$(grep -c "^restic backup" "$work/calls")" = 3 ] || fail "tries: not 3 tries"
+[ "$(grep -c "/fail\"$" "$work/pings")" = 1 ] || fail "tries: pings are $(cat "$work/pings")"
+(cd "$here/instabox" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/home" W="$work" ARTLENS_DIR="$work/checkout" \
+  STAGING_DIR="$work/stage" RETRY_SECONDS=0 BACKUP_TRIES=2 bash ./backup.sh backup) > "$work/out" 2>&1 || true
+[ "$(grep -c "^restic backup" "$work/calls")" = 5 ] || fail "tries: a relative path to the script is lost: $(cat "$work/out")"
+# Saved but not pruned: the next tries only prune, even what a broken prune already forgot.
+setup; printf '1\n1\n' > "$work/forget_fails_times"
+run backup BACKUP_TRIES=3 || fail "prune tries: $(cat "$work/out")"
+[ "$(grep -c "^restic backup" "$work/calls")" = 1 ] || fail "prune tries: saved again"
+[ "$(grep -c "^restic forget" "$work/calls")" = 3 ] || fail "prune tries: not 3 tries"
+grep -q "^restic prune$" "$work/calls" || fail "prune tries: not pruned"
+[ "$(grep -c "^docker.*pg_dumpall" "$work/calls")" = 1 ] || fail "prune tries: dumped again"
+[ "$(cat "$work/pings")" = "url = \"https://hc.example/$PING_ID\"" ] || fail "prune tries: pings are $(cat "$work/pings")"
+setup; printf '1\n1\n1\n' > "$work/forget_fails_times"
+if run backup BACKUP_TRIES=3; then fail "prune never works: success"; fi
+grep -q "the backup is saved, but old ones could not be pruned in 3 tries" "$work/out" || fail "prune never works: message is $(cat "$work/out")"
+grep -q "no backup after" "$work/out" && fail "prune never works: says there is no backup"
+[ "$(grep -c "/fail\"$" "$work/pings")" = 1 ] || fail "prune never works: pings are $(cat "$work/pings")"
+setup; echo "2020-01-01T00:00:00Z" > "$work/snapshot_time"
+if run verify BACKUP_TRIES=3; then fail "tries: verify passed"; fi
+[ "$(grep -c "^restic snapshots" "$work/calls")" = 1 ] || fail "tries: the drill was repeated"
+}
+
+part_time_limit() {
+# 11f. systemd ends a run at its time limit with SIGTERM to all its processes: the monitor still hears of
+#      it, once, and nothing is left behind. In a single run, in a try, and between two tries.
+limit() { # what, text to wait for, file it appears in, settings...
+  local what=$1 text=$2 file=$3 pid; shift 3
+  : > "$work/out"
+  env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/home" W="$work" ARTLENS_DIR="$work/checkout" STAGING_DIR="$work/stage" \
+    MIN_FREE_MB=1 PYTHON="$python" "$@" "$python" -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' \
+    bash "$script" backup > "$work/out" 2>&1 < /dev/null & pid=$!
+  for _ in $(seq 300); do grep -q "$text" "$work/$file" && break; sleep 0.1; done
+  grep -q "$text" "$work/$file" || fail "$what: never got to '$text'"
+  kill -TERM -- "-$pid"
+  if wait "$pid"; then fail "$what: success"; fi
+  [ "$(grep -c "/fail\"$" "$work/pings" 2>/dev/null)" = 1 ] || fail "$what: pings are $(cat "$work/pings" 2>/dev/null)"
+  [ ! -e "$work/stage/current" ] || fail "$what: local copies left behind"
+}
+setup; touch "$work/hold"
+limit "time limit, single run" "^restic backup" calls
+setup; touch "$work/hold"
+limit "time limit, in a try" "^restic backup" calls BACKUP_TRIES=3 RETRY_SECONDS=60
+setup; touch "$work/restic_backup_fails"
+limit "time limit, between tries" "try 1 of 3 failed" out BACKUP_TRIES=3 RETRY_SECONDS=60
+}
+
+part_leftovers() {
+# 11d. What a power cut left goes at the next start: copies, keys, the drill's containers, a snapshot
+#      in Qdrant. What the owner must delete by hand stays.
+leftovers() {
+  setup; run backup || fail "leftovers setup: backup failed"
+  : > "$work/calls"
+  mkdir -p "$work/stage/current" "$work/stage/restore"
+  touch "$work/stage/restore/postgres.dump" "$work/stage/verify-header" "$work/stage/restore-header" "$work/stage/ping.conf" \
+    "$work/stage/pre-restore-20270101-000000.dump"
+  echo oldbox > "$work/old_containers"; echo oldnet > "$work/old_networks"
+  echo "artworks artworks-9-2026.snapshot" > "$work/stage/live-snapshot"
+}
+for cmd in backup verify; do
+  leftovers; run "$cmd" || fail "leftovers: $cmd failed: $(cat "$work/out")"
+  for name in current restore verify-header restore-header ping.conf; do
+    [ ! -e "$work/stage/$name" ] || fail "leftovers: $cmd left $name"
+  done
+  [ -e "$work/stage/pre-restore-20270101-000000.dump" ] || fail "leftovers: $cmd deleted the owner's copy"
+  for call in "rm -fv oldbox" "network rm oldnet"; do
+    grep -q "^docker $call$" "$work/calls" || fail "leftovers: $cmd did not call docker $call"
+  done
+  grep -qF -- "ps -aq --filter name=^/?artlens-verify-(pg|qdrant)-[0-9]+\$" "$work/calls" || fail "leftovers: $cmd looks at other containers"
+done
+old="X DELETE http://127.0.0.1:6333/collections/artworks/snapshots/artworks-9-2026.snapshot"
+grep -q "$old" "$work/calls" && fail "leftovers: the drill touched the live Qdrant"
+leftovers; echo 404 > "$work/delete_code"; run backup || fail "leftovers: failed on a snapshot already gone"
+grep -q "$old" "$work/calls" && [ ! -e "$work/stage/live-snapshot" ] || fail "leftovers: the snapshot stayed in Qdrant"
+# Qdrant can't delete it now: the backup goes on, and its own snapshots don't push the note out.
+leftovers; echo "words words-8-2026.snapshot" >> "$work/stage/live-snapshot"
+echo 500 > "$work/delete_code"; run backup || fail "leftovers: failed on a snapshot that can't be deleted yet"
+grep -q "could not delete an old snapshot of artworks" "$work/out" || fail "leftovers: silent about a snapshot that stays"
+[ "$(cat "$work/stage/live-snapshot" 2>/dev/null)" = "artworks artworks-9-2026.snapshot
+words words-8-2026.snapshot" ] || fail "leftovers: forgot a snapshot that stays: $(cat "$work/stage/live-snapshot" 2>/dev/null)"
+rm "$work/delete_code"; run backup || fail "leftovers: the run after that failed"
+[ ! -e "$work/stage/live-snapshot" ] || fail "leftovers: the note stays after both snapshots are gone"
+leftovers
+if run backup MIN_FREE_MB=999999999; then fail "leftovers: low disk ignored"; fi
+grep -q "$old" "$work/calls" || fail "leftovers: the snapshot that may fill the disk stays"
+leftovers; : > "$work/stage/live-snapshot"; run backup || fail "leftovers: an empty note stops the backup: $(cat "$work/out")"
+leftovers; echo "../etc x" > "$work/stage/live-snapshot"; run backup || fail "leftovers: a broken note stops the backup"
+grep -q "etc" "$work/calls" && fail "leftovers: a broken note reached Qdrant"
+# The note exists while the snapshot does, and stays if it could not be deleted.
+setup; touch "$work/download_fails" "$work/delete_fails"
+if run backup; then fail "note: backup ran"; fi
+[ "$(cat "$work/stage/live-snapshot" 2>/dev/null)" = "artworks artworks-1-2026.snapshot" ] || fail "note: the next run can't find the snapshot"
+
+# 11e. Without a ping address everything works, and says that nobody is told.
+setup; sed -i.bak '/BACKUP_PING_URL/d' "$work/home/.config/artlens-backup.env"
+run backup || fail "no ping address: backup failed: $(cat "$work/out")"
+grep -q "BACKUP_PING_URL is not set" "$work/out" || fail "no ping address: silent"
+}
+
+part_units() {
 # 12. The units: placeholders filled at install, secrets from the env file only, timers point right.
 unit="$here/instabox/artlens-backup@.service"
 grep -q "^EnvironmentFile=" "$unit" && fail "unit: EnvironmentFile parses the secrets differently from backup.sh"
@@ -304,5 +529,22 @@ grep -q "^Unit=artlens-backup@backup.service$" "$here/instabox/artlens-backup.ti
 grep -q "^Persistent=true$" "$here/instabox/artlens-backup.timer" || fail "timer: not persistent"
 grep -q "^Unit=artlens-backup@verify.service$" "$here/instabox/artlens-backup-verify.timer" || fail "verify timer: unit"
 
-if [ "$failures" -gt 0 ]; then echo "$failures failure(s)"; exit 1; fi
+grep -q "^Environment=BACKUP_TRIES=[2-5]$" "$unit" || fail "unit: a failed backup is not tried again"
+grep -q "^Restart=" "$unit" && fail "unit: Restart= would repeat the drill too"
+grep -q "^TimeoutStartSec=6h$" "$unit" || fail "unit: no room for the tries and waits"
+}
+
+parts=(part_backup part_refusals part_one_run part_verify part_restore part_locks part_tries part_time_limit part_leftovers part_units)
+pids=()
+for part in "${parts[@]}"; do
+  mkdir -p "$top/$part/repo"; ln -s "$work/bin" "$top/$part/bin"
+  # Not in an "if" or before "||": set -e must still end a part at an unexpected error.
+  (work="$top/$part"; "$part"; exit "$((failures > 0))") > "$top/$part.log" 2>&1 & pids+=("$!")
+done
+for i in "${!parts[@]}"; do
+  wait "${pids[$i]}" || { failures=$((failures + 1)); echo "${parts[$i]} failed:"; }
+  cat "$top/${parts[$i]}.log"
+done
+
+if [ "$failures" -gt 0 ]; then echo "$failures part(s) failed"; exit 1; fi
 echo "backup: all checks passed"
