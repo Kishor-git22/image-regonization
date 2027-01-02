@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.91.2](https://github.com/Kishor-git22/image-regonization/compare/v1.91.1...v1.91.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* **ci:** show the name of a nested Java error in its issue ([#671](https://github.com/Kishor-git22/image-regonization/issues/671)) ([b7f2daf](https://github.com/Kishor-git22/image-regonization/commit/b7f2dafc9833aa941c77c594312bd6e6c825b57c))
+* **ci:** show the name of a nested Java error in its issue ([#671](https://github.com/Kishor-git22/image-regonization/issues/671)) ([62795d3](https://github.com/Kishor-git22/image-regonization/commit/62795d3478d771773234a9afcd823f844953546a))
+* **infra:** keep keys and visitors' addresses out of Caddy's log ([#666](https://github.com/Kishor-git22/image-regonization/issues/666)) ([6374eb4](https://github.com/Kishor-git22/image-regonization/commit/6374eb433e3dc4875491244a608138e4680872f8))
+* **infra:** keep keys and visitors' addresses out of Caddy's log ([#666](https://github.com/Kishor-git22/image-regonization/issues/666)) ([ba8025c](https://github.com/Kishor-git22/image-regonization/commit/ba8025cbfbe8b751c99e93408f47a658b798665d))
+* **infra:** keep the nightly backup going after a power cut or a clash ([#531](https://github.com/Kishor-git22/image-regonization/issues/531)) ([889cc3b](https://github.com/Kishor-git22/image-regonization/commit/889cc3b42006f0d58ae181f63114cb5f7105b6d8))
+* **website:** fill the empty half of the Android card on Downloads ([#663](https://github.com/Kishor-git22/image-regonization/issues/663)) ([1063029](https://github.com/Kishor-git22/image-regonization/commit/1063029c873674738a72928eae56b58fc26e46ee))
+* **website:** fill the empty half of the Android card on Downloads ([#663](https://github.com/Kishor-git22/image-regonization/issues/663)) ([ea64362](https://github.com/Kishor-git22/image-regonization/commit/ea6436228d34292ad0bd022c8650219624b4a3b5))
+* **website:** keep all the text on Downloads in short windows ([#663](https://github.com/Kishor-git22/image-regonization/issues/663)) ([0d7e2e6](https://github.com/Kishor-git22/image-regonization/commit/0d7e2e69731dcacd35389ba09152a8c94f3bca7f))
+
+
+### Documentation
+
+* **infra:** prove a backup update against the real store before trusting it ([#531](https://github.com/Kishor-git22/image-regonization/issues/531)) ([36b4f13](https://github.com/Kishor-git22/image-regonization/commit/36b4f136a2755eeb935ca13c0a227d49f8ab0287))
+* report the first trial of AI testers on the website ([#447](https://github.com/Kishor-git22/image-regonization/issues/447)) ([3c4cb1e](https://github.com/Kishor-git22/image-regonization/commit/3c4cb1ed67e24e95ea0c3165c7d3e6ecaf2bc871))
+* report the first trial of AI testers on the website ([#447](https://github.com/Kishor-git22/image-regonization/issues/447)) ([c9a96e1](https://github.com/Kishor-git22/image-regonization/commit/c9a96e1614e289dd46a6d91252c3dd63fc16221d))
+
 ## [1.91.1](https://github.com/Kishor-git22/image-regonization/compare/v1.91.0...v1.91.1) (2027-01-02)
 
 
