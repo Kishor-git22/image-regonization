@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.91.0](https://github.com/Kishor-git22/image-regonization/compare/v1.90.1...v1.91.0) (2027-01-01)
+
+
+### Features
+
+* **website:** remove the web scanner ([#654](https://github.com/Kishor-git22/image-regonization/issues/654)) ([5ae1524](https://github.com/Kishor-git22/image-regonization/commit/5ae1524949685f4d8bdf29516c3b0d3b39a15b17))
+
+
+### Maintenance
+
+* **kpi:** update the KPI report ([ddf70dc](https://github.com/Kishor-git22/image-regonization/commit/ddf70dcdb86c83ee8633e81526e605e9c429cae8))
+
 ## [1.90.1](https://github.com/Kishor-git22/image-regonization/compare/v1.90.0...v1.90.1) (2027-01-01)
 
 
