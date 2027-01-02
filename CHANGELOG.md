@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.92.0](https://github.com/Kishor-git22/image-regonization/compare/v1.91.8...v1.92.0) (2027-01-02)
+
+
+### Features
+
+* **app:** ArtLens's own icon and start screen ([#692](https://github.com/Kishor-git22/image-regonization/issues/692)) ([a0b150f](https://github.com/Kishor-git22/image-regonization/commit/a0b150fbc80740ed5960218b35826ff986ede855))
+
 ## [1.91.8](https://github.com/Kishor-git22/image-regonization/compare/v1.91.7...v1.91.8) (2027-01-02)
 
 
