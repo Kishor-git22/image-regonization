@@ -158,7 +158,7 @@ describe('calling the API', () => {
 
   it('explains an answer that is not JSON', async () => {
     const fetchImpl = jest.fn(async () => ({ ok: true, status: 200, json: async () => Promise.reject(new SyntaxError('x')) }) as unknown as Response);
-    await expect(fetchGalleries(settings, fetchImpl)).rejects.toMatchObject({ message: 'The server sent an unexpected answer.', retry: true });
+    await expect(fetchGalleries(settings, fetchImpl)).rejects.toMatchObject({ message: 'ArtLens sent an unexpected answer. Please try again.', retry: true });
   });
 });
 

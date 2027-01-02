@@ -52,10 +52,10 @@ export async function register(apiUrl: string, device: Record<string, string>, f
   try {
     body = await response.json();
   } catch {
-    throw new ScanError('The server sent an unexpected answer.', true);
+    throw new ScanError('ArtLens sent an unexpected answer. Please try again.', true);
   }
   const key = typeof body === 'object' && body !== null ? (body as Record<string, unknown>).api_key : undefined;
   const checked = typeof key === 'string' ? validateSettings(apiUrl, key) : { error: 'no key' };
-  if ('error' in checked) throw new ScanError('The server sent an unexpected answer.', true);
+  if ('error' in checked) throw new ScanError('ArtLens sent an unexpected answer. Please try again.', true);
   return checked;
 }

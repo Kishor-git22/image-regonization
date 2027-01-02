@@ -84,13 +84,13 @@ function readEvent(value: unknown): GalleryEvent | null {
 
 /** Turn a /v1/galleries body into galleries, dropping any malformed entry. */
 export function readGalleries(body: unknown): Gallery[] {
-  if (!isRecord(body) || !Array.isArray(body.galleries)) throw new GalleryError('The server sent an unexpected answer.');
+  if (!isRecord(body) || !Array.isArray(body.galleries)) throw new GalleryError('ArtLens sent an unexpected answer. Please try again.');
   return body.galleries.flatMap((item) => readGallery(item) ?? []);
 }
 
 /** Turn a /v1/galleries/{id}/events body into events, dropping any malformed entry. */
 export function readEvents(body: unknown): GalleryEvent[] {
-  if (!isRecord(body) || !Array.isArray(body.events)) throw new GalleryError('The server sent an unexpected answer.');
+  if (!isRecord(body) || !Array.isArray(body.events)) throw new GalleryError('ArtLens sent an unexpected answer. Please try again.');
   return body.events.flatMap((item) => readEvent(item) ?? []);
 }
 
@@ -152,7 +152,7 @@ async function getJson(path: string, settings: Settings, fetchImpl: Fetch): Prom
     return await response.json();
   } catch {
     // Cut off by a weak signal, or a Wi-Fi sign-in page instead of the answer.
-    throw new GalleryError('The server sent an unexpected answer.', true);
+    throw new GalleryError('ArtLens sent an unexpected answer. Please try again.', true);
   }
 }
 

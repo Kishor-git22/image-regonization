@@ -81,7 +81,7 @@ describe('sending a photo', () => {
   });
 
   it.each([{ code: '<b>x</b>', delete_on: '2027-03-31' }, { code: CODE, delete_on: 'soon' }, {}])('refuses an odd answer', async (body) => {
-    await expect(sendPhoto(photo, null, settings, answering(201, body))).rejects.toThrow(/unexpected answer/);
+    await expect(sendPhoto(photo, null, settings, answering(201, body))).rejects.toThrow('ArtLens sent an unexpected answer.');
   });
 
   it('says when there is no connection, and when it is too slow', async () => {

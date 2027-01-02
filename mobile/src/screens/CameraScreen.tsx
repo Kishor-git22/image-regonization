@@ -90,6 +90,7 @@ export function CameraScreen({
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [view, setView] = useState<Size | null>(null);
   const [bannerHeight, setBannerHeight] = useState(0);
+  const [zoomBadge, setZoomBadge] = useState<Size | null>(null);
   const [ownMode, setOwnMode] = useState<FrameMode>('portrait');
   const mode = chosenMode ?? ownMode;
   const setMode = onModeChange ?? setOwnMode;
@@ -317,6 +318,9 @@ export function CameraScreen({
         ? hintForAuto(auto.state)
         : hintFor(mode);
   const bannerEnd = banner ? space.md + bannerHeight : 0;
+  // Large text makes the zoom number tall enough to reach the frame. The frame at rest counts, so in Auto the number stays put.
+  const zoomTop = banner ? bannerEnd + space.sm : space.md;
+  const clearTop = largeText && view && zoomBadge ? belowCorner(zoomTop, zoomBadge, currentFrame(view, mode), view) : zoomTop;
   // At large sizes a small phone has no room for the banner, the hint and an error: the error matters most.
   const hintShown = !busy && !(largeText && message);
   return (
@@ -365,19 +369,19 @@ export function CameraScreen({
             </>
           ) : null}
           {busy ? (
-            <View style={styles.statusCard}>
+            <View testID="status-card" style={[shared.column, styles.statusCard]}>
               <ActivityIndicator color={colors.ink} />
               <Text style={styles.statusText}>{busy}</Text>
             </View>
           ) : message ? (
-            <View accessible accessibilityRole="alert" style={[styles.statusCard, styles.errorCard]}>
+            <View accessible accessibilityRole="alert" style={[shared.column, styles.statusCard, styles.errorCard]}>
               <Ionicons name="alert-circle-outline" size={20} color={colors.error} />
               <Text style={styles.errorText}>{message}</Text>
             </View>
           ) : null}
         </View>
         {range ? (
-          <View style={[styles.zoomBadge, banner ? { top: bannerEnd + space.sm } : null]} pointerEvents="none">
+          <View style={[styles.zoomBadge, { top: clearTop }]} onLayout={(e: LayoutChangeEvent) => setZoomBadge(e.nativeEvent.layout)} pointerEvents="none">
             <Text testID="zoom-level" accessibilityLabel={`Zoom ${zoomLabel(shownZoom, range)}`} style={styles.zoomText}>
               {zoomLabel(shownZoom, range)}
             </Text>
@@ -393,7 +397,13 @@ export function CameraScreen({
           />
         ) : null}
         {banner ? (
-          <View testID="banner" style={styles.banner} onLayout={(e: LayoutChangeEvent) => setBannerHeight(e.nativeEvent.layout.height)}>
+          <View
+            testID="banner"
+            style={styles.banner}
+            // On a tablet the picture shows beside the card: a pinch may start there.
+            pointerEvents="box-none"
+            onLayout={(e: LayoutChangeEvent) => setBannerHeight(e.nativeEvent.layout.height)}
+          >
             {banner}
           </View>
         ) : null}
@@ -429,6 +439,14 @@ export function CameraScreen({
       </View>
     </SafeAreaView>
   );
+}
+
+/** Where the zoom number goes: at `top`, or just below the frame's top right corner if it would cover that. */
+function belowCorner(top: number, badge: Size, frame: Rect, view: Size): number {
+  const right = view.width - space.md;
+  const frameRight = frame.x + frame.width;
+  const covers = right - badge.width < frameRight && right > frameRight - CORNER && top < frame.y + CORNER && top + badge.height > frame.y;
+  return covers ? frame.y + CORNER + space.xs : top;
 }
 
 /** The frame grown by WIDEN_BY on every side, within the camera view. */
@@ -472,7 +490,7 @@ function NoCameraPage({
     <SafeAreaView style={shared.screen}>
       {/* Mounted after the app's own status bar, so its dark icons win while this page is shown. */}
       <StatusBar style="dark" />
-      <ScrollView contentContainerStyle={styles.permission}>
+      <ScrollView testID="no-camera" contentContainerStyle={[shared.column, styles.permission]}>
         <Ionicons name="camera-outline" size={56} color={iconColor} />
         <Text style={[shared.title, styles.center]}>{title}</Text>
         {children}
@@ -564,22 +582,24 @@ function StickyTag({
   const top = place ? tagTop(place.rect, place.view) : null;
   const position = top === null ? [styles.tagDocked, raised && styles.tagRaised] : { top, left: space.md, right: space.md };
   return (
-    <View testID="sticky-label" style={[styles.tag, position]} accessible={false}>
-      <View style={styles.tagText} accessible accessibilityLiveRegion="polite" accessibilityLabel={labelText(artwork)}>
-        <Text style={styles.tagTitle} numberOfLines={1}>
-          {artwork.title}
-        </Text>
-        {artwork.artist ? (
-          <Text style={styles.tagArtist} numberOfLines={1}>
-            {artwork.artist}
+    <View testID="sticky-label" style={[styles.tagPlace, position]} pointerEvents="box-none" accessible={false}>
+      <View testID="sticky-card" style={[shared.column, styles.tag]}>
+        <View style={styles.tagText} accessible accessibilityLiveRegion="polite" accessibilityLabel={labelText(artwork)}>
+          <Text style={styles.tagTitle} numberOfLines={1}>
+            {artwork.title}
           </Text>
+          {artwork.artist ? (
+            <Text style={styles.tagArtist} numberOfLines={1}>
+              {artwork.artist}
+            </Text>
+          ) : null}
+        </View>
+        {onDetails ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`Details about ${artwork.title}`} onPress={onDetails} style={styles.tagButton} hitSlop={12}>
+            <Text style={styles.tagButtonText}>Details</Text>
+          </Pressable>
         ) : null}
       </View>
-      {onDetails ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`Details about ${artwork.title}`} onPress={onDetails} style={styles.tagButton} hitSlop={12}>
-          <Text style={styles.tagButtonText}>Details</Text>
-        </Pressable>
-      ) : null}
     </View>
   );
 }
@@ -672,7 +692,6 @@ const styles = StyleSheet.create({
   hintReady: { backgroundColor: colors.success },
   zoomBadge: {
     position: 'absolute',
-    top: space.md,
     right: space.md,
     backgroundColor: 'rgba(16,15,13,0.7)',
     borderRadius: radius.pill,
@@ -681,8 +700,8 @@ const styles = StyleSheet.create({
   },
   zoomText: { color: colors.onChrome, fontSize: 13, fontWeight: '700' },
   banner: { position: 'absolute', top: space.md, left: space.md, right: space.md },
+  tagPlace: { position: 'absolute' },
   tag: {
-    position: 'absolute',
     minHeight: TAG_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
