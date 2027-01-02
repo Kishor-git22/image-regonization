@@ -27,6 +27,7 @@ jest.mock('../register', () => ({ builtInApiUrl: jest.fn(() => null), register: 
 jest.mock('../api', () => ({ ...jest.requireActual('../api'), scan: jest.fn() }));
 // The server takes no photos unless a test says so (#494).
 jest.mock('../contributions', () => ({ ...jest.requireActual('../contributions'), photosWanted: jest.fn(async () => null) }));
+jest.mock('expo-network', () => ({ addNetworkStateListener: () => ({ remove: () => undefined }) }));
 jest.mock('../device', () => ({ deviceHeaders: jest.fn(async () => ({ 'X-Install-Id': 'id-1' })) }));
 type QueueSend = (photo: { uri: string; width: number; height: number }, settings: unknown, device: Record<string, string>) => Promise<unknown>;
 const mockQueue = {
@@ -36,6 +37,8 @@ const mockQueue = {
   ready: [] as { id: string; createdAt: number; result: { status: 'no_match' } }[],
   keep: jest.fn(async () => undefined),
   dismiss: jest.fn(),
+  clearLost: jest.fn(),
+  lost: 0,
 };
 jest.mock('../useScanQueue', () => ({
   useScanQueue: (_settings: unknown, _device: unknown, send: QueueSend) => {
@@ -86,6 +89,7 @@ beforeEach(() => {
   mockQueue.enabled = true;
   mockQueue.waiting = 0;
   mockQueue.ready = [];
+  mockQueue.lost = 0;
   mockAuto.state = 'searching';
   mockAuto.detection = null;
   mockAuto.missing = false;
@@ -162,6 +166,23 @@ it('does not keep a scan that was refused', async () => {
   await fireEvent.press(await screen.findByLabelText('Scan'));
   expect(await screen.findByRole('alert')).toHaveTextContent(/API key was refused/);
   expect(mockQueue.keep).not.toHaveBeenCalled();
+});
+
+it('says on the camera when a saved scan got no answer, until it is tapped', async () => {
+  mockQueue.lost = 1;
+  jest.mocked(loadSettings).mockResolvedValue(settings);
+  await render(<App />);
+  await fireEvent.press(await screen.findByText('1 saved scan got no answer. Please scan it again.'));
+  expect(mockQueue.clearLost).toHaveBeenCalled();
+});
+
+it('puts a saved answer away from the camera, without opening it', async () => {
+  mockQueue.ready = [{ id: 'q1', createdAt: 1, result: { status: 'no_match' } }];
+  jest.mocked(loadSettings).mockResolvedValue(settings);
+  await render(<App />);
+  await fireEvent.press(await screen.findByLabelText('Dismiss No match'));
+  expect(mockQueue.dismiss).toHaveBeenCalledWith('q1');
+  expect(screen.getByLabelText('Scan')).toBeTruthy();
 });
 
 it('with the queue switched off, a failed scan only shows the error', async () => {

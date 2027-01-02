@@ -247,6 +247,9 @@ export default function App() {
             <QueueBanner
               waiting={queue.waiting}
               ready={queue.ready}
+              lost={queue.lost}
+              onLostSeen={queue.clearLost}
+              onDismiss={queue.dismiss}
               onOpen={(id, finished) => {
                 queue.dismiss(id);
                 setUnmatched(null); // a waiting scan's photo is deleted once it is scanned

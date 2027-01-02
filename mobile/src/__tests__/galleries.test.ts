@@ -136,19 +136,29 @@ describe('calling the API', () => {
     await expect(fetchGalleries(settings, reply(status, {}))).rejects.toThrow(message);
   });
 
-  it('explains a lost connection without the key', async () => {
+  it.each([
+    [401, false],
+    [403, false],
+    [404, false],
+    [429, true],
+    [500, true],
+    [503, true],
+  ])('after a %i, trying again by itself: %p', async (status, retry) => {
+    await expect(fetchGalleries(settings, reply(status, {}))).rejects.toMatchObject({ retry });
+  });
+
+  it('explains a lost connection without the key or the address', async () => {
     const fetchImpl = jest.fn(async () => {
       throw new TypeError('Network request failed');
     });
     const failure = await fetchGalleries(settings, fetchImpl).catch((error: Error) => error);
     expect(failure).toBeInstanceOf(GalleryError);
-    expect((failure as Error).message).toContain('No connection to ArtLens at http://192.168.1.20:8000');
-    expect((failure as Error).message).not.toContain(settings.apiKey);
+    expect((failure as Error).message).toBe('No connection to ArtLens. Check your signal or Wi-Fi.');
   });
 
   it('explains an answer that is not JSON', async () => {
     const fetchImpl = jest.fn(async () => ({ ok: true, status: 200, json: async () => Promise.reject(new SyntaxError('x')) }) as unknown as Response);
-    await expect(fetchGalleries(settings, fetchImpl)).rejects.toThrow('The server sent an unexpected answer.');
+    await expect(fetchGalleries(settings, fetchImpl)).rejects.toMatchObject({ message: 'The server sent an unexpected answer.', retry: true });
   });
 });
 
