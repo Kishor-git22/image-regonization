@@ -135,7 +135,7 @@ echo "systemctl $*" >> "$W/calls"
 EOF
 cat > "$work/bin/index" <<'EOF'
 #!/bin/bash
-# In place of artlens_ai.standby: the note that the copy is complete.
+# In place of artlens_ai.standby_copy: the note that the copy is complete.
 echo "index $*" >> "$W/calls"
 [ ! -f "$W/index_fails" ] || exit 1
 echo "{\"snapshot\": \"$1\", \"failed\": $(cat "$W/failed_pictures" 2>/dev/null || echo 0)}" > "$W/checkout/data/standby.json"

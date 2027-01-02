@@ -15,7 +15,7 @@ from starlette.responses import JSONResponse
 
 logger = logging.getLogger(__name__)
 
-# Written by artlens_ai.standby once a copy is complete.
+# Written by artlens_ai.standby_copy once a copy is complete.
 COPY_NOTE = "standby.json"
 READS = ("GET", "HEAD", "OPTIONS")
 # Photos that visitors sent are only on our own server, and so is what was decided about them.

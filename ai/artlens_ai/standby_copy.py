@@ -1,7 +1,7 @@
 """The last step of InstaBox's copy of our own server (#711): bring the search index in line with the
 catalogue that was just restored, then note how old this copy is.
 
-    uv run python -m artlens_ai.standby <snapshot id> <when it was taken>
+    uv run python -m artlens_ai.standby_copy <snapshot id> <when it was taken>
 
 infra/instabox/backup.sh copy runs it. Safe to stop and run again: nothing is noted until all is done, and
 what is half done is completed by the next run. Meanwhile an artwork that isn't in both the catalogue and

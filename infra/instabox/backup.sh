@@ -25,7 +25,7 @@ CURL=${CURL:-curl}
 RESTIC=${RESTIC:-restic}
 PYTHON=${PYTHON:-python3}
 SYSTEMCTL=${SYSTEMCTL:-systemctl}
-STANDBY_INDEX=${STANDBY_INDEX:-.venv/bin/python -m artlens_ai.standby}
+STANDBY_INDEX=${STANDBY_INDEX:-.venv/bin/python -m artlens_ai.standby_copy}
 API_SERVICE=${API_SERVICE:-artlens-api}
 ENV_FILE=${ENV_FILE:-.env}
 BACKUP_ENV_FILE=${BACKUP_ENV_FILE:-$HOME/.config/artlens-backup.env}
@@ -626,7 +626,7 @@ do_restore() {
 # InstaBox as a standby (#711): takes over our own server's newest backup, without the search index, which
 # is most of its size: the last step indexes only the artworks that are new. Every step can be cut off:
 # the pictures come first, the database is replaced in one transaction, and the note that the API goes by
-# (artlens_ai.standby) is written last. The next run does again whatever isn't noted.
+# (artlens_ai.standby_copy) is written last. The next run does again whatever isn't noted.
 # BACKUP_ENV_FILE holds our own server's repository here, with a key that can only read: hence --no-lock.
 count_in_manifest() { # file table
   awk -v name="public.$2" '$1 == "pg" && $2 == name {print $3}' "$1"

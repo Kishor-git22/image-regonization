@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import cv2
 import numpy as np
 import pytest
-from artlens_ai import build_index, index, standby, vocabulary
+from artlens_ai import build_index, index, standby_copy, vocabulary
 from artlens_ai.settings import Settings
 from helpers_ai import artwork
 from qdrant_client import QdrantClient
@@ -72,8 +72,8 @@ def copy(tmp_path, monkeypatch):
     monkeypatch.setattr(index, "qdrant", lambda _: client)
     monkeypatch.setattr(index, "valkey", lambda _: cache)
     monkeypatch.setattr(build_index, "connect", lambda _: nullcontext(catalogue))
-    monkeypatch.setattr(standby, "connect", lambda _: nullcontext(catalogue))
-    monkeypatch.setattr(standby, "Settings", lambda: settings)
+    monkeypatch.setattr(standby_copy, "connect", lambda _: nullcontext(catalogue))
+    monkeypatch.setattr(standby_copy, "Settings", lambda: settings)
     monkeypatch.setattr(sys, "argv", ["standby", "abc123", TAKEN])
     monkeypatch.setattr(build_index, "save_duplicates", lambda *_: pytest.fail("wrote to the restored catalogue"))
     for number in (1, 2, 3):
@@ -91,7 +91,7 @@ def everywhere(copy) -> list[set[str]]:
 def test_new_artworks_are_indexed_removed_ones_go_and_the_note_says_how_old_the_copy_is(copy):
     del copy.catalogue.rows["gallery:1"]
     copy.catalogue.add(4)
-    standby.main()
+    standby_copy.main()
     assert everywhere(copy) == [{"gallery:2", "gallery:3", "gallery:4"}] * 3
     assert "gallery:1" not in copy.cache.values and "gallery:4" in copy.cache.values
     assert index.load_keypoints(copy.settings, "gallery:1") is None
@@ -109,11 +109,11 @@ def test_a_run_that_was_cut_off_notes_nothing_and_the_next_one_completes_it(copy
     real = build_index.index_lowres
     monkeypatch.setattr(build_index, "index_lowres", lambda *_, **__: (_ for _ in ()).throw(KeyboardInterrupt))
     with pytest.raises(KeyboardInterrupt):
-        standby.main()
+        standby_copy.main()
     assert copy.note.read_text() == "the note before"
     assert "gallery:4" in everywhere(copy)[0] and "gallery:4" not in everywhere(copy)[2]  # half done
     monkeypatch.setattr(build_index, "index_lowres", real)
-    standby.main()
+    standby_copy.main()
     assert everywhere(copy) == [{f"gallery:{n}" for n in (1, 2, 3, 4)}] * 3
     assert "abc123" in copy.note.read_text()
 
@@ -125,9 +125,9 @@ def test_an_artwork_cut_off_between_its_stores_is_done_again(copy, monkeypatch, 
     copy.catalogue.add(4)
     with monkeypatch.context() as broken, pytest.raises((KeyboardInterrupt, SystemExit)):
         broken.setattr(index, step, lambda *_: (_ for _ in ()).throw(error("cut off")))
-        standby.main()
+        standby_copy.main()
     assert "gallery:4" in everywhere(copy)[0] and index.load_keypoints(copy.settings, "gallery:4") is None
-    standby.main()
+    standby_copy.main()
     assert everywhere(copy) == [{f"gallery:{n}" for n in (1, 2, 3, 4)}] * 3
     assert len(index.load_keypoints(copy.settings, "gallery:4").points) > 0
     assert "gallery:4" in copy.cache.values
@@ -139,7 +139,7 @@ def test_a_cache_that_lost_everything_is_filled_again_without_indexing_anew(copy
     copy.cache.values.clear()
     copy.cache.sets.clear()
     monkeypatch.setattr(index, "store", lambda *_: pytest.fail("indexed again"))
-    standby.main()
+    standby_copy.main()
     assert copy.cache.values == before and copy.cache.sets
 
 
@@ -150,30 +150,30 @@ def test_crops_left_by_a_removal_that_was_cut_off_go_too(copy):
     index.store_crops(copy.client, [("gallery:1", [vector]), ("gallery:2", [vector])])
     for name in COLLECTIONS:
         copy.client.delete(name, points_selector=[index.point_id("gallery:1")])
-    standby.main()
+    standby_copy.main()
     assert index.indexed_ids(copy.client, index.CROPS_COLLECTION) == {"gallery:2"}
 
 
 def test_a_removal_that_was_cut_off_is_completed(copy):
     del copy.catalogue.rows["gallery:1"]
     copy.client.delete(index.COLLECTION, points_selector=[index.point_id("gallery:1")])
-    standby.main()
+    standby_copy.main()
     assert everywhere(copy) == [{"gallery:2", "gallery:3"}] * 3
 
 
 def test_a_picture_that_cant_be_read_is_reported_but_does_not_hold_back_the_copy(copy):
     copy.catalogue.add(4, readable=False)
     with pytest.raises(SystemExit, match="1 pictures could not be indexed"):
-        standby.main()
+        standby_copy.main()
     assert json.loads(copy.note.read_text())["failed"] >= 1  # backup.sh keeps reporting it
 
 
 def test_without_a_vocabulary_or_with_an_empty_catalogue_nothing_is_touched(copy):
     copy.catalogue.rows.clear()
     with pytest.raises(SystemExit, match="catalogue is empty"):
-        standby.main()
+        standby_copy.main()
     copy.catalogue.add(1)
     vocabulary.path(copy.settings.data_dir).unlink()
     with pytest.raises(SystemExit, match="no vocabulary"):
-        standby.main()
+        standby_copy.main()
     assert len(everywhere(copy)[0]) == 3 and not copy.note.exists()
