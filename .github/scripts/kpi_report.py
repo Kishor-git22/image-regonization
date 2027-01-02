@@ -1355,7 +1355,7 @@ def api_section(slo: dict, recognition: list[dict], routes: list[tuple[str, str]
 
 def readme_block(settings: dict, values: dict, now: datetime) -> str:
     names = settings["readme_metrics"]
-    live = "[live numbers](https://image-regonization.vercel.app/dashboard)"
+    live = "[live numbers](https://artlens.dev/dashboard)"
     report = "[full report](docs/kpi/README.md)"
     lines = [
         START_MARK,
@@ -1369,7 +1369,7 @@ def readme_block(settings: dict, values: dict, now: datetime) -> str:
     if settings["sections"]["product"]:
         lines += ["![Recognition by view](docs/kpi/recall.svg)", ""]
         if settings.get("_models"):
-            lines += ["**Models under test** · [compare them](https://image-regonization.vercel.app/models)", ""]
+            lines += ["**Models under test** · [compare them](https://artlens.dev/models)", ""]
             lines += [*model_kpi.table(settings["_models"]), ""]
         if model_kpi.missed_chart(settings.get("_models", [])):
             lines += ["![Photos missed by each model](docs/kpi/models.svg)", ""]

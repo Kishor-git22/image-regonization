@@ -78,7 +78,8 @@ In `.env`, write every value without quotes:
 - **Passwords and keys:** make each one new with `openssl rand -hex 32`. Never copy the Mac's or InstaBox's.
 - **`HEALTH_TOKEN`:** required, made the same way. The install refuses to go on without it.
 - **`DATA_DIR=data`** and **`API_DOCS=false`**.
-- **`CORS_ORIGINS`, `REGISTRATION_ENABLED`** and the other switches: as on InstaBox.
+- **`CORS_ORIGINS`:** `https://artlens.dev,https://image-regonization.vercel.app`. Without the first, the website's dashboard and team page stay empty after the move.
+- **`REGISTRATION_ENABLED`** and the other switches: as on InstaBox.
 - **`GLITCHTIP_DSN`:** leave it empty, or paste the whole address GlitchTip gives ([error-tracking.md](error-tracking.md)). With any other value, `off` for example, the API does not start.
 
 ```bash
