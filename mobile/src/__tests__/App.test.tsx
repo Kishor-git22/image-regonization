@@ -92,6 +92,8 @@ beforeEach(() => {
   mockAuto.detection = null;
   mockAuto.missing = false;
   mockFeatures.stickyLens = false;
+  // Settings asks the server for the galleries to see whether the app is connected.
+  globalThis.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ galleries: [] }) })) as unknown as typeof fetch;
 });
 
 it('asks for settings on first use, then opens the camera', async () => {
@@ -107,7 +109,7 @@ it('asks for settings on first use, then opens the camera', async () => {
 it('falls back to settings when they cannot be read', async () => {
   jest.mocked(loadSettings).mockRejectedValue(new Error('keychain locked'));
   await render(<App />);
-  expect(await screen.findByText('Connect to ArtLens')).toBeTruthy();
+  expect(await screen.findByLabelText('API address')).toBeTruthy();
 });
 
 it('scans a shrunken photo and shows the result, then scans again', async () => {
@@ -141,11 +143,14 @@ it('gives a general message for an unexpected failure', async () => {
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/Something went wrong/));
 });
 
-it('opens settings from the camera', async () => {
+it('opens settings from the camera, and its arrow goes back there', async () => {
   jest.mocked(loadSettings).mockResolvedValue(settings);
   await render(<App />);
   await fireEvent.press(await screen.findByLabelText('Settings'));
-  expect(await screen.findByText('Connect to ArtLens')).toBeTruthy();
+  expect(await screen.findByText('Connected to ArtLens.')).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('Back to the camera'));
+  expect(await screen.findByLabelText('Scan')).toBeTruthy();
+  expect(saveSettings).not.toHaveBeenCalled();
 });
 
 it('keeps a scan that failed for lack of signal and says so', async () => {
@@ -302,7 +307,8 @@ describe('the chosen frame mode', () => {
     await render(<App />);
     await fireEvent.press(await screen.findByRole('radio', { name: 'Landscape' }));
     await fireEvent.press(screen.getByLabelText('Settings'));
-    await fireEvent.press(await screen.findByText('Save'));
+    await fireEvent.press(await screen.findByLabelText('Advanced'));
+    await fireEvent.press(screen.getByText('Save'));
     expect(await screen.findByRole('radio', { name: 'Landscape' })).toBeChecked();
   });
 
@@ -547,7 +553,7 @@ describe('with a built-in server (#272)', () => {
     expect(await screen.findByLabelText('Scan')).toBeTruthy();
     expect(register).toHaveBeenCalledWith(BUILT_IN, { 'X-Install-Id': 'id-1' });
     expect(saveSettings).toHaveBeenCalledWith(own);
-    expect(screen.queryByText('Connect to ArtLens')).toBeNull();
+    expect(screen.queryByText('Settings')).toBeNull();
   });
 
   it('does not sign up again when a key is already saved', async () => {
@@ -614,7 +620,7 @@ describe('with a built-in server (#272)', () => {
     jest.mocked(register).mockRejectedValueOnce(new ScanError('ArtLens could not set up this phone. Try again shortly.', true, 503));
     await render(<App />);
     await fireEvent.press(await screen.findByText('Enter a server by hand'));
-    expect(await screen.findByText('Connect to ArtLens')).toBeTruthy();
+    expect(await screen.findByLabelText('API address')).toBeTruthy();
   });
 
   it('gets a new key once when the saved one is refused, and finishes the scan', async () => {
@@ -891,7 +897,7 @@ describe("Android's Back button", () => {
   it('goes from Settings back to the camera without saving', async () => {
     await render(<App />);
     await fireEvent.press(await screen.findByLabelText('Settings'));
-    expect(await screen.findByLabelText('API address')).toBeTruthy();
+    expect(await screen.findByText('Connected to ArtLens.')).toBeTruthy();
     expect(await pressBack()).toBe(true);
     expect(await screen.findByLabelText('Scan')).toBeTruthy();
     expect(saveSettings).not.toHaveBeenCalled();
@@ -900,7 +906,8 @@ describe("Android's Back button", () => {
   it('leaves the app from Settings on first use, when there is no camera to go back to', async () => {
     jest.mocked(loadSettings).mockResolvedValue(null);
     await render(<App />);
-    expect(await screen.findByText('Connect to ArtLens')).toBeTruthy();
+    expect(await screen.findByLabelText('API address')).toBeTruthy();
+    expect(screen.queryByLabelText('Back to the camera')).toBeNull();
     expect(await pressBack()).toBe(false);
   });
 
@@ -991,7 +998,8 @@ describe('Sticky Lens (#376)', () => {
     await fireEvent.press(await screen.findByLabelText('Scan'));
     expect(await screen.findByTestId('sticky-label')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Settings'));
-    await fireEvent.press(await screen.findByText('Save'));
+    await fireEvent.press(await screen.findByLabelText('Advanced'));
+    await fireEvent.press(screen.getByText('Save'));
     expect(await screen.findByLabelText('Scan')).toBeTruthy();
     expect(screen.queryByTestId('sticky-label')).toBeNull();
   });
