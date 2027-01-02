@@ -197,7 +197,7 @@ caddy="$here/instabox/Caddyfile"
 for key in "http://:8000 {" "bind @HOST@" "trusted_proxies static @TRUSTED@" "trusted_proxies_strict" \
   "max_size 81MiB" "> 84934656" 'Strict-Transport-Security "max-age=31536000"' 'X-Content-Type-Options "nosniff"' \
   "-Server" "reverse_proxy 127.0.0.1:8001 {" "header_up X-Forwarded-For {client_ip}" "header_up -Forwarded" \
-  "header_up -X-Real-IP" "handle_errors 413 {" "admin off"; do
+  "header_up -X-Real-IP" "handle_errors 413 {" "admin off" "log default {"; do
   grep -qF -- "$key" "$caddy" || fail "caddy: missing $key"
 done
 # Every error answer, not only the API's, carries HSTS: one per handle_errors block plus the site's.

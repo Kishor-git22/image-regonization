@@ -237,9 +237,16 @@ curl -s localhost:8000/health           # {"detail":"Not Found"}: no token, no d
 
 `health` reads the token from `.env` and passes it through a file descriptor, so it never shows up in the shell history or the process list.
 
-Logs: `journalctl -u artlens-api -f` and `journalctl -u caddy -f`.
-
 These checks go through Caddy on port 8000, as the world does.
+
+Logs: `journalctl -u artlens-api -f` and `journalctl -u caddy -f`. Caddy's log holds no keys and no visitor's address. When the API is down, look in the API's log: Caddy writes nothing about it.
+
+`deploy.sh` does not touch Caddy. If a release changes `infra/instabox/Caddyfile`, run the install commands above again with the same `HOST` and `TRUSTED`, which the installed file still has (not after the move to our own server: then `forward.Caddyfile` is installed here):
+
+```bash
+sudo sed -n 's/^[[:space:]]*bind //p' /etc/caddy/Caddyfile                       # HOST
+sudo sed -n 's/^[[:space:]]*trusted_proxies static *//p' /etc/caddy/Caddyfile    # TRUSTED
+```
 
 ## 9. Publish the API, and check what the world can see
 
