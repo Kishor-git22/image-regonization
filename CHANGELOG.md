@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.92.1](https://github.com/Kishor-git22/image-regonization/compare/v1.92.0...v1.92.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **ingest:** clean Chicago descriptions and take only the artist's own years ([#699](https://github.com/Kishor-git22/image-regonization/issues/699)) ([2f63740](https://github.com/Kishor-git22/image-regonization/commit/2f6374011709818a525d5350240c0b564d295a2d))
+
 ## [1.92.0](https://github.com/Kishor-git22/image-regonization/compare/v1.91.8...v1.92.0) (2027-01-02)
 
 
