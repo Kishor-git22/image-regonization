@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Check the setup for our own server (#531): behind the Cloudflare Tunnel the API counts each visitor
 # by their own address and nobody can choose it, nothing else is published, and the install refuses
-# unsafe settings. The address checks run the real Caddy. Needs Docker.
+# unsafe settings. The address checks run the real Caddy, and so does the check that no key or
+# visitor gets into its log, here or on InstaBox. Needs Docker.
 # Run: bash infra/tests/test_own_server.sh
 set -euo pipefail
 
@@ -17,6 +18,15 @@ fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 # 1. The real Caddy with this server's config, and a stand-in API that answers with the address it was
 #    given. Everything is in one container without a network, where 127.0.0.1 is the tunnel's side.
 bash "$install" caddyfile > "$work/Caddyfile"
+# InstaBox's own version runs beside it on 127.0.0.2, for the log checks.
+sed 's#@HOST@#127.0.0.2#g; s#@TRUSTED@#127.0.0.1/32#g' "$here/instabox/Caddyfile" > "$work/instabox"
+# An API that hangs up in the middle of its answer, once it has read the request.
+cat > "$work/cut" <<'CUT'
+#!/bin/sh
+while read -r line && [ "${#line}" -gt 1 ]; do :; done   # up to the empty line
+printf 'HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nhalf'
+CUT
+chmod +x "$work/cut"
 cat > "$work/api" <<'API'
 {
 	admin off
@@ -28,10 +38,14 @@ http://:8001 {
 }
 API
 docker run -d --name "$box" --network none --entrypoint sleep "$CADDY" 300 >/dev/null
-tar -cf - -C "$work" Caddyfile api | docker exec -i "$box" tar -xf - -C /tmp
-docker exec "$box" caddy validate --config /tmp/Caddyfile --adapter caddyfile >/dev/null 2>&1 || fail "Caddy refuses the config"
+tar -cf - -C "$work" Caddyfile instabox api cut | docker exec -i "$box" tar -xf - -C /tmp
+for config in Caddyfile instabox; do
+  docker exec "$box" caddy validate --config "/tmp/$config" --adapter caddyfile >/dev/null 2>&1 || fail "Caddy refuses the config $config"
+done
 docker exec -d "$box" caddy run --config /tmp/api --adapter caddyfile
-docker exec -d "$box" caddy run --config /tmp/Caddyfile --adapter caddyfile
+for config in Caddyfile instabox; do
+  docker exec -d "$box" sh -c "exec caddy run --config /tmp/$config --adapter caddyfile 2>/tmp/$config.log"
+done
 
 ask() { docker exec "$box" wget -qO- "$@" http://127.0.0.1:8000/ 2>/dev/null || true; }
 for _ in $(seq 1 50); do [ -n "$(ask)" ] && break; sleep 0.2; done
@@ -75,6 +89,46 @@ instabox "a pattern instead of the secret" 192.0.2.50 "*" 203.0.113.7
 instabox "the right secret without an address" 192.0.2.50 "$secret" ""
 instabox "the right secret with no address but a text" 192.0.2.50 "$secret" "203.0.113.7, 127.0.0.1"
 expect "a visitor who makes up an address" 203.0.113.7 --header "CF-Connecting-IP: 203.0.113.7" --header "X-ArtLens-Visitor: 127.0.0.1"
+
+# When the API hangs up in the middle of an answer, Caddy's log says what went wrong but holds no key,
+# no code and no visitor's address. When the API is down, Caddy answers 502 and logs nothing, so
+# nothing leaks there either. The same for InstaBox's Caddy.
+both() { # the same request through this server's Caddy and InstaBox's; prints what wget says
+  local host
+  for host in 127.0.0.1 127.0.0.2; do
+    docker exec "$box" wget -O /dev/null -T 10 --header "X-API-Key: log-scan-key" --header "X-Team-Key: log-team-key" \
+      --header "X-Results-Key: log-results-key" --header "X-Install-Id: log-install" --header "X-Health-Token: log-health" \
+      --header "X-ArtLens-Forwarder: $secret" --header "X-ArtLens-Visitor: 203.0.113.7" \
+      --header "CF-Connecting-IP: 192.0.2.50" --header "X-Forwarded-For: 203.0.113.7" \
+      "http://$host:8000/v1/contributions/log-code?q=log-query" 2>&1 || true
+  done
+}
+listening() { docker exec "$box" grep -qE ':1F41 0+:0000 0A' /proc/net/tcp /proc/net/tcp6; } # the API's port, 8001
+free() {
+  for _ in $(seq 1 50); do listening || return 0; sleep 0.1; done
+  fail "the stand-in API does not stop"
+}
+taken() {
+  for _ in $(seq 1 50); do ! listening || return 0; sleep 0.1; done
+  fail "the API that hangs up does not start"
+}
+docker exec "$box" pkill -f /tmp/api; free
+docker exec -d "$box" nc -lk -p 8001 -e /tmp/cut
+taken
+both >/dev/null
+docker exec "$box" pkill nc; free
+[ "$(both | grep -c ' 502 ')" = 2 ] || fail "no 502 from both while the API is down"
+for config in Caddyfile instabox; do
+  log=$(docker exec "$box" cat "/tmp/$config.log")
+  line=$(grep 'aborting with incomplete response' <<<"$log" || true)
+  for part in '"level":"warn"' '"ts":' '"upstream":"127.0.0.1:8001"' '"method":"GET"' '"error":"'; do
+    grep -qF -- "$part" <<<"$line" || fail "$config: the log does not say $part about the cut answer: $line"
+  done
+  for hidden in log-scan-key log-team-key log-results-key log-install log-health "$secret" 203.0.113.7 192.0.2.50 \
+    log-code log-query '_ip"' '"headers"'; do
+    ! grep -qF -- "$hidden" <<<"$log" || fail "$config: the log holds $hidden"
+  done
+done
 
 grep -q '^	bind 127.0.0.1$' "$work/Caddyfile" || fail "Caddy listens beyond this machine"
 grep -q '^		trusted_proxies static 127.0.0.1/32$' "$work/Caddyfile" || fail "Caddy trusts more than the tunnel's side"
@@ -152,6 +206,16 @@ setup; CADDY_EXIT=1 refuses "a Caddy config that does not load" "nothing was ins
 setup; rm "$work/home/.config/artlens-backup.env"
 run api || fail "api without backup settings: $(cat "$work/out")"
 grep -q "backups are NOT on" "$work/out" || fail "api: silent about missing backups"
+# The ping address is the only warning when backups stop: said when missing, never printed.
+for command in api check; do
+  setup; run "$command" || fail "$command without BACKUP_PING_URL must still work: $(cat "$work/out")"
+  grep -q "^WARNING: nobody is told.*BACKUP_PING_URL" "$work/out" || fail "$command: silent about a missing BACKUP_PING_URL"
+  setup; echo "BACKUP_PING_URL=" > "$work/home/.config/artlens-backup.env"; run "$command" || fail "$command: $(cat "$work/out")"
+  grep -q "^WARNING: nobody" "$work/out" || fail "$command: takes an empty BACKUP_PING_URL for one"
+  setup; echo "BACKUP_PING_URL=https://hc.example/secret-id" > "$work/home/.config/artlens-backup.env"; run "$command" || fail "$command: $(cat "$work/out")"
+  ! grep -q "^WARNING" "$work/out" || fail "$command: warns although BACKUP_PING_URL is set"
+  ! grep -q "secret-id" "$work/out" "$work/calls" || fail "$command: shows the secret ping address"
+done
 
 id=01234567-89ab-cdef-0123-456789abcdef
 setup; echo '{}' > "$work/home/.cloudflared/$id.json"
