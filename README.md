@@ -16,11 +16,11 @@ Point a phone at an artwork (full, angled, zoomed, partial or on a screen) and s
 <!-- KPI:START -->
 ## KPIs
 
-Updated after each merge to main · last run 02 Jan 2027, 10:47 UTC · [full report](docs/kpi/README.md) · [live numbers](https://artlens.dev/dashboard)
+Updated after each merge to main · last run 02 Jan 2027, 14:25 UTC · [full report](docs/kpi/README.md) · [live numbers](https://artlens.dev/dashboard)
 
 | Recognition (overall) | Wrong matches shown | Scan time, p50 (recognised) | Scan time, p95 | Artworks indexed | Automated tests | Test suites, summed time | CI failure rate | Flaky CI runs | PR lead time, median | Releases |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **94%** 🟢 | **0** 🟢 | **274 ms** 🔴 | **1,309 ms** 🟢 | **10,046** | **1,563** | **9.7 min** 🟢 | **4%** 🟢 | **0%** 🟢 | **24 min** 🟢 | **182** |
+| **94%** 🟢 | **0** 🟢 | **274 ms** 🔴 | **1,309 ms** 🟢 | **10,046** | **1,563** | **9.6 min** 🟢 | **4%** 🟢 | **0%** 🟢 | **24 min** 🟢 | **184** |
 
 ![Recognition by view](docs/kpi/recall.svg)
 
