@@ -117,7 +117,7 @@ The automated tests use a stubbed GlitchTip endpoint, so do this once per part w
 
 ### One-time check: crashes in Android code (#404, owner)
 
-Do this after the check above, with a test build of the Android app that has the real DSN. An emulator is enough, no real phone is needed: Android 12 or newer, without Google Play (its image name has `google_apis`, not `google_apis_playstore`), because `adb root` in step 2 doesn't work with Google Play. It needs internet. #404 stays open until this check passes.
+Do this after the check above, with a test build of the Android app that has the real DSN. An emulator is enough, no real phone is needed: Android 12 or newer, without Google Play (its image name has `google_apis`, not `google_apis_playstore`), because `adb root` in step 2 doesn't work with Google Play. It needs internet. It passed on 2 January 2027 (#404). Do it again when a crash report gets a new field.
 
 Each phone sends at most 3 reports a day and the same one at most once an hour, and a report over a limit is dropped without a word. So both parts start with cleared app data, which sets these counts to zero. Otherwise a report could be missing because of a limit, and not because of what the step checks. Clearing also signs the app up again and asks for the camera again. Without a sign-up the check still works, because reports don't need one.
 

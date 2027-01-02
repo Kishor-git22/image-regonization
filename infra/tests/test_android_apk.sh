@@ -144,6 +144,9 @@ for end in '\n' '\r\n'; do
   expect_refused "DSN behind a byte order mark"
   grep -qF "before #405" "$work/out" || fail "DSN behind a byte order mark: wrong reason"
 done
+# The same name twice in one file, once behind a byte order mark: refused, whichever of them Expo takes.
+setup; printf '\xef\xbb\xbfEXPO_PUBLIC_GLITCHTIP_DSN=\nEXPO_PUBLIC_GLITCHTIP_DSN=https://abcdef0123456789abcd@app.glitchtip.com/1\n' > "$work/repo/mobile/.env.local"
+expect_refused "DSN after an empty one behind a byte order mark"
 # Files Expo doesn't load for a release build don't count.
 setup; echo 'EXPO_PUBLIC_GLITCHTIP_DSN=https://abcdef0123456789abcd@app.glitchtip.com/1' > "$work/repo/mobile/.env.development.local"
 build || fail "DSN in .env.development.local: refused: $(tail -n 1 "$work/out")"
@@ -156,6 +159,41 @@ grep -qF "before #405" "$work/out" || fail "DSN in the environment: wrong reason
 grep -qF "abcdef0123456789abcd" "$work/out" && fail "DSN in the environment: the value was printed"
 setup; echo 'EXPO_PUBLIC_GLITCHTIP_DSN=""  # off' | tee "$work/repo/mobile/.env.production" >> "$work/repo/mobile/.env"
 build || fail "empty DSN: refused: $(tail -n 1 "$work/out")"
+grep -qF "Error reports in this build: off" "$work/out" || fail "empty DSN: the build doesn't say that reports are off"
+
+# The other way round (#405): ARTLENS_PRIVACY_READY=1 asks for a build with error reports. One that would
+# send none, because the app ignores a missing or wrong DSN without a word, is refused.
+GOOD='https://abcdef0123456789abcd@app.glitchtip.com/1'
+expect_no_reports() { # name
+  ARTLENS_PRIVACY_READY=1 expect_refused "$1"
+  grep -qF "would send none" "$work/out" || fail "$1: wrong reason: $(tail -n 1 "$work/out")"
+  grep -qF "abcdef0123456789abcd" "$work/out" && fail "$1: the value was printed"
+  return 0
+}
+setup; expect_no_reports "reports asked for, no DSN"
+for bad in '' 'http://abcdef0123456789abcd@app.glitchtip.com/1' 'https://abcdef0123456789abcd@glitchtip.example.org/1' \
+  'https://abcdef0123456789abcd@app.glitchtip.com/' 'https://abcdef0123456789abcd@app.glitchtip.com/1/x'; do
+  setup; echo "EXPO_PUBLIC_GLITCHTIP_DSN=$bad" >> "$work/repo/mobile/.env"
+  expect_no_reports "reports asked for, wrong DSN (${bad##*@})"
+done
+# Expo takes the environment first, even when empty, and then the files in this order.
+setup; echo "EXPO_PUBLIC_GLITCHTIP_DSN=$GOOD" >> "$work/repo/mobile/.env"
+EXPO_PUBLIC_GLITCHTIP_DSN='' expect_no_reports "reports asked for, emptied in the environment"
+setup; echo "EXPO_PUBLIC_GLITCHTIP_DSN=$GOOD" >> "$work/repo/mobile/.env"
+echo 'EXPO_PUBLIC_GLITCHTIP_DSN=' > "$work/repo/mobile/.env.local"
+expect_no_reports "reports asked for, emptied in .env.local"
+setup; echo 'EXPO_PUBLIC_GLITCHTIP_DSN=' >> "$work/repo/mobile/.env"
+echo "EXPO_PUBLIC_GLITCHTIP_DSN=$GOOD" > "$work/repo/mobile/.env.production"
+ARTLENS_PRIVACY_READY=1 build || fail "DSN in .env.production over an empty one: refused: $(tail -n 1 "$work/out")"
+grep -qF "Error reports in this build: on" "$work/out" || fail "good DSN: the build doesn't say that reports are on"
+grep -qF "abcdef0123456789abcd" "$work/out" && fail "good DSN: the value was printed"
+# With EXPO_NO_DOTENV Expo ignores the files, so the build would say "on" for an app that sends nothing.
+setup; echo "EXPO_PUBLIC_GLITCHTIP_DSN=$GOOD" >> "$work/repo/mobile/.env"
+EXPO_NO_DOTENV=1 ARTLENS_PRIVACY_READY=1 expect_refused "EXPO_NO_DOTENV"
+grep -qF "EXPO_NO_DOTENV is set" "$work/out" || fail "EXPO_NO_DOTENV: wrong reason: $(tail -n 1 "$work/out")"
+# The script's rule for a DSN must stay the app's own.
+RULE="$(sed -n 's/^export const DSN = \(.*\);$/\1/p' "$here/mobile/src/errors.ts")"
+if [[ -z "$RULE" ]] || ! grep -qF -- "$RULE" "$here/scripts/build-android-apk.sh"; then fail "the DSN rule differs from mobile/src/errors.ts"; fi
 
 # The published APK (#490): not over the build script's own limit, and with the native libraries the
 # app can't do without. Without OpenCV nothing crashes: the app just uses its slower JavaScript finder.
